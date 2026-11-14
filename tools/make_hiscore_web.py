@@ -37,7 +37,7 @@ c1,c3=coords(table('AnimCoord1')),coords(table('AnimCoord3'))
 SEQ=dict(seq1=seq1,seq2=seq2,seq3=seq3,coord1=c1,coord3=c3)
 bobs=open(f'{root}/adf_extract/Crack/HiBobs.dec','rb').read()[:23*3456]
 P=Page(f'{root}/web/hiscore')
-P.json('hiscore_data',None,'hiscore_data.json',raw=open(f'{s}/hiscore_data.json').read())
+P.json('hiscore_data',None,'hiscore_data.json',raw=open(f'{s}/hiscore_data.jsonc').read())
 P.json('anim_tables',SEQ,'anim_tables.json')
 P.bin('bobs',bobs,'HiBobs_0-22.bin')
 P.png('pic',open(f'{s}/hi_index.png','rb').read(),'hi_index.png')

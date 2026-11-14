@@ -2,7 +2,7 @@
 """Build web/game/game_demo.html + game_demo.js + assets/ (data, img, sound, stages) from assets/game/screens/frame_data.json + frame_index.png (run `DUMP=1 render_game.py` first)."""
 import os, sys, json, re, io
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from webassets import Page
+from webassets import Page, load_jsonc
 import numpy as np
 from PIL import Image
 root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -64,8 +64,8 @@ for n in range(1,9):
     rows.append(sum(planes[p_].astype(np.uint8)<<p_ for p_ in range(5)))
 bio=io.BytesIO(); Image.fromarray(np.vstack(rows),'L').save(bio,'PNG',optimize=True)
 P.json('backpic_palettes',pals); P.png('backpics',bio.getvalue(),'BackPic1-8_index.png')
-P.json('hiscore_default',json.load(open(f'{root}/assets/game/hiscore/hiscore_data.json'))['entries'])
-for n in ['BallStein','BallHolz','BallStock','StockZerfall']:   # SoundFX samples used by the ported events (8 bit unsigned WAV, 19705 Hz = period 180)
+P.json('hiscore_default',load_jsonc(f'{root}/assets/game/hiscore/hiscore_data.jsonc')['entries'])
+for n in ['BallStein','BallHolz','BallStock','StockZerfall','Harve']:   # SoundFX samples used by the ported events (8 bit unsigned WAV, 19705 Hz = period 180)
     P.bin('sound.'+n,open(f'{root}/assets/game/sound/{n}.wav','rb').read(),f'{n}.wav','sound')
 P.json('frame_data',None,'frame_data.json',raw=open(f'{s}/frame_data.json').read())
 P.png('frame_index',open(f'{s}/frame_index.png','rb').read(),'frame_index.png')

@@ -77,7 +77,7 @@ function wavParse(u){ // 8 bit PCM WAV -> {rate, data}
   const dv=new DataView(u.buffer,u.byteOffset,u.byteLength); let p=12, rate=0;
   while(p+8<=u.length){ const id=String.fromCharCode(u[p],u[p+1],u[p+2],u[p+3]), n=dv.getUint32(p+4,true); if(id==='fmt ') rate=dv.getUint32(p+12,true); if(id==='data') return {rate,data:u.subarray(p+8,p+8+n)}; p+=8+n+(n&1); }
   throw new Error('bad WAV'); }
-const SND=ASSET.sound;   // BallStein, BallHolz, BallStock, StockZerfall (WAV files)
+const SND=ASSET.sound;   // BallStein, BallHolz, BallStock, StockZerfall, Harve (WAV files)
 let actx=null, sbuf={}, chanSrc=[null,null,null,null], soundOn=_q.get('sound')!=='0'; const PANK=_q.get('pan')!==null?+_q.get('pan'):1, PANCH=[-1,1,1,-1];
 function audioInit(){ if(actx) return; try{ actx=new (window.AudioContext||window.webkitAudioContext)(); for(const n in SND){ const w=wavParse(SND[n]), d=w.data, b=actx.createBuffer(1,d.length,w.rate), c=b.getChannelData(0); for(let i=0;i<d.length;i++) c[i]=(d[i]-128)/128; sbuf[n]=b; } }catch(e){ actx=null; } }
 function sfx(name,frames,chan){
@@ -85,6 +85,15 @@ function sfx(name,frames,chan){
   try{ if(chanSrc[chan]) chanSrc[chan].stop(); }catch(e){}
   const s=actx.createBufferSource(); s.buffer=sbuf[name]; const pn=actx.createStereoPanner(); pn.pan.value=PANCH[chan]*PANK; s.connect(pn); pn.connect(actx.destination);
   s.start(); s.stop(actx.currentTime+frames*0.02+0.01); chanSrc[chan]=s;
+}
+// NextLevel: 'Play Fx' starts Harve on all 4 channels (ch0/ch3 from byte 2000, ch1/ch2 from the start) with no timeout (the interrupt is off); 'Stop SoundFx' after LoadBackPic only points the channels to the silent
+// sample, so every channel plays its pass to the end (about 1.3 s) while the power tower is counted down. A fast disk load is assumed: one pass, no repeat.
+function soundLevelEnd(){
+  if(!soundOn) return; audioInit(); if(!actx) return; if(actx.state==='suspended') actx.resume();
+  [[0,2000],[1,0],[2,0],[3,2000]].forEach(([chan,off])=>{
+    try{ if(chanSrc[chan]) chanSrc[chan].stop(); }catch(e){}
+    const s=actx.createBufferSource(); s.buffer=sbuf.Harve; const g=actx.createGain(); g.gain.value=0.5; const pn=actx.createStereoPanner(); pn.pan.value=PANCH[chan]*PANK;
+    s.connect(g); g.connect(pn); pn.connect(actx.destination); s.start(0,off/sbuf.Harve.sampleRate); chanSrc[chan]=s; });
 }
 const soundBrick=()=>sfx('BallStein',4,0), soundHold=()=>sfx('BallHolz',2,1), soundPaddle=()=>sfx('BallStock',4,0), soundExplosion=()=>{ sfx('StockZerfall',16,0); sfx('StockZerfall',16,1); };
 ['mousedown','keydown'].forEach(n=>document.addEventListener(n,()=>{ if(actx&&actx.state==='suspended') actx.resume(); }));
@@ -124,7 +133,7 @@ function hudNum(base,s){                        // Printcount/wletter: font 8x10
 const fmt7=n=>String(Math.max(0,n)%1000000).padStart(6,'0')+'0';
 function drawHud(){ hudNum(1876,fmt7(points)); hudNum(5556,fmt7(score)); hudNum(7396,fmt7(hiScore)); hudNum(3717,String(place%100).padStart(2,'0')); }
 let lgameCnt=0, pendingNext=false, lvDir=0, lvSlide=false;
-function levelChange(dir,afterSlide){ if(phase!=='play'&&phase!=='slide')return; lvDir=dir; lvSlide=afterSlide; phase='pdown'; fadeN=0; skipMsg=''; }   // 'Powerturm abbauen' (+1 score per step), then Dunk
+function levelChange(dir,afterSlide){ if(phase!=='play'&&phase!=='slide')return; lvDir=dir; lvSlide=afterSlide; phase='pdown'; fadeN=0; skipMsg=''; soundLevelEnd(); }   // 'Powerturm abbauen' (+1 score per step), then Dunk
 function applyLevelChange(){
   const nl=levelNo+lvDir;
   if(lvDir>0&&nl>32){ phase='black'; skipMsg='all 32 levels completed (EndGame)'; flowSend(cheat?{game:'quit'}:{game:'over',score:score*10,finished:true}); return; }

@@ -6,6 +6,30 @@ so code, data, images and sounds are tracked separately.  The loader fetches the
 fills the global `ASSET` object and then starts the page code.  Needs an http server (python3 -m http.server -d web)."""
 import os, json, re
 
+def strip_jsonc(text):
+    """JSONC -> JSON: removes // line comments and /* block comments */ (string aware) and trailing commas.
+    Source data files with comments are *.jsonc; what goes into web/ is always plain JSON (browsers' JSON.parse has no comments)."""
+    out = []; i = 0; n = len(text); instr = False
+    while i < n:
+        c = text[i]
+        if instr:
+            out.append(c)
+            if c == '\\': out.append(text[i + 1]); i += 1
+            elif c == '"': instr = False
+        elif c == '"': instr = True; out.append(c)
+        elif text.startswith('//', i):
+            while i < n and text[i] != '\n': i += 1
+            continue
+        elif text.startswith('/*', i):
+            i = text.index('*/', i) + 2; continue
+        else: out.append(c)
+        i += 1
+    s = re.sub(r',(\s*[\]}])', r'\1', ''.join(out))      # trailing commas
+    return re.sub(r'\n[ \t]*\n', '\n', re.sub(r'[ \t]+\n', '\n', s)).lstrip('\n')   # blank lines left by removed comments
+
+def load_jsonc(path):
+    return json.loads(strip_jsonc(open(path, encoding='utf-8').read()))
+
 def dump_json(obj):
     """JSON with one top-level entry per line (small, readable diffs)."""
     if isinstance(obj, dict):
@@ -23,8 +47,8 @@ class Page:
         with open(f'{self.outdir}/assets/{sub}/{fn}', 'wb') as f: f.write(data)
         return f'assets/{sub}/{fn}'
     def json(self, key, obj, fn=None, raw=None):
-        """raw = already serialised JSON text (written unchanged)."""
-        txt = raw if raw is not None else dump_json(obj)
+        """raw = already serialised JSON(C) text (comments are stripped, the rest is written unchanged)."""
+        txt = strip_jsonc(raw) if raw is not None else dump_json(obj)
         self.manifest.append([key, 'json', self._w('data', fn or key + '.json', txt.encode('utf-8'))])
     def png(self, key, data, fn=None):  self.manifest.append([key, 'url', self._w('img', fn or key + '.png', data)])
     def mp3(self, key, data, fn=None):  self.manifest.append([key, 'url', self._w('sound', fn or key + '.mp3', data)])
