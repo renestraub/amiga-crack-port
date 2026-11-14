@@ -1,0 +1,79 @@
+# Crack (Amiga, 1986) – port to macOS/iOS
+
+## Layout
+| Folder | Content |
+|---|---|
+| `src/` | Latest sources + makefile: `game.s` (main game, 10.4k lines), `intro1.S` (publisher logo), `intro2.S` (Herby Stone / title), `constr.s` + `iff.s` (level editor "Construction"). makefile targets: constr, intro1, intro2, game |
+| `include/` | `dos.i exec.i graphics.i intuition.i` (system includes), `iff.i`, `iff.h` |
+| `tools/` | `boot_block.S`, `linel2.S` (Linel publisher logo helper) |
+| `Gfx/ Sound/ Stages/ Datas/` | Runtime data loaded by the game (relative paths such as `Gfx/Rahmen`, `Stages/Stage_A`, `Datas/Hiscore`) – kept in place |
+| `coconut_game/` | Bonus game: `s.S`, `key.s`, `key2.s`, `bigdata.c` + raw data |
+| `png/` | Converted IFF images (79 unique, see `MANIFEST.csv`) |
+| `_backup/` | Old disk1–disk12 backups, old png_export, loose files. Nothing deleted |
+
+## Latest versions
+The files that were in the root folder are the newest (Feb 1995) and replace all copies on the disks:
+game.s 1995-02-11 (disk1: 1988, disk4: 1994, disk12: 1988), intro1.S 1995-02-14, intro2.S 1995-02-11,
+constr.s 1995-02-09, iff.s/iff.i/iff.h 1994-05-23.
+
+## Dependencies / open points
+- Sources use `INCDIR "INCLUDE:"` and `graphics/gfx.i` from the Amiga NDK (not in the tree).
+- `game.s` line ~8473 includes `Sprites.i`, which is **not present** anywhere (only the IFF `Sprites` in disk3/4/5). Probably generated.
+- Assembler: Genim2, linker SLink (SAS/C); makefile paths are not adjusted to the new `include/` folder.
+- Dragon Slayer images (disk6: BubiTraps, Characters3/4, Schlussbild, SideLast, TitelAnimBackOvers, NewBackOvers352,270, backgroundnew) were not exported.
+
+## ADF disk layout (`ADF/Crack.adf`, `ADF/Crack2.adf`)
+Plain 512-byte block layout, no filesystem. Offsets come from `_backup/disk1/game.S` / `boot.S`
+(equates `datadisk, rahmenc, backgroundc, stagebase, picbase, menupic`). Both ADFs are identical except the
+3 hi-score blocks (185-187). Extract with `python3 tools/adf_extract.py ADF/Crack.adf adf_extract/Crack`
+(writes `.raw`, decrunched `.dec`, `.png` and `MAP.csv`).
+
+| Block | Blocks | Content |
+|---|---|---|
+| 0-21 | | boot block + loader; blocks 2-21 contain the AXXESS & D.M.A. crack intro (added by the crackers) |
+| 22 | 78 | Game code (loaded to $12000) |
+| 100 | 32 | Editor (Construction) code |
+| 132 | 24 | Intro2 code |
+| 156 | 11 | Intro1 code |
+| 176 / 184 / 185 | 8 / 1 / 3 | CCNFx, CCNDigits, Hiscore |
+| 188 | 220 | Music |
+| 408 | 50 | Constr_Pic |
+| 458 / 469 | 10 / 90 | Intro2_Gfx2 / Intro2_Gfx |
+| 559 / 574 | 15 / 43 | Intro1_Gfx / Intro1_Bobs |
+| 617 | 10 | Bahn (ball paths) |
+| 627 / 723 | 96 / 89 | CCNGfx (crunched, 320x256x5) / CCNBobs |
+| 812 / 871 | 58 / 37 | HiBobs / HiPic |
+| 910 + 46*n | 46 each | BackPic1-8 (crunched, 208x194x5 + 64 byte palette) |
+| 1278 | 50 | Back (crunched, 320x200x5) |
+| 1328 | 36 | Rahmen (crunched, 320x200x5) |
+| 1364 | 79 | MenuGfx (crunched, 320x256x5 + palette) |
+| 1447 + 12*n | 12 each | Stage A-M (6144 bytes each) |
+| 1627 | 132 | SoundFX |
+
+Crunch format (`Decruncher` in game.s): byte b with bit 7 set = repeat next byte (b & $7f) times; otherwise copy next b bytes literally.
+Gfx are planar, 5 bitplanes stored one after another; palette (32 x $0RGB words) at the end of the file.
+Unreferenced non-empty blocks: 167-175, 468, 870, 1443-1446, 1603-1626 (probably padding / leftovers).
+
+### ADF graphics decoding (`tools/adf_extract.py`, then `tools/adf_decode_gfx.py adf_extract/Crack`)
+Two crunchers are used:
+1. **RLE** (`Decruncher`): Back, Rahmen, MenuGfx, CCNGfx, BackPic1-8.
+2. **ByteKiller** (`Decru`, `tools/bytekiller.py`): HiPic, HiBobs (= Intro2_Bobs), CCNBobs, Intro1_Bobs, Intro1_Gfx.
+   Data is read backwards from the end pointer (`ReadC`, e.g. HiPic 18924, HiBobs 29480, CCNBobs 45448, Intro1_Bobs 21900, Intro1_Gfx 7484); trailer = length, checksum, first longword. All checksums verify.
+
+| File | Decoded | Format |
+|---|---|---|
+| Back, Rahmen | 40000 | 320x200, 5 planes, palette from Gfx/Rahmen |
+| MenuGfx | 51264 | 320x256, 5 planes + 64 byte palette |
+| CCNGfx | 51200 | 320x256, 5 planes (palette: coconut_game/hszsbackpal) |
+| BackPic1-8 | 25284 | 208x194, 5 planes + palette |
+| HiPic | 43584 | 3520 byte mask, then 320x200x5 planes, palette at +43520 |
+| Intro1_Gfx | 73600 | 512x230, 5 planes (palette in intro1.S copper list) |
+| Intro2_Gfx | 46080 | 320x230, 5 planes + 32 palette words at +46000 |
+| Constr_Pic | 25600 | plain IFF ILBM |
+| HiBobs, CCNBobs, Intro1_Bobs | 86400 / 136632 / 89544 | sprite (bob) sheets, decoded to `.dec`, not yet sliced (bob stride e.g. 3456 bytes in game.s `BobImageList`) |
+| Intro2_Gfx2 | 5120 | not a bitplane image (probably a data table), unidentified |
+
+### Stage format
+Each `Stage_x` file is 6144 bytes = ~32 levels of 190 bytes (95 words; `HtoZ` copies one level to `ZSpeicher`, `Stufe2` = offset).
+Per level: word 0 = header, words 1-6 = the six block colours ($0RGB, copied by `SetBlockCols`), bytes 14.. = block grid, 11 columns x 15 rows (one byte per block, 0 = empty).
+# amiga-crack-port
