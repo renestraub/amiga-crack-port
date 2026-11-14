@@ -1,0 +1,117 @@
+"source (relative, with / as __)",status,png
+Gfx__Constr_Pic,kept,png/Gfx__Constr_Pic.png
+Gfx__Rahmen.iff,kept,png/Gfx__Rahmen.iff.png
+coconut_game__hszsbackpal,kept,png/coconut_game__hszsbackpal.png
+disk12__backup.pic,kept,png/disk12__backup.pic.png
+disk12__constrpic,kept,png/disk12__constrpic.png
+disk1__linel,kept,png/disk1__linel.png
+disk2__anima,kept,png/disk2__anima.png
+disk2__azs1,kept,png/disk2__azs1.png
+disk2__backup.pic,kept,png/disk2__backup.pic.png
+disk2__brushschlaeger,kept,png/disk2__brushschlaeger.png
+disk2__hiscoreAmi,kept,png/disk2__hiscoreAmi.png
+disk2__hiscoreAmi1,kept,png/disk2__hiscoreAmi1.png
+disk2__pic1,kept,png/disk2__pic1.png
+disk2__pic2,kept,png/disk2__pic2.png
+disk2__pic3,kept,png/disk2__pic3.png
+disk2__pic4,kept,png/disk2__pic4.png
+disk2__pic5,kept,png/disk2__pic5.png
+disk2__pic6,kept,png/disk2__pic6.png
+disk2__pic7,kept,png/disk2__pic7.png
+disk2__pic8,kept,png/disk2__pic8.png
+disk2__titel,kept,png/disk2__titel.png
+disk3__CrackTitelBack,kept,png/disk3__CrackTitelBack.png
+disk3__HSHiScore,kept,png/disk3__HSHiScore.png
+disk3__HSTitel1,kept,png/disk3__HSTitel1.png
+disk3__HSWalkLeft1,kept,png/disk3__HSWalkLeft1.png
+disk3__HSWalkLeft2,kept,png/disk3__HSWalkLeft2.png
+disk3__HSWalkRight1,kept,png/disk3__HSWalkRight1.png
+disk3__HSWalkRight2,kept,png/disk3__HSWalkRight2.png
+disk3__HSZSBack,kept,png/disk3__HSZSBack.png
+disk3__IntroHerbie1,kept,png/disk3__IntroHerbie1.png
+disk3__Sprite1,kept,png/disk3__Sprite1.png
+disk3__Sprites,kept,png/disk3__Sprites.png
+disk3__back2,kept,png/disk3__back2.png
+disk3__backup.pic,kept,png/disk3__backup.pic.png
+disk3__constr,kept,png/disk3__constr.png
+disk3__gitter,kept,png/disk3__gitter.png
+disk3__gitter2,kept,png/disk3__gitter2.png
+disk3__hstitel2,kept,png/disk3__hstitel2.png
+disk3__maske.iff,kept,png/disk3__maske.iff.png
+disk3__pic3,kept,png/disk3__pic3.png
+disk4__CrackTitelBack.1,kept,png/disk4__CrackTitelBack.1.png
+disk4__CrackTitelBack.2,kept,png/disk4__CrackTitelBack.2.png
+disk4__CrackTitelBack,duplicate of disk3__CrackTitelBack,
+disk4__HSTitel1,kept,png/disk4__HSTitel1.png
+disk4__HSTitel2,kept,png/disk4__HSTitel2.png
+disk4__HSWalkLeft1,duplicate of disk3__HSWalkLeft1,
+disk4__HSWalkLeft2,duplicate of disk3__HSWalkLeft2,
+disk4__HSWalkRight1,duplicate of disk3__HSWalkRight1,
+disk4__HSWalkRight2,duplicate of disk3__HSWalkRight2,
+disk4__HSZSBack,duplicate of disk3__HSZSBack,
+disk4__HShighscore,kept,png/disk4__HShighscore.png
+disk4__IntroHerbie1,duplicate of disk3__IntroHerbie1,
+disk4__Sprite1,duplicate of disk3__Sprite1,
+disk4__Sprites,duplicate of disk3__Sprites,
+disk4__TestJump,kept,png/disk4__TestJump.png
+disk4__font,kept,png/disk4__font.png
+disk4__hshiscore,kept,png/disk4__hshiscore.png
+disk5__CrackTitelBack,duplicate of disk3__CrackTitelBack,
+disk5__HSHiScore,duplicate of disk3__HSHiScore,
+disk5__HSTitel1,duplicate of disk3__HSTitel1,
+disk5__HSWalkLeft1,duplicate of disk3__HSWalkLeft1,
+disk5__HSWalkLeft2,duplicate of disk3__HSWalkLeft2,
+disk5__HSWalkRight1,duplicate of disk3__HSWalkRight1,
+disk5__HSWalkRight2,duplicate of disk3__HSWalkRight2,
+disk5__HSZSBack,duplicate of disk3__HSZSBack,
+disk5__IntroHerbie1,duplicate of disk3__IntroHerbie1,
+disk5__Sprite1,duplicate of disk3__Sprite1,
+disk5__Sprites,duplicate of disk3__Sprites,
+disk5__TestJump,duplicate of disk4__TestJump,
+disk5__backup.pic,kept,png/disk5__backup.pic.png
+disk5__gitter,duplicate of disk3__gitter,
+disk5__gitter2,duplicate of disk3__gitter2,
+disk5__hstitel2,kept,png/disk5__hstitel2.png
+disk5__pic3,duplicate of disk3__pic3,
+disk5__pic8,kept,png/disk5__pic8.png
+disk6__BubiTraps,EXCLUDED Dragon Slayer,
+disk6__Characters3,EXCLUDED Dragon Slayer,
+disk6__Characters4,EXCLUDED Dragon Slayer,
+disk6__CrackMenue,kept,png/disk6__CrackMenue.png
+disk6__CrackMenuePAL,kept,png/disk6__CrackMenuePAL.png
+disk6__CrackTitelBackPAL,kept,png/disk6__CrackTitelBackPAL.png
+disk6__HSMenueFonts,kept,png/disk6__HSMenueFonts.png
+disk6__HSWalkLeft2,kept,png/disk6__HSWalkLeft2.png
+disk6__HSZSBackPAL,duplicate of coconut_game__hszsbackpal,
+disk6__NewBackOvers352_270,EXCLUDED Dragon Slayer,
+disk6__Schlussbild,EXCLUDED Dragon Slayer,
+disk6__SideLast,EXCLUDED Dragon Slayer,
+disk6__TitelAnimBackOvers,EXCLUDED Dragon Slayer,
+disk6__backgroundnew,EXCLUDED Dragon Slayer,
+disk7__CrackMenuePAL,kept,png/disk7__CrackMenuePAL.png
+disk7__HSHiScoreorig,kept,png/disk7__HSHiScoreorig.png
+disk7__HSTitel2,kept,png/disk7__HSTitel2.png
+disk7__Menufont,kept,png/disk7__Menufont.png
+disk7__backup.pic,kept,png/disk7__backup.pic.png
+disk7__hiscore,kept,png/disk7__hiscore.png
+disk7__hiscore2,kept,png/disk7__hiscore2.png
+disk7__hiscoremaske,kept,png/disk7__hiscoremaske.png
+disk7__hiscoremaske2,kept,png/disk7__hiscoremaske2.png
+disk7__hstitel1,kept,png/disk7__hstitel1.png
+disk7__menu,kept,png/disk7__menu.png
+disk8__pictures__anima,duplicate of disk2__anima,
+disk8__pictures__azs1,duplicate of disk2__azs1,
+disk8__pictures__background6,kept,png/disk8__pictures__background6.png
+disk8__pictures__background7,kept,png/disk8__pictures__background7.png
+disk8__pictures__backup.pic,kept,png/disk8__pictures__backup.pic.png
+disk8__pictures__hiscoreAmi,duplicate of disk2__hiscoreAmi,
+disk8__pictures__pic1,kept,png/disk8__pictures__pic1.png
+disk8__pictures__pic2,kept,png/disk8__pictures__pic2.png
+disk8__pictures__pic3,kept,png/disk8__pictures__pic3.png
+disk8__pictures__pic4,kept,png/disk8__pictures__pic4.png
+disk8__pictures__pic5,kept,png/disk8__pictures__pic5.png
+disk8__pictures__pic6,kept,png/disk8__pictures__pic6.png
+disk8__pictures__pic7,kept,png/disk8__pictures__pic7.png
+disk8__pictures__pic8,kept,png/disk8__pictures__pic8.png
+disk8__pictures__rahmen,kept,png/disk8__pictures__rahmen.png
+disk8__pictures__titel,duplicate of disk2__titel,

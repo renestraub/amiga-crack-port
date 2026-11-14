@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CRACK - game flow</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#ccc;font:14px/1.4 system-ui,sans-serif}
+  iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+  #start,#note{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:#000;cursor:pointer;z-index:5}
+  #start h1{font-size:44px;letter-spacing:.25em;margin:0 0 .3em;color:#e8c070}
+  #note{display:none;background:rgba(0,0,0,.85);z-index:6}
+  #dev{position:absolute;left:0;right:0;bottom:0;z-index:9;display:none;padding:4px 8px;background:#111c;font:12px ui-monospace,monospace}
+  #dev button{margin-left:4px;font:inherit;background:#2a2a32;color:#ddd;border:1px solid #444;border-radius:3px;cursor:pointer}
+  #dev span{color:#9c9}
+</style></head><body>
+<iframe id="f" allow="autoplay; pointer-lock; fullscreen"></iframe>
+<div id="start"><h1>CRACK</h1><div>click to start<br><small>(sound on - Amiga game by René Straub, 1986/88 - HTML port)</small></div></div>
+<div id="note"></div>
+<div id="dev"><span id="st"></span> &nbsp; jump: <button data-s="intro1">intro 1</button><button data-s="intro2">intro 2</button><button data-s="menu">menu</button><button data-s="game">game</button><button data-s="hiscore">hall of fame</button><button data-s="hiscore5000">hiscore (new 50000)</button></div>
+<script>
+/* Game flow of the Amiga original:  Intro1 -> Intro2 -> Menu -> Game -> (Game over) -> Hall of Fame -> Menu
+   Each screen is its own self-contained page (web/<name>/...); they report to this frame with postMessage:
+     {intro1:'done'} {intro2:'done'} {menu:'ONE'|'TWO'|'BATTLE'|'EDIT'|'HISC', stage, player2, coconut}
+     {game:'over', score} {hiscore:'open'|'closed'|'noentry'}
+   The flow only keeps the menu choices (stage letter, player 2 device, coconut game on/off) and the last score. */
+const PAGES={intro1:'intro1/index.html',intro2:'intro2/index.html',menu:'menu/index.html',game:'game/game_demo.html',hiscore:'hiscore/index.html'};
+const f=document.getElementById('f'), st=document.getElementById('st'), note=document.getElementById('note');
+const q=new URLSearchParams(location.search);
+const opt={stage:'A',player2:'joystick',coconut:true,cheat:false,hiLevel:1,idleNext:'DEMO'};   // hiLevel = HiStufe (best level reached, the demo starts there); idleNext = FromMenu toggle (demo / hall of fame in turns)
+if(q.get('resethi')){ try{ localStorage.removeItem('crack.hiscore.v1'); }catch(e){} }   // ?resethi=1: back to the original hall of fame        // menu choices, handed back to the menu
+let cur=null, lastScore=0;
+
+// loading pause between the screens (the Amiga loaded each part from the slow floppy): black screen for LOADMS
+let LOADMS=+(q.get('load')||800), goTimer=0;
+function go(name,params,nodelay){
+  const first=(cur===null);
+  cur=name; const p=new URLSearchParams(params||{});
+  p.set('_',Date.now());   // cache-buster: always load the current build of a page
+  clearTimeout(goTimer);
+  const load=()=>{ f.src=PAGES[name]+'?'+p; f.style.visibility='visible';
+    f.onload=()=>{ try{f.contentWindow.focus();}catch(e){} }; };
+  st.textContent='screen: '+name+'  ?'+p;
+  if(first||nodelay||LOADMS<=0){ load(); }
+  else { f.onload=null; f.src='about:blank'; f.style.visibility='hidden'; goTimer=setTimeout(load,LOADMS); }
+}
+function menu(){ go('menu',{stage:opt.stage,p2:opt.player2==='mouse'?'mouse':'joy',coconut:opt.coconut?1:0,next:opt.idleNext}); }
+function say(txt,then){ note.innerHTML=txt+'<br><small>click to continue</small>'; note.style.display='flex'; note.onclick=()=>{note.style.display='none'; then();}; }
+
+window.addEventListener('message',e=>{
+  if(e.source!==f.contentWindow) return; const m=e.data||{};
+  if(m.intro1==='done' && cur==='intro1') go('intro2',{flow:1,autostart:1});
+  else if(m.intro2==='done' && cur==='intro2') menu();
+  else if(m.menu && cur==='menu'){
+    opt.stage=m.stage||opt.stage; opt.player2=m.player2||opt.player2; opt.coconut=m.coconut!==undefined?m.coconut:opt.coconut;
+    if(m.idle) opt.idleNext=(m.menu==='DEMO'?'HISC':'DEMO');                          // MenuCnt ran out: FromMenu toggles (demo / hall of fame in turns)
+    if(m.menu==='DEMO') go('game',{demo:1,level:opt.hiLevel,stage:opt.stage,coconut:0,flow:1});   // Demo: Auto paddle, starts at HiStufe
+    else if(m.menu==='HISC') go('hiscore',m.idle?{flow:1,attract:1}:{flow:1});   // idle: list is closed again after 15 s
+    else if(m.menu==='EDIT') say('Level editor "Construction" is a separate program<br>and not ported yet.',menu);
+    else go('game',Object.assign({mode:m.menu,stage:opt.stage,coconut:opt.coconut?1:0,cheat:opt.cheat?1:0,flow:1},(m.px!=null?{px:Math.round(m.px)}:{})));
+  }
+  else if(m.game==='demoend' && cur==='game'){ if(m.hiLevel>opt.hiLevel) opt.hiLevel=m.hiLevel; menu(); }   // demo over (by itself or by a click): always back to the menu, no hall of fame
+  else if(m.game==='over' && cur==='game'){ if(m.hiLevel>opt.hiLevel) opt.hiLevel=m.hiLevel; lastScore=m.score|0; go('hiscore',{flow:1,score:lastScore}); }
+  else if(m.game==='quit' && cur==='game') menu();                                   // ESC in the game
+  else if(m.hiscore==='cheat') opt.cheat=true;                                      // name AMIGA 88 -> Cheat=1
+  else if(m.hiscore==='noentry' && cur==='hiscore') menu();
+  else if(m.hiscore==='closed' && cur==='hiscore') menu();
+});
+
+document.getElementById('start').onclick=function(){ this.style.display='none'; go(q.get('start')||'intro1',q.get('start')==='intro2'?{flow:1,autostart:1}:{flow:1}); };
+if(q.get('dev')){ document.getElementById('dev').style.display='block'; }
+document.querySelectorAll('#dev [data-s]').forEach(b=>b.onclick=()=>{
+  document.getElementById('start').style.display='none'; const s=b.dataset.s;
+  if(s==='menu') menu(); else if(s==='hiscore5000') go('hiscore',{flow:1,score:50000});
+  else go(s,s==='intro2'?{flow:1,autostart:1}:{flow:1}); });
+</script></body></html>

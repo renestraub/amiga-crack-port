@@ -1,0 +1,394 @@
+202d8  bsr.w    $558
+202dc  bsr.w    $304
+202e0  bsr.w    $4ca
+202e4  bsr.w    $506
+202e8  bsr.w    $520
+202ec  bsr.w    $558
+202f0  bsr.w    $30c
+202f4  bsr.w    $4ca
+202f8  bsr.w    $506
+202fc  bsr.w    $520
+20300  clr.l    d0
+20302  rts      
+20304  bsr.w    $32a
+20308  bra.w    $310
+2030c  bsr.w    $354
+20310  move.w   #$80, $20018.l
+20318  clr.w    $2001a.l
+2031e  bsr.w    $37e
+20322  bsr.w    $426
+20326  bra.w    $4e8
+2032a  move.l   #$21760, $200b6.l
+20334  move.l   #$217e4, $2015a.l
+2033e  move.l   #$21878, $201fe.l
+20348  move.l   #$21934, $202a2.l
+20352  rts      
+20354  move.l   #$2176c, $200b6.l
+2035e  move.l   #$217f0, $2015a.l
+20368  move.l   #$21888, $201fe.l
+20372  move.l   #$21940, $202a2.l
+2037c  rts      
+2037e  bsr.w    $38e
+20382  moveq    #$3, d0
+20384  bsr.w    $3be
+20388  dbra     d0, $384
+2038c  rts      
+2038e  movea.l  #$200b6, a0
+20394  movea.l  #$200ba, a1
+2039a  movea.l  #$200c2, a2
+203a0  moveq    #$3, d0
+203a2  clr.w    (a2)
+203a4  move.l   (a0), (a1)
+203a6  adda.l   #$a4, a0
+203ac  adda.l   #$a4, a1
+203b2  adda.l   #$a4, a2
+203b8  dbra     d0, $3a2
+203bc  rts      
+203be  bsr.w    $3e4
+203c2  movea.l  $96(a0), a2
+203c6  tst.l    (a2)
+203c8  movea.l  (a2)+, a3
+203ca  bne.w    $3da
+203ce  bsr.w    $37e
+203d2  bsr.w    $426
+203d6  moveq    #$4, d0
+203d8  rts      
+203da  move.l   a3, $9a(a0)
+203de  move.l   a2, $96(a0)
+203e2  rts      
+203e4  move.w   d0, d1
+203e6  dbra     d1, $3f4
+203ea  movea.l  #$20024, a0
+203f0  bra.w    $416
+203f4  dbra     d1, $402
+203f8  movea.l  #$200c8, a0
+203fe  bra.w    $416
+20402  dbra     d1, $410
+20406  movea.l  #$2016c, a0
+2040c  bra.w    $416
+20410  movea.l  #$20210, a0
+20416  rts      
+20418  move.l   #$dff00, d1
+2041e  or.w     d0, d1
+20420  lsl.l    #$4, d1
+20422  movea.l  d1, a0
+20424  rts      
+20426  clr.l    d2
+20428  moveq    #$3, d0
+2042a  bsr.w    $3e4
+2042e  clr.b    $0(a0)
+20432  clr.b    $14(a0)
+20436  clr.b    $28(a0)
+2043a  clr.b    $3c(a0)
+2043e  clr.b    $50(a0)
+20442  clr.w    $e(a0)
+20446  clr.w    $22(a0)
+2044a  clr.w    $36(a0)
+2044e  clr.w    $4a(a0)
+20452  clr.w    $5e(a0)
+20456  clr.w    $34(a0)
+2045a  clr.w    $48(a0)
+2045e  move.w   #$190, $5c(a0)
+20464  move.b   #$1, $1(a0)
+2046a  move.b   #$1, $15(a0)
+20470  clr.b    $29(a0)
+20474  clr.b    $3d(a0)
+20478  clr.b    $51(a0)
+2047c  lea.l    $64(a0), a1
+20480  move.l   a1, $10(a0)
+20484  lea.l    $66(a0), a1
+20488  move.l   a1, $24(a0)
+2048c  lea.l    $82(a0), a1
+20490  move.l   a1, $38(a0)
+20494  lea.l    $c(a0), a1
+20498  move.l   a1, $4c(a0)
+2049c  lea.l    $20(a0), a1
+204a0  move.l   a1, $60(a0)
+204a4  clr.b    $84(a0)
+204a8  bsr.w    $a10
+204ac  clr.b    $78(a0)
+204b0  move.l   a0, $a0(a0)
+204b4  move.b   d0, $80(a0)
+204b8  movea.l  a0, a2
+204ba  bsr.w    $418
+204be  move.l   a0, $7c(a2)
+204c2  movea.l  a2, a0
+204c4  dbra     d0, $42a
+204c8  rts      
+204ca  move.l   $6c.l, $2001c.l
+204d4  move.l   #$20562, $6c.l
+204de  move.w   #$c020, $dff09a.l
+204e6  rts      
+204e8  move.l   $70.l, $20020.l
+204f2  move.l   #$2085e, $70.l
+204fc  move.w   #$c780, $dff09a.l
+20504  rts      
+20506  btst.b   #$6, $bfe001.l
+2050e  bne.w    $506
+20512  btst.b   #$6, $bfe001.l
+2051a  beq.w    $512
+2051e  rts      
+20520  move.w   #$1, $2001a.l
+20528  tst.w    $2001a.l
+2052e  bne.w    $528
+20532  move.l   $2001c.l, $6c.l
+2053c  move.w   #$780, $dff09a.l
+20544  move.l   $20020.l, $70.l
+2054e  move.w   #$f, $dff096.l
+20556  rts      
+20558  move.w   #$780, $dff09a.l
+20560  rts      
+20562  movem.l  d0-d7/a0-a6, -(a7)
+20566  bsr.w    $590
+2056a  movem.l  (a7)+, d0-d7/a0-a6
+2056e  move.l   $2001c.l, -(a7)
+20574  tst.w    $2001a.l
+2057a  beq.w    $58e
+2057e  subq.w   #$1, $20018.l
+20584  bne.w    $58e
+20588  clr.w    $2001a.l
+2058e  rts      
+20590  bsr.w    $5a0
+20594  bsr.w    $6d2
+20598  bsr.w    $750
+2059c  bra.w    $7c6
+205a0  moveq    #$3, d0
+205a2  bsr.w    $3e4
+205a6  tst.w    $9e(a0)
+205aa  beq.w    $5b8
+205ae  subq.w   #$1, $9e(a0)
+205b2  dbra     d0, $5a2
+205b6  rts      
+205b8  movea.l  $9a(a0), a1
+205bc  move.w   (a1)+, d1
+205be  tst.w    d1
+205c0  bne.w    $5d4
+205c4  bsr.w    $3be
+205c8  cmpi.w   #$4, d0
+205cc  beq.w    $5a0
+205d0  bra.w    $5b8
+205d4  cmpi.w   #$1, d1
+205d8  beq.w    $610
+205dc  cmpi.w   #$2, d1
+205e0  beq.w    $618
+205e4  cmpi.w   #$4, d1
+205e8  beq.w    $63c
+205ec  cmpi.w   #$5, d1
+205f0  beq.w    $6b6
+205f4  cmpi.w   #$3, d1
+205f8  beq.w    $67a
+205fc  move.w   d1, d2
+205fe  andi.w   #$ff80, d2
+20602  bne.w    $6c2
+20606  addq.w   #$1, $180.l
+2060c  bra.w    $606
+20610  clr.b    $85(a0)
+20614  bra.w    $61e
+20618  move.b   #$1, $85(a0)
+2061e  move.b   #$1, $84(a0)
+20624  move.l   (a1), $86(a0)
+20628  move.l   (a1)+, $8c(a0)
+2062c  move.w   (a1)+, $8a(a0)
+20630  clr.w    $90(a0)
+20634  bsr.w    $730
+20638  bra.w    $5bc
+2063c  movea.l  (a1)+, a2
+2063e  movem.l  d0/a0-a1, -(a7)
+20642  jsr      (a2)
+20644  movem.l  (a7)+, d0/a0-a1
+20648  movea.l  $68(a0), a4
+2064c  cmpa.l   $6c(a0), a4
+20650  beq.w    $670
+20654  move.l   a4, $6c(a0)
+20658  tst.b    $7a(a0)
+2065c  beq.w    $66a
+20660  move.b   #$80, $78(a0)
+20666  bra.w    $670
+2066a  move.b   #$1, $78(a0)
+20670  move.b   $79(a0), $7a(a0)
+20676  bra.w    $5bc
+2067a  movem.l  d0/a0, -(a7)
+2067e  clr.w    d0
+20680  move.b   (a1)+, d0
+20682  bsr.w    $3e4
+20686  move.b   #$1, $78(a0)
+2068c  movea.l  a0, a2
+2068e  move.b   (a1)+, d0
+20690  clr.w    d2
+20692  bset.b   d0, d2
+20694  move.w   d2, $dff096.l
+2069a  move.b   d0, $80(a2)
+2069e  bsr.w    $418
+206a2  move.l   a0, $7c(a2)
+206a6  bsr.w    $3e4
+206aa  move.l   a2, $a0(a0)
+206ae  movem.l  (a7)+, d0/a0
+206b2  bra.w    $5bc
+206b6  move.w   (a1)+, $9e(a0)
+206ba  move.l   a1, $9a(a0)
+206be  bra.w    $5a6
+206c2  move.w   d1, $5c(a0)
+206c6  clr.b    $84(a0)
+206ca  bsr.w    $730
+206ce  bra.w    $5bc
+206d2  moveq    #$3, d0
+206d4  bsr.w    $3e4
+206d8  tst.b    $84(a0)
+206dc  bne.w    $6e6
+206e0  dbra     d0, $6d4
+206e4  rts      
+206e6  tst.w    $90(a0)
+206ea  beq.w    $6f6
+206ee  subq.w   #$1, $90(a0)
+206f2  bra.w    $6e0
+206f6  movea.l  $8c(a0), a1
+206fa  tst.w    (a1)
+206fc  bne.w    $70a
+20700  move.l   $86(a0), $8c(a0)
+20706  bra.w    $6f6
+2070a  move.w   (a1)+, d4
+2070c  mulu.w   $8a(a0), d4
+20710  divu.w   #$1ac, d4
+20714  move.w   d4, $5c(a0)
+20718  move.w   (a1)+, $90(a0)
+2071c  move.l   a1, $8c(a0)
+20720  tst.b    $85(a0)
+20724  beq.w    $6ee
+20728  bsr.w    $730
+2072c  bra.w    $6ee
+20730  clr.w    $2(a0)
+20734  clr.w    $16(a0)
+20738  tst.b    $79(a0)
+2073c  bne.w    $748
+20740  move.b   #$1, $78(a0)
+20746  rts      
+20748  move.b   #$80, $78(a0)
+2074e  rts      
+20750  moveq    #$3, d0
+20752  bsr.w    $3e4
+20756  adda.l   #$50, a0
+2075c  moveq    #$4, d1
+2075e  tst.b    $0(a0)
+20762  bne.w    $784
+20766  move.w   $e(a0), d2
+2076a  add.w    $c(a0), d2
+2076e  movea.l  $10(a0), a2
+20772  move.w   d2, (a2)
+20774  suba.l   #$14, a0
+2077a  dbra     d1, $75e
+2077e  dbra     d0, $752
+20782  rts      
+20784  cmpi.w   #$1000, $2(a0)
+2078a  blt.w    $79c
+2078e  tst.b    $1(a0)
+20792  bne.w    $766
+20796  subi.w   #$1000, $2(a0)
+2079c  clr.l    d3
+2079e  move.w   $2(a0), d3
+207a2  lsr.w    #$4, d3
+207a4  movea.l  $4(a0), a2
+207a8  move.b   (a2, d3.l), d2
+207ac  ext.w    d2
+207ae  muls.w   $a(a0), d2
+207b2  divs.w   #$80, d2
+207b6  move.w   d2, $e(a0)
+207ba  move.w   $8(a0), d2
+207be  add.w    d2, $2(a0)
+207c2  bra.w    $766
+207c6  moveq    #$3, d0
+207c8  bsr.w    $3e4
+207cc  movea.l  $7c(a0), a2
+207d0  clr.w    d3
+207d2  move.b   $80(a0), d3
+207d6  tst.b    $78(a0)
+207da  beq.w    $834
+207de  bmi.w    $802
+207e2  move.b   #$80, $78(a0)
+207e8  clr.w    d2
+207ea  bset.b   d3, d2
+207ec  move.w   d2, $dff096.l
+207f2  lsl.w    #$7, d2
+207f4  move.w   d2, $dff09a.l
+207fa  clr.w    $a8(a2)
+207fe  bra.w    $858
+20802  clr.b    $78(a0)
+20806  clr.w    d2
+20808  bset.b   d3, d2
+2080a  move.w   #$8000, $a4(a2)
+20810  lsl.w    #$7, d2
+20812  move.w   d2, $dff09c.l
+20818  ori.w    #$8000, d2
+2081c  move.w   d2, $dff09a.l
+20822  move.w   $70(a0), $a4(a2)
+20828  move.l   $68(a0), $a0(a2)
+2082e  move.w   $66(a0), $a6(a2)
+20834  move.w   #$8000, d2
+20838  bset.b   d3, d2
+2083a  move.w   d2, $dff096.l
+20840  move.w   $64(a0), d4
+20844  mulu.w   $20018.l, d4
+2084a  divu.w   #$80, d4
+2084e  move.w   d4, $a8(a2)
+20852  move.w   $66(a0), $a6(a2)
+20858  dbra     d0, $7c8
+2085c  rts      
+2085e  movem.l  d2/a2, -(a7)
+20862  bsr.w    $86c
+20866  movem.l  (a7)+, d2/a2
+2086a  rte      
+2086c  move.w   $dff01e.l, d2
+20872  btst.b   #$7, d2
+20876  bne.w    $894
+2087a  btst.b   #$8, d2
+2087e  bne.w    $8bc
+20882  btst.b   #$9, d2
+20886  bne.w    $8e4
+2088a  btst.b   #$a, d2
+2088e  bne.w    $90c
+20892  rts      
+20894  movea.l  $200c4.l, a2
+2089a  move.w   $76(a2), $dff0a4.l
+208a2  move.l   $72(a2), $dff0a0.l
+208aa  move.w   #$80, $dff09c.l
+208b2  move.w   #$80, $dff09a.l
+208ba  rts      
+208bc  movea.l  $20168.l, a2
+208c2  move.w   $76(a2), $dff0b4.l
+208ca  move.l   $72(a2), $dff0b0.l
+208d2  move.w   #$100, $dff09c.l
+208da  move.w   #$100, $dff09a.l
+208e2  rts      
+208e4  movea.l  $2020c.l, a2
+208ea  move.w   $76(a2), $dff0c4.l
+208f2  move.l   $72(a2), $dff0c0.l
+208fa  move.w   #$200, $dff09c.l
+20902  move.w   #$200, $dff09a.l
+2090a  rts      
+2090c  movea.l  $202b0.l, a2
+20912  move.w   $76(a2), $dff0d4.l
+2091a  move.l   $72(a2), $dff0d0.l
+20922  move.w   #$400, $dff09c.l
+2092a  move.w   #$400, $dff09a.l
+20932  rts      
+20934  ori.b    #$2, d4
+20938  eori.b   #$5, (a0)
+2093c  dc.w     $ffff
+2093e  ori.b    #$ac, d0
+20942  dc.w $0008
+20944  dc.w $00f0
+20946  ori.b    #$d6, d4
+2094a  ori.b    #$68, d4
+2094e  dc.w $0008
+20950  bchg.b   d0, d0
+20952  ori.b    #$1d, d4
+20956  ori.b    #$0, d4
+2095a  clr.b    $0(a0)
+2095e  clr.b    $14(a0)
+20962  clr.b    $3c(a0)
+20966  clr.b    $50(a0)
+2096a  clr.w    $e(a0)
+2096e  clr.w    $22(a0)
+20972  clr.w    $4a(a0)
+20976  clr.w    $5e(a0)
+2097a  clr.w    $a(a0)
+2097e  clr.w    $1e(a0)

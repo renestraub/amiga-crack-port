@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Build web/game/game_demo.html from assets/game/screens/frame_data.json + frame_index.png (run `DUMP=1 render_game.py` first)."""
+import os, json, base64, re, io
+import numpy as np
+from PIL import Image
+root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+s=f'{root}/assets/game/screens'
+t=open(f'{root}/tools/game_anim_template.html').read()
+# drop data from the Back sheet (MakeBlitz): 5 planes x 8000 bytes, 40 bytes per row
+B=open(f'{root}/Gfx/Back','rb').read()
+def W(plane,row,byte): o=plane*8000+row*40+byte; return (B[o]<<8)|B[o+1]
+drop={'mR':[W(0,43+r,2) for r in range(15)],'mL':[W(0,43+r,0) for r in range(14)],
+      'tR':[[W(p,131+r,38) for r in range(47)] for p in range(5)],
+      'tL':[[W(p,131+r,36) for r in range(47)] for p in range(5)]}
+t=t.replace('__DROP__',json.dumps(drop))
+# paddles (DrawSchlaeger): 6 sizes, 48x8 cells; colour 5 planes at y=26, mask (plane 0) at y=34, shadow (plane 0) at y=16
+def px(plane,y,x): return (B[plane*8000+y*40+x//8]>>(7-x%8))&1
+pad={'col':[],'mask':[],'shadow':[]}
+for sz in range(6):
+    pad['col'].append([sum(px(p,26+r,48*sz+c)<<p for p in range(5)) for r in range(8) for c in range(48)])
+    pad['mask'].append([px(0,34+r,48*sz+c) for r in range(8) for c in range(48)])
+    pad['shadow'].append([px(0,16+r,48*sz+c) for r in range(8) for c in range(48)])
+t=t.replace('__PAD__',json.dumps(pad))
+# life icon (DrawLive: colour at (160,0), mask plane 0 at (176,0), 16x8) and explosion frames (Explosion: 48x16, mask 72 rows below)
+src=open(f'{root}/src/game.s',encoding='latin-1').read().split('\n')
+i0=next(i for i,l in enumerate(src) if l.startswith('expltable:'))
+offs=[]
+for l in src[i0:]:
+    if not l.strip() or l.startswith('tabelle'): break
+    offs+=[int(v) for v in re.findall(r'\d+',l.split('dc.w')[1])]
+offs=offs[:18]
+icon={'col':[sum(px(p,r,160+c)<<p for p in range(5)) for r in range(8) for c in range(16)],'mask':[px(0,r,176+c) for r in range(8) for c in range(16)]}
+expl=[]
+for o in offs:
+    y,x=o//40,(o%40)*8
+    expl.append({'col':[sum(px(p,y+r,x+c)<<p for p in range(5)) for r in range(16) for c in range(48)],'mask':[px(0,y+72+r,x+c) for r in range(16) for c in range(48)]})
+t=t.replace('__ICON__',json.dumps(icon)).replace('__EXPL__',json.dumps(expl))
+# brick hit animation (DrawFlash): 16x8 frame d0 = Back sheet byte offset 22+2*d0 (row stride 40): d0 2..8 = y0 x=208..304 (multi-hit brick), d0 150..156 = y8 x=16..112 (indestructible brick)
+def flash_frame(d0):
+    o=22+2*d0; y,xb=o//40,o%40
+    return [sum(px(p,y+r,xb*8+c)<<p for p in range(5)) for r in range(8) for c in range(16)]
+t=t.replace('__FLASH__',json.dumps({'a':[flash_frame(d) for d in range(2,9)],'b':[flash_frame(d) for d in range(150,157)]}))
+t=t.replace('__FONT__',json.dumps(list(open(f'{root}/assets/game/menu/font.bin','rb').read())))
+
+# --- stage files A..O (32 levels x 190 bytes + 64): A-E and H-O from the ADF, F/G from the folder (see PROJECT_STATE)
+A=f'{root}/adf_extract/Crack'
+stages={}
+for L in 'ABCDEFGHIJKLMNO':
+    fn=f'{root}/Stages/Stage_{L}' if L in 'FG' else f'{A}/Stage_{L}.raw'
+    stages[L]=base64.b64encode(open(fn,'rb').read()).decode()
+t=t.replace('__STAGES__',json.dumps(stages))
+# --- background pictures BackPic1..8 (CopyPic of game.s): one gray PNG 208 x (8*194), value = colour index, + 32-colour palette each
+pals=[]; rows=[]
+for n in range(1,9):
+    bp=bytearray(open(f'{A}/BackPic{n}.dec','rb').read())
+    for p_ in range(5):
+        for r in (1,2):
+            o=p_*5044+r*26+2; bp[o:o+22]=bytes(22)          # CopyPic: clear 11 words in rows 1 and 2
+    for p_ in range(5):
+        for r in range(194): bp[p_*5044+r*26+2]&=0b10011111  # and.b #%10011111 on byte 2 of every row
+    pals.append([int.from_bytes(bp[25220+2*i:25222+2*i],'big') for i in range(32)])
+    planes=[np.unpackbits(np.frombuffer(bytes(bp[p_*5044:(p_+1)*5044]),np.uint8)).reshape(194,208) for p_ in range(5)]
+    rows.append(sum(planes[p_].astype(np.uint8)<<p_ for p_ in range(5)))
+bio=io.BytesIO(); Image.fromarray(np.vstack(rows),'L').save(bio,'PNG',optimize=True)
+t=t.replace('__PICS__',json.dumps({'pals':pals,'png':'data:image/png;base64,'+base64.b64encode(bio.getvalue()).decode()}))
+t=t.replace('__HISC__',json.dumps(json.load(open(f'{root}/assets/game/hiscore/hiscore_data.json'))['entries']))
+t=t.replace('__DATA__',open(f'{s}/frame_data.json').read())
+t=t.replace('__PIC__','data:image/png;base64,'+base64.b64encode(open(f'{s}/frame_index.png','rb').read()).decode())
+os.makedirs(f'{root}/web/game',exist_ok=True); open(f'{root}/web/game/game_demo.html','w').write(t); print(len(t))

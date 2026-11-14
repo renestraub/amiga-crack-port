@@ -1,0 +1,31 @@
+# Intro2 credits scroller (18 chars/line, blitted through oval mask 'Maske' 144x20)
+# '-1,N' in source = end of line, hold N frames (40 = 0.8 s @50Hz, 80 = 1.6 s); blank 18-space lines = gap
+  A PROGRAM BY    
+LINEL SWITZERLAND 
+(gap)
+   PROGRAMMING:   
+     R.STRAUB     
+    CH.HALLER     
+    CH.WEBER      
+(gap)
+     GRAPHIC:     
+   O.PETERMANN    
+    M.GRIMMER     
+    R.STRAUB      
+(gap)
+      MUSIC:      
+   H.MELCHER      
+(gap)
+      SOUND:      
+   W.TRUMLER      
+(gap)
+     CONCEPT:     
+    R.STRAUB      
+    M.GRIMMER     
+(gap)
+     LEVELS:      
+   RETO STRAUB    
+   RENE STRAUB    
+(gap)
+    STARRING:     
+  HERBIE STONE    (hold 80)

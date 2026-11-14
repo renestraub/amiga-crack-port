@@ -1,1 +1,34 @@
+# Old disk backups (keep on disk, don't commit)
+_backup/
+
+# Amiga Kickstart ROMs (copyrighted, don't publish)
+Kickstarts/
+
+# macOS
 .DS_Store
+._*
+.AppleDouble
+.Spotlight-V100
+.Trashes
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+*~
+
+# Temporary / scratch output
+tmp/
+*.tmp
+*.log
+node_modules/
+
+# Test runs (Playwright etc.)
+test-results/
+playwright-report/
