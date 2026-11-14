@@ -43,7 +43,7 @@
 <div class="note">Timeline (50 Hz frames): 30 fade-in of the “L” · 331 main loop (stars, bobs) · 10 “PRESENTS” fade · 100 delay · up to 250 wait / mouse · 25 fade-out ≈ 15 s.</div>
 <script>
 "use strict";
-const D = /*DATA*/null;
+const D = ASSET.tables;
 const W = 356, H = 284;          // visible frame (4x screenshot = 1422x1136)
 const PX = 154, PY = 30;          // frame (0,0) = page pixel (154, -30)
 const PAGE_W = 512, PAGE_H = 232; // bitmap 512 x 230 (+2 spare lines for the wrapped bobs)
@@ -65,7 +65,7 @@ function resetPalette(){
 const rgb = v => [((v >> 8) & 15) * 17, ((v >> 4) & 15) * 17, (v & 15) * 17];
 
 // ---------- decode index images ----------
-function loadIdx(b64){
+function loadIdx(url){
   return new Promise(res => {
     const im = new Image();
     im.onload = () => {
@@ -76,7 +76,7 @@ function loadIdx(b64){
       for (let i = 0; i < idx.length; i++){ idx[i] = d[i*4]; mask[i] = d[i*4+3] > 127 ? 1 : 0; }
       res({w: im.width, h: im.height, idx, mask});
     };
-    im.src = 'data:image/png;base64,' + b64;
+    im.src = url;
   });
 }
 
@@ -264,7 +264,7 @@ cv.addEventListener('pointerdown', () => { if(FLOW && phase!=='done'){ phase='do
 addEventListener('pointerup', () => { pressed = false; });
 document.getElementById('restart').onclick = reset;
 
-Promise.all([loadIdx(D.page), loadIdx(D.herby), loadIdx(D.logo)]).then(([p, h, l]) => {
+Promise.all([loadIdx(ASSET.page), loadIdx(ASSET.herby), loadIdx(ASSET.logo)]).then(([p, h, l]) => {
   page = {idx: new Uint8Array(PAGE_W * PAGE_H)};
   for (let y = 0; y < 230; y++) for (let x = 0; x < 512; x++) page.idx[y * PAGE_W + x] = p.idx[y * 512 + x];
   herbySheet = h; logoSheet = l;

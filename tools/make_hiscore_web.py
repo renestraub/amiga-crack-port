@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Build web/hiscore/index.html (run render_hiscore.py first).
 Embeds: HiPic index PNG + palette/copper data, HiBobs frames 0..22 (Herby), AnimSeq/AnimCoord tables parsed from src/game.s."""
-import os, re, json, base64
+import os, sys, re, json
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from webassets import Page
 root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 s=f'{root}/assets/game/hiscore'
 t=open(f'{root}/tools/hiscore_template.html').read()
@@ -34,9 +36,9 @@ def coords(v):
 c1,c3=coords(table('AnimCoord1')),coords(table('AnimCoord3'))
 SEQ=dict(seq1=seq1,seq2=seq2,seq3=seq3,coord1=c1,coord3=c3)
 bobs=open(f'{root}/adf_extract/Crack/HiBobs.dec','rb').read()[:23*3456]
-t=t.replace('__DATA__',open(f'{s}/hiscore_data.json').read())
-t=t.replace('__SEQ__',json.dumps(SEQ))
-t=t.replace('__BOBS__',base64.b64encode(bobs).decode())
-t=t.replace('__PIC__','data:image/png;base64,'+base64.b64encode(open(f'{s}/hi_index.png','rb').read()).decode())
-os.makedirs(f'{root}/web/hiscore',exist_ok=True); open(f'{root}/web/hiscore/index.html','w').write(t)
-print(len(t),{k:(len(v)) for k,v in SEQ.items()}, c1, c3[:2], c3[-2:], seq1[-3:], seq2[-3:], seq3[-3:])
+P=Page(f'{root}/web/hiscore')
+P.json('hiscore_data',None,'hiscore_data.json',raw=open(f'{s}/hiscore_data.json').read())
+P.json('anim_tables',SEQ,'anim_tables.json')
+P.bin('bobs',bobs,'HiBobs_0-22.bin')
+P.png('pic',open(f'{s}/hi_index.png','rb').read(),'hi_index.png')
+print(P.write(t),{k:(len(v)) for k,v in SEQ.items()}, c1, c3[:2], c3[-2:], seq1[-3:], seq2[-3:], seq3[-3:])

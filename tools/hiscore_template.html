@@ -13,14 +13,14 @@ canvas{width:100%;height:100%;image-rendering:pixelated;display:block;cursor:non
 <div id="info"></div>
 <div id="ctl">new high score: score <input id="sc" type="number" value="12340" step="10"> <button id="go">enter</button> rank <button data-r="1">1</button><button data-r="10">10</button><button data-r="50">50</button><button data-r="99">99</button></div>
 <script>
-const D=__DATA__;
+const D=ASSET.hiscore_data;
 // the list is kept between games (SaveHiScore): localStorage 'crack.hiscore.v1' = 100 x [name, score]; written when a name was entered inside the game flow
 const HI_KEY='crack.hiscore.v1';
 try{ const s=JSON.parse(localStorage.getItem(HI_KEY)||'null'); if(Array.isArray(s)&&s.length===100&&s.every(e=>Array.isArray(e)&&e.length===2&&typeof e[0]==='string'&&isFinite(e[1]))) D.entries=s; }catch(e){}
 function saveHi(){ D.entries=entries.map(e=>e.slice()); if(window.parent===window) return; try{ localStorage.setItem(HI_KEY,JSON.stringify(D.entries)); }catch(e){} }
-const BOBS=Uint8Array.from(atob('__BOBS__'),c=>c.charCodeAt(0));   // HiBobs frames 0..22: 5 planes + mask, 64x72 px, 576 bytes per plane
-const SEQ=__SEQ__;                                                   // AnimSeq1/2/3, AnimCoord1/3 from game.s
-const PIC="__PIC__";                       // gray PNG: value = colour index 0..31 of HiPic
+const BOBS=ASSET.bobs;   // HiBobs frames 0..22: 5 planes + mask, 64x72 px, 576 bytes per plane
+const SEQ=ASSET.anim_tables;                                                   // AnimSeq1/2/3, AnimCoord1/3 from game.s
+const PIC=ASSET.pic;                       // gray PNG: value = colour index 0..31 of HiPic
 const cv=document.getElementById('c'),ctx=cv.getContext('2d'),img=ctx.createImageData(320,200);
 const FONT=D.font, MASK=D.mask;
 let base0=null, base=null, cur=new Uint8Array(64000);

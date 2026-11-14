@@ -11,14 +11,14 @@ canvas{cursor:none;width:100%;height:100%;image-rendering:pixelated;display:bloc
 <div id="wrap"><canvas id="c" width="320" height="200"></canvas></div>
 <div id="panel"><div id="keys"></div><div id="info"></div></div>
 <script>
-const D=__DATA__;
-const DROP=__DROP__;
-const PAD=__PAD__;
-const HISC_DEFAULT=__HISC__;   // default hall of fame (name, score/10) = Datas/Hiscore
-const ICON=__ICON__, EXPL=__EXPL__, FLASHT=__FLASH__;   // FLASHT: brick hit animation frames (Back sheet)
-const STAGES=__STAGES__, PICS=__PICS__;   // stage files A..O (base64, 32 levels x 190 bytes) and BackPic1..8 (palette + index image)
-const FONT=__FONT__;   // 'Font' of game.s: 10 bytes per character from ' '
-const PIC="__PIC__";            // gray PNG: value = colour index 0..31 (+32 = half bright shadow, EHB)
+const D=ASSET.frame_data;
+const DROP=ASSET.drop;
+const PAD=ASSET.paddle;
+const HISC_DEFAULT=ASSET.hiscore_default;   // default hall of fame (name, score/10) = Datas/Hiscore
+const ICON=ASSET.icon, EXPL=ASSET.explosion, FLASHT=ASSET.flash;   // FLASHT: brick hit animation frames (Back sheet)
+const STAGES=ASSET.stages, PICS={pals:ASSET.backpic_palettes, png:ASSET.backpics};   // stage files A..O (raw, 32 levels x 190 bytes) and BackPic1..8 (palette + index image)
+const FONT=Array.from(ASSET.font);   // 'Font' of game.s: 10 bytes per character from ' '
+const PIC=ASSET.frame_index;            // gray PNG: value = colour index 0..31 (+32 = half bright shadow, EHB)
 const cv=document.getElementById('c'),ctx=cv.getContext('2d'),img=ctx.createImageData(320,200);
 function flowSend(m){ try{ if(window.parent!==window) window.parent.postMessage(m,'*'); }catch(e){} }
 let idx=null,base=null,lcnt=0,level=0,curD0=0,size=4,mousX=60,rawX=60,mode='abs',out='',frame=0,paused=false,gamePaused=false,padX=60,lives=2,phase='play',ext=0,exCnt=0,gx=120,expK=0,explX=0,goWait=0,fadeN=0,c1cnt=0,c2cnt=0,cheat=false,cleared=false,slideDir=0,slideX=0,slideK=0,skipMsg='';
@@ -41,7 +41,7 @@ const _q=new URLSearchParams(location.search);
 const START_STAGE=/^[A-O]$/.test(_q.get('stage')||'')?_q.get('stage'):'A', START_LEVEL=Math.min(32,Math.max(1,+_q.get('level')||1)), START_PIC=Math.min(8,Math.max(1,+_q.get('pic')||1));
 if(_q.get('px')!==null&&isFinite(+_q.get('px'))){ const r0=cv.getBoundingClientRect(); gx=(+_q.get('px')-r0.left)/r0.width*320; }   // pointer position handed over from the menu (clientX)
 let stageL=START_STAGE, levelNo=START_LEVEL, picNo=START_PIC, INIT=D.init.slice(), frameBase=null, picIdx=null;
-const STAGE_BYTES={}; for(const L in STAGES){ const s=atob(STAGES[L]); STAGE_BYTES[L]=Uint8Array.from(s,c=>c.charCodeAt(0)); }
+const STAGE_BYTES=STAGES;   // stage files A..O as Uint8Array
 function loadLevel(){
   const lv=STAGE_BYTES[stageL].subarray((levelNo-1)*190,levelNo*190);
   Z.fill(0); lv.forEach((v,i)=>{Z[i]=v;});
@@ -71,6 +71,23 @@ function flashStep(){
 // LoadBackPic = next picture (piccounter 1..8 wrap; every 3rd level change with the coconut game on plays the coconut game instead and keeps the picture), then BuildLevel, WaitStart and the Hell fade-in.
 const COCONUT=_q.get('coconut')!=='0';
 if(_q.get('cheat')==='1') cheat=true;           // name 'AMIGA 88' in the hall of fame sets Cheat=1 (stays on for the session)
+// ---- sound effects (SoundOn* of game.s): Paula channels 0..3 (0,3 = left, 1,2 = right); every effect is cut after its SoundcNT frames by the interrupt (Soundi), a new one on the same channel restarts it.
+// SoundOn = BallStein (ch0, 4 frames: brick destroyed), SoundOn2 = BallHolz (ch1, 2 frames: wall / hard brick), SoundOn3 = BallStock (ch0, 4 frames: paddle), Explosion = StockZerfall (ch0+ch1, 16 frames). ?sound=0 = off, ?pan=0 = mono (default 1 = hard stereo like Paula), key S toggles
+function wavParse(u){ // 8 bit PCM WAV -> {rate, data}
+  const dv=new DataView(u.buffer,u.byteOffset,u.byteLength); let p=12, rate=0;
+  while(p+8<=u.length){ const id=String.fromCharCode(u[p],u[p+1],u[p+2],u[p+3]), n=dv.getUint32(p+4,true); if(id==='fmt ') rate=dv.getUint32(p+12,true); if(id==='data') return {rate,data:u.subarray(p+8,p+8+n)}; p+=8+n+(n&1); }
+  throw new Error('bad WAV'); }
+const SND=ASSET.sound;   // BallStein, BallHolz, BallStock, StockZerfall (WAV files)
+let actx=null, sbuf={}, chanSrc=[null,null,null,null], soundOn=_q.get('sound')!=='0'; const PANK=_q.get('pan')!==null?+_q.get('pan'):1, PANCH=[-1,1,1,-1];
+function audioInit(){ if(actx) return; try{ actx=new (window.AudioContext||window.webkitAudioContext)(); for(const n in SND){ const w=wavParse(SND[n]), d=w.data, b=actx.createBuffer(1,d.length,w.rate), c=b.getChannelData(0); for(let i=0;i<d.length;i++) c[i]=(d[i]-128)/128; sbuf[n]=b; } }catch(e){ actx=null; } }
+function sfx(name,frames,chan){
+  if(!soundOn) return; audioInit(); if(!actx) return; if(actx.state==='suspended') actx.resume();
+  try{ if(chanSrc[chan]) chanSrc[chan].stop(); }catch(e){}
+  const s=actx.createBufferSource(); s.buffer=sbuf[name]; const pn=actx.createStereoPanner(); pn.pan.value=PANCH[chan]*PANK; s.connect(pn); pn.connect(actx.destination);
+  s.start(); s.stop(actx.currentTime+frames*0.02+0.01); chanSrc[chan]=s;
+}
+const soundBrick=()=>sfx('BallStein',4,0), soundHold=()=>sfx('BallHolz',2,1), soundPaddle=()=>sfx('BallStock',4,0), soundExplosion=()=>{ sfx('StockZerfall',16,0); sfx('StockZerfall',16,1); };
+['mousedown','keydown'].forEach(n=>document.addEventListener(n,()=>{ if(actx&&actx.state==='suspended') actx.resume(); }));
 // ---- demo mode (game.s: Demo=1, Auto=1): started from the menu after MenuCnt ran out (?demo=1&level=HiStufe). Lives=0 (one ball), the paddle follows the ball sprite (MouseHandler: MousX = 2*x-162),
 // the ball is launched after DemoRnd (0..63) frames, no extra lives, no hall of fame; a mouse button / ESC ends it (Exit). The power tower is drained by the main loop: PowerSoll +1 every 10th frame.
 const DEMO=_q.get('demo')==='1';
@@ -167,8 +184,8 @@ function checkBlock(d5,d6,d4){   // CheckBlock: probe point (d5,d6), d4 = direct
   else if(tt>=9&&tt<=17){ begin(col,row,tt); destroy=true; }
   else if(tt===7){ const v=(cell-32)&255; Z[ci]=v; if(v===7) destroy=true; else notdel=true; }
   else destroy=true;
-  if(destroy){ Z[ci]=0; score+=5; bricksDirty=true; if(!smash){ d4=s8(-d4); changed=1; Y+=1; } }   // addq #1,y
-  else if(notdel){ d4=s8(-d4); changed=1; FL[ci-14]=(tt===8)?149:1; }     // flash: Flashlist[col+row*11] = type 8 ? 149 : 1
+  if(destroy){ Z[ci]=0; score+=5; bricksDirty=true; if(!smash){ d4=s8(-d4); changed=1; Y+=1; soundBrick(); } }   // addq #1,y
+  else if(notdel){ d4=s8(-d4); changed=1; FL[ci-14]=(tt===8)?149:1; soundHold(); }     // flash: Flashlist[col+row*11] = type 8 ? 149 : 1
   return d4;
 }
 function checkBall(){   // checkball: paddle
@@ -178,7 +195,7 @@ function checkBall(){   // checkball: paddle
   if(d1<p) return; if(d1===p) d3=255;                 // exact left edge: dx=-1
   const p2=(p+TAB2[size])&255;
   if(d1>p2) return; if(d1===p2) d3=1;                 // exact right edge: dx=+1
-  d2=217;
+  d2=217; soundPaddle();
   if(hold){ kept=true; waiter=0; }
   else if(dist!==0){
     if(dist>0){ if(d4!==0){ d4=(d4+1)&255; if(!(d4>4)) d4=3; } }                 // paddle moved left
@@ -204,9 +221,9 @@ function ballStep(){   // movespr2 + testit
     else if(ch===3){ if(d1<=150&&(rnd()&1)) d1++; }
     else if(ch===4){ if(d2<=180&&!(rnd()&1)) d2++; }
   }
-  if((d1&255)<=79){ if(neg8(bdx&255)) bdx=s8(-bdx); }   // walls
-  else if((d1&255)>=159){ if(!neg8(bdx&255)) bdx=s8(-bdx); }
-  if(neg8(bdy&255)&&(d2&255)<=53) bdy=s8(-bdy);          // top
+  if((d1&255)<=79){ if(neg8(bdx&255)){ bdx=s8(-bdx); soundHold(); } }   // walls (SoundOn2)
+  else if((d1&255)>=159){ if(!neg8(bdx&255)){ bdx=s8(-bdx); soundHold(); } }
+  if(neg8(bdy&255)&&(d2&255)<=53){ bdy=s8(-bdy); soundHold(); }          // top
   bx=d1&255; by=d2&255;
   if(by>250) lost=true;                                   // checkspry
   checkBall();
@@ -293,7 +310,7 @@ function render(){
   }
   ctx.putImageData(img,0,0);
   document.getElementById('info').textContent='stage '+stageL+'  level '+levelNo+'  BackPic'+picNo+'\nframe '+frame+'  c1cnt='+c1cnt+'  c2cnt='+c2cnt+'  drops '+(level?'FROZEN (bonus 15)':'active')+' d0='+lcnt+'\nsize '+size+'  MousX='+mousX+'  lives='+lives+(DEMO?' DEMO':'')+'  power='+power+'/'+powerSoll+'  '+phase+'  '+out+(cheat?'  CHEAT':'')+(skipMsg?'  -> '+skipMsg:'')+'\nball x='+bx+' y='+by+' dx='+bdx+' dy='+bdy+(kept?'  (on the paddle: click or Enter to launch)':'')+'  score='+score+'  dist='+dist+(cleared?'  LEVEL CLEARED':'')+'\n'+hits+(bonusMsg?'  '+bonusMsg:'');
-  document.getElementById('keys').textContent=['[Space] pause game','[P] freeze all (incl. colour cycle)','[Right] single step','[E] enlarge paddle','[N] normal size','[0-5] paddle size','[L] bonus 15 (drops frozen)','[D] lose a life','[R] restart (new game)','[Enter]/click = launch the ball','[C] cheat mode: '+(cheat?'ON (no game over, Y = previous, X = next level)':'off'),'[M] mouse: '+(mode==='abs'?'absolute':'relative (click = capture)')].join('\n');
+  document.getElementById('keys').textContent=['[Space] pause game','[P] freeze all (incl. colour cycle)','[Right] single step','[E] enlarge paddle','[N] normal size','[0-5] paddle size','[L] bonus 15 (drops frozen)','[D] lose a life','[S] sound effects: '+(soundOn?'ON':'off'),'[R] restart (new game)','[Enter]/click = launch the ball','[C] cheat mode: '+(cheat?'ON (no game over, Y = previous, X = next level)':'off'),'[M] mouse: '+(mode==='abs'?'absolute':'relative (click = capture)')].join('\n');
 }
 // HandleSchlaeger: every 2nd frame 'extend' steps the paddle size: >0 grows (size 4 -> 0), <0 shrinks back (-> 4)
 function handleSchlaeger(){
@@ -301,7 +318,7 @@ function handleSchlaeger(){
   if(ext>0){ size--; if(size<=0){size=0;ext=0;} setRaw(rawX); }
   else if(ext<0){ size++; if(size>=4){size=4;ext=0;} setRaw(rawX); }
 }
-function die(){ if(phase!=='play'||gamePaused)return; power=0; phase='explode'; expK=0; explX=mousX; size=4; ext=0; }   // Explosion: paddle size reset to 4
+function die(){ if(phase!=='play'||gamePaused)return; soundExplosion(); power=0; phase='explode'; expK=0; explX=mousX; size=4; ext=0; }   // Explosion: paddle size reset to 4
 let quitting=false;
 // ESC (raw key $75 -> Exit: EndGame=1, like game over): fade out (Dunk) and back to the main menu
 function quitGame(){ if(quitting||phase==='fade'||phase==='black'||phase==='gameover')return; quitting=true; gamePaused=false; phase='fade'; fadeN=0; }
@@ -341,6 +358,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='e'||e.key==='E'){ext=1;}    // bonus: enlarge paddle
   if(e.key==='n'||e.key==='N'){ext=-1;}   // back to the regular size
   if(e.key==='r'||e.key==='R'){restart();}
+  if(e.key==='s'||e.key==='S'){ soundOn=!soundOn; }   // sound effects on/off
   if(e.key==='p'||e.key==='P'){paused=!paused;}   // debug: freeze everything incl. colour cycle
   if(e.key==='l'||e.key==='L'){level^=1;setRaw(rawX);}
   if(e.key>='0'&&e.key<='5'){size=+e.key;ext=0;setRaw(rawX);}

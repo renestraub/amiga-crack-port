@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Generate web/intro2/index.html (self-contained) from decoded Intro2 assets + tables in src/intro2.S.
 Needs: adf_extract/Crack/{Intro2_Gfx.raw,Intro2_Gfx2.raw,HiBobs.dec}, _backup/loose_files/Maske, assets/sound/music_song{A,B}.mp3 (re-encoded with ffmpeg)."""
-import re,io,base64,json,os,subprocess,sys
+import re,io,json,os,subprocess,sys
+sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__))))
+from webassets import Page
 from PIL import Image
-def b64png(img):
-    b=io.BytesIO(); img.save(b,'PNG',optimize=True); return base64.b64encode(b.getvalue()).decode()
+def png(img):
+    b=io.BytesIO(); img.save(b,'PNG',optimize=True); return b.getvalue()
 src=open('src/intro2.S',encoding='latin-1').read().replace('\r','')
 # ---- tables from the source
 def words(label,nxt):
@@ -80,12 +82,13 @@ os.makedirs('_backup/_tmp',exist_ok=True)
 def mp3(name,br):
     out=f'_backup/_tmp/{name}_web.mp3'
     subprocess.run(['ffmpeg','-loglevel','error','-y','-i',f'assets/sound/{name}.wav','-b:a',br,'-ac','2',out],check=True)
-    return base64.b64encode(open(out,'rb').read()).decode()
+    return open(out,'rb').read()
 audA=mp3('music_songA','96k'); audB=mp3('music_songB','64k')
-data=dict(pal=pal,bg=b64png(bg),stone=b64png(st),bobs=b64png(sheet),mask=list(mk),font=font,text=text,seq=seq,mov=mov,audA=audA,audB=audB)
+P=Page('web/intro2')
+P.png('bg',png(bg),'background.png'); P.png('stone',png(st),'stone.png'); P.png('bobs',png(sheet),'herby_sheet.png')
+P.mp3('musicA',audA,'music_songA.mp3'); P.mp3('musicB',audB,'music_songB.mp3')
+P.json('tables',dict(pal=pal,mask=list(mk),font=font,text=text,seq=seq,mov=mov),'tables.json')
 tpl=open('tools/intro2_template.html',encoding='utf-8').read()
 topaz=[l for l in open('tools/intro1_template.html',encoding='utf-8') if l.startswith('const FONT')][0]
-html=tpl.replace('/*DATA*/null',json.dumps(data)).replace('/*TOPAZ*/',topaz)
-os.makedirs('web/intro2',exist_ok=True)
-open('web/intro2/index.html','w',encoding='utf-8').write(html)
-print('written',len(html)//1024,'KB')
+html=tpl.replace('/*TOPAZ*/',topaz)
+print('written',P.write(html))

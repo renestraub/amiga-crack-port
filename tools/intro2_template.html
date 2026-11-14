@@ -32,13 +32,13 @@
   <span id="hud"></span>
 </div>
 <script>
-const D = /*DATA*/null;
+const D = ASSET.tables;
 /*TOPAZ*/
 const GRAD=['#eeeeee','#ddddee','#ccccee','#bbbbee','#aaaaee','#9999ee','#7777ee','#5555ee','#3333ee'];
 const cv=document.getElementById('c'), ctx=cv.getContext('2d'), tcv=document.getElementById('t'), tctx=tcv.getContext('2d');
 const img32=ctx.createImageData(320,230), buf32=new Uint32Array(img32.data.buffer);
 const VR=208;                         // lores rows visible (display window 56..264), hires text below
-function loadImg(b){return new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src='data:image/png;base64,'+b;});}
+function loadImg(url){return new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src=url;});}
 function pix(im){const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);return x.getImageData(0,0,c.width,c.height);}
 let bgD,stD,bobD;
 const SW=64*25;
@@ -174,8 +174,7 @@ function render(){
 }
 // ---------- audio ----------
 const aA=new Audio(), aB=new Audio(), mute=document.getElementById('mute'), hud=document.getElementById('hud'), hudc=document.getElementById('hudc');
-function mk(b){const bin=atob(b), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return URL.createObjectURL(new Blob([u],{type:'audio/mpeg'}));}
-aA.src=mk(D.audA); aB.src=mk(D.audB); aA.preload=aB.preload='auto';
+aA.src=ASSET.musicA; aB.src=ASSET.musicB; aA.preload=aB.preload='auto';
 function stopAudio(){aA.pause();aB.pause();aA.volume=aB.volume=1;}
 function applyMute(){aA.muted=aB.muted=mute.checked;} mute.onchange=applyMute;
 function audioSeek(){ // after jumps: put the right song at the right position (player ticks start after counter 465, song B after 1050)
@@ -207,7 +206,7 @@ over.onclick=async function(){
 document.getElementById('bRestart').onclick=()=>{reset();initBg();started=true;};
 document.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{started=true;jump(+b.dataset.j);});
 (async()=>{
-  const [a,b,c]=await Promise.all([loadImg(D.bg),loadImg(D.stone),loadImg(D.bobs)]);
+  const [a,b,c]=await Promise.all([loadImg(ASSET.bg),loadImg(ASSET.stone),loadImg(ASSET.bobs)]);
   bgD=pix(a);stD=pix(b);bobD=pix(c); initBg(); reset(); drawText(); requestAnimationFrame(t=>{last=t;loop(t);});
   if(new URLSearchParams(location.search).get('autostart')) over.click();
 })();

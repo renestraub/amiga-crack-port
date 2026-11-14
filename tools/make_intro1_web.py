@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Generate web/intro1/index.html (self-contained) from the decoded Intro1 assets + data tables in src/intro1.S."""
-import sys,os,re,base64,io,json
-sys.path.insert(0,os.path.dirname(__file__))
+import sys,os,re,io,json
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from webassets import Page
 from PIL import Image
-def b64(img):
-    b=io.BytesIO();img.save(b,'PNG',optimize=True);return base64.b64encode(b.getvalue()).decode()
+def png(img):
+    b=io.BytesIO();img.save(b,'PNG',optimize=True);return b.getvalue()
 src=open('src/intro1.S',encoding='latin-1').read().replace('\r','')
 def hexw(s):return [int(x.lstrip('$'),16) for x in re.findall(r'\$[0-9A-Fa-f]+',s)]
 # --- tables from source
@@ -40,9 +41,8 @@ def bob(buf,w,h):
 logo=bob(b[:6600],176,50)
 sheet=Image.new('RGBA',(96*16,72))
 for i in range(16): sheet.paste(bob(b[6600+i*5184:6600+(i+1)*5184],96,72),(i*96,0))
-data=dict(page=b64(page),herby=b64(sheet),logo=b64(logo),o1=o1,c5=c5,stars=star,stern=stern)
 tpl=open('tools/intro1_template.html',encoding='utf-8').read()
-html=tpl.replace('/*DATA*/null',json.dumps(data))
-os.makedirs('web/intro1',exist_ok=True)
-open('web/intro1/index.html','w',encoding='utf-8').write(html)
-print('written',len(html)//1024,'KB')
+P=Page('web/intro1')
+P.png('page',png(page),'page.png'); P.png('herby',png(sheet),'herby_sheet.png'); P.png('logo',png(logo),'logo.png')
+P.json('tables',dict(o1=o1,c5=c5,stars=star,stern=stern),'tables.json')
+print('written',P.write(tpl))
