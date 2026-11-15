@@ -55,7 +55,7 @@ Sprite line = 2 words (A, B), colour = A + 2*B, 16 px wide. Slots (InitCopper): 
 - `bonus_00..10`: falling bonus, 11 frames (`fcounter` 0..10 ping-pong) of a white ring turning edge-on and back.
 - Enemies (flying enemies) come out of the top gate (`DoLoch`), fly along a `Datas/Bahn` path (`Bahnen_tabelle`) and are chosen from `Bahnen_tabelle2` (lists b9/b10 -> sp1..sp8): `blatt` 1-6 (leaf, 20 rows, ping-pong), `crack` 1-29 (the letters C,R,A,C,K turning around, 16 rows, from the game font), `lanze` (spear, 33 rows), `gkugel`, `kugel` (balls), `man` 1-2 (Herby on a liane, 42 rows), `rotate` 1-10 (red ring, Battle mode only). Per-struct values: ytest1/ytest2 (hit window), height, colours, start x/y, animation speed.
 - Note: `Sprites.i` (included at game.s line 8473) is missing in the project; the frame data was recovered from `_backup/disk1/game.S` into `src/Sprites.i`.
-- Check: the R and A frames of `crack` look vertically flipped in the render; not verified against a real screenshot.
+- Checked (René): R and A upside down is correct - the original sprite sheet `_backup/disk3/Sprites` shows CRACK rotating around the horizontal axis, the back side of the coin shows the letters upside down. The frames in `Sprites.i` match.
 
 ## Main menu (`tools/render_menu.py` -> `assets/game/menu/`)
 - Picture: `Gfx/MenuGfx` (crunched, 5 planes 320x256 + 32-colour palette at +$c800). The text of all menu items is part of the picture.

@@ -62,7 +62,8 @@ let lastY=null;
 document.addEventListener('keydown',e=>{
   if(e.key==='ArrowDown'){selPos=(selPos+1)%7;mouseAcc=selPos*ZONE+ZONE/2;}
   if(e.key==='ArrowUp'){selPos=(selPos+6)%7;mouseAcc=selPos*ZONE+ZONE/2;}
-  if(e.key===' '){report('HISC');}                       // SPACE = high score list
+  if(e.key===' '||e.key==='h'||e.key==='H'){report('HISC');}   // SPACE (original) or H = high score list
+  if(e.key==='c'||e.key==='C'){report('COCONUT');}       // not in the original: C = play the coconut game on its own (test / demo)
   if(e.key==='Enter'){press(1);}
 });
 cv.addEventListener('contextmenu',e=>e.preventDefault());

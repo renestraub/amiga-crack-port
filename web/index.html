@@ -15,14 +15,14 @@
 <iframe id="f" allow="autoplay; pointer-lock; fullscreen"></iframe>
 <div id="start"><h1>CRACK</h1><div>click to start<br><small>(sound on - Amiga game by René Straub, 1986/88 - HTML port)</small></div></div>
 <div id="note"></div>
-<div id="dev"><span id="st"></span> &nbsp; jump: <button data-s="intro1">intro 1</button><button data-s="intro2">intro 2</button><button data-s="menu">menu</button><button data-s="game">game</button><button data-s="hiscore">hall of fame</button><button data-s="hiscore5000">hiscore (new 50000)</button></div>
+<div id="dev"><span id="st"></span> &nbsp; jump: <button data-s="intro1">intro 1</button><button data-s="intro2">intro 2</button><button data-s="menu">menu</button><button data-s="game">game</button><button data-s="hiscore">hall of fame</button><button data-s="coconut">coconut</button><button data-s="hiscore5000">hiscore (new 50000)</button></div>
 <script>
 /* Game flow of the Amiga original:  Intro1 -> Intro2 -> Menu -> Game -> (Game over) -> Hall of Fame -> Menu
    Each screen is its own self-contained page (web/<name>/...); they report to this frame with postMessage:
      {intro1:'done'} {intro2:'done'} {menu:'ONE'|'TWO'|'BATTLE'|'EDIT'|'HISC', stage, player2, coconut}
-     {game:'over', score} {hiscore:'open'|'closed'|'noentry'}
+     {game:'over', score} {hiscore:'open'|'closed'|'noentry'} {coconut:'done'|'quit', nuts}   (menu key C = coconut game)
    The flow only keeps the menu choices (stage letter, player 2 device, coconut game on/off) and the last score. */
-const PAGES={intro1:'intro1/index.html',intro2:'intro2/index.html',menu:'menu/index.html',game:'game/game_demo.html',hiscore:'hiscore/index.html'};
+const PAGES={intro1:'intro1/index.html',intro2:'intro2/index.html',menu:'menu/index.html',game:'game/game_demo.html',hiscore:'hiscore/index.html',coconut:'coconut/index.html'};
 const f=document.getElementById('f'), st=document.getElementById('st'), note=document.getElementById('note');
 const q=new URLSearchParams(location.search);
 const opt={stage:'A',player2:'joystick',coconut:true,cheat:false,hiLevel:1,idleNext:'DEMO'};   // hiLevel = HiStufe (best level reached, the demo starts there); idleNext = FromMenu toggle (demo / hall of fame in turns)
@@ -54,12 +54,15 @@ window.addEventListener('message',e=>{
     if(m.idle) opt.idleNext=(m.menu==='DEMO'?'HISC':'DEMO');                          // MenuCnt ran out: FromMenu toggles (demo / hall of fame in turns)
     if(m.menu==='DEMO') go('game',{demo:1,level:opt.hiLevel,stage:opt.stage,coconut:0,flow:1});   // Demo: Auto paddle, starts at HiStufe
     else if(m.menu==='HISC') go('hiscore',m.idle?{flow:1,attract:1}:{flow:1});   // idle: list is closed again after 15 s
+    else if(m.menu==='COCONUT') go('coconut',{flow:1});                                // 'C' in the menu: coconut game on its own
     else if(m.menu==='EDIT') say('Level editor "Construction" is a separate program<br>and not ported yet.',menu);
     else go('game',Object.assign({mode:m.menu,stage:opt.stage,coconut:opt.coconut?1:0,cheat:opt.cheat?1:0,flow:1},(m.px!=null?{px:Math.round(m.px)}:{})));
   }
   else if(m.game==='demoend' && cur==='game'){ if(m.hiLevel>opt.hiLevel) opt.hiLevel=m.hiLevel; menu(); }   // demo over (by itself or by a click): always back to the menu, no hall of fame
   else if(m.game==='over' && cur==='game'){ if(m.hiLevel>opt.hiLevel) opt.hiLevel=m.hiLevel; lastScore=m.score|0; go('hiscore',{flow:1,score:lastScore}); }
   else if(m.game==='quit' && cur==='game') menu();                                   // ESC in the game
+  else if(m.coconut==='done' && cur==='coconut') say('Coconut game over<br>'+(m.nuts|0)+' coconut'+(m.nuts===1?'':'s')+' caught<br><small>(in the game this adds '+((m.nuts|0)*125*10)+' points)</small>',menu);
+  else if(m.coconut==='quit' && cur==='coconut') menu();
   else if(m.hiscore==='cheat') opt.cheat=true;                                      // name AMIGA 88 -> Cheat=1
   else if(m.hiscore==='noentry' && cur==='hiscore') menu();
   else if(m.hiscore==='closed' && cur==='hiscore') menu();

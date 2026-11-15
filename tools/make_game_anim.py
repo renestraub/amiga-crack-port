@@ -49,7 +49,10 @@ P.bin('font',open(f'{root}/assets/game/menu/font.bin','rb').read(),'font.bin')
 A=f'{root}/adf_extract/Crack'
 for L in 'ABCDEFGHIJKLMNO':
     fn=f'{root}/Stages/Stage_{L}' if L in 'FG' else f'{A}/Stage_{L}.raw'
-    P.bin('stages.'+L,open(fn,'rb').read(),f'Stage_{L}.raw','stages')
+    sb=bytearray(open(fn,'rb').read())
+    if L=='A':   # TEST (René 2026-11-14): Stage A level 1 gets one bonus brick of type 11 (enlarge paddle) in the middle (column 5) of the lowest brick row (row 5) and one of type 15 (door to the next level) at column 2; the ADF file itself stays untouched
+        assert sb[14+5*11+5]==3 and all(v==0 for v in sb[14+6*11:14+176]); sb[14+5*11+5]=11; assert sb[14+5*11+2]==3; sb[14+5*11+2]=15; assert sb[14+5*11+8]==3; sb[14+5*11+8]=9   # third test brick (2026-11-15): type 9 = laser at column 8; second test brick: type 15 = bonus 'level' (opens the door to the next/previous level) at column 2
+    P.bin('stages.'+L,bytes(sb),f'Stage_{L}.raw','stages')
 # --- background pictures BackPic1..8 (CopyPic of game.s): one gray PNG 208 x (8*194), value = colour index, + 32-colour palette each
 pals=[]; rows=[]
 for n in range(1,9):
@@ -64,8 +67,17 @@ for n in range(1,9):
     rows.append(sum(planes[p_].astype(np.uint8)<<p_ for p_ in range(5)))
 bio=io.BytesIO(); Image.fromarray(np.vstack(rows),'L').save(bio,'PNG',optimize=True)
 P.json('backpic_palettes',pals); P.png('backpics',bio.getvalue(),'BackPic1-8_index.png')
+# falling bonus sprite (fspr1 of game.s): 11 animation frames, 13 rows each, two words per row (sprite plane A, B: colour = A+2*B -> register 28+colour); frame k starts 60 bytes after frame k-1, frame 0 right after the 4 byte header
+gs=open(f'{root}/src/game.s',encoding='latin-1').read().split('\n'); gi=next(n for n,l in enumerate(gs) if re.match(r'fspr1:',l)); brows=[]
+for l in gs[gi+1:gi+200]:
+    m=re.match(r'\s*dc\.w\s+\$([0-9a-fA-F]+),\$([0-9a-fA-F]+)',l)
+    if m: brows.append((int(m.group(1),16),int(m.group(2),16)))
+    elif re.match(r'\s*(fs\d+:)?\s*$',l): continue
+    else: break
+bframes=[brows[1+15*k:1+15*k+13] for k in range(11)]; assert len(bframes[10])==13
+P.json('bonus',[[list(r) for r in fr] for fr in bframes])
 P.json('hiscore_default',load_jsonc(f'{root}/assets/game/hiscore/hiscore_data.jsonc')['entries'])
-for n in ['BallStein','BallHolz','BallStock','StockZerfall','Harve']:   # SoundFX samples used by the ported events (8 bit unsigned WAV, 19705 Hz = period 180)
+for n in ['BallStein','BallHolz','BallStock','StockZerfall','Harve','Schuss','ScoreSound']:   # SoundFX samples used by the ported events (8 bit unsigned WAV, 19705 Hz = period 180)
     P.bin('sound.'+n,open(f'{root}/assets/game/sound/{n}.wav','rb').read(),f'{n}.wav','sound')
 P.json('frame_data',None,'frame_data.json',raw=open(f'{s}/frame_data.json').read())
 P.png('frame_index',open(f'{s}/frame_index.png','rb').read(),'frame_index.png')

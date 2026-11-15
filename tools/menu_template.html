@@ -4,9 +4,12 @@
 html,body{margin:0;height:100%;background:#000;overflow:hidden}
 #wrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,125vh);aspect-ratio:320/256}
 canvas{width:100%;height:100%;image-rendering:pixelated;display:block}
-#msg{position:fixed;left:8px;bottom:6px;color:#999;font:12px monospace}
+#msg{position:fixed;left:8px;bottom:26px;color:#999;font:12px monospace}
+#keys{position:fixed;left:0;right:0;bottom:6px;text-align:center;color:#777;font:12px monospace}
+#keys b{color:#ccc;font-weight:normal;border:1px solid #555;border-radius:3px;padding:0 4px;margin:0 2px 0 10px}
 </style></head><body>
 <div id="wrap"><canvas id="c" width="320" height="256"></canvas></div>
+<div id="keys"><b>↑ ↓</b>select <b>Enter</b>/click start <b>H</b>/<b>Space</b>high scores <b>C</b>coconut game</div>
 <div id="msg">point at an item and click = start / toggle - arrow keys also work</div>
 <script>
 const W=320,H=256;
@@ -73,7 +76,8 @@ let lastY=null;
 document.addEventListener('keydown',e=>{
   if(e.key==='ArrowDown'){selPos=(selPos+1)%7;mouseAcc=selPos*ZONE+ZONE/2;}
   if(e.key==='ArrowUp'){selPos=(selPos+6)%7;mouseAcc=selPos*ZONE+ZONE/2;}
-  if(e.key===' '){report('HISC');}                       // SPACE = high score list
+  if(e.key===' '||e.key==='h'||e.key==='H'){report('HISC');}   // SPACE (original) or H = high score list
+  if(e.key==='c'||e.key==='C'){report('COCONUT');}       // not in the original: C = play the coconut game on its own (test / demo)
   if(e.key==='Enter'){press(1);}
 });
 cv.addEventListener('contextmenu',e=>e.preventDefault());

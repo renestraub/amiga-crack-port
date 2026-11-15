@@ -15,6 +15,7 @@ const D=ASSET.frame_data;
 const DROP=ASSET.drop;
 const PAD=ASSET.paddle;
 const HISC_DEFAULT=ASSET.hiscore_default;   // default hall of fame (name, score/10) = Datas/Hiscore
+const BONUS=ASSET.bonus;   // fspr1: falling bonus sprite, 11 frames x 13 rows (sprite words A,B per row)
 const ICON=ASSET.icon, EXPL=ASSET.explosion, FLASHT=ASSET.flash;   // FLASHT: brick hit animation frames (Back sheet)
 const STAGES=ASSET.stages, PICS={pals:ASSET.backpic_palettes, png:ASSET.backpics};   // stage files A..O (raw, 32 levels x 190 bytes) and BackPic1..8 (palette + index image)
 const FONT=Array.from(ASSET.font);   // 'Font' of game.s: 10 bytes per character from ' '
@@ -95,7 +96,7 @@ function soundLevelEnd(){
     const s=actx.createBufferSource(); s.buffer=sbuf.Harve; const g=actx.createGain(); g.gain.value=0.5; const pn=actx.createStereoPanner(); pn.pan.value=PANCH[chan]*PANK;
     s.connect(g); g.connect(pn); pn.connect(actx.destination); s.start(0,off/sbuf.Harve.sampleRate); chanSrc[chan]=s; });
 }
-const soundBrick=()=>sfx('BallStein',4,0), soundHold=()=>sfx('BallHolz',2,1), soundPaddle=()=>sfx('BallStock',4,0), soundExplosion=()=>{ sfx('StockZerfall',16,0); sfx('StockZerfall',16,1); };
+const soundBonus=()=>sfx('Harve',35,2), soundBrick=()=>sfx('BallStein',4,0), soundHold=()=>sfx('BallHolz',2,1), soundPaddle=()=>sfx('BallStock',4,0), soundExplosion=()=>{ sfx('StockZerfall',16,0); sfx('StockZerfall',16,1); };
 ['mousedown','keydown'].forEach(n=>document.addEventListener(n,()=>{ if(actx&&actx.state==='suspended') actx.resume(); }));
 // ---- demo mode (game.s: Demo=1, Auto=1): started from the menu after MenuCnt ran out (?demo=1&level=HiStufe). Lives=0 (one ball), the paddle follows the ball sprite (MouseHandler: MousX = 2*x-162),
 // the ball is launched after DemoRnd (0..63) frames, no extra lives, no hall of fame; a mouse button / ESC ends it (Exit). The power tower is drained by the main loop: PowerSoll +1 every 10th frame.
@@ -132,15 +133,56 @@ function hudNum(base,s){                        // Printcount/wletter: font 8x10
 }
 const fmt7=n=>String(Math.max(0,n)%1000000).padStart(6,'0')+'0';
 function drawHud(){ hudNum(1876,fmt7(points)); hudNum(5556,fmt7(score)); hudNum(7396,fmt7(hiScore)); hudNum(3717,String(place%100).padStart(2,'0')); }
-let lgameCnt=0, pendingNext=false, lvDir=0, lvSlide=false;
+const LGAME0=+(_q.get('lgame')||0);   // ?lgame=2: the next level change already plays the coconut game (test)
+let lgameCnt=LGAME0, pendingNext=false, lvDir=0, lvSlide=false;
 function levelChange(dir,afterSlide){ if(phase!=='play'&&phase!=='slide')return; lvDir=dir; lvSlide=afterSlide; phase='pdown'; fadeN=0; skipMsg=''; soundLevelEnd(); }   // 'Powerturm abbauen' (+1 score per step), then Dunk
 function applyLevelChange(){
   const nl=levelNo+lvDir;
   if(lvDir>0&&nl>32){ phase='black'; skipMsg='all 32 levels completed (EndGame)'; flowSend(cheat?{game:'quit'}:{game:'over',score:score*10,finished:true}); return; }
   levelNo=Math.max(1,nl);
-  if(COCONUT&&++lgameCnt===3){ lgameCnt=0; skipMsg='coconut game would be played here (not ported) - picture unchanged'; } else picNo=picNo%8+1;
-  size=4; ext=0; exCnt=0; level=0; smash=0; hold=0;                                  // ClearBonus, schl=4
+  if(COCONUT&&++lgameCnt===3){ lgameCnt=0; startCoconut(); return; }   // CCNut instead of the next picture (the picture counter stays)
+  picNo=picNo%8+1;
+  finishLevelChange();
+}
+function finishLevelChange(){
+  size=4; ext=0; exCnt=0; level=0; smash=0; hold=0; laser=0; shotV=0; fall=false; fh=0;                    // ClearBonus, schl=4; BuildLevel: falling=0, sprite off
   loadLevel(); startReady(); padX=mousX; phase='hell'; fadeN=16;
+}
+// ---- Coconut game (c5 of NextLevel: CCNut, then 'ADDING BONUS TO YOUR SCORE'): the coconut page runs in an overlay frame and reports {coconut:'done',nuts}
+let ccnFrame=null, ccnB=null;
+function startCoconut(){
+  phase='coconut'; skipMsg='coconut game';
+  const fr=document.createElement('iframe'); fr.src='../coconut/index.html?flow=1&_='+Date.now(); fr.allow='autoplay; pointer-lock; fullscreen';
+  fr.style.cssText='position:fixed;left:0;top:0;width:100%;height:100%;border:0;background:#000;z-index:50';
+  document.body.appendChild(fr); ccnFrame=fr; try{ fr.focus(); }catch(e){}
+}
+window.addEventListener('message',e=>{
+  if(phase!=='coconut'||!ccnFrame||e.source!==ccnFrame.contentWindow) return;
+  const m=e.data||{}; if(m.coconut!=='done'&&m.coconut!=='quit') return;
+  const nuts=m.coconut==='done'?(m.nuts|0):0;
+  ccnFrame.remove(); ccnFrame=null; try{ window.focus(); }catch(e2){}
+  if(document.exitPointerLock) document.exitPointerLock();
+  if(nuts>0){ phase='ccnbonus'; ccnB={left:nuts*25,lc:1,spe:400,shown:score,wait:0,stopped:false}; }   // NutCounter x 25 steps; LochCnt2=1, spe=400
+  else finishLevelChange();                                                                              // NutCounter=0 -> ENDCCNCNT
+});
+let ccnSnd=null;
+function scoreSoundSet(spe){   // CountIt: ScoreSound on channels 0 (whole sample) and 1 (from byte 500), both looping, period spe -> playback rate 180/spe
+  if(!soundOn) return; audioInit(); if(!actx) return;
+  if(!ccnSnd){ const R=sbuf.ScoreSound.sampleRate; ccnSnd=[0,1].map(ch=>{ const s=actx.createBufferSource(); s.buffer=sbuf.ScoreSound; s.loop=true; s.loopStart=ch?500/R:0; s.loopEnd=2626/R;
+    const g=actx.createGain(); g.gain.value=0.5; const pn=actx.createStereoPanner(); pn.pan.value=PANCH[ch]*PANK; s.connect(g); g.connect(pn); pn.connect(actx.destination); s.start(0,ch?500/R:0); return s; }); }
+  ccnSnd.forEach(s=>{ s.playbackRate.value=180/spe; });
+}
+function scoreSoundStop(){ if(ccnSnd){ ccnSnd.forEach(s=>{ try{ s.stop(); }catch(e){} }); ccnSnd=null; } }
+function stepCcnBonus(){
+  const b=ccnB;
+  if(b.left>0){ b.shown=score; score+=5; if(++b.lc===4){ b.lc=0; b.spe--; } b.left--; scoreSoundSet(b.spe); }   // one step per frame: Score +5 (AddLives is checked by updateScore)
+  else { if(!b.stopped){ scoreSoundStop(); b.stopped=true; } if(++b.wait>=30) finishLevelChange(); }          // ENDCCNCNT: 30 frames
+}
+function renderCcnBonus(){                       // copperl5: black screen, text colour $ff0, font bits in one plane (x = (byte-8)*8, y = row)
+  const d=img.data; for(let i=0;i<64000;i++){ const o=i*4; d[o]=0;d[o+1]=0;d[o+2]=0;d[o+3]=255; }
+  const put=(s,x,y)=>{ for(let n=0;n<s.length;n++){ const g=(s.charCodeAt(n)-32)*10; for(let r=0;r<10;r++){ const b=FONT[g+r]; for(let c=0;c<8;c++) if((b>>(7-c))&1){ const o=((y+r)*320+x+n*8+c)*4; d[o]=255;d[o+1]=255;d[o+2]=0; } } } };
+  put('ADDING BONUS TO YOUR SCORE',56,73); put('0'+String(ccnB.shown%100000).padStart(5,'0')+'0',136,98);   // Page1+$dbf, Page1+$1279 (48 bytes per row, plane pointer +8)
+  ctx.putImageData(img,0,0);
 }
 function buildLayer(){
   layer=base.slice(); const sh=new Uint8Array(8000);
@@ -176,15 +218,66 @@ function readyStep(){   // WaitStart2 loop: ball follows the paddle until a butt
   if(DEMO&&waiter>=demoRnd) kept=false;   // demo: launch after DemoRnd frames
   if((pressed||waiter>250)&&!btn) kept=false;
 }
-function begin(col,row,tt){ if(!bonusMsg) bonusMsg='bonus '+tt+' falls from col '+col+', row '+row+' (not ported)'; }   // falling bonus: x=col*8+81, y=row*8+50
+// ---- falling bonus (begin / MoveFSpr / treffer2 of game.s): hit bonus brick (type 9..17) -> hardware sprite 7 falls 2 px per frame from the brick, 11 frames ping-pong (fcounter 0..10);
+// sprite position in sprite units: hstart byte h (screen x = 2*h-129), vstart v (screen y = v-44), 13 rows, colour = A + 2*B -> register 28+colour (29..31; the ring uses 31).
+// Caught by the paddle when v is 221..232 and h is right of the paddle's left edge up to + width (tabelle2); in the demo it is not caught. One bonus at a time (falling flag).
+let fall=false, fh=0, fv=0, fcnt=0, fdir=1;
+function begin(col,row,tt){ if(fall) return; fall=true; fv=(row*8+50)&255; fh=(col*8+81)&255; bonusType=tt; bonusMsg='bonus '+tt+' falls (col '+col+', row '+row+')'; }
+let bonusType=0;
+let laser=0, shotV=0, shotE=0, shotH=0;   // laser bonus (9): DoLaser / MoveShoot, hardware sprite 6 'shoot1' (5 rows, 16 px, colour 3 = register 31)
+function clearBonus(){ smash=0; hold=0; ext=-1; level=0; laser=0; }   // ClearBonus (the paddle goes back to its regular size, extend=-1)
+function cfall(){ fh=0; fall=false; score+=10; soundBonus(); }       // cfall: sprite off, Score +10, SoundOn7
+function catchBonus(){
+  powerSoll>>=1;                                                    // treffer2: halve PowerSoll
+  if(bonusType===11){ clearBonus(); if(size>0) ext=1; bonusMsg='bonus 11 caught: enlarge paddle'; cfall(); }   // not TwoPlayer/Battle/twoschl: ClearBonus, extend=+1 unless schl=0 (then it stays -1 = back to size 4)
+  else if(bonusType===15){ clearBonus(); level=1; bonusMsg='bonus 15 caught: door open - push the paddle through the left (previous level) or right (next level) opening'; cfall(); setRaw(rawX); }   // level=1: drops freeze, MouseHandler sets leftout/rightout at the paddle limits (setRaw)
+  else if(bonusType===9){ clearBonus(); laser=1; bonusMsg='bonus 9 caught: laser - hold the mouse button (Enter) to shoot'; cfall(); }   // not TwoPlayer/Battle: ClearBonus, laser=1 (paddle graphic 5 is forced every frame by DoLaser)
+  else { clearBonus(); bonusMsg='bonus '+bonusType+' caught (effect not ported)'; cfall(); }
+}
+function moveFSpr(){
+  if(!fall) return;
+  fv=(fv+2)&255;
+  fcnt+=fdir; if(fcnt===10) fdir=-1; else if(fcnt===0) fdir=1;
+  if(!DEMO&&fv>220&&fv<=232){
+    const p=(((mousX&255)>>1)+74)&255;
+    if(fh>p&&fh<=p+TAB2[size]){ catchBonus(); return; } }
+  if(fv>240){ fall=false; fh=0; }                                    // fell out at the bottom
+}
+function soundLaser(){ sfx('Schuss',13,3); }   // DoLaser: Schuss on channel 3 ($d0), 3992 words, period 180, switched off by SoundcNT4 after 13 frames
+function laserStep(){
+  if(laser) size=5;                                                  // DoLaser: schl=5 every frame (HandleSchlaeger returns it to 4 after ClearBonus)
+  if(laser&&size===5&&btn&&!shotV){                                  // button held and no shot on screen: vstart=224, vstop=229, hstart=(MousX>>1)+84, PowerSoll +5
+    shotV=224; shotE=229; shotH=(((mousX&255)>>1)+84)&255; powerSoll+=5; soundLaser(); }
+  if(!shotV) return;                                                 // MoveShoot: 6 lines up per frame, gone above line 54
+  shotV-=6; shotE-=6;
+  if(shotV<54){ shotV=0; return; }
+  const saveCh=changed, saveY=Y;                                     // the ball code shares 'changed' and y
+  let hit=0;
+  for(const off of [73,81]){ checkBlock2((shotH-off)>>3,(shotV-50)>>3,0,'shot ('+shotH+','+shotV+')'); if(changed){ hit=1; break; } }   // left probe then right probe of the shot
+  changed=saveCh; Y=saveY;
+  if(hit) shotV=0;                                                   // zeroit: the shot ends at a brick (not when 'smash' lets it pass)
+}
+function drawShot(){
+  if(!shotV) return;
+  const sx=2*shotH-129, sy=shotV-44, rows=[0x4002,0xE007,0xE007,0x4002,0];
+  for(let r=0;r<5;r++){ for(let x=0;x<16;x++){ if(!((rows[r]>>(15-x))&1)) continue; const X0=sx+x, Y0=sy+r; if(X0>=0&&X0<320&&Y0>=0&&Y0<200) idx[Y0*320+X0]=31; } }
+}
+function drawBonus(){
+  if(!fall||!fh) return;
+  const sx=2*fh-129, sy=fv-44, fr=BONUS[fcnt];
+  for(let r=0;r<13;r++){ const a=fr[r][0], b=fr[r][1]; for(let x=0;x<16;x++){ const c=((a>>(15-x))&1)|(((b>>(15-x))&1)<<1); if(!c) continue; const X0=sx+x, Y0=sy+r; if(X0>=0&&X0<320&&Y0>=0&&Y0<200) idx[Y0*320+X0]=28+c; } }
+}
 function checkBlock(d5,d6,d4){   // CheckBlock: probe point (d5,d6), d4 = direction byte (signed), returns the new d4
   let d1=d5&255, d2=d6&255;
   if(!(d1>78)) return d4;                       // left of the field: return, 'changed' untouched
   d1-=78; d2=(d2-50)&255; let col=d1>>3, row=d2>>3;
   if(col===13) col=11;
+  return checkBlock2(col,row,d4,'probe ('+(d5&255)+','+(d6&255)+')');
+}
+function checkBlock2(col,row,d4,src){   // CheckBlock2: brick (col,row); also entered directly by the laser shot (MoveShoot)
   changed=0;
   const ci=14+col+row*11, cell=Z[ci], tt=cell&31;
-  hits='probe ('+(d5&255)+','+(d6&255)+') -> col '+col+' row '+row+' type '+tt;
+  hits=src+' -> col '+col+' row '+row+' type '+tt;
   if(tt===0) return d4;
   let destroy=false, notdel=false;
   if(tt===8) notdel=true;
@@ -267,10 +360,10 @@ function compose(){
   blit(DROP.mL,DROP.tL,14,16,176,curD0,8);
   if(phase==='play'||phase==='slide'||phase==='hell'||(phase==='lfade'&&!lvSlide)){
     // DrawSchlaeger: paddle at x=32+MousX, y=179; shadow (plane 6) 3 lines lower (slide: clipped to the playfield 32..207)
-    const x0=phase==='slide'?slideX:32+padX;
-    for(let r=0;r<8;r++)for(let c=0;c<48;c++){const k=r*48+c, x=x0+c; if(x<32||x>=208)continue; if(PAD.shadow[size][k]) idx[(182+r)*320+x]|=32;}
-    for(let r=0;r<8;r++)for(let c=0;c<48;c++){const k=r*48+c, x=x0+c; if(x<32||x>=208)continue; if(PAD.mask[size][k]){const i=(179+r)*320+x; idx[i]=(idx[i]&32)|PAD.col[size][k];}}
-    if(phase!=='lfade') drawBall();
+    const sl=phase==='slide', x0=sl?slideX:32+padX, ps=sl?4:size;   // slide: fixed size-4 graphic (Screen2+1064), no shadow, hidden behind the frame border
+    if(!sl) for(let r=0;r<8;r++)for(let c=0;c<48;c++){const k=r*48+c, x=x0+c; if(x<32||x>=208)continue; if(PAD.shadow[ps][k]) idx[(182+r)*320+x]|=32;}
+    for(let r=0;r<8;r++)for(let c=0;c<48;c++){const k=r*48+c, x=x0+c; if(x<32||x>=208)continue; if(PAD.mask[ps][k]){const i=(179+r)*320+x; idx[i]=(idx[i]&32)|PAD.col[ps][k];}}
+    if(phase!=='lfade'){ drawBonus(); drawShot(); drawBall(); }
   } else if(phase==='explode' && expK<18){
     // Explosion: 48x16 frame (cookie-cut) at x=32+MousX, y=170
     const E=EXPL[expK], x0=32+explX;
@@ -294,7 +387,7 @@ function setRaw(v){
   if(out&&level&&phase==='play'&&!gamePaused) startSlide(v<=0?-1:1);
   if(idx){compose();render();}
 }
-function startSlide(d){ phase='slide'; slideDir=d; slideX=32+mousX; slideK=0; skipMsg=''; }   // leftout / rightout: paddle leaves through the side opening
+function startSlide(d){ phase='slide'; slideDir=d; slideK=0; slideX=d<0?31:180; skipMsg=''; }   // leftout / rightout: paddle leaves through the side opening
 function toGame(e){const r=cv.getBoundingClientRect(); return (e.clientX-r.left)/r.width*320;}
 document.addEventListener('mousemove',e=>{
   if(DEMO) return;                                                      // Auto: the mouse is ignored
@@ -307,6 +400,7 @@ document.addEventListener('mouseup',()=>{ btn=false; });
 cv.addEventListener('click',()=>{ if(mode==='rel'&&!document.pointerLockElement) cv.requestPointerLock(); });
 function rgb(v,h){let r=(v>>8)&15,g=(v>>4)&15,b=v&15;if(h){r>>=1;g>>=1;b>>=1;}return [r*17,g*17,b*17];}
 function render(){
+  if(phase==='ccnbonus'){ renderCcnBonus(); return; }
   let st=INIT.slice(); const ev=D.events; let k=0; const d=img.data;
   const fading=(phase==='fade'||phase==='black'||phase==='lfade'||phase==='hell'), f=phase==='black'?16:fadeN;
   // Dunk: copperl2 shows the plain 32-colour block (no per-line changes), every RGB nibble loses 1 per frame
@@ -327,11 +421,11 @@ function handleSchlaeger(){
   if(ext>0){ size--; if(size<=0){size=0;ext=0;} setRaw(rawX); }
   else if(ext<0){ size++; if(size>=4){size=4;ext=0;} setRaw(rawX); }
 }
-function die(){ if(phase!=='play'||gamePaused)return; soundExplosion(); power=0; phase='explode'; expK=0; explX=mousX; size=4; ext=0; }   // Explosion: paddle size reset to 4
+function die(){ if(phase!=='play'||gamePaused)return; soundExplosion(); fh=0; fv=0; shotV=0; clearBonus(); ext=0; power=0; phase='explode'; expK=0; explX=mousX; size=4; ext=0; }   // Explosion: paddle size reset to 4
 let quitting=false;
 // ESC (raw key $75 -> Exit: EndGame=1, like game over): fade out (Dunk) and back to the main menu
 function quitGame(){ if(quitting||phase==='fade'||phase==='black'||phase==='gameover')return; quitting=true; gamePaused=false; phase='fade'; fadeN=0; }
-function restart(){ quitting=false; stc=0; levelNo=START_LEVEL; picNo=START_PIC; lgameCnt=0; pendingNext=false; lives=DEMO?0:2; score=0; power=0; powerSoll=0; pwCol=ORG.slice(); byLives=false; bonusMsg=''; loadLevel(); startReady(); skipMsg=''; phase='play'; fadeN=0; gamePaused=false; size=4; ext=0; if(idx){compose();render();} }
+function restart(){ quitting=false; stc=0; levelNo=START_LEVEL; picNo=START_PIC; lgameCnt=LGAME0; pendingNext=false; lives=DEMO?0:2; score=0; power=0; powerSoll=0; pwCol=ORG.slice(); byLives=false; bonusMsg=''; fall=false; fh=0; loadLevel(); startReady(); skipMsg=''; phase='play'; fadeN=0; gamePaused=false; size=4; ext=0; if(idx){compose();render();} }
 function step(){
   cycle(); updateScore();                                           // colour cycling runs in the interrupt, whatever the game does
   if(phase==='play'){ if(!gamePaused){handleSchlaeger(); padX=mousX; dist=prevM-mousX; prevM=mousX;
@@ -339,20 +433,22 @@ function step(){
       else {
         flashStep();
         if(DEMO&&!kept) autoPaddle();
-        if(kept){ readyStep(); compose(); } else { ballStep(); drops(); powerStep(); }
+        if(!DEMO) laserStep();
+        if(kept){ readyStep(); compose(); } else { ballStep(); moveFSpr(); drops(); powerStep(); }
         if(!cleared&&!Z.slice(14,190).some(v=>v!==0&&(v&31)!==8)){ cleared=true; pendingNext=true; }   // AllesGeloescht -> nlevel
       } } }
   else if(phase==='explode'){                        // 18 frames (WaitTOF each) = 0.36 s, game logic blocked
     compose(); expK++;
     if(expK>=18){ lives--; if(lives<0){ if(cheat&&!DEMO){lives=0; startRestore(startFlashAll);} else {phase='gameover';goWait=25;byLives=true;} } else { startRestore(startFlashAll); } }
   }
-  else if(phase==='slide'){                          // moveschlleft/right (simplified: 1 px per frame until the paddle is out)
-    slideX+=slideDir; slideK++; compose();
-    if(slideX+PW[size]<=32||slideX>=208){ levelChange(slideDir,true); }
+  else if(phase==='slide'){                          // moveschlleft/right (original frame sequence)
+    compose(); slideK++; slideX+=slideDir;           // original: left d5 31..0 (32 frames, x=d5), right d5 148..180 (33 frames, x=32+d5)
+    if(slideK>=(slideDir<0?32:33)){ levelChange(slideDir,true); }
   }
   else if(phase==='flashall'){ flashStep(); compose(); if(++faK>=8){ clearFlashList(); phase='play'; padX=mousX; startReady(); } }   // WaitStart: FlashAll = 8 frames
   else if(phase==='pdown'){ power+=2; score++; if(power<=230){ const d0=Math.floor(power/10); for(let k=0;k<=d0;k++) pwCol[k]=GREY; } compose(); if(power>230){ phase='lfade'; fadeN=0; } }   // Powerturm abbauen
   else if(phase==='prestore'){ padX=mousX; if(kept){ bx=((mousX>>1)+82)&255; by=218; } pwCol[23-rpK]=ORG[23-rpK]; compose(); if(++rpK>=24){ const f=rpNext; rpNext=null; f(); } }   // RestorePower: one band per frame from the bottom
+  else if(phase==='ccnbonus'){ stepCcnBonus(); }
   else if(phase==='lfade'){ compose(); if(++fadeN>=16) applyLevelChange(); }                     // Dunk
   else if(phase==='hell'){ padX=mousX; if(kept&&!DEMO) readyStep(); compose(); if(--fadeN<=0){ fadeN=0; startRestore(()=>{ phase='play'; padX=mousX; }); } }   // Hell: fade-in
   else if(phase==='gameover'){ compose(); if(--goWait<=0){phase='fade';fadeN=0;} }   // GameOver: 25 frames = 0.5 s
