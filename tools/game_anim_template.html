@@ -145,7 +145,7 @@ function applyLevelChange(){
   finishLevelChange();
 }
 function finishLevelChange(){
-  size=4; ext=0; exCnt=0; level=0; smash=0; hold=0; laser=0; shotV=0; fall=false; fh=0;                    // ClearBonus, schl=4; BuildLevel: falling=0, sprite off
+  size=4; ext=0; exCnt=0; level=0; smash=0; hold=0; laser=0; auto=0; shotV=0; fall=false; fh=0;                    // ClearBonus, schl=4; BuildLevel: falling=0, sprite off
   loadLevel(); startReady(); padX=mousX; phase='hell'; fadeN=16;
 }
 // ---- Coconut game (c5 of NextLevel: CCNut, then 'ADDING BONUS TO YOUR SCORE'): the coconut page runs in an overlay frame and reports {coconut:'done',nuts}
@@ -210,11 +210,11 @@ let bx=82,by=218,bdx=1,bdy=-3, X=0,Y=0, ch=0, changed=0, kept=true, waiter=0, di
 let seed=(+new URLSearchParams(location.search).get('seed'))||((Math.random()*2**32)>>>0);
 function rnd(){ seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed>>>24; }              // stands in for Rnd (hardware noise)
 const s8=v=>(v<<24)>>24, neg8=v=>(v&128)!==0;
-function startReady(){ demoRnd=rnd()&63; kept=true; waiter=0; pressed=false; rawX=0; mousX=1; bx=((mousX>>1)+82)&255; by=218; bdx=1; bdy=-3; lost=false; prevM=mousX; dist=0;
-  if(mode==='abs'){ setRaw(gx-32-PW[4]/2); padX=mousX; bx=((mousX>>1)+82)&255; prevM=mousX; } }   // WaitStart: original MousX=0 (paddle jumps to the mouse on the first move); here the paddle starts at the current pointer position, ball on the paddle, dx=1, dy=-3
+function startReady(){ twoschl=false; revers=false; twoball=false; held=0; demoRnd=rnd()&63; kept=true; waiter=0; pressed=false; rawX=0; mousX=1; bx=((mousX>>1)+82)&255; by=218; bdx=1; bdy=-3; lost=false; prevM=mousX; dist=0;
+  if(mode==='abs'){ setRaw(rv(gx-32-PW[4]/2)); padX=mousX; bx=((mousX>>1)+82)&255; prevM=mousX; } }   // WaitStart: original MousX=0 (paddle jumps to the mouse on the first move); here the paddle starts at the current pointer position, ball on the paddle, dx=1, dy=-3
 function readyStep(){   // WaitStart2 loop: ball follows the paddle until a button is pressed (or 250 frames), launch when the button is released
-  if(DEMO) autoPaddle();   // Auto: the paddle follows the ball sprite
-  if(!pressed){ bx=((mousX>>1)+82)&255; by=218; waiter++; }
+  if(DEMO||auto) autoPaddle();   // Auto: the paddle follows the ball sprite
+  if(!pressed){ bx=((mousX>>1)+82)&255; if(!held) by=218; waiter++; }   // WaitBall (hold) keeps the ball at y=217, WaitStart puts it at 218
   if(DEMO&&waiter>=demoRnd) kept=false;   // demo: launch after DemoRnd frames
   if((pressed||waiter>250)&&!btn) kept=false;
 }
@@ -224,13 +224,28 @@ function readyStep(){   // WaitStart2 loop: ball follows the paddle until a butt
 let fall=false, fh=0, fv=0, fcnt=0, fdir=1;
 function begin(col,row,tt){ if(fall) return; fall=true; fv=(row*8+50)&255; fh=(col*8+81)&255; bonusType=tt; bonusMsg='bonus '+tt+' falls (col '+col+', row '+row+')'; }
 let bonusType=0;
+let revers=false, twoschl=false;   // bonus 17: either reversed mouse (revers) or a second, mirrored paddle (twoschl), decided by MousX bit 0 at the catch
+const TAB3=[150,150,152,152,152,152];   // tabelle3[schl]; the original indexes it with schl>>1 as a BYTE offset (odd address for sizes 2/3 = address error on a 68000), the port uses 152 for sizes 2..5
+function pad2(m){ return Math.max(1,Math.min(TAB[size],TAB3[size]-m)); }   // MouseHandler (tschl) + DrawSchlaeger clamp: MousX2 = tabelle3 - MousX, limited to 1..tabelle[schl]
+function rv(v){ return revers?148-v:v; }   // reversed mouse in absolute mode: the pointer position is mirrored (relative mode: the counter is negated, see mousemove)
+let twoball=false, b2x=0, b2y=0, b2dx=0, b2dy=0;   // bonus 16: second ball = sprite2/spr2 (ball 1 = bx,by,bdx,bdy = sprite1/spr1)
+const SHAKE=[[1,-1],[-1,-3],[1,-2],[-1,-3],[-1,-1],[-1,-2],[1,-2],[1,-1]];   // shake_table (dx,dy pairs)
+function swapBalls(){ let t; t=bx;bx=b2x;b2x=t; t=by;by=b2y;b2y=t; t=bdx;bdx=b2dx;b2dx=t; t=bdy;bdy=b2dy;b2dy=t; }
+function startTwo(){ twoball=true; b2x=bx; b2y=by; b2dx=-bdx; b2dy=SHAKE[rnd()&7][1]; }   // starttwo: ball 2 starts at ball 1, dx mirrored, dy from shake_table[Rnd&7]
+let held=0;   // 1 while the ball waits on the paddle because of bonus 12 (hold)
+let auto=0;   // bonus 13: the paddle follows the ball (Auto of MouseHandler) until a mouse button is pressed
 let laser=0, shotV=0, shotE=0, shotH=0;   // laser bonus (9): DoLaser / MoveShoot, hardware sprite 6 'shoot1' (5 rows, 16 px, colour 3 = register 31)
-function clearBonus(){ smash=0; hold=0; ext=-1; level=0; laser=0; }   // ClearBonus (the paddle goes back to its regular size, extend=-1)
+function clearBonus(){ twoschl=false; if(revers){ revers=false; if(mode==='abs'&&typeof setRaw==='function') setRaw(gx-32-PW[4]/2); } twoball=false; smash=0; hold=0; ext=-1; level=0; laser=0; auto=0; }   // ClearBonus (the paddle goes back to its regular size, extend=-1)
 function cfall(){ fh=0; fall=false; score+=10; soundBonus(); }       // cfall: sprite off, Score +10, SoundOn7
 function catchBonus(){
   powerSoll>>=1;                                                    // treffer2: halve PowerSoll
-  if(bonusType===11){ clearBonus(); if(size>0) ext=1; bonusMsg='bonus 11 caught: enlarge paddle'; cfall(); }   // not TwoPlayer/Battle/twoschl: ClearBonus, extend=+1 unless schl=0 (then it stays -1 = back to size 4)
+  if(bonusType===11){ if(twoschl){ bonusMsg='bonus 11: no effect while the second paddle is active (the bonus keeps falling)'; return; } clearBonus(); if(size>0) ext=1; bonusMsg='bonus 11 caught: enlarge paddle'; cfall(); }   // not TwoPlayer/Battle/twoschl: ClearBonus, extend=+1 unless schl=0 (then it stays -1 = back to size 4)
   else if(bonusType===15){ clearBonus(); level=1; bonusMsg='bonus 15 caught: door open - push the paddle through the left (previous level) or right (next level) opening'; cfall(); setRaw(rawX); }   // level=1: drops freeze, MouseHandler sets leftout/rightout at the paddle limits (setRaw)
+  else if(bonusType===17){ clearBonus(); if(mousX&1){ revers=true; if(mode==='abs') setRaw(rv(gx-32-PW[4]/2)); bonusMsg='bonus 17 caught (MousX odd): reverse paddle - the mouse is reversed'; } else { twoschl=true; bonusMsg='bonus 17 caught (MousX even): second, mirrored paddle'; } cfall(); }   // ClearBonus, revers=1; odd MousX keeps it, even MousX -> twoschl=1, revers=0
+  else if(bonusType===16){ if(twoball){ bonusMsg='bonus 16: two balls already active, no effect (the bonus keeps falling)'; return; } clearBonus(); startTwo(); bonusMsg='bonus 16 caught: two balls'; cfall(); }   // not16: only without a second ball (otherwise falls through to Hitschl: no cfall, the sprite keeps falling)
+  else if(bonusType===10){ clearBonus(); lives++; bonusMsg='bonus 10 caught: extra life (lives='+lives+')'; cfall(); }   // ClearBonus, Lives+1
+  else if(bonusType===12){ clearBonus(); hold=1; bonusMsg='bonus 12 caught: hold - the ball sticks to the paddle on every hit until the mouse button is pressed'; cfall(); }   // not Battle: ClearBonus, hold=1 (cleared by the next ClearBonus: any other bonus, lost ball, level change)
+  else if(bonusType===13){ clearBonus(); auto=1; bonusMsg='bonus 13 caught: auto - the paddle follows the ball until a mouse button is pressed'; cfall(); }   // ClearBonus, Auto=1
   else if(bonusType===9){ clearBonus(); laser=1; bonusMsg='bonus 9 caught: laser - hold the mouse button (Enter) to shoot'; cfall(); }   // not TwoPlayer/Battle: ClearBonus, laser=1 (paddle graphic 5 is forced every frame by DoLaser)
   else { clearBonus(); bonusMsg='bonus '+bonusType+' caught (effect not ported)'; cfall(); }
 }
@@ -240,7 +255,8 @@ function moveFSpr(){
   fcnt+=fdir; if(fcnt===10) fdir=-1; else if(fcnt===0) fdir=1;
   if(!DEMO&&fv>220&&fv<=232){
     const p=(((mousX&255)>>1)+74)&255;
-    if(fh>p&&fh<=p+TAB2[size]){ catchBonus(); return; } }
+    if(fh>p&&fh<=p+TAB2[size]){ catchBonus(); return; }
+    if(twoschl){ const q=((pad2(mousX)&255)>>1)+74&255; if(fh>q&&fh<=q+TAB2[size]){ catchBonus(); return; } } }   // Daneben23: second paddle (MousX2)
   if(fv>240){ fall=false; fh=0; }                                    // fell out at the bottom
 }
 function soundLaser(){ sfx('Schuss',13,3); }   // DoLaser: Schuss on channel 3 ($d0), 3992 words, period 180, switched off by SoundcNT4 after 13 frames
@@ -290,24 +306,25 @@ function checkBlock2(col,row,d4,src){   // CheckBlock2: brick (col,row); also en
   else if(notdel){ d4=s8(-d4); changed=1; FL[ci-14]=(tt===8)?149:1; soundHold(); }     // flash: Flashlist[col+row*11] = type 8 ? 149 : 1
   return d4;
 }
-function checkBall(){   // checkball: paddle
+function checkBall(){   // checkball: paddle (and, with twoschl, the second paddle at MousX2)
   let d1=bx,d2=by,d3=bdx&255,d4=bdy&255;
   if(neg8(d4)) return; if(d2<=218||d2>222) return;
-  let p=((mousX&255)>>1)+74&255;
-  if(d1<p) return; if(d1===p) d3=255;                 // exact left edge: dx=-1
-  const p2=(p+TAB2[size])&255;
-  if(d1>p2) return; if(d1===p2) d3=1;                 // exact right edge: dx=+1
-  d2=217; soundPaddle();
-  if(hold){ kept=true; waiter=0; }
-  else if(dist!==0){
-    if(dist>0){ if(d4!==0){ d4=(d4+1)&255; if(!(d4>4)) d4=3; } }                 // paddle moved left
+  const hitP=p=>{ if(d1<p) return null; let a=d3; if(d1===p) a=255; const p2=(p+TAB2[size])&255; if(d1>p2) return null; if(d1===p2) a=1; return a; };   // exact left edge: dx=-1, exact right edge: dx=+1
+  let a=hitP(((mousX&255)>>1)+74&255), dd=dist;
+  if(a===null&&twoschl){ a=hitP(((pad2(mousX)&255)>>1)+74&255); dd=0; }       // second paddle: dist2 is never updated in the one-player game (0), so it never changes the angle
+  if(a===null) return;
+  d3=a; d2=217; soundPaddle();
+  if(hold){ kept=true; waiter=0; held=1; pressed=btn; }   // treffer: Kept2=1, waitb=1 -> WaitBall (ball y=217; a button already held ends the wait at once)
+  else if(dd!==0){
+    if(dd>0){ if(d4!==0){ d4=(d4+1)&255; if(!(d4>4)) d4=3; } }                 // paddle moved left
     else if(d3!==0){ if(!neg8(d3)){ d4=(d4-1)&255; if(d4===0) d4=1; }             // paddle moved right, ball right
                      else { d4=(d4+1)&255; if(!(d4>4)) d4=3; } }                  // paddle moved right, ball left
   }
   d4=(-d4)&255;                                        // loop2: bounce upwards
   bdy=s8(d4); bdx=s8(d3); by=d2; bx=d1;
 }
-function ballStep(){   // movespr2 + testit
+function ballStep(){ moveBall(1); if(twoball&&!kept){ swapBalls(); moveBall(2); swapBalls(); } }   // moveto: ball 1, then ball 2 (movespr2 does nothing while Kept2)
+function moveBall(n){   // movespr2 + testit for ball n (ball 2 runs with the variables swapped)
   let d1=bx,d2=by,d3=bdx&255,d4=bdy&255; X=d1; Y=d2; ch=0;
   const down=!neg8(d4), right=!neg8(d3);
   if(right&&!down) ch=1; else if(right&&down) ch=2; else if(!right&&down) ch=3; else ch=4;
@@ -327,13 +344,14 @@ function ballStep(){   // movespr2 + testit
   else if((d1&255)>=159){ if(!neg8(bdx&255)){ bdx=s8(-bdx); soundHold(); } }
   if(neg8(bdy&255)&&(d2&255)<=53){ bdy=s8(-bdy); soundHold(); }          // top
   bx=d1&255; by=d2&255;
-  if(by>250) lost=true;                                   // checkspry
+  if(by>250){ if(!twoball) lost=true; else { twoball=false; if(n===1){ bx=b2x; by=b2y; bdx=b2dx; bdy=b2dy; } } }   // checkspry: with two balls the lost one disappears (ball 2 takes over as ball 1)
   checkBall();
   if(changed) by=(by+1)&255;
   if(lost){ lost=false; die(); }
 }
-function drawBall(){
-  const sx=2*bx-129, sy=by-44;
+function drawBall(){ drawBallAt(bx,by); if(twoball) drawBallAt(b2x,b2y); }
+function drawBallAt(x,y){
+  const sx=2*x-129, sy=y-44;
   for(let r=0;r<7;r++){ const a=BALL[r][0], b=BALL[r][1];
     for(let x=0;x<16;x++){ const c=((a>>(15-x))&1)|(((b>>(15-x))&1)<<1); if(!c)continue; const X0=sx+x, Y0=sy+r; if(X0>=0&&X0<320&&Y0>=0&&Y0<200) idx[Y0*320+X0]=16+c; } }
 }
@@ -363,6 +381,9 @@ function compose(){
     const sl=phase==='slide', x0=sl?slideX:32+padX, ps=sl?4:size;   // slide: fixed size-4 graphic (Screen2+1064), no shadow, hidden behind the frame border
     if(!sl) for(let r=0;r<8;r++)for(let c=0;c<48;c++){const k=r*48+c, x=x0+c; if(x<32||x>=208)continue; if(PAD.shadow[ps][k]) idx[(182+r)*320+x]|=32;}
     for(let r=0;r<8;r++)for(let c=0;c<48;c++){const k=r*48+c, x=x0+c; if(x<32||x>=208)continue; if(PAD.mask[ps][k]){const i=(179+r)*320+x; idx[i]=(idx[i]&32)|PAD.col[ps][k];}}
+    if(twoschl&&!sl){ const x2=32+pad2(padX);   // second paddle (MousX2), same graphic and shadow
+      for(let r=0;r<8;r++)for(let c=0;c<48;c++){const k=r*48+c, x=x2+c; if(x<32||x>=208)continue; if(PAD.shadow[ps][k]) idx[(182+r)*320+x]|=32;}
+      for(let r=0;r<8;r++)for(let c=0;c<48;c++){const k=r*48+c, x=x2+c; if(x<32||x>=208)continue; if(PAD.mask[ps][k]){const i=(179+r)*320+x; idx[i]=(idx[i]&32)|PAD.col[ps][k];}} }
     if(phase!=='lfade'){ drawBonus(); drawShot(); drawBall(); }
   } else if(phase==='explode' && expK<18){
     // Explosion: 48x16 frame (cookie-cut) at x=32+MousX, y=170
@@ -390,12 +411,13 @@ function setRaw(v){
 function startSlide(d){ phase='slide'; slideDir=d; slideK=0; slideX=d<0?31:180; skipMsg=''; }   // leftout / rightout: paddle leaves through the side opening
 function toGame(e){const r=cv.getBoundingClientRect(); return (e.clientX-r.left)/r.width*320;}
 document.addEventListener('mousemove',e=>{
-  if(DEMO) return;                                                      // Auto: the mouse is ignored
-  if(mode==='abs'){gx=toGame(e); setRaw(gx-32-PW[4]/2);}               // absolute: paddle centre follows the cursor
-  else if(document.pointerLockElement===cv) setRaw(rawX+e.movementX*320/cv.getBoundingClientRect().width);   // relative like the Amiga mouse counter
+  if(DEMO||auto) return;                                                // Auto: the mouse is ignored
+  if(mode==='abs'){gx=toGame(e); setRaw(rv(gx-32-PW[4]/2));}               // absolute: paddle centre follows the cursor
+  else if(document.pointerLockElement===cv) setRaw(rawX+(revers?-1:1)*e.movementX*320/cv.getBoundingClientRect().width);   // relative like the Amiga mouse counter
 });
 if(DEMO) document.addEventListener('mousedown',()=>{ quitGame(); });   // demo: a click anywhere on the page (not only on the canvas) ends it
-cv.addEventListener('mousedown',()=>{ if(DEMO) return; btn=true; pressed=true;  if(gamePaused){gamePaused=false; if(idx){compose();render();}} });   // mouse button also ends the pause (Pause3 loop)
+cv.addEventListener('mousedown',()=>{ if(DEMO) return; btn=true; pressed=true; auto=0;   // a button press ends Auto (MouseHandler loop)
+   if(gamePaused){gamePaused=false; if(idx){compose();render();}} });   // mouse button also ends the pause (Pause3 loop)
 document.addEventListener('mouseup',()=>{ btn=false; });
 cv.addEventListener('click',()=>{ if(mode==='rel'&&!document.pointerLockElement) cv.requestPointerLock(); });
 function rgb(v,h){let r=(v>>8)&15,g=(v>>4)&15,b=v&15;if(h){r>>=1;g>>=1;b>>=1;}return [r*17,g*17,b*17];}
@@ -432,7 +454,7 @@ function step(){
       if(pendingNext){ if(!btn){ pendingNext=false; levelChange(1,false); } else compose(); }   // NextLevel: waits until the button is released
       else {
         flashStep();
-        if(DEMO&&!kept) autoPaddle();
+        if((DEMO||auto)&&!kept) autoPaddle();
         if(!DEMO) laserStep();
         if(kept){ readyStep(); compose(); } else { ballStep(); moveFSpr(); drops(); powerStep(); }
         if(!cleared&&!Z.slice(14,190).some(v=>v!==0&&(v&31)!==8)){ cleared=true; pendingNext=true; }   // AllesGeloescht -> nlevel
@@ -468,7 +490,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='l'||e.key==='L'){level^=1;setRaw(rawX);}
   if(e.key>='0'&&e.key<='5'){size=+e.key;ext=0;setRaw(rawX);}
   if(e.key==='m'||e.key==='M'){mode=mode==='abs'?'rel':'abs'; if(mode==='abs'&&document.pointerLockElement)document.exitPointerLock(); cv.style.cursor=mode==='abs'?'none':'default'; if(idx)render();}
-  if(e.key==='Enter'&&!e.repeat){ if(DEMO){ quitGame(); return; } btn=true;pressed=true;}
+  if(e.key==='Enter'&&!e.repeat){ if(DEMO){ quitGame(); return; } btn=true;pressed=true;auto=0;}
   if(e.key==='ArrowRight'){paused=true;step();}
   if(e.key==='c'||e.key==='C'){cheat=!cheat;}   // name 'AMIGA 88' -> Cheat=1
   if(cheat&&phase==='play'&&!gamePaused){ if(e.code==='KeyX'){startSlide(1);e.preventDefault();} else if(e.code==='KeyY'||e.code==='KeyZ'){startSlide(-1);e.preventDefault();} }   // original: raw keys $35 (next) / $37 (previous); Y = KeyY or KeyZ (QWERTZ layout)
