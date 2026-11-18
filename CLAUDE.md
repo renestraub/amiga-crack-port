@@ -14,15 +14,15 @@ Read `docs/PROJECT_STATE.md` first (goal, folder layout, rebuild commands, conve
 ## Build / run
 - HTML pages (need http, not file://): `python3 -m http.server -d web`, open `http://localhost:8000/` (flow) or `/game/game_demo.html?stage=A&level=1&seed=7`.
 - Rebuild the game page after changing `tools/game_anim_template.html` or `tools/make_game_anim.py`: `python3 tools/make_game_anim.py` from the project root (needs numpy + PIL). Other pages: `python3 -I tools/make_menu_web.py` etc. (see PROJECT_STATE.md "Rebuild the web pages").
-- Rust: `cd rust && cargo run -p crack --release -- --stage A --level 1` (native arm64 toolchain on the Mac; starts with the intros, `--start menu|game|hiscore` skips them). Headless PNG dump: `cargo run -p crack-core --release --example headless -- --seed 7 --frames 100,300 --out /tmp/crack`. Rust assets are embedded from `web/game/assets`; rebuild after regenerating them.
+- Rust: `cd rust && cargo run -p crack --release -- --stage A --level 1` (native arm64 toolchain on the Mac; starts with the intros, `--start menu|game|demo|hiscore` skips them). Headless PNG dump: `cargo run -p crack-core --release --example headless -- --seed 7 --frames 100,300 --out /tmp/crack`. Rust assets are embedded from `web/game/assets`; rebuild after regenerating them.
 - Rust vs HTML pixel comparison: `rust/tools/README.md`. The Rust core mirrors `tools/game_anim_template.html` function by function; when the HTML game logic changes, port the change to `rust/crack-core/src/game.rs` and rerun the comparison.
 
 ## Current test setup
-- `tools/make_game_anim.py` patches Stage A level 1 for bonus tests (marked `TEST (René ...)`): currently ONE brick, type 17 (reverse / second paddle), lowest row, column 5. The ADF stage file is untouched. Remove the patch when the real Stage A is wanted.
+- No stage patch: all stages A-O / levels 1-32 are the original ADF data (the Stage A bonus test patch in `tools/make_game_anim.py` was removed 2026-11-18). For a bonus test, patch a brick there again, marked `TEST (René ...)`.
 - Game keys: Esc end, Space pause, Enter/click launch (and fire with the laser), E/N paddle size, 0-5 size, D lose life, L door, S sound, R restart, C cheat (X next, Y/Z previous level), HTML only: P freeze, Right step, M mouse mode.
 
 ## Headless testing (HTML)
 Playwright + Chrome: serve `web/game`, open `game_demo.html?seed=N&coconut=0`, set `paused=true`, drive with `step()`; page code is a classic script, so globals (`gx`, `setRaw`, `btn`, ...) are reachable from `page.evaluate`. Example: `rust/tools/compare_js_dump.py`.
 
 ## Status in one paragraph
-Main game, intros, menu, hall of fame, demo mode, coconut game and all falling bonuses 9-17 work in the HTML port; Rust has intro 1, intro 2, menu, hall of fame and the main game screen (flow intro 1 -> intro 2 -> menu -> game -> hall of fame -> menu; no coconut game / demo mode yet). Open: compare bonuses/level change with vAmiga (parked, mouse input to vAmigaImgui does not work under Xvfb), enemies (`DoLoch`), more Rust screens, CI workflow `.github/workflows/rust.yml` (must be added by hand), iOS front end.
+Main game, intros, menu, hall of fame, demo mode, coconut game and all falling bonuses 9-17 work in the HTML port; Rust has intro 1, intro 2, menu, hall of fame and the main game screen (flow intro 1 -> intro 2 -> menu -> game -> hall of fame -> menu; idle menu: demo mode and hall of fame in turns; no coconut game yet). Open: compare bonuses/level change with vAmiga (parked, mouse input to vAmigaImgui does not work under Xvfb), enemies (`DoLoch`), more Rust screens, CI workflow `.github/workflows/rust.yml` (must be added by hand), iOS front end.

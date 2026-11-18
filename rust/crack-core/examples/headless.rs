@@ -1,5 +1,6 @@
 //! Headless run for tests: scripted input, PNG dumps of chosen frames.
 //! cargo run -p crack-core --release --example headless -- --seed 7 --frames 100,300 --out /tmp/rust
+//! Demo mode: `--demo` (no scripted input).
 //! Intros: `--screen intro1|intro2 [--click F]` (hires PNGs: 712x284 / 640x230; click = mouse button at frame F).
 //! Menu / hall of fame: `--screen menu|hiscore [--score N] [--events "f:action:args,..."]` (see `screen()` below;
 //! the same event strings drive the HTML page in `rust/tools/compare_screen.py`).
@@ -36,6 +37,7 @@ fn main() {
     let mut click = u64::MAX;
     let mut events = String::new();
     let mut score: i64 = -1;
+    let mut next = u64::MAX; // frame: cheat on + next level (key X)
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -45,6 +47,8 @@ fn main() {
             "--frames" => frames = args.next().unwrap().split(',').map(|s| s.parse().unwrap()).collect(),
             "--out" => out = args.next().unwrap(),
             "--script" => script = args.next().unwrap(),
+            "--demo" => opt.demo = true,
+            "--next" => next = args.next().unwrap().parse().unwrap(),
             "--screen" => screen = args.next().unwrap(),
             "--click" => click = args.next().unwrap().parse().unwrap(),
             "--events" => events = args.next().unwrap(),
@@ -58,12 +62,14 @@ fn main() {
     if screen != "game" {
         return intro(&screen, &frames, &out, click);
     }
+    let opt_demo = opt.demo;
     let mut g = Game::new(Arc::new(Assets::load()), opt);
     let mut fb = vec![0u32; W * H];
     let last = *frames.iter().max().unwrap();
     for f in 0..=last {
         // scripted input (identical to tools/headless_compare.py)
-        match (script.as_str(), f) {
+        match (if opt_demo { "none" } else { script.as_str() }, f) {
+            ("none", _) => {}
             (_, 3) => g.pointer(100.0),
             (_, 10) => g.button(true),
             (_, 12) => g.button(false),
@@ -73,6 +79,10 @@ fn main() {
             (_, 400) => g.pointer(60.0),
             (_, 600) => g.pointer(130.0),
             _ => {}
+        }
+        if f == next {
+            g.key(crack_core::Key::Cheat);
+            g.key(crack_core::Key::NextLevel);
         }
         if frames.contains(&f) {
             g.render(&mut fb);

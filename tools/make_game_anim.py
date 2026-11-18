@@ -50,8 +50,6 @@ A=f'{root}/adf_extract/Crack'
 for L in 'ABCDEFGHIJKLMNO':
     fn=f'{root}/Stages/Stage_{L}' if L in 'FG' else f'{A}/Stage_{L}.raw'
     sb=bytearray(open(fn,'rb').read())
-    if L=='A':   # TEST (René 2026-11-17): Stage A level 1 gets only ONE bonus brick, type 17 (reverse paddle / second paddle), in the middle (column 5) of the lowest brick row (row 5); the ADF file itself stays untouched
-        assert all(v==0 for v in sb[14+6*11:14+176]) and sb[14+5*11+5]==3; sb[14+5*11+5]=17
     P.bin('stages.'+L,bytes(sb),f'Stage_{L}.raw','stages')
 # --- background pictures BackPic1..8 (CopyPic of game.s): one gray PNG 208 x (8*194), value = colour index, + 32-colour palette each
 pals=[]; rows=[]

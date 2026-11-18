@@ -81,3 +81,30 @@ fn hiscore_name_entry_saves_and_cheat() {
     h.key(HiKey::Esc);
     assert_eq!(h.result(), Some(HiResult::Closed { timeout: false }));
 }
+
+#[test]
+fn demo_mode_ends() {
+    let a = Arc::new(Assets::load());
+    let demo = Options { demo: true, level: 3, ..Default::default() };
+    // by itself (power tower runs out, one ball): DemoEnd with the level reached
+    let mut g = Game::new(a.clone(), demo.clone());
+    assert_eq!(g.lives(), 0);
+    let mut end = None;
+    for _ in 0..20000 {
+        g.pointer(10.0); // ignored in the demo
+        g.step();
+        if let Some(r) = g.result() {
+            end = Some(r);
+            break;
+        }
+    }
+    assert!(matches!(end, Some(GameEnd::DemoEnd { hi_level: Some(l) }) if l >= 3), "{end:?}");
+    // a click ends it at once (fade), without a level
+    let mut g = Game::new(a, demo);
+    for _ in 0..50 {
+        g.step();
+    }
+    g.button(true);
+    let r = run_until_end(&mut g, &[]);
+    assert_eq!(r, GameEnd::DemoEnd { hi_level: None });
+}

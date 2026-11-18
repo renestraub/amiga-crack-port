@@ -29,6 +29,7 @@ enum Next {
     Intro2,
     Menu,
     Game,
+    Demo,
     Hiscore(hiscore::Mode),
 }
 
@@ -91,6 +92,7 @@ struct App {
     opt: Options,
     menu_opt: MenuOptions,
     stored: Option<Vec<(String, i64)>>, // the hall of fame (None = default list)
+    hi_level: i32,                      // HiStufe: best level reached (the demo starts there)
     fb_dims: (usize, usize, usize),
     cursor: Option<(f64, f64)>, // last pointer position in window pixels
     audio: audio::Audio,
@@ -146,10 +148,16 @@ impl App {
         let s = match n {
             Next::Intro2 => Screen::Intro2(Intro2::new(self.intro2_assets.clone())),
             Next::Menu => Screen::Menu(Menu::new(self.menu_assets.clone(), self.menu_opt)),
-            Next::Game => {
+            Next::Game | Next::Demo => {
                 let mut o = self.opt.clone();
                 o.stage = self.menu_opt.stage;
                 o.hiscore = self.stored.as_ref().map(|l| l.iter().map(|e| e.1).collect());
+                if n == Next::Demo {
+                    // Demo: Auto paddle, starts at HiStufe (web/index.html: ?demo=1&level=hiLevel&coconut=0)
+                    o.demo = true;
+                    o.level = self.hi_level;
+                    o.cheat = false;
+                }
                 Screen::Game(Game::new(self.assets.clone(), o))
             }
             Next::Hiscore(mode) => Screen::Hiscore(Hiscore::new(self.hi_assets.clone(), self.stored.clone(), mode, self.opt.seed)),
@@ -183,11 +191,16 @@ impl App {
                     self.menu_opt.stage = r.stage;
                     self.menu_opt.joystick = r.joystick;
                     self.menu_opt.coconut = r.coconut;
+                    if r.idle {
+                        // MenuCnt ran out: FromMenu toggles, demo and hall of fame in turns
+                        self.menu_opt.idle_next = if r.choice == Choice::Demo { Choice::Hisc } else { Choice::Demo };
+                    }
                     next = load(match r.choice {
                         Choice::One | Choice::Two | Choice::Battle => Next::Game, // TWO PLAYER / BATTLE: the single-player game, as in the HTML flow
-                        Choice::Hisc | Choice::Demo if r.idle => Next::Hiscore(hiscore::Mode::Attract),
+                        Choice::Demo => Next::Demo,
+                        Choice::Hisc if r.idle => Next::Hiscore(hiscore::Mode::Attract), // idle: closed again after 15 s
                         Choice::Hisc => Next::Hiscore(hiscore::Mode::Browse),
-                        Choice::Edit | Choice::Coconut | Choice::Demo => Next::Menu, // not ported
+                        Choice::Edit | Choice::Coconut => Next::Menu, // not ported
                     });
                 }
             }
@@ -198,7 +211,13 @@ impl App {
                 }
                 match g.result() {
                     Some(GameEnd::Quit) => next = load(Next::Menu), // cheat mode: no hall of fame
-                    Some(GameEnd::Over { score, .. }) => {
+                    Some(GameEnd::DemoEnd { hi_level }) => {
+                        // demo over (by itself or by a click): always back to the menu, no hall of fame
+                        self.hi_level = self.hi_level.max(hi_level.unwrap_or(0));
+                        next = load(Next::Menu);
+                    }
+                    Some(GameEnd::Over { score, hi_level, .. }) => {
+                        self.hi_level = self.hi_level.max(hi_level.unwrap_or(0));
                         // DoHiScore: a score that does not make the list goes straight back to the menu
                         let list = self.stored.as_deref().unwrap_or(Hiscore::default_list(&self.hi_assets));
                         next = load(if hiscore::qualifies(list, score) { Next::Hiscore(hiscore::Mode::NewScore(score)) } else { Next::Menu });
@@ -365,6 +384,7 @@ impl ApplicationHandler for App {
                 let down = state == ElementState::Pressed;
                 let (x, y) = self.cursor.map(|(cx, cy)| self.to_screen(cx, cy)).unwrap_or((-1.0, -1.0));
                 match (&mut self.screen, button) {
+                    (Screen::Game(g), _) if g.is_demo() => g.button(down), // demo: any mouse button ends it
                     (Screen::Game(g), MouseButton::Left) => g.button(down),
                     (Screen::Intro1(s), MouseButton::Left) if down => s.skip(), // flow: a click ends intro 1 at once
                     (Screen::Intro2(s), MouseButton::Left) if down => s.click(), // left mouse button: fade out
@@ -469,9 +489,10 @@ fn main() {
             "--start" => start = args.next().unwrap_or_default(),
             "-h" | "--help" => {
                 println!(
-                    "crack [--start intro1|intro2|menu|game|hiscore] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--cheat] [--mute] [--resethi]\n\
+                    "crack [--start intro1|intro2|menu|game|demo|hiscore] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--cheat] [--mute] [--resethi]\n\
                      Intros: click (intro 1 also Esc/Space/Enter) skips.\n\
-                     Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, right/left button on STAGE = next/previous stage, Esc quit.\n\
+                     Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, right/left button on STAGE = next/previous stage, Esc quit;\n\
+                     idle for 30 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n\
                      Hall of fame: mouse/wheel/arrows/PgUp/PgDn/Home/End scroll, H hidden credits, Esc close.\n\
                      Game: Esc end, Space pause, Enter/click launch, mouse = paddle, R restart, S sound, E/N paddle size, 0-5 size, D lose life, L door, C cheat (X next / Y previous level)"
                 );
@@ -490,8 +511,8 @@ fn main() {
     let menu_assets = Arc::new(MenuAssets::load());
     let hi_assets = Arc::new(HiscoreAssets::load());
     let audio = audio::Audio::new(&assets, [intro2_assets.music_a, intro2_assets.music_b], mute);
-    // no demo mode yet: the idle menu always shows the hall of fame
-    let menu_opt = MenuOptions { stage: opt.stage, idle_next: Choice::Hisc, ..Default::default() };
+    // idle menu: demo first, then hall of fame, in turns (web/index.html: idleNext 'DEMO')
+    let menu_opt = MenuOptions { stage: opt.stage, idle_next: Choice::Demo, ..Default::default() };
     let stored = load_hiscore();
     let mut app = App {
         screen: Screen::Load(1, Next::Menu),
@@ -502,6 +523,7 @@ fn main() {
         opt,
         menu_opt,
         stored,
+        hi_level: 1,
         fb_dims: (0, 0, 1), // set by the first screen
         cursor: None,
         audio,
@@ -515,6 +537,7 @@ fn main() {
     };
     match start.as_str() {
         "game" => app.next_screen(Next::Game),
+        "demo" => app.next_screen(Next::Demo),
         "intro2" => app.next_screen(Next::Intro2),
         "menu" => app.next_screen(Next::Menu),
         "hiscore" => app.next_screen(Next::Hiscore(hiscore::Mode::Browse)),

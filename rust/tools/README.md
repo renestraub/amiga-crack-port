@@ -1,5 +1,17 @@
 # Rust core vs HTML port: pixel comparison
 
+Local (Mac) version for the game, does both sides and the diff: `compare_game.py`
+
+    python3 rust/tools/compare_game.py 0:1085:7 --seed 7                              # scripted input
+    python3 rust/tools/compare_game.py 0:4000:5 --seed 7 --demo                       # demo mode
+    python3 rust/tools/compare_game.py 0:1000:5 --seed 5 --stage M --level 24
+    python3 rust/tools/compare_game.py 90:330:1 --seed 7 --next 100                    # cheat X at frame 100: level change
+
+Result (2026-11-18, real Stage A, no test patch): 0 differing pixels until the game/demo ends (afterwards the headless
+example restarts by design). The page's own setInterval loop is switched off before `paused=true`.
+
+The older scripts below were written for the cloud session (paths `/mnt/user-data/...`, `/usr/bin/google-chrome`):
+
 Same seed, same scripted input (pointer moves, launch click), frame by frame; the PNG/RGBA dumps are compared pixel by pixel.
 Needs python3, playwright (+ Chrome), pillow, numpy and a built `headless` example.
 

@@ -79,11 +79,14 @@ pub struct Options {
     pub cheat: bool,
     /// Saved hall of fame scores (score/10, 100 entries; HTML: localStorage 'crack.hiscore.v1'); None = default list.
     pub hiscore: Option<Vec<i64>>,
+    /// Demo mode (game.s: Demo=1, Auto=1; HTML `?demo=1`): one ball, the paddle follows the ball, no extra lives,
+    /// no bonus catching, no laser; a mouse button / Enter / Esc ends it.
+    pub demo: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { stage: 'A', level: 1, pic: 1, seed: 0x1234_5678, cheat: false, hiscore: None }
+        Options { stage: 'A', level: 1, pic: 1, seed: 0x1234_5678, cheat: false, hiscore: None, demo: false }
     }
 }
 
@@ -95,6 +98,8 @@ pub enum GameEnd {
     /// Game over (lives lost, Esc, or all 32 levels done): `score` in displayed units (score x 10),
     /// `hi_level` = level reached when the game ended by losing all lives (HiStufe).
     Over { score: i64, finished: bool, hi_level: Option<i32> },
+    /// Demo over: by itself (ball lost: `hi_level` = level reached) or by the user (`hi_level` None).
+    DemoEnd { hi_level: Option<i32> },
 }
 
 fn s8(v: i32) -> i32 {
@@ -162,6 +167,9 @@ pub struct Game {
     changed: bool,
     kept: bool,
     waiter: i32,
+    demo: bool,
+    demo_rnd: i32,
+    pw_cnt2: i32,
     pressed: bool,
     btn: bool,
     lost: bool,
@@ -298,6 +306,9 @@ impl Game {
             changed: false,
             kept: true,
             waiter: 0,
+            demo: opt.demo,
+            demo_rnd: 0,
+            pw_cnt2: 0,
             pressed: false,
             btn: false,
             lost: false,
@@ -324,8 +335,8 @@ impl Game {
             shot_h: 0,
             phase: Phase::Play,
             game_paused: false,
-            cheat: opt.cheat,
-            lives: 2,
+            cheat: opt.cheat && !opt.demo,
+            lives: if opt.demo { 0 } else { 2 },
             score: 0,
             hi_score: hi[0],
             stc: 0,
@@ -369,6 +380,9 @@ impl Game {
         if self.phase != Phase::Black {
             return None;
         }
+        if self.demo {
+            return Some(GameEnd::DemoEnd { hi_level: if self.by_lives { Some(self.level_no) } else { None } });
+        }
         if self.cheat {
             return Some(GameEnd::Quit);
         }
@@ -387,6 +401,9 @@ impl Game {
     pub fn lives(&self) -> i32 {
         self.lives
     }
+    pub fn is_demo(&self) -> bool {
+        self.demo
+    }
     pub fn level_no(&self) -> i32 {
         self.level_no
     }
@@ -395,6 +412,9 @@ impl Game {
     }
     /// Mouse position in game pixels (0..320). Absolute mode: the paddle centre follows the pointer.
     pub fn pointer(&mut self, gx: f64) {
+        if self.demo {
+            return; // demo: the mouse is ignored
+        }
         self.gx = gx;
         if self.auto {
             return;
@@ -404,6 +424,12 @@ impl Game {
     }
     /// Left mouse button / Enter.
     pub fn button(&mut self, down: bool) {
+        if self.demo {
+            if down {
+                self.quit_game(); // demo: a mouse button / Enter ends it
+            }
+            return;
+        }
         if down {
             self.btn = true;
             self.pressed = true;
@@ -626,7 +652,7 @@ impl Game {
         self.level_no = self.opt.level.clamp(1, 32);
         self.pic_no = self.opt.pic.clamp(1, 8);
         self.pending_next = false;
-        self.lives = 2;
+        self.lives = if self.demo { 0 } else { 2 };
         self.score = 0;
         self.power = 0;
         self.power_soll = 0;
@@ -665,7 +691,9 @@ impl Game {
             self.hi_score = self.score;
         }
         if self.score >= SHIPTABLE[self.stc] {
-            self.lives += 1;
+            if !self.demo {
+                self.lives += 1;
+            }
             self.stc += 1;
         }
     }
@@ -696,6 +724,14 @@ impl Game {
 
     // ---------------------------------------------------------------- power tower
     fn power_step(&mut self) {
+        if self.demo {
+            // Demo: Powercnt2 / PowerSoll
+            self.pw_cnt2 += 1;
+            if self.pw_cnt2 >= 10 {
+                self.pw_cnt2 = 0;
+                self.power_soll += 1;
+            }
+        }
         if self.power_soll < self.power {
             self.power -= 2;
         } else if self.power_soll > self.power {
@@ -788,7 +824,7 @@ impl Game {
 
     // ---------------------------------------------------------------- ball start / wait
     fn start_ready(&mut self) {
-        let _ = self.rnd(); // demoRnd = rnd()&63 (keeps the random sequence in step with the HTML port)
+        self.demo_rnd = self.rnd() & 63; // demoRnd: the demo launches the ball after 0..63 frames
         self.twoschl = false;
         self.revers = false;
         self.twoball = false;
@@ -812,7 +848,7 @@ impl Game {
         self.prev_m = self.mous_x;
     }
     fn ready_step(&mut self) {
-        if self.auto {
+        if self.demo || self.auto {
             self.auto_paddle();
         }
         if !self.pressed {
@@ -821,6 +857,9 @@ impl Game {
                 self.by = 218;
             }
             self.waiter += 1;
+        }
+        if self.demo && self.waiter >= self.demo_rnd {
+            self.kept = false; // demo: launch after DemoRnd frames
         }
         if (self.pressed || self.waiter > 250) && !self.btn {
             self.kept = false;
@@ -946,7 +985,7 @@ impl Game {
         } else if self.fcnt == 0 {
             self.fdir = 1;
         }
-        if self.fv > 220 && self.fv <= 232 {
+        if !self.demo && self.fv > 220 && self.fv <= 232 {
             let p = (((self.mous_x & 255) >> 1) + 74) & 255;
             if self.fh > p && self.fh <= p + TAB2[self.size] {
                 self.catch_bonus();
@@ -1299,10 +1338,12 @@ impl Game {
                         }
                     } else {
                         self.flash_step();
-                        if self.auto && !self.kept {
+                        if (self.demo || self.auto) && !self.kept {
                             self.auto_paddle();
                         }
-                        self.laser_step();
+                        if !self.demo {
+                            self.laser_step();
+                        }
                         if self.kept {
                             self.ready_step();
                             self.compose();
@@ -1327,7 +1368,7 @@ impl Game {
                 if self.exp_k >= 18 {
                     self.lives -= 1;
                     if self.lives < 0 {
-                        if self.cheat {
+                        if self.cheat && !self.demo {
                             self.lives = 0;
                             self.start_restore(true);
                         } else {
@@ -1404,7 +1445,7 @@ impl Game {
             }
             Phase::Hell => {
                 self.pad_x = self.mous_x;
-                if self.kept {
+                if self.kept && !self.demo {
                     self.ready_step();
                 }
                 self.compose();
@@ -1664,7 +1705,9 @@ impl Game {
         self.blit(&a.drop.m_r, &a.drop.t_r, 15, 200, 175, self.cur_d0 as usize, 0);
         self.blit(&a.drop.m_l, &a.drop.t_l, 14, 16, 176, self.cur_d0 as usize, 8);
         let lfade_ok = self.phase == Phase::LFade && !self.lv_slide;
-        if matches!(self.phase, Phase::Play | Phase::Slide | Phase::Hell) || lfade_ok {
+        // not in Hell/PreStore: NextLevel rebuilds the screen (Clear, LoadScr, CopyPic), the paddle is drawn again
+        // from WaitStart on (game.s), so it does not flicker in during the fade-in
+        if matches!(self.phase, Phase::Play | Phase::Slide) || lfade_ok {
             let sl = self.phase == Phase::Slide;
             let x0 = if sl { self.slide_x } else { 32 + self.pad_x };
             let ps = if sl { 4 } else { self.size };

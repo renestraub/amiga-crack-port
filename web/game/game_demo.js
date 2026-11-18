@@ -363,7 +363,7 @@ function compose(){
   for(let r=0;r<16;r++)for(let x=208;x<216;x++) idx[(175+r)*320+x]&=31;   // 'cl' loop: clear shadow byte
   blit(DROP.mR,DROP.tR,15,200,175,curD0,0);   // right: placed unshifted at x=200 (matches screenshot 014; a literal shift-by-8 would push it out of the word)
   blit(DROP.mL,DROP.tL,14,16,176,curD0,8);
-  if(phase==='play'||phase==='slide'||phase==='hell'||(phase==='lfade'&&!lvSlide)){
+  if(phase==='play'||phase==='slide'||(phase==='lfade'&&!lvSlide)){   // not in 'hell'/'prestore': NextLevel rebuilds the screen (Clear, LoadScr, CopyPic), the paddle is drawn again from WaitStart on (game.s), so it does not flicker in during the fade-in
     // DrawSchlaeger: paddle at x=32+MousX, y=179; shadow (plane 6) 3 lines lower (slide: clipped to the playfield 32..207)
     const sl=phase==='slide', x0=sl?slideX:32+padX, ps=sl?4:size;   // slide: fixed size-4 graphic (Screen2+1064), no shadow, hidden behind the frame border
     if(!sl) for(let r=0;r<8;r++)for(let c=0;c<48;c++){const k=r*48+c, x=x0+c; if(x<32||x>=208)continue; if(PAD.shadow[ps][k]) idx[(182+r)*320+x]|=32;}
