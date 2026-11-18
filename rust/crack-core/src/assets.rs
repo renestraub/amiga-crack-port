@@ -220,6 +220,80 @@ impl Intro2Assets {
     }
 }
 
+/// One copper event of the menu (`web/menu/assets/data/copper.json`): line < 0 = initial block; `label` = patched by the menu code.
+#[derive(Deserialize)]
+pub struct MenuCop {
+    pub line: i32,
+    pub reg: usize,
+    pub color: i32,
+    pub label: Option<String>,
+}
+
+/// Main menu: `web/menu/assets` (see `tools/make_menu_web.py`).
+pub struct MenuAssets {
+    pub pic: IdxImg, // 320x256
+    pub palette: Vec<i32>,
+    pub copper: Vec<MenuCop>,
+    pub font: Vec<u8>, // 8x10 font, 10 bytes per char from ' '
+}
+
+impl MenuAssets {
+    pub fn load() -> MenuAssets {
+        MenuAssets {
+            pic: idx_png(web_asset!("menu/assets/img/menu_index.png")),
+            palette: serde_json::from_slice(web_asset!("menu/assets/data/palette.json")).expect("menu palette"),
+            copper: serde_json::from_slice(web_asset!("menu/assets/data/copper.json")).expect("menu copper"),
+            font: web_asset!("menu/assets/bin/font.bin").to_vec(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct HiEvent {
+    pub y: i32,
+    pub reg: usize,
+    pub val: i32,
+}
+
+/// `web/hiscore/assets/data/hiscore_data.json` (from `assets/game/hiscore/hiscore_data.jsonc`).
+#[derive(Deserialize)]
+pub struct HiscoreData {
+    pub init: Vec<i32>,
+    pub events: Vec<HiEvent>,
+    pub mask: Vec<u8>,                // 22 bytes x 160 rows: the window of the list
+    pub entries: Vec<(String, i64)>,  // default list: 100 x (name, score/10)
+    pub font: Vec<u8>,
+}
+
+/// `web/hiscore/assets/data/anim_tables.json`: AnimSeq1/2/3, AnimCoord1/3 of game.s.
+#[derive(Deserialize)]
+pub struct HiAnim {
+    pub seq1: Vec<i32>,
+    pub seq2: Vec<i32>,
+    pub seq3: Vec<i32>,
+    pub coord1: Vec<Vec<i32>>,
+    pub coord3: Vec<Vec<i32>>,
+}
+
+/// Hall of fame: `web/hiscore/assets` (see `tools/make_hiscore_web.py`).
+pub struct HiscoreAssets {
+    pub data: HiscoreData,
+    pub anim: HiAnim,
+    pub pic: IdxImg,        // 320x200
+    pub bobs: &'static [u8], // HiBobs frames 0..22: 5 planes + mask, 64x72, 576 bytes per plane
+}
+
+impl HiscoreAssets {
+    pub fn load() -> HiscoreAssets {
+        HiscoreAssets {
+            data: serde_json::from_slice(web_asset!("hiscore/assets/data/hiscore_data.json")).expect("hiscore data"),
+            anim: serde_json::from_slice(web_asset!("hiscore/assets/data/anim_tables.json")).expect("hiscore anim"),
+            pic: idx_png(web_asset!("hiscore/assets/img/hi_index.png")),
+            bobs: web_asset!("hiscore/assets/bin/HiBobs_0-22.bin"),
+        }
+    }
+}
+
 impl Assets {
     pub fn load() -> Assets {
         let j = |b: &[u8]| -> serde_json::Value { serde_json::from_slice(b).expect("json") };

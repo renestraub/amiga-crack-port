@@ -14,7 +14,7 @@ Read `docs/PROJECT_STATE.md` first (goal, folder layout, rebuild commands, conve
 ## Build / run
 - HTML pages (need http, not file://): `python3 -m http.server -d web`, open `http://localhost:8000/` (flow) or `/game/game_demo.html?stage=A&level=1&seed=7`.
 - Rebuild the game page after changing `tools/game_anim_template.html` or `tools/make_game_anim.py`: `python3 tools/make_game_anim.py` from the project root (needs numpy + PIL). Other pages: `python3 -I tools/make_menu_web.py` etc. (see PROJECT_STATE.md "Rebuild the web pages").
-- Rust: `cd rust && cargo run -p crack --release -- --stage A --level 1` (native arm64 toolchain on the Mac; starts with the intros, `--start game` skips them). Headless PNG dump: `cargo run -p crack-core --release --example headless -- --seed 7 --frames 100,300 --out /tmp/crack`. Rust assets are embedded from `web/game/assets`; rebuild after regenerating them.
+- Rust: `cd rust && cargo run -p crack --release -- --stage A --level 1` (native arm64 toolchain on the Mac; starts with the intros, `--start menu|game|hiscore` skips them). Headless PNG dump: `cargo run -p crack-core --release --example headless -- --seed 7 --frames 100,300 --out /tmp/crack`. Rust assets are embedded from `web/game/assets`; rebuild after regenerating them.
 - Rust vs HTML pixel comparison: `rust/tools/README.md`. The Rust core mirrors `tools/game_anim_template.html` function by function; when the HTML game logic changes, port the change to `rust/crack-core/src/game.rs` and rerun the comparison.
 
 ## Current test setup
@@ -25,4 +25,4 @@ Read `docs/PROJECT_STATE.md` first (goal, folder layout, rebuild commands, conve
 Playwright + Chrome: serve `web/game`, open `game_demo.html?seed=N&coconut=0`, set `paused=true`, drive with `step()`; page code is a classic script, so globals (`gx`, `setRaw`, `btn`, ...) are reachable from `page.evaluate`. Example: `rust/tools/compare_js_dump.py`.
 
 ## Status in one paragraph
-Main game, intros, menu, hall of fame, demo mode, coconut game and all falling bonuses 9-17 work in the HTML port; Rust has intro 1, intro 2 and the main game screen (flow intro 1 -> intro 2 -> game). Open: compare bonuses/level change with vAmiga (parked, mouse input to vAmigaImgui does not work under Xvfb), enemies (`DoLoch`), more Rust screens, CI workflow `.github/workflows/rust.yml` (must be added by hand), iOS front end.
+Main game, intros, menu, hall of fame, demo mode, coconut game and all falling bonuses 9-17 work in the HTML port; Rust has intro 1, intro 2, menu, hall of fame and the main game screen (flow intro 1 -> intro 2 -> menu -> game -> hall of fame -> menu; no coconut game / demo mode yet). Open: compare bonuses/level change with vAmiga (parked, mouse input to vAmigaImgui does not work under Xvfb), enemies (`DoLoch`), more Rust screens, CI workflow `.github/workflows/rust.yml` (must be added by hand), iOS front end.

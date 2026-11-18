@@ -8,6 +8,7 @@ description = "Crack (Amiga, 1986) - native port, window + audio front end (macO
 crack-core = { path = "../crack-core" }
 winit = "0.30"
 softbuffer = "0.4"
+serde_json = "1"
 cpal = { version = "0.15", optional = true }
 symphonia = { version = "0.5.4", default-features = false, features = ["mp3"], optional = true }
 

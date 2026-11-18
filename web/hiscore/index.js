@@ -50,6 +50,7 @@ for(let f=0;f<23;f++){const idx=new Uint8Array(64*72),msk=new Uint8Array(64*72);
     for(let k=0;k<8;k++){let v=0; for(let p=0;p<5;p++) v|=((BOBS[o+p*576]>>(7-k))&1)<<p; idx[y*64+b*8+k]=v; msk[y*64+b*8+k]=(m>>(7-k))&1;}}
   FR.push({idx,msk});}
 const N={active:false,phase:'',pos:0,score:0,buf:[],ptr:0,cnt:0,cheat:false,msg:''};
+let noEntryFlow=false;   // DoHiScore: a score that does not make the list returns at once - in the flow nothing is drawn
 let bob=null;
 function newBob(){return {x:0,y:64,frame:0,delay:4,cnt:0,idx:0,seq:SEQ.seq1,coord:SEQ.coord1,cidx:0,rate:1,rcnt:0,dx:1,dy:1,drawn:null};}
 function printName(){                                              // PrintName: 8 font cells into plane 3 at x=40,y=41 (Page1 +1981)
@@ -81,7 +82,7 @@ function getPosition(score){ for(let d2=1;d2<=100;d2++){ if(!(entries[d2-1][1]>s
 function startNew(shown){
   const score=Math.floor(shown/10);                                 // list stores score/10 (displayed as 5 digits + '0')
   entries=D.entries.map(e=>e.slice()); const pos=getPosition(score);
-  if(pos===0||pos>=100){ N.active=false; N.msg='score '+shown+' does not make the list (position '+(pos||'>100')+')'; closed=false; flowSend({hiscore:'noentry'}); fixedScroll=null; base.set(base0); buildText(); imgX=0; return; }
+  if(pos===0||pos>=100){ N.active=false; N.msg='score '+shown+' does not make the list (position '+(pos||'>100')+')'; closed=false; flowSend({hiscore:'noentry'}); noEntryFlow=(window.parent!==window); fixedScroll=null; base.set(base0); buildText(); imgX=0; return; }
   if(document.pointerLockElement) document.exitPointerLock();
   N.active=true; N.pos=pos; N.score=score; N.phase='walk'; N.buf=['.','.','.','.','.','.','.','.']; N.ptr=0; N.cheat=false; N.msg='';
   for(let k=98;k>=pos;k--) entries[k]=entries[k-1];                 // InsertScore
@@ -158,6 +159,7 @@ im.onload=()=>{const t=document.createElement('canvas');t.width=320;t.height=200
   for(let n=0;n<8;n++){const g=(nm.charCodeAt(n)-32)*10; for(let r=0;r<10;r++){const bt=FONT[g+r]; for(let k=0;k<8;k++){const i=(41+r)*320+40+n*8+k; base[i]=(base[i]&0xF7)|(((bt>>(7-k))&1)?8:0);}}}
   base0=base.slice();
   const q=new URLSearchParams(location.search); if(q.get('score')) startNew(+q.get('score')); else if(q.get('rank')) startNew(entries[+q.get('rank')-1][1]*10);
+  if(noEntryFlow) return;   // stays black until the flow shows the menu
   compose(); render(); setInterval(tick,20); report();
   if(q.get('attract')){   // idle display between two demo plays (flow): shown for ?hold=ms (default 15 s), then {hiscore:'closed',timeout:1}; a key or mouse button ends it at once
     setTimeout(()=>{ closed=true; flowSend({hiscore:'closed',timeout:1}); },+(q.get('hold')||15000));

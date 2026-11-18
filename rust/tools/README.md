@@ -19,3 +19,13 @@ until the game over; after the black screen Rust restarts the game by design (th
     python3 rust/tools/compare_intro.py intro2 1490:1560:1 --click 1500
 
 Result (2026-11-18): 0 differing pixels in all runs (see docs/RUST_PORT.md).
+
+## Menu and hall of fame
+`compare_screen.py` replays the same scripted events (mouse, keys, wheel) in the HTML page and the Rust headless example:
+
+    python3 rust/tools/compare_screen.py menu 0:240:1 --events "5:move:100.5:58.5,15:move:100.5:120.5,20:down:L:100.5:120.5,23:up:L,30:move:100.5:160.5,35:down:L:100.5:160.5,37:up:L,45:move:230.5:70.5,50:down:R:230.5:70.5,90:up:R,100:down:L:230.5:70.5,112:up:L,120:key:ArrowDown,125:key:ArrowUp,130:key:ArrowDown,140:move:100.5:90.5,145:key:Enter,150:down:L:100.5:58.5"
+    python3 rust/tools/compare_screen.py menu 1490:1580:1
+    python3 rust/tools/compare_screen.py hiscore 0:470:1 --score 50000 --events "250:key:R,254:key:E,258:key:N,262:key:Backspace,266:key:E,270:key:Space,274:key:1,276:key:/,280:key:Enter,420:key:ArrowDown,425:key:PageDown,430:wheel:100,435:wheel:-40,440:key:h,445:key:End,450:key:Escape"
+    python3 rust/tools/compare_screen.py hiscore 0:120:1 --events "5:key:PageDown,10:key:PageDown,20:wheel:250,30:key:End,40:key:h,45:key:End,60:key:Home,70:key:ArrowDown,80:key:Escape,90:key:ArrowDown"
+
+Result (2026-11-18): 0 differing pixels in all four runs.

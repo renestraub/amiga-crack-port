@@ -384,6 +384,7 @@ version = "0.1.0"
 dependencies = [
  "cpal",
  "crack-core",
+ "serde_json",
  "softbuffer",
  "symphonia",
  "winit",

@@ -77,12 +77,24 @@ pub struct Options {
     pub pic: i32,
     pub seed: u32,
     pub cheat: bool,
+    /// Saved hall of fame scores (score/10, 100 entries; HTML: localStorage 'crack.hiscore.v1'); None = default list.
+    pub hiscore: Option<Vec<i64>>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { stage: 'A', level: 1, pic: 1, seed: 0x1234_5678, cheat: false }
+        Options { stage: 'A', level: 1, pic: 1, seed: 0x1234_5678, cheat: false, hiscore: None }
     }
+}
+
+/// How a game ended (HTML: the flow messages `{game:'over', score, finished?, hiLevel?}` / `{game:'quit'}`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GameEnd {
+    /// Cheat mode: back to the menu, no hall of fame.
+    Quit,
+    /// Game over (lives lost, Esc, or all 32 levels done): `score` in displayed units (score x 10),
+    /// `hi_level` = level reached when the game ended by losing all lives (HiStufe).
+    Over { score: i64, finished: bool, hi_level: Option<i32> },
 }
 
 fn s8(v: i32) -> i32 {
@@ -197,6 +209,7 @@ pub struct Game {
     go_wait: i32,
     quitting: bool,
     finished: bool,
+    by_lives: bool,
     black_wait: i32,
     seed: u32,
     sound_on: bool,
@@ -230,7 +243,10 @@ impl Game {
         c2.sort();
         let mut init = [0i32; 32];
         init.copy_from_slice(&a.frame.init[..32]);
-        let hi: Vec<i64> = a.hiscore.iter().map(|e| e.1).collect();
+        let hi: Vec<i64> = match &opt.hiscore {
+            Some(h) if h.len() == 100 => h.clone(),
+            _ => a.hiscore.iter().map(|e| e.1).collect(),
+        };
         let stage = (opt.stage as u8).wrapping_sub(b'A').min(14) as usize;
         let mut g = Game {
             idx: a.frame_index.clone(),
@@ -327,6 +343,7 @@ impl Game {
             go_wait: 0,
             quitting: false,
             finished: false,
+            by_lives: false,
             black_wait: 0,
             seed: opt.seed,
             sound_on: true,
@@ -346,6 +363,16 @@ impl Game {
     /// Sound requests since the last call.
     pub fn take_sounds(&mut self) -> Vec<SoundEvent> {
         std::mem::take(&mut self.snd)
+    }
+    /// Set once the game has ended (black screen after the fade-out), like the flow message of the HTML game.
+    pub fn result(&self) -> Option<GameEnd> {
+        if self.phase != Phase::Black {
+            return None;
+        }
+        if self.cheat {
+            return Some(GameEnd::Quit);
+        }
+        Some(GameEnd::Over { score: self.score * 10, finished: self.finished, hi_level: if self.by_lives { Some(self.level_no) } else { None } })
     }
     /// True after Esc (fade-out finished): the application should exit.
     pub fn exit_requested(&self) -> bool {
@@ -594,6 +621,7 @@ impl Game {
     fn restart(&mut self) {
         self.quitting = false;
         self.finished = false;
+        self.by_lives = false;
         self.stc = 0;
         self.level_no = self.opt.level.clamp(1, 32);
         self.pic_no = self.opt.pic.clamp(1, 8);
@@ -1305,6 +1333,7 @@ impl Game {
                         } else {
                             self.phase = Phase::GameOver;
                             self.go_wait = 25;
+                            self.by_lives = true;
                         }
                     } else {
                         self.start_restore(true);
