@@ -1,0 +1,15 @@
+[package]
+name = "crack"
+version = "0.1.0"
+edition = "2021"
+description = "Crack (Amiga, 1986) - native port, window + audio front end (macOS, Linux, Windows)"
+
+[dependencies]
+crack-core = { path = "../crack-core" }
+winit = "0.30"
+softbuffer = "0.4"
+cpal = { version = "0.15", optional = true }
+
+[features]
+default = ["audio"]
+audio = ["dep:cpal"]
