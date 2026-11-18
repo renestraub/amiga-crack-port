@@ -1,0 +1,130 @@
+//! The whole screen flow (`crack_core::flow::Flow`) driven headless, like a front end would.
+use crack_core::flow::{Flow, FlowKey, PointerButton, ScreenKind, Start};
+use crack_core::intro2::Music;
+use crack_core::Options;
+
+fn run_until(f: &mut Flow, want: ScreenKind, max: u32) -> u32 {
+    for n in 0..max {
+        if f.screen() == want {
+            return n;
+        }
+        f.step();
+    }
+    panic!("screen {want:?} not reached, still {:?}", f.screen());
+}
+
+fn steps(f: &mut Flow, n: u32) {
+    for _ in 0..n {
+        f.step();
+    }
+}
+
+/// Viewport position of a lores screen pixel.
+fn at(f: &Flow, x: f64, y: f64) -> (f64, f64) {
+    let (s, ox, oy) = f.layout();
+    (ox + x * s, oy + y * s)
+}
+
+fn key(f: &mut Flow, k: FlowKey) {
+    f.key(k, true, false);
+    f.key(k, false, false);
+}
+
+fn click(f: &mut Flow, b: PointerButton) {
+    f.button(b, true);
+    f.button(b, false);
+}
+
+#[test]
+fn intros_to_menu_with_music() {
+    let mut f = Flow::new(Options::default(), Start::Intro1, None);
+    f.set_viewport(960.0, 600.0);
+    assert_eq!(f.screen(), ScreenKind::Intro1);
+    let fr = f.frame();
+    assert_eq!((fr.w, fr.h, fr.xdiv), (712, 284, 2));
+    steps(&mut f, 10);
+    key(&mut f, FlowKey::Space); // flow: Space ends intro 1 at once
+    f.step();
+    assert_eq!(f.screen(), ScreenKind::Loading);
+    assert_eq!(run_until(&mut f, ScreenKind::Intro2, 100), crack_core::flow::LOAD_FRAMES); // black loading pause
+    steps(&mut f, 600); // boot 40 + reveal 52, music A starts at counter 466
+    let music = f.take_music();
+    assert!(music.contains(&Music::Play { song: 0, at: 0.0 }), "{music:?}");
+    click(&mut f, PointerButton::Left); // fade-out
+    run_until(&mut f, ScreenKind::Menu, 200);
+    assert_eq!(f.take_music().last(), Some(&Music::Stop));
+    let fr = f.frame();
+    assert_eq!((fr.w, fr.h, fr.xdiv), (320, 256, 1));
+    assert!(f.cursor_visible());
+}
+
+#[test]
+fn menu_h_hall_of_fame_and_back() {
+    let mut f = Flow::new(Options::default(), Start::Menu, None);
+    key(&mut f, FlowKey::Char('h'));
+    run_until(&mut f, ScreenKind::Hiscore, 200); // wipe 64 + loading 40
+    assert!(!f.cursor_visible());
+    key(&mut f, FlowKey::Char('h')); // inside the hall of fame: hidden credits, stays
+    steps(&mut f, 5);
+    assert_eq!(f.screen(), ScreenKind::Hiscore);
+    key(&mut f, FlowKey::Escape);
+    run_until(&mut f, ScreenKind::Menu, 100);
+    key(&mut f, FlowKey::Escape); // Esc in the menu ends the program
+    assert!(f.quit_requested());
+}
+
+#[test]
+fn one_player_game_esc_no_entry_back_to_menu() {
+    let mut f = Flow::new(Options::default(), Start::Menu, None);
+    f.set_viewport(1280.0, 800.0);
+    f.step();
+    let (x, y) = at(&f, 100.5, 58.5); // ONE PLAYER
+    f.pointer(x, y);
+    f.step();
+    click(&mut f, PointerButton::Left);
+    run_until(&mut f, ScreenKind::Game, 200);
+    let fr = f.frame();
+    assert_eq!((fr.w, fr.h), (320, 200));
+    steps(&mut f, 20);
+    key(&mut f, FlowKey::Escape); // game over by Esc, score 0: does not make the list -> menu, no hall of fame
+    for _ in 0..300 {
+        f.step();
+        assert_ne!(f.screen(), ScreenKind::Hiscore);
+        if f.screen() == ScreenKind::Menu {
+            return;
+        }
+    }
+    panic!("menu not reached");
+}
+
+#[test]
+fn new_high_score_is_saved() {
+    // a stored list with only zero scores: any score makes it
+    let low: Vec<(String, i64)> = (0..100).map(|_| ("ZERO    ".to_string(), 0)).collect();
+    let mut f = Flow::new(Options::default(), Start::Game, Some(low));
+    steps(&mut f, 20);
+    key(&mut f, FlowKey::Escape);
+    run_until(&mut f, ScreenKind::Hiscore, 300);
+    steps(&mut f, 260); // Herby walks in
+    for c in "RENE".chars() {
+        key(&mut f, FlowKey::Char(c));
+        f.step();
+    }
+    key(&mut f, FlowKey::Enter);
+    f.step();
+    let saved = f.take_saved().expect("list to store");
+    assert_eq!(saved[0].0, "RENE....");
+}
+
+#[test]
+fn idle_menu_demo_and_hall_of_fame_in_turns() {
+    let mut f = Flow::new(Options::default(), Start::Menu, None);
+    run_until(&mut f, ScreenKind::Demo, 1700); // 30 s idle -> demo first
+    assert_eq!(f.hi_level(), 1);
+    steps(&mut f, 100);
+    click(&mut f, PointerButton::Right); // any button ends the demo
+    run_until(&mut f, ScreenKind::Menu, 200);
+    run_until(&mut f, ScreenKind::Hiscore, 1700); // next idle: hall of fame (attract)
+    run_until(&mut f, ScreenKind::Menu, 900); // closed after 15 s
+    run_until(&mut f, ScreenKind::Demo, 1700); // and the demo again
+}

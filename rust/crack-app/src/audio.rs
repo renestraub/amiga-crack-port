@@ -2,11 +2,12 @@
 //! Plus the intro 2 music: the two MP3s of the HTML port, decoded in a background thread at start.
 use crack_core::assets::{Assets, Wav};
 use crack_core::intro2::Music;
-use crack_core::{Snd, SoundEvent};
+use crack_core::SoundEvent;
 
 #[cfg(feature = "audio")]
 mod imp {
     use super::*;
+    use crack_core::Snd;
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use std::sync::{Arc, Mutex};
 
