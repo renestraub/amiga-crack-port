@@ -1,2 +1,28 @@
 # Crack port
-Read docs/PROJECT_STATE.md first (goal, folder layout, how to rebuild, conventions), then docs/TODO.md and docs/game_analysis.md.
+
+Port of René Straub's 1986 Amiga game **Crack** (68000 asm, Arkanoid clone, hero Herby Stone) to macOS/iOS. Routes so far: faithful HTML/JS ports (reference, compared against vAmiga) and a Rust port (`rust/`, macOS/Linux/Windows).
+
+Read `docs/PROJECT_STATE.md` first (goal, folder layout, rebuild commands, conventions), then `docs/TODO.md`, `docs/RUST_PORT.md` and `docs/game_analysis.md`. Newer topic notes (they supersede older parts of PROJECT_STATE.md): `docs/BONUS_STATUS.md` (all bonuses 9-17), `docs/COCONUT_GAME.md`, `docs/VAMIGA_SETUP.md` (emulator comparison, parked), `docs/GAMEPLAY_IMPROVEMENTS.md` (ideas for later, nothing to implement now).
+
+## Working rules
+- Faithful first: keep the original behaviour (source `src/game.s`, 1995 state with debug leftovers; the shipped ADF may differ) unless René asks otherwise. When source and René's observation disagree, follow the observation and note the open question in `docs/TODO.md`.
+- **Git: do not commit or push unless René asks.** Otherwise give a commit message draft (end it with the Co-Authored-By / Claude-Session lines of the session).
+- `_backup/` and `Kickstarts/` are git-ignored; never delete anything in `_backup/`.
+- Generated files (`web/**/*.js|html`, `web/**/assets`, `web/game/assets/stages`) are never edited by hand: change the templates in `tools/*_template.html` or the generators `tools/make_*.py`, then rebuild.
+- René reports by screenshot or from memory; his memory of the original is not always reliable, check the source. Reply in English (René writes English; German is fine if he does).
+
+## Build / run
+- HTML pages (need http, not file://): `python3 -m http.server -d web`, open `http://localhost:8000/` (flow) or `/game/game_demo.html?stage=A&level=1&seed=7`.
+- Rebuild the game page after changing `tools/game_anim_template.html` or `tools/make_game_anim.py`: `python3 tools/make_game_anim.py` from the project root (needs numpy + PIL). Other pages: `python3 -I tools/make_menu_web.py` etc. (see PROJECT_STATE.md "Rebuild the web pages").
+- Rust: `cd rust && cargo run -p crack --release -- --stage A --level 1` (native arm64 toolchain on the Mac). Headless PNG dump: `cargo run -p crack-core --release --example headless -- --seed 7 --frames 100,300 --out /tmp/crack`. Rust assets are embedded from `web/game/assets`; rebuild after regenerating them.
+- Rust vs HTML pixel comparison: `rust/tools/README.md`. The Rust core mirrors `tools/game_anim_template.html` function by function; when the HTML game logic changes, port the change to `rust/crack-core/src/game.rs` and rerun the comparison.
+
+## Current test setup
+- `tools/make_game_anim.py` patches Stage A level 1 for bonus tests (marked `TEST (René ...)`): currently ONE brick, type 17 (reverse / second paddle), lowest row, column 5. The ADF stage file is untouched. Remove the patch when the real Stage A is wanted.
+- Game keys: Esc end, Space pause, Enter/click launch (and fire with the laser), E/N paddle size, 0-5 size, D lose life, L door, S sound, R restart, C cheat (X next, Y/Z previous level), HTML only: P freeze, Right step, M mouse mode.
+
+## Headless testing (HTML)
+Playwright + Chrome: serve `web/game`, open `game_demo.html?seed=N&coconut=0`, set `paused=true`, drive with `step()`; page code is a classic script, so globals (`gx`, `setRaw`, `btn`, ...) are reachable from `page.evaluate`. Example: `rust/tools/compare_js_dump.py`.
+
+## Status in one paragraph
+Main game, intros, menu, hall of fame, demo mode, coconut game and all falling bonuses 9-17 work in the HTML port; Rust has the main game screen only. Open: compare bonuses/level change with vAmiga (parked, mouse input to vAmigaImgui does not work under Xvfb), enemies (`DoLoch`), more Rust screens, CI workflow `.github/workflows/rust.yml` (must be added by hand), iOS front end.
