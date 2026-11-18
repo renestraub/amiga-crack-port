@@ -118,6 +118,108 @@ fn wav(bytes: &[u8]) -> Wav {
     panic!("bad WAV");
 }
 
+/// Index-coded image: colour index in the first channel, mask = alpha (all set when the PNG has no alpha).
+pub struct IdxImg {
+    pub w: usize,
+    pub h: usize,
+    pub idx: Vec<u8>,
+    pub mask: Vec<bool>,
+}
+
+fn idx_png(bytes: &[u8]) -> IdxImg {
+    let dec = png::Decoder::new(bytes);
+    let mut reader = dec.read_info().expect("png header");
+    let mut buf = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).expect("png frame");
+    assert_eq!(info.bit_depth, png::BitDepth::Eight, "index PNG must be 8 bit");
+    let (n, alpha) = match info.color_type {
+        png::ColorType::Grayscale => (1, false),
+        png::ColorType::GrayscaleAlpha => (2, true),
+        png::ColorType::Rgb => (3, false),
+        png::ColorType::Rgba => (4, true),
+        t => panic!("unsupported index PNG colour type {t:?}"),
+    };
+    let (w, h) = (info.width as usize, info.height as usize);
+    let mut idx = Vec::with_capacity(w * h);
+    let mut mask = Vec::with_capacity(w * h);
+    for y in 0..h {
+        let row = &buf[y * info.line_size..y * info.line_size + w * n];
+        for px in row.chunks(n) {
+            idx.push(px[0]);
+            mask.push(!alpha || px[n - 1] > 127);
+        }
+    }
+    IdxImg { w, h, idx, mask }
+}
+
+macro_rules! web_asset {
+    ($p:literal) => {
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/", $p))
+    };
+}
+
+/// `web/intro1/assets/data/tables.json` (from `src/intro1.S`, see `tools/make_intro1_web.py`).
+#[derive(Deserialize)]
+pub struct Intro1Tables {
+    pub o1: Vec<Vec<i32>>,
+    pub c5: Vec<Vec<i32>>,
+    pub stars: Vec<[i32; 3]>,
+    pub stern: Vec<Vec<u16>>,
+}
+
+/// Intro 1 (Linel logo): `web/intro1/assets`.
+pub struct Intro1Assets {
+    pub tables: Intro1Tables,
+    pub page: IdxImg,  // 512x230 page bitmap
+    pub herby: IdxImg, // 16 frames of 96x72 side by side
+    pub logo: IdxImg,  // 176x50
+}
+
+impl Intro1Assets {
+    pub fn load() -> Intro1Assets {
+        Intro1Assets {
+            tables: serde_json::from_slice(web_asset!("intro1/assets/data/tables.json")).expect("intro1 tables"),
+            page: idx_png(web_asset!("intro1/assets/img/page.png")),
+            herby: idx_png(web_asset!("intro1/assets/img/herby_sheet.png")),
+            logo: idx_png(web_asset!("intro1/assets/img/logo.png")),
+        }
+    }
+}
+
+/// `web/intro2/assets/data/tables.json` (from `src/intro2.S`, see `tools/make_intro2_web.py`).
+#[derive(Deserialize)]
+pub struct Intro2Tables {
+    pub pal: Vec<[u8; 3]>,
+    pub mask: Vec<u8>,
+    pub font: Vec<u8>,
+    pub text: Vec<i32>,
+    pub seq: std::collections::HashMap<String, Vec<i32>>,
+    pub mov: std::collections::HashMap<String, Vec<i32>>,
+}
+
+/// Intro 2 (Herby carves the logo): `web/intro2/assets`. The music stays MP3 (decoded by the front end).
+pub struct Intro2Assets {
+    pub tables: Intro2Tables,
+    pub bg: IdxImg,    // 320x230
+    pub stone: IdxImg, // 144x36
+    pub bobs: IdxImg,  // 25 frames of 64x72 side by side
+    pub music_a: &'static [u8],
+    pub music_b: &'static [u8],
+}
+
+impl Intro2Assets {
+    pub fn load() -> Intro2Assets {
+        Intro2Assets {
+            tables: serde_json::from_slice(web_asset!("intro2/assets/data/tables.json")).expect("intro2 tables"),
+            bg: idx_png(web_asset!("intro2/assets/img/background.png")),
+            stone: idx_png(web_asset!("intro2/assets/img/stone.png")),
+            bobs: idx_png(web_asset!("intro2/assets/img/herby_sheet.png")),
+            music_a: web_asset!("intro2/assets/sound/music_songA.mp3"),
+            music_b: web_asset!("intro2/assets/sound/music_songB.mp3"),
+        }
+    }
+}
+
 impl Assets {
     pub fn load() -> Assets {
         let j = |b: &[u8]| -> serde_json::Value { serde_json::from_slice(b).expect("json") };

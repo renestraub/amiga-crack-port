@@ -10,3 +10,12 @@ Needs python3, playwright (+ Chrome), pillow, numpy and a built `headless` examp
 
 Result (2026-11-18): stage A L1 (every 7th frame to 1085), stage C L5, F L12, K L20 (every 5th frame to 1000): 0 differing pixels
 until the game over; after the black screen Rust restarts the game by design (the HTML page stays black).
+
+## Intros
+`compare_intro.py` does both sides itself (HTML page driven by `tick()` in Chrome, Rust headless dumps, diff); run from the project root:
+
+    python3 rust/tools/compare_intro.py intro1 0:760:2
+    python3 rust/tools/compare_intro.py intro2 0:10620:20
+    python3 rust/tools/compare_intro.py intro2 1490:1560:1 --click 1500
+
+Result (2026-11-18): 0 differing pixels in all runs (see docs/RUST_PORT.md).

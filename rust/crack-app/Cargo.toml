@@ -9,7 +9,8 @@ crack-core = { path = "../crack-core" }
 winit = "0.30"
 softbuffer = "0.4"
 cpal = { version = "0.15", optional = true }
+symphonia = { version = "0.5.4", default-features = false, features = ["mp3"], optional = true }
 
 [features]
 default = ["audio"]
-audio = ["dep:cpal"]
+audio = ["dep:cpal", "dep:symphonia"]
