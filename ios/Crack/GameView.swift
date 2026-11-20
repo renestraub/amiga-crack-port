@@ -1,6 +1,7 @@
 // The game view: runs the Rust screen flow at 50 Hz (like the Amiga, PAL) on the display link, shows its picture
 // letterboxed with sharp pixels, and passes touch (and a hardware keyboard, e.g. the Mac keyboard in the simulator)
-// to it. Same job as rust/crack-app/src/main.rs on the desktop.
+// to it; plays the sound (GameAudio) and shows on-screen Esc and pause buttons where they apply. Same job as
+// rust/crack-app/src/main.rs on the desktop.
 import CrackCore
 import UIKit
 
@@ -11,6 +12,9 @@ final class GameView: UIView {
     private var last: CFTimeInterval = 0
     private var behind: CFTimeInterval = 0 // time not yet stepped
     private var touch: UITouch? // the touch that drives the pointer (first finger only)
+    private var audio: GameAudio?
+    private let escButton = GameView.overlayButton("xmark", label: "End") // Esc: end the game, close the hall of fame
+    private let pauseButton = GameView.overlayButton("pause.fill", label: "Pause") // Space in the game
 
     private static let frameTime = 0.02 // 50 Hz
 
@@ -28,6 +32,12 @@ final class GameView: UIView {
         } else {
             flow = crack_new(seed, start, nil)
         }
+        audio = GameAudio(flow: flow)
+        escButton.addAction(UIAction { [weak self] _ in self?.tapKey(UInt32(CRACK_KEY_ESCAPE)) }, for: .touchUpInside)
+        pauseButton.addAction(UIAction { [weak self] _ in self?.tapKey(0x20) }, for: .touchUpInside)
+        addSubview(escButton)
+        addSubview(pauseButton)
+        updateButtons()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -48,6 +58,7 @@ final class GameView: UIView {
     }
 
     deinit {
+        audio = nil // stops the audio output before the flow (and its mixer) goes
         crack_free(flow)
     }
 
@@ -77,10 +88,21 @@ final class GameView: UIView {
             n += 1
         }
         if behind > 0.1 { behind = 0 } // too far behind (app was in the background): skip
-        if n > 0 { draw() }
+        if n > 0 {
+            draw()
+            updateButtons()
+        }
     }
 
     private func step() {
+        if fling != 0 {
+            if crack_screen(flow) == UInt32(CRACK_SCREEN_HISCORE) && abs(fling) > Self.flingMin {
+                crack_drag(flow, Double(fling) * Self.frameTime)
+                fling *= Self.flingFriction
+            } else {
+                fling = 0
+            }
+        }
         crack_step(flow)
         if let s = crack_take_saved(flow) {
             HallOfFame.save(String(cString: s))
@@ -93,6 +115,7 @@ final class GameView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         crack_set_viewport(flow, Double(bounds.width), Double(bounds.height))
+        layoutButtons()
         draw()
     }
 
@@ -117,28 +140,106 @@ final class GameView: UIView {
         CATransaction.commit()
     }
 
-    // MARK: touch -> pointer + left button
+    // MARK: on-screen buttons (keys a phone does not have)
+
+    private static func overlayButton(_ symbol: String, label: String) -> UIButton {
+        var c = UIButton.Configuration.plain()
+        c.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold))
+        c.baseForegroundColor = UIColor(white: 1, alpha: 0.55)
+        let b = UIButton(configuration: c)
+        b.accessibilityLabel = label
+        b.isHidden = true
+        return b
+    }
+
+    private func tapKey(_ code: UInt32) {
+        crack_key(flow, code, true, false)
+        crack_key(flow, code, false, false)
+    }
+
+    /// Esc in the game and the hall of fame, pause in the game only (the menu has no use for them on iOS: Esc would
+    /// quit the desktop app, Space opens the hall of fame).
+    private func updateButtons() {
+        let screen = crack_screen(flow)
+        let game = screen == UInt32(CRACK_SCREEN_GAME)
+        escButton.isHidden = !(game || screen == UInt32(CRACK_SCREEN_HISCORE))
+        pauseButton.isHidden = !game
+    }
+
+    /// Top corners of the safe area (the black margins beside the 320 x 200 picture on a phone).
+    private func layoutButtons() {
+        let inset = window?.safeAreaInsets ?? safeAreaInsets
+        let size: CGFloat = 44
+        escButton.frame = CGRect(x: inset.left + 4, y: inset.top + 4, width: size, height: size)
+        pauseButton.frame = CGRect(x: bounds.width - inset.right - 4 - size, y: inset.top + 4, width: size, height: size)
+    }
+
+    // MARK: touch -> pointer moves + tap = click
+    // A finger on the screen is the mouse pointer WITHOUT the button: the game reads a held button as "hold the ball"
+    // (press freezes the waiting ball, release launches it, game.s WaitBall), so dragging with the button down would
+    // leave the ball behind. A short tap is a click (button down + up): launch, laser shot, menu choice, skip intro.
+
+    // Vertical drags that start on the hall of fame list (+ margin) scroll it (crack_drag_begin / crack_drag; other
+    // screens ignore them); a flick keeps scrolling
+    // and slows down (momentum, applied per 50 Hz step).
+
+    private var touchStart: (time: TimeInterval, at: CGPoint)?
+    private var dragged = false
+    private var lastMove: (time: TimeInterval, y: CGFloat)?
+    private var velocity: CGFloat = 0 // points per second, vertical, while the finger moves
+    private var fling: CGFloat = 0 // points per second after a flick
+    private static let flingFriction: CGFloat = 0.95 // per 50 Hz step
+    private static let flingMin: CGFloat = 30 // slower = stop
+    private static let tapTime: TimeInterval = 0.3 // longer = not a tap
+    private static let tapSlop: CGFloat = 10 // points; moved further = a drag, not a tap
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard touch == nil, let t = touches.first else { return }
         touch = t
+        let p = t.location(in: self)
+        touchStart = (t.timestamp, p)
+        lastMove = (t.timestamp, p.y)
+        crack_drag_begin(flow, Double(p.x), Double(p.y)) // scrolls only when started on the hall of fame list
+        dragged = false
+        velocity = 0
+        fling = 0 // a touch stops the momentum
         pointer(t)
-        crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        if let t = touch, touches.contains(t) { pointer(t) }
+        guard let t = touch, touches.contains(t) else { return }
+        pointer(t)
+        let y = t.location(in: self).y
+        if let m = lastMove {
+            crack_drag(flow, Double(y - m.y))
+            let dt = t.timestamp - m.time
+            if dt > 0 { velocity = 0.5 * velocity + 0.5 * (y - m.y) / CGFloat(dt) }
+        }
+        lastMove = (t.timestamp, y)
+        if let s = touchStart, hypot(t.location(in: self).x - s.at.x, t.location(in: self).y - s.at.y) > Self.tapSlop {
+            dragged = true
+        }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let t = touch, touches.contains(t) else { return }
         pointer(t)
-        crack_button(flow, UInt32(CRACK_BUTTON_LEFT), false)
+        if let s = touchStart, !dragged, t.timestamp - s.time < Self.tapTime {
+            crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true)
+            crack_button(flow, UInt32(CRACK_BUTTON_LEFT), false)
+        }
+        if dragged, let m = lastMove, t.timestamp - m.time < 0.1, abs(velocity) > Self.flingMin {
+            fling = velocity // lifted while moving: a flick
+        }
         touch = nil
+        touchStart = nil
+        lastMove = nil
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        touchesEnded(touches, with: event)
+        touch = nil // no click
+        touchStart = nil
+        lastMove = nil
     }
 
     private func pointer(_ t: UITouch) {

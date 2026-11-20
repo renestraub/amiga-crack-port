@@ -386,7 +386,6 @@ dependencies = [
  "crack-core",
  "serde_json",
  "softbuffer",
- "symphonia",
  "winit",
 ]
 
@@ -397,6 +396,7 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+ "symphonia",
 ]
 
 [[package]]

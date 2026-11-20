@@ -21,6 +21,9 @@ use std::sync::Arc;
 /// Black pause between the screens (web/index.html: LOADMS = 800 ms).
 pub const LOAD_FRAMES: u32 = 40;
 
+/// Extra margin (lores pixels) around the hall of fame list in which a touch drag still scrolls it.
+pub const DRAG_MARGIN: f64 = 16.0;
+
 /// The first screen.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Start {
@@ -127,6 +130,7 @@ pub struct Flow {
     music: Vec<Music>,
     saved: Option<Vec<(String, i64)>>,
     quit: bool,
+    drag_ok: bool, // the current touch drag scrolls the hall of fame (started on the list)
 }
 
 impl Flow {
@@ -155,6 +159,7 @@ impl Flow {
             music: Vec::new(),
             saved: None,
             quit: false,
+            drag_ok: false,
         };
         match start {
             Start::Intro1 => f.set_screen(Screen::Intro1(Intro1::new(Arc::new(Intro1Assets::load())))),
@@ -417,6 +422,32 @@ impl Flow {
     pub fn wheel(&mut self, dy: f64) {
         if let Screen::Hiscore(h) = &mut self.screen {
             h.wheel(dy);
+        }
+    }
+
+    /// Touch start (viewport units): the following drags scroll the hall of fame only if it starts on the list
+    /// window plus `DRAG_MARGIN` lores pixels (to the right without limit: the window ends at the picture edge).
+    pub fn drag_begin(&mut self, x: f64, y: f64) {
+        let (sx, sy) = self.to_screen(x, y);
+        let (lx, ly, _, lh) = hiscore::LIST_RECT;
+        self.drag_ok = matches!(self.screen, Screen::Hiscore(_)) && sx >= lx - DRAG_MARGIN && sy >= ly - DRAG_MARGIN && sy <= ly + lh + DRAG_MARGIN;
+    }
+
+    /// Touch drag, vertical, in viewport units (positive = finger down): the hall of fame list follows the finger,
+    /// if the touch started on the list (`drag_begin`).
+    pub fn drag(&mut self, dy: f64) {
+        let s = self.layout.0;
+        if let (Screen::Hiscore(h), true) = (&mut self.screen, self.drag_ok) {
+            h.drag(dy / s);
+        }
+    }
+
+    /// Scroll position of the hall of fame list (None on other screens), for tests.
+    #[doc(hidden)]
+    pub fn hiscore_list_pos(&self) -> Option<i32> {
+        match &self.screen {
+            Screen::Hiscore(h) => Some(h.list_pos()),
+            _ => None,
         }
     }
 

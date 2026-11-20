@@ -108,3 +108,50 @@ fn demo_mode_ends() {
     let r = run_until_end(&mut g, &[]);
     assert_eq!(r, GameEnd::DemoEnd { hi_level: None });
 }
+
+/// What the iOS touch mapping relies on (ios/Crack/GameView.swift): dragging = pointer moves without the button,
+/// the waiting ball follows the paddle; a tap = button down + up before the next frame, it launches the ball.
+/// A button held while moving would freeze the ball (game.s WaitBall) - the bug of the first touch mapping.
+#[test]
+fn waiting_ball_follows_pointer_and_tap_launches() {
+    let mut g = Game::new(Arc::new(Assets::load()), Options::default());
+    let mut f = 0;
+    while !(g.probe().kept && g.probe().phase == crack_core::Phase::Play) {
+        g.step();
+        f += 1;
+        assert!(f < 500, "level start not reached");
+    }
+    let mut xs = Vec::new();
+    for gx in [80.0, 120.0, 160.0, 200.0] {
+        g.pointer(gx);
+        g.step();
+        let p = g.probe();
+        assert!(p.kept, "ball still waiting");
+        xs.push(p.bx);
+    }
+    assert!(xs.windows(2).all(|w| w[1] > w[0]), "ball follows the paddle: {xs:?}");
+    g.button(true);
+    g.button(false);
+    g.step();
+    g.step();
+    assert!(!g.probe().kept, "tap launched the ball");
+}
+
+/// Touch drag in the hall of fame (iOS): the list follows the finger, 3 lores pixels = 1 count; top and bottom clamp.
+#[test]
+fn hall_of_fame_list_follows_a_drag() {
+    let a = Arc::new(HiscoreAssets::load());
+    let mut h = Hiscore::new(a, None, Mode::Browse, 1);
+    h.step();
+    assert_eq!(h.list_pos(), 0);
+    h.drag(30.0); // finger down at the top: nothing above
+    assert_eq!(h.list_pos(), 0);
+    h.drag(-30.0); // finger up 30 px: 10 counts = 30 rows further down the list
+    assert_eq!(h.list_pos(), 10);
+    for _ in 0..10 {
+        h.drag(-1.0); // small moves add up
+    }
+    assert_eq!(h.list_pos(), 13);
+    h.drag(-100000.0);
+    assert_eq!(h.list_pos(), 510); // end of the list
+}

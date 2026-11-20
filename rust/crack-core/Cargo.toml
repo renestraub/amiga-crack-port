@@ -8,3 +8,7 @@ description = "Crack (Amiga, 1986) - game logic and software renderer, no platfo
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 png = "0.17"
+symphonia = { version = "0.5.4", default-features = false, features = ["mp3"], optional = true }
+
+[features]
+mp3 = ["dep:symphonia"] # mixer::decode_mp3 (intro 2 music)

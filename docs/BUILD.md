@@ -69,6 +69,10 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
 ```
 - The simulator window opens in **DeviceHub** (Xcode 27; older Xcode versions have the Simulator app).
 - A mouse click is a tap, and dragging moves the finger. The Mac keyboard also works: Esc, Space, letters.
+- Touch: dragging moves the paddle (or the menu pointer). A short tap is a click: it launches the ball, fires the laser
+  and picks menu entries. In the hall of fame, swipe up and down on the list to scroll it.
+- On-screen buttons: ✕ (top left) = Esc, in the game and the hall of fame; pause (top right), in the game only.
+- Sound follows the silent switch, like most games. In the simulator it plays through the Mac's output.
 
 Build only, without starting anything (no Apple account or signing needed):
 ```sh

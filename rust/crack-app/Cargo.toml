@@ -10,8 +10,7 @@ winit = "0.30"
 softbuffer = "0.4"
 serde_json = "1"
 cpal = { version = "0.15", optional = true }
-symphonia = { version = "0.5.4", default-features = false, features = ["mp3"], optional = true }
 
 [features]
 default = ["audio"]
-audio = ["dep:cpal", "dep:symphonia"]
+audio = ["dep:cpal", "crack-core/mp3"]

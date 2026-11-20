@@ -9,6 +9,7 @@ pub mod hiscore;
 pub mod intro1;
 pub mod intro2;
 pub mod menu;
+pub mod mixer;
 mod topaz;
 
 pub use game::{Game, GameEnd, Key, Options, Phase, Snd, SoundEvent, H, W};

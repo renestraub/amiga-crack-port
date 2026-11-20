@@ -92,3 +92,21 @@ fn bad_input_is_harmless() {
     crack_step(std::ptr::null_mut());
     assert!(crack_frame(std::ptr::null_mut()).pixels.is_null());
 }
+
+#[test]
+fn demo_makes_sound_through_the_mixer() {
+    let f = crack_new(7, CRACK_START_DEMO, std::ptr::null());
+    assert_eq!(crack_screen(f), CRACK_SCREEN_DEMO);
+    let a = crack_audio_new(f, 48000.0);
+    let (mut l, mut r) = (vec![0f32; 960], vec![0f32; 960]); // one 50 Hz frame at 48 kHz
+    let mut loud = 0;
+    for _ in 0..500 {
+        crack_step(f);
+        crack_audio_render(a, l.as_mut_ptr(), r.as_mut_ptr(), 960);
+        assert!(l.iter().chain(r.iter()).all(|v| (-1.0..=1.0).contains(v)));
+        loud += l.iter().chain(r.iter()).filter(|v| v.abs() > 0.01).count();
+    }
+    assert!(loud > 1000, "demo should be audible (wall/paddle/brick sounds), got {loud} samples");
+    crack_audio_free(a);
+    crack_free(f);
+}

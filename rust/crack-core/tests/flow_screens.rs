@@ -128,3 +128,26 @@ fn idle_menu_demo_and_hall_of_fame_in_turns() {
     run_until(&mut f, ScreenKind::Menu, 900); // closed after 15 s
     run_until(&mut f, ScreenKind::Demo, 1700); // and the demo again
 }
+
+#[test]
+fn hall_of_fame_drag_only_on_the_list() {
+    let mut f = Flow::new(Options::default(), Start::Hiscore, None);
+    f.set_viewport(844.0, 390.0);
+    f.step();
+    let s = f.layout().0;
+    let drag = |f: &mut Flow, x: f64, y: f64| {
+        let (px, py) = at(f, x, y);
+        f.drag_begin(px, py);
+        f.drag(-30.0 * s); // finger up 30 lores px
+    };
+    drag(&mut f, 60.0, 100.0); // left part of the picture (Herby): no scrolling
+    assert_eq!(f.hiscore_list_pos(), Some(0));
+    drag(&mut f, 135.0, 100.0); // left of the list, within the margin
+    assert_eq!(f.hiscore_list_pos(), Some(10));
+    drag(&mut f, 200.0, 185.0); // below the list (ends at 173), within the margin
+    assert_eq!(f.hiscore_list_pos(), Some(20));
+    drag(&mut f, 350.0, 100.0); // right of the picture (black margin): still the list
+    assert_eq!(f.hiscore_list_pos(), Some(30));
+    drag(&mut f, 120.0, 100.0); // too far left
+    assert_eq!(f.hiscore_list_pos(), Some(30));
+}

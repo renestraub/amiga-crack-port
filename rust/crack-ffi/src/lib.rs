@@ -1,17 +1,30 @@
 //! C interface around `crack_core::flow::Flow`, for the iOS front end (Swift calls these through `include/crack.h`).
 //! Same calls as the desktop front end (`crack-app/src/main.rs`): viewport, input, `step` at 50 Hz, `frame` + `layout`
-//! to draw, hall of fame load/save. Sound and music follow later (still dropped in `crack_step`).
+//! to draw, hall of fame load/save, and sound: `crack_audio_new` gives a mixer handle that the platform's audio
+//! thread pulls samples from (`crack_audio_render`); `crack_step` feeds it the game's sound and music requests.
 //!
 //! Rules for the caller: one `CrackFlow` per `crack_new`, freed with `crack_free`; all calls on one thread; the pixel
 //! pointer of `crack_frame` is valid until the next call on the same flow; strings from `crack_take_saved` are freed
-//! with `crack_string_free`. Keep `include/crack.h` in step with this file (checked by `tests/c_smoke.c`).
-use crack_core::flow::{Flow, FlowKey, PointerButton, Start};
+//! with `crack_string_free`. Exception to the one-thread rule: `crack_audio_render` runs on the audio thread (the
+//! mixer is behind a mutex); free the audio handle only after the audio output has stopped. Keep `include/crack.h` in step with this file (checked by `tests/c_smoke.c`).
+// Called from C/Swift, where `unsafe fn` means nothing; every function checks for NULL and documents its contract.
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
+use crack_core::flow::{Flow, FlowKey, PointerButton, ScreenKind, Start};
+use crack_core::mixer::{decode_mp3, Mixer};
 use crack_core::Options;
 use std::ffi::{c_char, CStr, CString};
+use std::sync::{Arc, Mutex};
 
 /// Opaque handle (C: `CrackFlow *`).
 pub struct CrackFlow {
     flow: Flow,
+    audio: Option<Arc<Mutex<Mixer>>>,
+}
+
+/// Opaque audio handle (C: `CrackAudio *`): the mixer, shared between the flow and the audio thread.
+pub struct CrackAudio {
+    mixer: Arc<Mutex<Mixer>>,
 }
 
 /// The current picture: `w` x `h` pixels, 0x00RRGGBB each, row by row; `xdiv` = pixels per lores pixel horizontally
@@ -51,14 +64,27 @@ pub const CRACK_KEY_PAGE_DOWN: u32 = 7;
 pub const CRACK_KEY_HOME: u32 = 8;
 pub const CRACK_KEY_END: u32 = 9;
 
+// current screen (crack.h: CRACK_SCREEN_*)
+pub const CRACK_SCREEN_INTRO1: u32 = 0;
+pub const CRACK_SCREEN_INTRO2: u32 = 1;
+pub const CRACK_SCREEN_MENU: u32 = 2;
+pub const CRACK_SCREEN_GAME: u32 = 3;
+pub const CRACK_SCREEN_DEMO: u32 = 4;
+pub const CRACK_SCREEN_HISCORE: u32 = 5;
+pub const CRACK_SCREEN_LOADING: u32 = 6;
+
 // pointer buttons (crack.h: CRACK_BUTTON_*); a touch is LEFT
 pub const CRACK_BUTTON_LEFT: u32 = 0;
 pub const CRACK_BUTTON_MIDDLE: u32 = 1;
 pub const CRACK_BUTTON_RIGHT: u32 = 2;
 
-fn flow<'a>(f: *mut CrackFlow) -> Option<&'a mut Flow> {
+fn handle<'a>(f: *mut CrackFlow) -> Option<&'a mut CrackFlow> {
     // SAFETY: the caller passes a handle from crack_new that was not freed (or NULL)
-    unsafe { f.as_mut() }.map(|c| &mut c.flow)
+    unsafe { f.as_mut() }
+}
+
+fn flow<'a>(f: *mut CrackFlow) -> Option<&'a mut Flow> {
+    handle(f).map(|c| &mut c.flow)
 }
 
 fn key_of(code: u32) -> Option<FlowKey> {
@@ -98,7 +124,7 @@ pub extern "C" fn crack_new(seed: u32, start: u32, hiscore_json: *const c_char) 
         serde_json::from_slice::<Vec<(String, i64)>>(s.to_bytes()).ok().filter(|v| v.len() == 100)
     };
     let opt = Options { seed, ..Options::default() };
-    Box::into_raw(Box::new(CrackFlow { flow: Flow::new(opt, start, stored) }))
+    Box::into_raw(Box::new(CrackFlow { flow: Flow::new(opt, start, stored), audio: None }))
 }
 
 #[no_mangle]
@@ -112,11 +138,19 @@ pub extern "C" fn crack_free(f: *mut CrackFlow) {
 /// One 50 Hz frame.
 #[no_mangle]
 pub extern "C" fn crack_step(f: *mut CrackFlow) {
-    if let Some(fl) = flow(f) {
-        fl.step();
-        // no audio in the iOS front end yet: drop the requests so they do not pile up
-        fl.take_sounds();
-        fl.take_music();
+    if let Some(h) = handle(f) {
+        h.flow.step();
+        let (sounds, music) = (h.flow.take_sounds(), h.flow.take_music()); // taken also without audio: no pile-up
+        if let Some(a) = &h.audio {
+            if let Ok(mut m) = a.lock() {
+                for e in &sounds {
+                    m.play(e);
+                }
+                for e in &music {
+                    m.music(e);
+                }
+            }
+        }
     }
 }
 
@@ -187,6 +221,38 @@ pub extern "C" fn crack_wheel(f: *mut CrackFlow, dy: f64) {
     }
 }
 
+/// The screen shown now (CRACK_SCREEN_*), e.g. to show on-screen buttons only where they apply.
+#[no_mangle]
+pub extern "C" fn crack_screen(f: *mut CrackFlow) -> u32 {
+    match flow(f).map(|fl| fl.screen()) {
+        Some(ScreenKind::Intro1) | None => CRACK_SCREEN_INTRO1,
+        Some(ScreenKind::Intro2) => CRACK_SCREEN_INTRO2,
+        Some(ScreenKind::Menu) => CRACK_SCREEN_MENU,
+        Some(ScreenKind::Game) => CRACK_SCREEN_GAME,
+        Some(ScreenKind::Demo) => CRACK_SCREEN_DEMO,
+        Some(ScreenKind::Hiscore) => CRACK_SCREEN_HISCORE,
+        Some(ScreenKind::Loading) => CRACK_SCREEN_LOADING,
+    }
+}
+
+/// Touch start (viewport units): decides whether the following drags scroll the hall of fame (only when the touch
+/// starts on the list, plus a margin).
+#[no_mangle]
+pub extern "C" fn crack_drag_begin(f: *mut CrackFlow, x: f64, y: f64) {
+    if let Some(fl) = flow(f) {
+        fl.drag_begin(x, y);
+    }
+}
+
+/// Touch drag, vertical, in viewport units (positive = finger down): the hall of fame list follows the finger
+/// (if the touch started on it, see `crack_drag_begin`).
+#[no_mangle]
+pub extern "C" fn crack_drag(f: *mut CrackFlow, dy: f64) {
+    if let Some(fl) = flow(f) {
+        fl.drag(dy);
+    }
+}
+
 /// Show the system pointer (only the menu uses it; irrelevant for touch).
 #[no_mangle]
 pub extern "C" fn crack_cursor_visible(f: *mut CrackFlow) -> bool {
@@ -213,5 +279,54 @@ pub extern "C" fn crack_string_free(s: *mut c_char) {
     if !s.is_null() {
         // SAFETY: from crack_take_saved, freed once
         drop(unsafe { CString::from_raw(s) });
+    }
+}
+
+/// Sound for this flow: a mixer at the output's sample rate. The intro 2 songs are decoded in a background thread
+/// (they play once ready). Call once, before starting the audio output; free with `crack_audio_free`.
+#[no_mangle]
+pub extern "C" fn crack_audio_new(f: *mut CrackFlow, sample_rate: f64) -> *mut CrackAudio {
+    let Some(h) = handle(f) else { return std::ptr::null_mut() };
+    let mixer = Arc::new(Mutex::new(Mixer::new(h.flow.assets(), sample_rate.max(1.0))));
+    h.audio = Some(mixer.clone());
+    let (m, songs) = (mixer.clone(), h.flow.music_tracks());
+    std::thread::spawn(move || {
+        for (i, bytes) in songs.into_iter().enumerate() {
+            if let Some(s) = decode_mp3(bytes) {
+                if let Ok(mut mx) = m.lock() {
+                    mx.set_song(i, s);
+                }
+            }
+        }
+    });
+    Box::into_raw(Box::new(CrackAudio { mixer }))
+}
+
+/// Audio thread: mix `frames` stereo frames into `left` and `right` (float, -1..1).
+#[no_mangle]
+pub extern "C" fn crack_audio_render(a: *const CrackAudio, left: *mut f32, right: *mut f32, frames: u32) {
+    if left.is_null() || right.is_null() {
+        return;
+    }
+    // SAFETY: the caller passes two buffers of `frames` floats
+    let (l, r) = unsafe { (std::slice::from_raw_parts_mut(left, frames as usize), std::slice::from_raw_parts_mut(right, frames as usize)) };
+    l.fill(0.0);
+    r.fill(0.0);
+    // SAFETY: handle from crack_audio_new, not freed
+    let Some(a) = (unsafe { a.as_ref() }) else { return };
+    if let Ok(mut m) = a.mixer.lock() {
+        m.render(frames as usize, |k, lv, rv| {
+            l[k] = lv.clamp(-1.0, 1.0);
+            r[k] = rv.clamp(-1.0, 1.0);
+        });
+    }
+}
+
+/// Free the audio handle (after the audio output stopped). The flow keeps its mixer until `crack_free`.
+#[no_mangle]
+pub extern "C" fn crack_audio_free(a: *mut CrackAudio) {
+    if !a.is_null() {
+        // SAFETY: from crack_audio_new, freed once
+        drop(unsafe { Box::from_raw(a) });
     }
 }

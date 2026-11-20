@@ -10,6 +10,8 @@ const TW: usize = 22; // text page width in bytes (176 px)
 const TH: usize = 1700;
 /// Mouse pixels per mouse-counter step (same scale as the HTML page).
 pub const COUNT_PX: f64 = 2.5;
+/// The scrolling list window in the 320x200 picture: x, y, width, height (CopyToPic: 176x160 at 144,13).
+pub const LIST_RECT: (f64, f64, f64, f64) = (144.0, 13.0, 176.0, 160.0);
 /// Attract display (idle from the menu): closed after 15 s.
 pub const ATTRACT_FRAMES: u32 = 750;
 const HUA: [(usize, usize, &str); 15] = [
@@ -307,7 +309,7 @@ impl Hiscore {
                 let t = self.t[(sr + y) * TW + b];
                 for k in 0..8 {
                     if (m >> (7 - k)) & 1 != 0 {
-                        let i = (13 + y) * W + 144 + b * 8 + k;
+                        let i = (LIST_RECT.1 as usize + y) * W + LIST_RECT.0 as usize + b * 8 + k;
                         self.cur[i] = (self.cur[i] & 7) | if (t >> (7 - k)) & 1 != 0 { 24 } else { 0 };
                     }
                 }
@@ -614,6 +616,16 @@ impl Hiscore {
     /// Vertical mouse movement in pixels (JOY0DAT vertical counter, 1 count = 3 rows).
     pub fn mouse_motion(&mut self, dy: f64) {
         self.scroll_counts(dy / COUNT_PX);
+    }
+    /// Touch drag by `dy` lores pixels (positive = finger moves down): the list follows the finger
+    /// (1 count = 3 rows, finger up = later entries).
+    pub fn drag(&mut self, dy: f64) {
+        self.scroll_counts(-dy / 3.0);
+    }
+    /// Scroll position (counts, 0 = top of the list), for tests.
+    #[doc(hidden)]
+    pub fn list_pos(&self) -> i32 {
+        self.img_x
     }
     /// Wheel, in browser `deltaY` pixels (positive = down).
     pub fn wheel(&mut self, dy: f64) {

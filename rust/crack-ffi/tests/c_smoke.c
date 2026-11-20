@@ -5,6 +5,12 @@
 
 int main(void) {
     CrackFlow *f = crack_new(1, CRACK_START_MENU, NULL);
+    CrackAudio *a = crack_audio_new(f, 44100.0);
+    float left[882], right[882];
+    if (crack_screen(f) != CRACK_SCREEN_MENU) {
+        fprintf(stderr, "c_smoke: not in the menu\n");
+        return 1;
+    }
     crack_set_viewport(f, 844.0, 390.0);
     for (int i = 0; i < 10; i++) crack_step(f);
     CrackFrame fr = crack_frame(f);
@@ -15,10 +21,14 @@ int main(void) {
     }
     crack_key(f, 'h', true, false);
     crack_key(f, 'h', false, false);
-    for (int i = 0; i < 200; i++) crack_step(f);
+    for (int i = 0; i < 200; i++) {
+        crack_step(f);
+        crack_audio_render(a, left, right, 882);
+    }
     fr = crack_frame(f);
     char *s = crack_take_saved(f);
     crack_string_free(s);
+    crack_audio_free(a);
     crack_free(f);
     printf("c_smoke: ok (menu 320x256, after H: %ux%u)\n", fr.w, fr.h);
     return 0;

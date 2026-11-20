@@ -3,6 +3,7 @@
  * One CrackFlow per crack_new, freed with crack_free; all calls on one thread.
  * Per display frame: crack_step at 50 Hz, then crack_frame + crack_layout to draw.
  * The pixels of crack_frame stay valid until the next call on the same flow.
+ * Exception: crack_audio_render is called from the audio thread.
  */
 #ifndef CRACK_H
 #define CRACK_H
@@ -15,6 +16,7 @@ extern "C" {
 #endif
 
 typedef struct CrackFlow CrackFlow;
+typedef struct CrackAudio CrackAudio;
 
 /* w x h pixels, 0x00RRGGBB, row by row; xdiv = pixels per lores pixel horizontally (2 = hires) */
 typedef struct {
@@ -49,6 +51,17 @@ enum {
     CRACK_KEY_END = 9,
 };
 
+/* crack_screen */
+enum {
+    CRACK_SCREEN_INTRO1 = 0,
+    CRACK_SCREEN_INTRO2 = 1,
+    CRACK_SCREEN_MENU = 2,
+    CRACK_SCREEN_GAME = 3,
+    CRACK_SCREEN_DEMO = 4,
+    CRACK_SCREEN_HISCORE = 5,
+    CRACK_SCREEN_LOADING = 6,
+};
+
 /* a touch is CRACK_BUTTON_LEFT */
 enum {
     CRACK_BUTTON_LEFT = 0,
@@ -69,13 +82,24 @@ void crack_pointer(CrackFlow *f, double x, double y);
 void crack_button(CrackFlow *f, uint32_t button, bool down);
 void crack_key(CrackFlow *f, uint32_t code, bool down, bool repeat);
 void crack_wheel(CrackFlow *f, double dy);
+/* touch drag: crack_drag_begin at the touch start (scrolls only if it starts on the hall of fame list + margin),
+ * then crack_drag per move, vertical, viewport units (positive = finger down): the list follows the finger */
+void crack_drag_begin(CrackFlow *f, double x, double y);
+void crack_drag(CrackFlow *f, double dy);
 
+uint32_t crack_screen(CrackFlow *f);
 bool crack_cursor_visible(CrackFlow *f);
 bool crack_quit_requested(CrackFlow *f);
 
 /* hall of fame JSON to store, or NULL; free with crack_string_free */
 char *crack_take_saved(CrackFlow *f);
 void crack_string_free(char *s);
+
+/* Sound: a mixer at the output sample rate, fed by crack_step. crack_audio_render runs on the audio thread
+ * (fills two float buffers, -1..1); free the handle only after the audio output stopped. */
+CrackAudio *crack_audio_new(CrackFlow *f, double sample_rate);
+void crack_audio_render(const CrackAudio *a, float *left, float *right, uint32_t frames);
+void crack_audio_free(CrackAudio *a);
 
 #ifdef __cplusplus
 }
