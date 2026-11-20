@@ -1,5 +1,7 @@
 # Crack (Amiga, 1986) – port to macOS/iOS
 
+How to install the tools, build and run the desktop app, the iOS app (simulator) and the HTML version: [docs/BUILD.md](docs/BUILD.md).
+
 ## Layout
 | Folder | Content |
 |---|---|

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crack-core", "crack-app"]
+members = ["crack-core", "crack-app", "crack-ffi"]
 
 [profile.release]
 opt-level = "s"

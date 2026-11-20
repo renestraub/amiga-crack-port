@@ -400,6 +400,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "crack-ffi"
+version = "0.1.0"
+dependencies = [
+ "crack-core",
+ "serde_json",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

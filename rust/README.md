@@ -4,6 +4,7 @@ Cross-platform port of the 1986 Amiga game *Crack*, ported from the HTML referen
 (`tools/game_anim_template.html`), which in turn follows the original `game.s`.
 
 * `crack-core` – game logic + software renderer (320x200, Amiga EHB, copper colour changes, colour cycling). No platform code; testable headless.
+* `crack-ffi` – C interface (`include/crack.h`) around the screen flow, static library for the iOS app (`make ios-lib` in the project root).
 * `crack-app` – window (winit + softbuffer) and audio (cpal, Paula-like 4 channels). Binary name: `crack`.
 
 Scope: intro 1, intro 2 (with music), main menu, hall of fame (with name entry, saved to a file) and the main game screen (ball, bricks, paddle, all bonuses 9-17, power tower, level change, lives, score); the app runs intro 1 -> intro 2 -> menu -> game -> hall of fame -> menu; an idle menu (30 s) shows the demo mode and the hall of fame in turns. All 15 stages x 32 levels (original data). Coconut game and the level editor are not ported yet.
