@@ -50,6 +50,12 @@ A=f'{root}/adf_extract/Crack'
 for L in 'ABCDEFGHIJKLMNO':
     fn=f'{root}/Stages/Stage_{L}' if L in 'FG' else f'{A}/Stage_{L}.raw'
     sb=bytearray(open(fn,'rb').read())
+    if L=='A':   # TEST (René 2026-11-18: "add a bonus in Stage A, level 1 and test it out"): the lowest brick row (row 5) of level 1 gets one brick of each bonus type 9..17 in columns 1..9 (columns 0 and 10 stay type 3); the ADF file itself stays untouched
+        assert list(sb[14+5*11:14+6*11])==[3]*11 and all(v==0 for v in sb[14+6*11:14+176])
+        # CRACK_TEST_BONUS="col:type,..." replaces that row for single-bonus tests (e.g. "5:13" = only one auto brick in column 5)
+        tbonus=os.environ.get('CRACK_TEST_BONUS')
+        cells=[tuple(map(int,x.split(':'))) for x in tbonus.split(',')] if tbonus else [(1+k,9+k) for k in range(9)]
+        for bcol,btype in cells: sb[14+5*11+bcol]=btype
     P.bin('stages.'+L,bytes(sb),f'Stage_{L}.raw','stages')
 # --- background pictures BackPic1..8 (CopyPic of game.s): one gray PNG 208 x (8*194), value = colour index, + 32-colour palette each
 pals=[]; rows=[]

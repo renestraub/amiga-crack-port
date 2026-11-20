@@ -25,3 +25,11 @@ Verified headless 2026-11-17 (life, hold, two balls, 17: odd -> reverse with mir
 Details: see `docs/TODO.md` entries of 2026-11-14/15/17 and the "Falling bonuses" section of `docs/PROJECT_STATE.md` (that section predates 9, 10, 12, 13, 16 and 17; this table is current). All eleven falling bonuses of the original (9-17) are now ported; open: compare with vAmiga, enemies.
 
 The Rust port (`rust/crack-core`) implements all of these, pixel-identical to the HTML port in the tested scenes (see `RUST_PORT.md`).
+
+
+## Rust vs HTML check of all bonuses (2026-11-18)
+Test patch: Stage A level 1, row 5, columns 1..9 = types 9..17 (`tools/make_game_anim.py`; `CRACK_TEST_BONUS="5:T"` for a single brick). Scripted catch runs (`rust/tools/compare_game.py --script catch|catch-even`: the paddle follows the ball, moves under a visible falling bonus while the ball is high or the bonus is about to be caught, click every 300 frames), Rust headless vs HTML page, frame by frame:
+- each type alone (brick at column 5, seed 1, caught at frame ~645), from the start to 1500 frames after the catch, every 3rd frame: 0 differing pixels for 9, 10, 11, 12, 13, 14 (row clear), 15, 16, 17 (reverse) and 17 with `catch-even` (second paddle).
+- effects checked in the Rust state after the catch: 9 laser on + paddle graphic 5, shots on the clicks (PowerSoll +5); 10 lives 2 -> 3; 11 size 4 -> 1 -> 0; 12 hold until the click; 13 auto until the click; 15 door -> paddle at the edge -> slide-out -> level 2; 16 second ball until one is lost (no life lost); 17 MousX odd -> reverse, even -> second mirrored paddle (seen in the dump).
+- the full row (all nine bricks), seeds 1 (`catch`) and 5 (`catch-even`), every 5th frame to 12000 (several catches in a row, level change): 0 differing pixels.
+Notes: only one bonus falls at a time, so in the full row the bricks hit while another bonus falls give nothing (as in the original). After a lost ball `falling` stays set (Explosion only resets the sprite position; it is cleared by a catch, by falling out below line 240 or by a level change), so the next bonus can only drop after the invisible one has fallen out - same in game.s, the HTML and the Rust port. Fixed on the way: the Rust `pointer()` stored the pointer position during Auto (bonus 13), the HTML ignores the mouse completely then (it is used for the next ball start).

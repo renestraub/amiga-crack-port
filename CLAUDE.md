@@ -18,7 +18,7 @@ Read `docs/PROJECT_STATE.md` first (goal, folder layout, rebuild commands, conve
 - Rust vs HTML pixel comparison: `rust/tools/README.md`. The Rust core mirrors `tools/game_anim_template.html` function by function; when the HTML game logic changes, port the change to `rust/crack-core/src/game.rs` and rerun the comparison.
 
 ## Current test setup
-- No stage patch: all stages A-O / levels 1-32 are the original ADF data (the Stage A bonus test patch in `tools/make_game_anim.py` was removed 2026-11-18). For a bonus test, patch a brick there again, marked `TEST (René ...)`.
+- `tools/make_game_anim.py` patches Stage A level 1 for bonus tests (marked `TEST (René ...)`, 2026-11-18): the lowest brick row gets one brick of each bonus type 9..17 in columns 1..9. `CRACK_TEST_BONUS="5:13"` (env var when generating) puts a single bonus brick instead. All other levels/stages are the original ADF data. Remove the patch when the real Stage A is wanted.
 - Game keys: Esc end, Space pause, Enter/click launch (and fire with the laser), E/N paddle size, 0-5 size, D lose life, L door, S sound, R restart, C cheat (X next, Y/Z previous level), HTML only: P freeze, Right step, M mouse mode.
 
 ## Headless testing (HTML)

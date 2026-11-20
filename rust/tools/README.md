@@ -6,6 +6,8 @@ Local (Mac) version for the game, does both sides and the diff: `compare_game.py
     python3 rust/tools/compare_game.py 0:4000:5 --seed 7 --demo                       # demo mode
     python3 rust/tools/compare_game.py 0:1000:5 --seed 5 --stage M --level 24
     python3 rust/tools/compare_game.py 90:330:1 --seed 7 --next 100                    # cheat X at frame 100: level change
+    python3 rust/tools/compare_game.py 0:12000:5 --seed 1 --script catch               # bonus test row: follow the ball, catch bonuses
+    python3 rust/tools/compare_game.py 0:2200:3 --seed 1 --script catch-even           # same, even MousX at the catch (bonus 17 = second paddle)
 
 Result (2026-11-18, real Stage A, no test patch): 0 differing pixels until the game/demo ends (afterwards the headless
 example restarts by design). The page's own setInterval loop is switched off before `paused=true`.

@@ -68,7 +68,28 @@ fn main() {
     let last = *frames.iter().max().unwrap();
     for f in 0..=last {
         // scripted input (identical to tools/headless_compare.py)
-        match (if opt_demo { "none" } else { script.as_str() }, f) {
+        if (script == "catch" || script == "catch-even") && !opt_demo {
+            // bonus test (same formulas as rust/tools/compare_game.py --script catch): launch at 10, a click every 300 frames
+            // (laser shot, hold release, ends Auto); the paddle follows the ball with a changing offset, or moves under a
+            // visible falling bonus while the ball is high (y < 150) or the bonus is about to be caught; pointer x = paddle position (MousX) + 46, mirrored while the mouse is reversed (bonus 17)
+            if f == 10 || (f >= 300 && f % 300 == 0) {
+                g.button(true);
+            }
+            if f == 12 || (f >= 302 && f % 300 == 2) {
+                g.button(false);
+            }
+            if f >= 3 {
+                const TAB2: [i32; 6] = [19, 18, 17, 16, 15, 15];
+                let p = g.probe();
+                let off = [0, 4, -4, 8, -8][(f / 250 % 5) as usize];
+                // chase a visible falling bonus only while the ball is high up
+                // catch-even: an even MousX at the catch (bonus 17: second paddle instead of the reversed mouse)
+                let even = if script == "catch-even" { !1 } else { !0 };
+                let t = if p.fall && p.fh > 0 && (p.by < 150 || (p.fv > 190 && p.by < 195)) { (2 * (p.fh - 74) - TAB2[p.size]) & even } else { 2 * p.bx - 162 + off };
+                g.pointer((if p.revers { 148 - t } else { t } + 46) as f64);
+            }
+        }
+        match (if opt_demo || script.starts_with("catch") { "none" } else { script.as_str() }, f) {
             ("none", _) => {}
             (_, 3) => g.pointer(100.0),
             (_, 10) => g.button(true),
@@ -87,7 +108,11 @@ fn main() {
         if frames.contains(&f) {
             g.render(&mut fb);
             write_png(&format!("{out}_{f}.png"), &fb);
-            println!("frame {f}: {}", g.info);
+            let p = g.probe();
+            println!(
+                "frame {f}: {}  catches {:?}  [laser {} hold {} auto {} door {} twoball {} twoschl {} revers {}]",
+                g.info, p.catches, p.laser as u8, p.hold as u8, p.auto as u8, p.door as u8, p.twoball as u8, p.twoschl as u8, p.revers as u8
+            );
         }
         g.step();
     }

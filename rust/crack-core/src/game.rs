@@ -90,6 +90,31 @@ impl Default for Options {
     }
 }
 
+/// Read-only state for test scripts (`Game::probe`).
+#[doc(hidden)]
+#[derive(Clone, Debug)]
+pub struct Probe {
+    pub bx: i32,
+    pub by: i32,
+    pub fall: bool,
+    pub fh: i32,
+    pub fv: i32,
+    pub size: usize,
+    pub revers: bool,
+    pub auto: bool,
+    pub kept: bool,
+    pub catches: Vec<i32>,
+    pub mous_x: i32,
+    pub pad_x: i32,
+    pub phase: Phase,
+    pub lives: i32,
+    pub laser: bool,
+    pub hold: bool,
+    pub door: bool,
+    pub twoball: bool,
+    pub twoschl: bool,
+}
+
 /// How a game ended (HTML: the flow messages `{game:'over', score, finished?, hiLevel?}` / `{game:'quit'}`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GameEnd {
@@ -168,6 +193,7 @@ pub struct Game {
     kept: bool,
     waiter: i32,
     demo: bool,
+    catch_log: Vec<i32>,
     demo_rnd: i32,
     pw_cnt2: i32,
     pressed: bool,
@@ -307,6 +333,7 @@ impl Game {
             kept: true,
             waiter: 0,
             demo: opt.demo,
+            catch_log: Vec::new(),
             demo_rnd: 0,
             pw_cnt2: 0,
             pressed: false,
@@ -401,6 +428,31 @@ impl Game {
     pub fn lives(&self) -> i32 {
         self.lives
     }
+    /// Read-only state for test scripts (ball, falling bonus, paddle, caught bonuses).
+    #[doc(hidden)]
+    pub fn probe(&self) -> Probe {
+        Probe {
+            bx: self.bx,
+            by: self.by,
+            fall: self.fall,
+            fh: self.fh,
+            fv: self.fv,
+            size: self.size,
+            revers: self.revers,
+            auto: self.auto,
+            kept: self.kept,
+            catches: self.catch_log.clone(),
+            mous_x: self.mous_x,
+            pad_x: self.pad_x,
+            phase: self.phase,
+            lives: self.lives,
+            laser: self.laser,
+            hold: self.hold,
+            door: self.door,
+            twoball: self.twoball,
+            twoschl: self.twoschl,
+        }
+    }
     pub fn is_demo(&self) -> bool {
         self.demo
     }
@@ -412,13 +464,10 @@ impl Game {
     }
     /// Mouse position in game pixels (0..320). Absolute mode: the paddle centre follows the pointer.
     pub fn pointer(&mut self, gx: f64) {
-        if self.demo {
-            return; // demo: the mouse is ignored
+        if self.demo || self.auto {
+            return; // demo / Auto: the mouse is ignored (HTML mousemove returns before it stores gx)
         }
         self.gx = gx;
-        if self.auto {
-            return;
-        }
         let v = self.rv(gx - 32.0 - PW[4] as f64 / 2.0);
         self.set_raw(v);
     }
@@ -898,6 +947,7 @@ impl Game {
         self.sfx(Snd::Fanfare, 35, 2);
     }
     fn catch_bonus(&mut self) {
+        self.catch_log.push(self.bonus_type);
         self.power_soll >>= 1;
         match self.bonus_type {
             11 => {
