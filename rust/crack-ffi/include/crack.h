@@ -79,6 +79,8 @@ void crack_set_viewport(CrackFlow *f, double w, double h);
 CrackLayout crack_layout(CrackFlow *f);
 
 void crack_pointer(CrackFlow *f, double x, double y);
+/* relative horizontal movement (viewport units): moves the paddle in the game (touch control); others ignore it */
+void crack_pointer_move(CrackFlow *f, double dx);
 void crack_button(CrackFlow *f, uint32_t button, bool down);
 void crack_key(CrackFlow *f, uint32_t code, bool down, bool repeat);
 void crack_wheel(CrackFlow *f, double dy);

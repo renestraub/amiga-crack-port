@@ -155,3 +155,26 @@ fn hall_of_fame_list_follows_a_drag() {
     h.drag(-100000.0);
     assert_eq!(h.list_pos(), 510); // end of the list
 }
+
+/// Relative paddle control (iOS touch): the paddle moves by the finger's movement, reversed while `revers`, and
+/// overshooting the edge has no dead zone on the way back.
+#[test]
+fn relative_paddle_movement() {
+    let mut g = Game::new(Arc::new(Assets::load()), Options::default());
+    while !(g.probe().kept && g.probe().phase == crack_core::Phase::Play) {
+        g.step();
+    }
+    g.pointer_rel(0.0);
+    g.step();
+    let x0 = g.probe().mous_x;
+    g.pointer_rel(20.0);
+    g.step();
+    let x1 = g.probe().mous_x;
+    assert!(x1 > x0, "moved right: {x0} -> {x1}");
+    g.pointer_rel(-1000.0); // far beyond the left edge
+    g.step();
+    let left = g.probe().mous_x;
+    g.pointer_rel(10.0); // back right at once, no dead zone
+    g.step();
+    assert!(g.probe().mous_x > left, "moves right again right away");
+}

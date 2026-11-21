@@ -10,6 +10,7 @@ struct CrackApp: App {
                 .ignoresSafeArea()
                 .statusBarHidden(true)
                 .persistentSystemOverlays(.hidden)
+                .defersSystemGestures(on: .all) // edge swipes (home, control centre) need a second swipe: no accidental exit
         }
     }
 }

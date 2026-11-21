@@ -393,6 +393,15 @@ impl Flow {
         }
     }
 
+    /// Relative pointer movement, horizontal, in viewport units (touch control in the game: the paddle moves by the
+    /// finger's movement, wherever the finger is). Other screens ignore it.
+    pub fn pointer_move(&mut self, dx: f64) {
+        let s = self.layout.0;
+        if let Screen::Game(g) = &mut self.screen {
+            g.pointer_rel(dx / s);
+        }
+    }
+
     /// Mouse button (touch: Left) at the last pointer position.
     pub fn button(&mut self, b: PointerButton, down: bool) {
         let (x, y) = self.cursor.map(|(cx, cy)| self.to_screen(cx, cy)).unwrap_or((-1.0, -1.0));

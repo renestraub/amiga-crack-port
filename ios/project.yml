@@ -18,9 +18,11 @@ targets:
         script: '"$SRCROOT/../scripts/ios_lib.sh" "$PLATFORM_NAME"'
         basedOnDependencyAnalysis: false # cargo decides what to rebuild
     scheme: {}
+    configFiles: # signing: app ID + team (Signing.xcconfig, your values in the git-ignored Local.xcconfig)
+      Debug: Signing.xcconfig
+      Release: Signing.xcconfig
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.crack # change before signing for a real device
         PRODUCT_NAME: Crack
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"

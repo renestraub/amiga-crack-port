@@ -192,6 +192,15 @@ pub extern "C" fn crack_pointer(f: *mut CrackFlow, x: f64, y: f64) {
     }
 }
 
+/// Relative horizontal movement in viewport units: in the game the paddle moves by this much (touch control);
+/// other screens ignore it.
+#[no_mangle]
+pub extern "C" fn crack_pointer_move(f: *mut CrackFlow, dx: f64) {
+    if let Some(fl) = flow(f) {
+        fl.pointer_move(dx);
+    }
+}
+
 /// `button`: CRACK_BUTTON_*.
 #[no_mangle]
 pub extern "C" fn crack_button(f: *mut CrackFlow, button: u32, down: bool) {

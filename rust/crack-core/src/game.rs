@@ -471,6 +471,16 @@ impl Game {
         let v = self.rv(gx - 32.0 - PW[4] as f64 / 2.0);
         self.set_raw(v);
     }
+    /// Relative paddle movement by `dx` game pixels (HTML mouse mode "relative", key M: like the Amiga mouse
+    /// counter, negated while reversed). Touch control on iOS. Unlike the HTML, the counter stays within one pixel
+    /// beyond the paddle range (no dead zone after overshooting with the finger); the door exit still triggers.
+    pub fn pointer_rel(&mut self, dx: f64) {
+        if self.demo || self.auto {
+            return; // demo / Auto: the mouse is ignored
+        }
+        let v = self.raw_x + if self.revers { -dx } else { dx };
+        self.set_raw(v.clamp(-1.0, TAB[self.size] as f64 + 1.0));
+    }
     /// Left mouse button / Enter.
     pub fn button(&mut self, down: bool) {
         if self.demo {

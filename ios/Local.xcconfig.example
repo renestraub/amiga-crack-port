@@ -1,0 +1,7 @@
+// Copy to Local.xcconfig (git-ignored) and fill in, for builds on a real iPhone/iPad (`make ios-device`).
+// DEVELOPMENT_TEAM: the 10-character Team ID (OU field of your "Apple Development" certificate; a free Apple ID
+//   gives a "Personal Team"). Find it with:
+//   security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject
+// PRODUCT_BUNDLE_IDENTIFIER: a unique app ID, reversed domain style, e.g. ch.yourname.crack
+DEVELOPMENT_TEAM = ABCDE12345
+PRODUCT_BUNDLE_IDENTIFIER = ch.yourname.crack

@@ -36,4 +36,5 @@ playwright-report/
 # iOS build output (scripts/ios_lib.sh) and the generated Xcode project (xcodegen, from ios/project.yml)
 ios/build/
 ios/*.xcodeproj/
+ios/Local.xcconfig
 .tools/

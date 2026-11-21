@@ -69,7 +69,8 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
 ```
 - The simulator window opens in **DeviceHub** (Xcode 27; older Xcode versions have the Simulator app).
 - A mouse click is a tap, and dragging moves the finger. The Mac keyboard also works: Esc, Space, letters.
-- Touch: dragging moves the paddle (or the menu pointer). A short tap is a click: it launches the ball, fires the laser
+- Touch: in the game, the paddle moves with the finger's movement; the finger can be anywhere on the screen.
+  In the menu, the finger points at the entries. A short tap is a click: it launches the ball, fires the laser
   and picks menu entries. In the hall of fame, swipe up and down on the list to scroll it.
 - On-screen buttons: ✕ (top left) = Esc, in the game and the hall of fame; pause (top right), in the game only.
 - Sound follows the silent switch, like most games. In the simulator it plays through the Mac's output.
@@ -88,6 +89,31 @@ open ios/Crack.xcodeproj
 In Xcode, pick a simulator and press Cmd+R. The project's "Build Rust core" step rebuilds the Rust part automatically.
 Change the project in `ios/project.yml`, then run `make ios-project` again. Never edit the generated
 `ios/Crack.xcodeproj`; it is git-ignored and gets overwritten.
+
+### iOS app on your iPhone/iPad
+One-time setup:
+1. **Apple ID in Xcode**: Xcode → Settings → Apple Accounts → sign in. A free Apple ID is enough. Xcode then
+   shows a "Personal Team".
+2. **Signing certificate**: in the same pane, click "Manage Certificates…", then "+" → "Apple Development".
+3. **Team ID and app ID**: copy `ios/Local.xcconfig.example` to `ios/Local.xcconfig`, which is git-ignored, and
+   fill it in.
+   - `DEVELOPMENT_TEAM` is the OU field printed by:
+     `security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject`
+   - `PRODUCT_BUNDLE_IDENTIFIER` is a unique app ID, for example `ch.yourname.crack`.
+4. **Connect the phone by USB**, unlock it and tap "Trust this computer".
+5. **Developer Mode** on the phone: Settings → Privacy & Security → Developer Mode, then restart. The switch
+   appears only after the Mac has seen the phone.
+
+Then:
+```sh
+make ios-device                   # build signed, install and launch on the connected phone
+make ios-device START=demo        # with a launch argument, as for ios-run
+make ios-device DEVICE="iPad (4)" # a given device (list: xcrun devicectl list devices)
+```
+- **Free Apple ID, first start:** the phone refuses to open the app until you allow it. Go to Settings → General →
+  VPN & Device Management → your Apple ID → Trust.
+- **7-day limit:** with a free Apple ID the app stops after 7 days. Run `make ios-device` again to renew it.
+- **Wi-Fi:** after the first USB connection, the phone also works over Wi-Fi while it is on the same network.
 
 ### HTML version
 ```sh
@@ -140,5 +166,8 @@ Saved hall of fame:
 - **Changing the Rust version**: edit `rust/rust-toolchain.toml`. The next `cargo` call installs that version.
 - **Changing the XcodeGen version**: edit `XCODEGEN_VERSION` and `XCODEGEN_SHA256` in `scripts/setup.sh`,
   delete `.tools/xcodegen`, then run `make setup`.
-- **Running on a real iPhone**: not set up yet. It needs signing with an Apple ID and your own bundle ID
-  (currently `com.example.crack` in `ios/project.yml`).
+- **"no team in ios/Local.xcconfig"**: see "iOS app on your iPhone/iPad" above.
+- **The signing certificate is not valid** (`security find-identity -v -p codesigning` shows 0 valid identities):
+  the intermediate certificate "Apple Worldwide Developer Relations G3" is missing from the keychain.
+  - Xcode usually installs it on the first signed build.
+  - Otherwise, download https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer and double-click it.

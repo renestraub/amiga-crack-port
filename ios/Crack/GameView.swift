@@ -178,52 +178,62 @@ final class GameView: UIView {
     // A finger on the screen is the mouse pointer WITHOUT the button: the game reads a held button as "hold the ball"
     // (press freezes the waiting ball, release launches it, game.s WaitBall), so dragging with the button down would
     // leave the ball behind. A short tap is a click (button down + up): launch, laser shot, menu choice, skip intro.
-
+    //
+    // In the game the paddle moves RELATIVELY (crack_pointer_move, like the Amiga mouse counter): the finger can be
+    // anywhere, so it neither covers the paddle nor has to go near the bottom edge (iOS home gesture); a tap does
+    // not move the paddle. Other screens (menu, hall of fame) use the absolute position under the finger.
+    //
     // Vertical drags that start on the hall of fame list (+ margin) scroll it (crack_drag_begin / crack_drag; other
-    // screens ignore them); a flick keeps scrolling
-    // and slows down (momentum, applied per 50 Hz step).
+    // screens ignore them); a flick keeps scrolling and slows down (momentum, applied per 50 Hz step).
 
     private var touchStart: (time: TimeInterval, at: CGPoint)?
     private var dragged = false
-    private var lastMove: (time: TimeInterval, y: CGFloat)?
+    private var lastMove: (time: TimeInterval, at: CGPoint)?
     private var velocity: CGFloat = 0 // points per second, vertical, while the finger moves
     private var fling: CGFloat = 0 // points per second after a flick
     private static let flingFriction: CGFloat = 0.95 // per 50 Hz step
     private static let flingMin: CGFloat = 30 // slower = stop
     private static let tapTime: TimeInterval = 0.3 // longer = not a tap
     private static let tapSlop: CGFloat = 10 // points; moved further = a drag, not a tap
+    private static let paddleGain: Double = 1.0 // paddle movement per finger movement (1 = same distance on screen)
+
+    private var inGame: Bool { crack_screen(flow) == UInt32(CRACK_SCREEN_GAME) }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard touch == nil, let t = touches.first else { return }
         touch = t
         let p = t.location(in: self)
         touchStart = (t.timestamp, p)
-        lastMove = (t.timestamp, p.y)
+        lastMove = (t.timestamp, p)
         crack_drag_begin(flow, Double(p.x), Double(p.y)) // scrolls only when started on the hall of fame list
         dragged = false
         velocity = 0
         fling = 0 // a touch stops the momentum
-        pointer(t)
+        if !inGame { pointer(t) }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let t = touch, touches.contains(t) else { return }
-        pointer(t)
-        let y = t.location(in: self).y
+        let p = t.location(in: self)
         if let m = lastMove {
-            crack_drag(flow, Double(y - m.y))
+            if inGame {
+                crack_pointer_move(flow, Double(p.x - m.at.x) * Self.paddleGain)
+            } else {
+                pointer(t)
+            }
+            crack_drag(flow, Double(p.y - m.at.y))
             let dt = t.timestamp - m.time
-            if dt > 0 { velocity = 0.5 * velocity + 0.5 * (y - m.y) / CGFloat(dt) }
+            if dt > 0 { velocity = 0.5 * velocity + 0.5 * (p.y - m.at.y) / CGFloat(dt) }
         }
-        lastMove = (t.timestamp, y)
-        if let s = touchStart, hypot(t.location(in: self).x - s.at.x, t.location(in: self).y - s.at.y) > Self.tapSlop {
+        lastMove = (t.timestamp, p)
+        if let s = touchStart, hypot(p.x - s.at.x, p.y - s.at.y) > Self.tapSlop {
             dragged = true
         }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let t = touch, touches.contains(t) else { return }
-        pointer(t)
+        if !inGame { pointer(t) }
         if let s = touchStart, !dragged, t.timestamp - s.time < Self.tapTime {
             crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true)
             crack_button(flow, UInt32(CRACK_BUTTON_LEFT), false)
