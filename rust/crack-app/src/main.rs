@@ -54,6 +54,8 @@ fn flow_key(k: &LKey) -> Option<FlowKey> {
         LKey::Named(NamedKey::Backspace | NamedKey::Delete) => FlowKey::Backspace,
         LKey::Named(NamedKey::ArrowUp) => FlowKey::Up,
         LKey::Named(NamedKey::ArrowDown) => FlowKey::Down,
+        LKey::Named(NamedKey::ArrowLeft) => FlowKey::Left,
+        LKey::Named(NamedKey::ArrowRight) => FlowKey::Right,
         LKey::Named(NamedKey::PageUp) => FlowKey::PageUp,
         LKey::Named(NamedKey::PageDown) => FlowKey::PageDown,
         LKey::Named(NamedKey::Home) => FlowKey::Home,
@@ -183,9 +185,10 @@ impl ApplicationHandler for App {
     }
 
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, ev: DeviceEvent) {
-        // the hall of fame scrolls with vertical mouse movement (JOY0DAT counter), also when the pointer leaves the window
-        if let DeviceEvent::MouseMotion { delta: (_, dy) } = ev {
-            self.flow.mouse_motion(dy);
+        // the hall of fame scrolls with vertical mouse movement (JOY0DAT counter), also when the pointer leaves the window;
+        // the coconut game uses the horizontal movement
+        if let DeviceEvent::MouseMotion { delta: (dx, dy) } = ev {
+            self.flow.mouse_motion(dx, dy);
         }
     }
 
@@ -236,16 +239,18 @@ fn main() {
                     "game" => Start::Game,
                     "demo" => Start::Demo,
                     "hiscore" => Start::Hiscore,
+                    "coconut" => Start::Coconut,
                     _ => Start::Intro1,
                 }
             }
             "-h" | "--help" => {
                 println!(
-                    "crack [--start intro1|intro2|menu|game|demo|hiscore] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--cheat] [--mute] [--resethi]\n\
+                    "crack [--start intro1|intro2|menu|game|demo|hiscore|coconut] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--cheat] [--mute] [--resethi]\n\
                      Intros: click (intro 1 also Esc/Space/Enter) skips.\n\
-                     Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, right/left button on STAGE = next/previous stage, Esc quit;\n\
+                     Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, C coconut game, right/left button on STAGE = next/previous stage, Esc quit;\n\
                      idle for 30 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n\
                      Hall of fame: mouse/wheel/arrows/PgUp/PgDn/Home/End scroll, H hidden credits, Esc close.\n\
+                     Coconut game: mouse or Left/Right walk, button/Space/Up jump, P pause, Esc leave.\n\
                      Game: Esc end, Space pause, Enter/click launch, mouse = paddle, R restart, S sound, E/N paddle size, 0-5 size, D lose life, L door, C cheat (X next / Y previous level)"
                 );
                 return;

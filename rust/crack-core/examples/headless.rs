@@ -2,9 +2,12 @@
 //! cargo run -p crack-core --release --example headless -- --seed 7 --frames 100,300 --out /tmp/rust
 //! Demo mode: `--demo` (no scripted input).
 //! Intros: `--screen intro1|intro2 [--click F]` (hires PNGs: 712x284 / 640x230; click = mouse button at frame F).
+//! Coconut game: `--screen coconut` (scripted input, see `coconut()`). In the game: `--lgame N --nuts N` (with `--next F`): the
+//! level change plays the coconut game, which ends at once with N coconuts.
 //! Menu / hall of fame: `--screen menu|hiscore [--score N] [--events "f:action:args,..."]` (see `screen()` below;
 //! the same event strings drive the HTML page in `rust/tools/compare_screen.py`).
-use crack_core::assets::{Assets, HiscoreAssets, Intro1Assets, Intro2Assets, MenuAssets};
+use crack_core::assets::{Assets, CoconutAssets, HiscoreAssets, Intro1Assets, Intro2Assets, MenuAssets};
+use crack_core::coconut::{self, Coconut};
 use crack_core::hiscore::{self, HiKey, Hiscore};
 use crack_core::menu::{self, Button, Menu, MenuKey};
 use crack_core::{intro1, intro2};
@@ -37,6 +40,7 @@ fn main() {
     let mut click = u64::MAX;
     let mut events = String::new();
     let mut score: i64 = -1;
+    let mut nuts = 0;
     let mut next = u64::MAX; // frame: cheat on + next level (key X)
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -47,6 +51,11 @@ fn main() {
             "--frames" => frames = args.next().unwrap().split(',').map(|s| s.parse().unwrap()).collect(),
             "--out" => out = args.next().unwrap(),
             "--script" => script = args.next().unwrap(),
+            "--lgame" => {
+                opt.coconut = true;
+                opt.lgame = args.next().unwrap().parse().unwrap();
+            }
+            "--nuts" => nuts = args.next().unwrap().parse().unwrap(),
             "--demo" => opt.demo = true,
             "--next" => next = args.next().unwrap().parse().unwrap(),
             "--screen" => screen = args.next().unwrap(),
@@ -58,6 +67,9 @@ fn main() {
     }
     if screen == "menu" || screen == "hiscore" {
         return self::screen(&screen, &frames, &out, &events, score);
+    }
+    if screen == "coconut" {
+        return coconut(&frames, &out, opt.seed);
     }
     if screen != "game" {
         return intro(&screen, &frames, &out, click);
@@ -115,6 +127,34 @@ fn main() {
             );
         }
         g.step();
+        g.coconut_done(nuts); // only acts while the game waits for the coconut game
+    }
+}
+
+/// Coconut game, scripted input (same formulas as rust/tools/compare_coconut.py): chase the coconut, every 5th stretch
+/// walk right / left blindly, a jump now and then, every third stretch uses the mouse direction instead of the keys.
+fn coconut(frames: &[u64], out: &str, seed: u32) {
+    let a = Arc::new(Assets::load());
+    let mut c = Coconut::new(Arc::new(CoconutAssets::load()), &a.font, seed);
+    let mut fb = vec![0u32; coconut::W * coconut::H];
+    for f in 0..=*frames.iter().max().unwrap() {
+        if frames.contains(&f) {
+            c.render(&mut fb);
+            write_png_sized(&format!("{out}_{f}.png"), &fb, coconut::W, coconut::H);
+            println!("frame {f}: nuts {} result {:?}", c.nuts(), c.result());
+        }
+        let k = f / 70;
+        let (dir, mouse) = ((k * 7 + k * k) % 5, k % 3 == 2); // 0,3 right  1,4 left  2 stand
+        let (hx, himg, nx, nimg) = c.probe();
+        let d = nx - (hx + 21 + if himg >= 10 { 50 } else { 0 });
+        let (r, l) = if k % 5 == 4 { (dir == 0 || dir == 3, dir == 1 || dir == 4) } else { (nimg == 33 && d > 8, nimg == 33 && d < -8) };
+        c.key(coconut::Key::Right, r && !mouse);
+        c.key(coconut::Key::Left, l && !mouse);
+        c.key(coconut::Key::Jump, f % 390 == 320);
+        if mouse {
+            c.mouse_motion(if r { 3.0 } else if l { -3.0 } else { 0.0 });
+        }
+        c.step();
     }
 }
 

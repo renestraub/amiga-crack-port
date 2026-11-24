@@ -222,3 +222,66 @@ fn intro1_clicks_like_the_original() {
     s.render(&mut fb);
     assert!(fb.iter().all(|&p| p == 0), "all black");
 }
+
+/// Coconut game buttons: hold = walk, a jump while walking goes in the facing direction, after it Herby walks on; a tap
+/// between two frames counts and gives one jump only.
+#[test]
+fn coconut_jump_while_walking() {
+    use crack_core::assets::CoconutAssets;
+    use crack_core::coconut::{self, Coconut};
+    for (k, first) in [(coconut::Key::Right, 23), (coconut::Key::Left, 20)] {
+        let mut c = Coconut::new(Arc::new(CoconutAssets::load()), &Assets::load().font, 1);
+        c.key(coconut::Key::Right, true); // away from the left border first
+        for _ in 0..if first == 23 { 10 } else { 80 } {
+            c.step();
+        }
+        c.key(coconut::Key::Right, false);
+        c.key(k, true);
+        for _ in 0..10 {
+            c.step();
+        }
+        let x0 = c.probe().0;
+        c.button(true);
+        c.button(false);
+        c.step();
+        assert_eq!(c.probe().1, first, "jump image of the facing direction");
+        let mut n = 0;
+        while c.probe().1 >= 20 {
+            c.step();
+            n += 1;
+            assert!(n < 60, "the jump ends");
+        }
+        let x1 = c.probe().0;
+        assert!(if first == 23 { x1 > x0 } else { x1 < x0 }, "jumped in that direction: {x0} -> {x1}");
+        for _ in 0..4 {
+            c.step();
+        }
+        assert!(c.probe().1 < 20, "one tap, one jump");
+        let x2 = c.probe().0;
+        assert!(if first == 23 { x2 > x1 } else { x2 < x1 }, "walks on: {x1} -> {x2}");
+    }
+}
+
+/// The bonus count after the coconut game: 125 points per coconut (x 10 displayed), then the next level, same picture.
+#[test]
+fn coconut_bonus_count() {
+    let mut g = Game::new(Arc::new(Assets::load()), Options { cheat: true, coconut: true, lgame: 2, ..Default::default() });
+    g.key(Key::NextLevel);
+    while g.phase() != crack_core::Phase::Coconut {
+        g.step();
+    }
+    let (s0, level) = (g.score(), g.level_no());
+    for _ in 0..50 {
+        g.step(); // waits
+    }
+    assert_eq!((g.phase(), g.score()), (crack_core::Phase::Coconut, s0));
+    g.take_sounds();
+    g.coconut_done(3);
+    while g.phase() == crack_core::Phase::CcnBonus {
+        g.step();
+    }
+    assert_eq!(g.score() - s0, 3 * 1250);
+    assert_eq!((g.phase(), g.level_no()), (crack_core::Phase::Hell, level));
+    let snd = g.take_sounds();
+    assert!(snd.iter().any(|e| e.looped == Some(400)) && snd.last().unwrap().looped == Some(0));
+}

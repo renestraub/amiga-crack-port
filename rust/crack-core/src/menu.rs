@@ -10,6 +10,8 @@ const MENUCOLOR: i32 = 0x965;
 const MENUCOLOR2: i32 = 0xECA;
 const MENU: [&str; 7] = ["much", "much1", "much2", "much3", "much4", "much5", "stagecol"]; // MousePos 0..6
 const BANDS: [(f64, f64); 6] = [(36.0, 54.0), (54.0, 64.0), (64.0, 80.0), (80.0, 108.0), (108.0, 148.0), (148.0, 212.0)]; // copper bands of much..much5
+/// Title bar ("CRACK CRACK CRACK"), rows 0..30: a left click starts the coconut game (test, not in the original).
+pub const TITLE_H: f64 = 30.0;
 /// MenuCnt limit of the HTML page: 30 s (the original: 4800 frames = 96 s).
 pub const IDLE_FRAMES: u32 = 1500;
 
@@ -165,6 +167,10 @@ impl Menu {
 
     pub fn mouse_down(&mut self, b: Button, x: f64, y: f64) {
         self.menu_cnt = 0;
+        if b == Button::Left && (0.0..W as f64).contains(&x) && (0.0..TITLE_H).contains(&y) {
+            self.report(Choice::Coconut, false);
+            return;
+        }
         self.pick(x, y);
         self.mouse_pos = self.sel_pos;
         match b {

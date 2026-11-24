@@ -75,7 +75,7 @@ Builds without sound: add `--no-default-features`.
 ### iOS app in the simulator
 ```sh
 make ios-run                      # build, start the simulator, launch Crack (intro 1)
-make ios-run START=demo           # skip the intros: intro2 | menu | game | demo | hiscore
+make ios-run START=demo           # skip the intros: intro2 | menu | game | demo | hiscore | coconut
 make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devices available)
 ```
 - The simulator window opens in **DeviceHub** (Xcode 27; older Xcode versions have the Simulator app).
@@ -86,6 +86,7 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
   are ignored, because swipes there can open the app switcher. The iPad has no pad: the finger can be anywhere (1:1).
   In the menu, the finger points at the entries. A short tap is a click: it launches the ball, fires the laser
   and picks menu entries. In the hall of fame, swipe up and down on the list to scroll it.
+- Coconut game (every 3rd level change; for tests: tap the title bar "CRACK CRACK CRACK" in the menu): hold ◀ or ▶ to walk, tap the arrow up to jump (also while walking). ✕ leaves it.
 - Stage: tap the STAGE column in the menu to pick A to O.
 - New high score: the on-screen keyboard opens for the name; Return ends it. A tap brings a closed keyboard back.
 - On-screen buttons: ✕ = Esc, in the game and the hall of fame; pause / resume, in the game only. Hall of fame and

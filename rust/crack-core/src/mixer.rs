@@ -21,6 +21,7 @@ struct Voice {
     step: f64,
     left: u64, // output samples until the voice is cut
     gain: f32,
+    loop_start: Option<f64>, // looping voice: back to here at the end of the sample
 }
 
 pub struct Mixer {
@@ -48,6 +49,7 @@ impl Mixer {
             (Snd::Explosion, conv(&s.explosion), s.explosion.rate),
             (Snd::Fanfare, conv(&s.fanfare), s.fanfare.rate),
             (Snd::Shot, conv(&s.shot), s.shot.rate),
+            (Snd::Score, conv(&s.score), s.score.rate),
         ];
         Mixer { samples, out_rate, voices: Vec::new(), songs: [None, None], cur: None, pos: 0.0, vol: 1.0 }
     }
@@ -62,8 +64,24 @@ impl Mixer {
     /// Sound effect request of the game (`Flow::take_sounds`).
     pub fn play(&mut self, ev: &SoundEvent) {
         let Some((_, data, rate)) = self.samples.iter().find(|s| s.0 == ev.snd) else { return };
+        if let Some(period) = ev.looped {
+            // ScoreSound: loops with a changing Paula period (the sample rate stands for period 180) until period 0
+            if period == 0 {
+                self.voices.retain(|o| o.chan != ev.chan || o.loop_start.is_none());
+                return;
+            }
+            let step = *rate as f64 / self.out_rate * 180.0 / period as f64;
+            if let Some(v) = self.voices.iter_mut().find(|v| v.chan == ev.chan && v.loop_start.is_some()) {
+                v.step = step;
+                return;
+            }
+            let pos = ev.offset as f64;
+            self.voices.retain(|o| o.chan != ev.chan);
+            self.voices.push(Voice { chan: ev.chan, data: data.clone(), pos, step, left: u64::MAX, gain: ev.gain, loop_start: Some(pos) });
+            return;
+        }
         let left = if ev.frames == 0 { u64::MAX } else { ((ev.frames as f64 * 0.02 + 0.01) * self.out_rate) as u64 };
-        let v = Voice { chan: ev.chan, data: data.clone(), pos: ev.offset as f64, step: *rate as f64 / self.out_rate, left, gain: ev.gain };
+        let v = Voice { chan: ev.chan, data: data.clone(), pos: ev.offset as f64, step: *rate as f64 / self.out_rate, left, gain: ev.gain, loop_start: None };
         self.voices.retain(|o| o.chan != ev.chan); // a new effect on the same channel restarts it
         self.voices.push(v);
     }
@@ -101,6 +119,11 @@ impl Mixer {
             for v in self.voices.iter_mut() {
                 if v.left == 0 {
                     continue;
+                }
+                if let Some(s) = v.loop_start {
+                    if v.pos >= v.data.len() as f64 {
+                        v.pos -= v.data.len() as f64 - s;
+                    }
                 }
                 let i = v.pos as usize;
                 if i >= v.data.len() {
@@ -168,7 +191,7 @@ mod tests {
     fn effect_is_cut_after_its_frames_and_restarts_per_channel() {
         let a = Assets::load();
         let mut m = Mixer::new(&a, 1000.0);
-        m.play(&SoundEvent { snd: Snd::Explosion, frames: 2, chan: 0, offset: 0, gain: 1.0 }); // 2 frames = 50 samples at 1 kHz
+        m.play(&SoundEvent { snd: Snd::Explosion, frames: 2, chan: 0, offset: 0, gain: 1.0, looped: None }); // 2 frames = 50 samples at 1 kHz
         let mut left = Vec::new();
         m.render(100, |_, l, r| {
             left.push(l);
@@ -176,8 +199,23 @@ mod tests {
         });
         assert!(left[..50].iter().any(|&v| v != 0.0));
         assert!(left[50..].iter().all(|&v| v == 0.0));
-        m.play(&SoundEvent { snd: Snd::Brick, frames: 0, chan: 1, offset: 0, gain: 1.0 });
-        m.play(&SoundEvent { snd: Snd::Wall, frames: 0, chan: 1, offset: 0, gain: 1.0 });
+        m.play(&SoundEvent { snd: Snd::Brick, frames: 0, chan: 1, offset: 0, gain: 1.0, looped: None });
+        m.play(&SoundEvent { snd: Snd::Wall, frames: 0, chan: 1, offset: 0, gain: 1.0, looped: None });
         assert_eq!(m.voices.len(), 1); // same channel: restarted
+    }
+
+    #[test]
+    fn score_sound_loops_until_stopped() {
+        let mut m = Mixer::new(&Assets::load(), 44100.0);
+        let ev = |p| SoundEvent { snd: Snd::Score, frames: 0, chan: 0, offset: 0, gain: 0.5, looped: Some(p) };
+        m.play(&ev(400));
+        m.render(44100, |_, _, _| {}); // longer than the sample
+        m.play(&ev(390)); // new pitch, same voice
+        assert_eq!(m.voices.len(), 1);
+        let mut loud = false;
+        m.render(4410, |_, l, _| loud |= l != 0.0);
+        assert!(loud);
+        m.play(&ev(0));
+        assert!(m.voices.is_empty());
     }
 }

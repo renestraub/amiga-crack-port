@@ -51,6 +51,7 @@ function itemAt(e){
   for(let k=0;k<BANDS.length;k++) if(y>=BANDS[k][0]&&y<BANDS[k][1]) return k;
   return null;                                             // title / ground: selection stays
 }
+function inTitle(e){ const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)*W/r.width, y=(e.clientY-r.top)*H/r.height; return !REL&&x>=0&&x<W&&y>=0&&y<30; }   // title bar: click / tap = coconut game (test, not in the original)
 let lastPX=null;
 // MenuCnt of game.s: counts frames, cleared when the mouse moves; at 4800 (96 s) the menu starts the demo or the hall of fame in turns (FromMenu toggle, chosen by the flow: ?next=DEMO|HISC).
 // For testing the limit is 30 s; ?idle=ms changes it (0 = off)
@@ -72,7 +73,7 @@ sp.addEventListener('click',e=>{ if(e.target===sp) closeStage(); });
 setInterval(()=>{ if(spOpen) MenuCnt=0; },200);   // no idle demo while the popup is open
 cv.addEventListener('touchstart',e=>{
   e.preventDefault(); MenuCnt=0; if(ended||spOpen||e.touches.length<1) return;
-  const t=e.touches[0], k=itemAt(t); if(k===null) return;
+  const t=e.touches[0], k=itemAt(t); if(inTitle(t)){ report('COCONUT'); return; } if(k===null) return;
   selPos=k; MousePos=k; lastPX=t.clientX;
   if(k===6) openStage(); else press(0);
 },{passive:false});
@@ -87,7 +88,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'){press(1);}
 });
 cv.addEventListener('contextmenu',e=>e.preventDefault());
-cv.addEventListener('mousedown',e=>{ if(!REL){ pick(e); MousePos=selPos; } else if(!document.pointerLockElement&&cv.requestPointerLock) cv.requestPointerLock(); if(e.button===0)LMB=true; if(e.button===2)RMB=true; press(e.button); });
+cv.addEventListener('mousedown',e=>{ if(e.button===0&&inTitle(e)){ report('COCONUT'); return; } if(!REL){ pick(e); MousePos=selPos; } else if(!document.pointerLockElement&&cv.requestPointerLock) cv.requestPointerLock(); if(e.button===0)LMB=true; if(e.button===2)RMB=true; press(e.button); });
 document.addEventListener('mouseup',e=>{ if(e.button===0)LMB=false; if(e.button===2)RMB=false; });
 let stageTimer=0,verz=5,stageActive=false,toggleLock=false;
 function press(btn){

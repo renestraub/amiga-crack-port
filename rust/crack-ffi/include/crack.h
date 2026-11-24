@@ -36,6 +36,7 @@ enum {
     CRACK_START_GAME = 3,
     CRACK_START_DEMO = 4,
     CRACK_START_HISCORE = 5,
+    CRACK_START_COCONUT = 6,
 };
 
 /* named keys; any code >= 0x20 is a Unicode character as typed (0x20 = Space) */
@@ -49,6 +50,8 @@ enum {
     CRACK_KEY_PAGE_DOWN = 7,
     CRACK_KEY_HOME = 8,
     CRACK_KEY_END = 9,
+    CRACK_KEY_LEFT = 10,
+    CRACK_KEY_RIGHT = 11,
 };
 
 /* crack_screen */
@@ -60,6 +63,7 @@ enum {
     CRACK_SCREEN_DEMO = 4,
     CRACK_SCREEN_HISCORE = 5,
     CRACK_SCREEN_LOADING = 6,
+    CRACK_SCREEN_COCONUT = 7,
 };
 
 /* a touch is CRACK_BUTTON_LEFT */

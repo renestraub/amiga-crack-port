@@ -70,6 +70,7 @@ pub struct Sounds {
     pub explosion: Wav,  // StockZerfall
     pub fanfare: Wav,    // Harve (bonus caught, level end)
     pub shot: Wav,       // Schuss
+    pub score: Wav,      // ScoreSound (count after the coconut game)
 }
 
 pub struct Assets {
@@ -294,6 +295,39 @@ impl HiscoreAssets {
     }
 }
 
+/// `web/coconut/assets/data/tables.json`: HupfTab2, AnimSeq22, MovePrg22 and ColorMap2 of game.s.
+#[derive(Deserialize)]
+pub struct CoconutTables {
+    pub hupf: Vec<i32>,
+    pub anim: Vec<i32>,
+    #[serde(rename = "move")]
+    pub mov: Vec<i32>,
+    pub palette: Vec<i32>,
+}
+
+/// Coconut game: `web/coconut/assets` (see `tools/make_coconut_web.py`); bob images: 255 = transparent.
+pub struct CoconutAssets {
+    pub tables: CoconutTables,
+    pub bg: IdxImg,     // 320x256
+    pub herbie: IdxImg, // 26 frames of 112x57, one below the other
+    pub worm: IdxImg,   // 7 frames of 80x28
+    pub nut: IdxImg,    // coconut + blank, 32x16
+    pub digits: &'static [u8],
+}
+
+impl CoconutAssets {
+    pub fn load() -> CoconutAssets {
+        CoconutAssets {
+            tables: serde_json::from_slice(web_asset!("coconut/assets/data/tables.json")).expect("coconut tables"),
+            bg: idx_png(web_asset!("coconut/assets/img/background_index.png")),
+            herbie: idx_png(web_asset!("coconut/assets/img/herbie_index.png")),
+            worm: idx_png(web_asset!("coconut/assets/img/worm_index.png")),
+            nut: idx_png(web_asset!("coconut/assets/img/nut_index.png")),
+            digits: web_asset!("coconut/assets/bin/digits.bin"),
+        }
+    }
+}
+
 impl Assets {
     pub fn load() -> Assets {
         let j = |b: &[u8]| -> serde_json::Value { serde_json::from_slice(b).expect("json") };
@@ -330,6 +364,7 @@ impl Assets {
                 explosion: wav(asset!("sound/StockZerfall.wav")),
                 fanfare: wav(asset!("sound/Harve.wav")),
                 shot: wav(asset!("sound/Schuss.wav")),
+                score: wav(asset!("sound/ScoreSound.wav")),
             },
         }
     }

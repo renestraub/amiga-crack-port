@@ -32,7 +32,7 @@
 ##   ios-sim       build the app for the simulator (no signing)
 ##   ios-run       ios-sim, then launch in the simulator
 ##                   SIM="iPhone 17"                           simulator (default: newest iPhone Pro)
-##                   START=intro2|menu|game|demo|hiscore       skip the intros
+##                   START=intro2|menu|game|demo|hiscore|coconut   skip the intros
 ##   ios-device    build signed, install and launch on a connected device (needs ios/Local.xcconfig)
 ##                   DEVICE="iPad (4)"                         device (default: first paired one)
 ##                   START=...                                 as for ios-run

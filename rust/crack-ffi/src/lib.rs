@@ -52,6 +52,7 @@ pub const CRACK_START_MENU: u32 = 2;
 pub const CRACK_START_GAME: u32 = 3;
 pub const CRACK_START_DEMO: u32 = 4;
 pub const CRACK_START_HISCORE: u32 = 5;
+pub const CRACK_START_COCONUT: u32 = 6;
 
 // named keys (crack.h: CRACK_KEY_*); any code >= 0x20 is a Unicode character as typed (0x20 = Space)
 pub const CRACK_KEY_ESCAPE: u32 = 1;
@@ -63,6 +64,8 @@ pub const CRACK_KEY_PAGE_UP: u32 = 6;
 pub const CRACK_KEY_PAGE_DOWN: u32 = 7;
 pub const CRACK_KEY_HOME: u32 = 8;
 pub const CRACK_KEY_END: u32 = 9;
+pub const CRACK_KEY_LEFT: u32 = 10;
+pub const CRACK_KEY_RIGHT: u32 = 11;
 
 // current screen (crack.h: CRACK_SCREEN_*)
 pub const CRACK_SCREEN_INTRO1: u32 = 0;
@@ -72,6 +75,7 @@ pub const CRACK_SCREEN_GAME: u32 = 3;
 pub const CRACK_SCREEN_DEMO: u32 = 4;
 pub const CRACK_SCREEN_HISCORE: u32 = 5;
 pub const CRACK_SCREEN_LOADING: u32 = 6;
+pub const CRACK_SCREEN_COCONUT: u32 = 7;
 
 // pointer buttons (crack.h: CRACK_BUTTON_*); a touch is LEFT
 pub const CRACK_BUTTON_LEFT: u32 = 0;
@@ -98,6 +102,8 @@ fn key_of(code: u32) -> Option<FlowKey> {
         CRACK_KEY_PAGE_DOWN => FlowKey::PageDown,
         CRACK_KEY_HOME => FlowKey::Home,
         CRACK_KEY_END => FlowKey::End,
+        CRACK_KEY_LEFT => FlowKey::Left,
+        CRACK_KEY_RIGHT => FlowKey::Right,
         0x20 => FlowKey::Space,
         c if c > 0x20 => FlowKey::Char(char::from_u32(c)?),
         _ => return None,
@@ -114,6 +120,7 @@ pub extern "C" fn crack_new(seed: u32, start: u32, hiscore_json: *const c_char) 
         CRACK_START_GAME => Start::Game,
         CRACK_START_DEMO => Start::Demo,
         CRACK_START_HISCORE => Start::Hiscore,
+        CRACK_START_COCONUT => Start::Coconut,
         _ => Start::Intro1,
     };
     let stored = if hiscore_json.is_null() {
@@ -241,6 +248,7 @@ pub extern "C" fn crack_screen(f: *mut CrackFlow) -> u32 {
         Some(ScreenKind::Demo) => CRACK_SCREEN_DEMO,
         Some(ScreenKind::Hiscore) => CRACK_SCREEN_HISCORE,
         Some(ScreenKind::Loading) => CRACK_SCREEN_LOADING,
+        Some(ScreenKind::Coconut) => CRACK_SCREEN_COCONUT,
     }
 }
 
@@ -252,7 +260,7 @@ pub extern "C" fn crack_set_stage(f: *mut CrackFlow, letter: u32) {
     }
 }
 
-/// Read-only: the game is paused (for the pause button's play / pause symbol).
+/// Read-only: the game or the coconut game is paused (for the pause button's play / pause symbol).
 #[no_mangle]
 pub extern "C" fn crack_paused(f: *mut CrackFlow) -> bool {
     flow(f).is_some_and(|fl| fl.game_paused())

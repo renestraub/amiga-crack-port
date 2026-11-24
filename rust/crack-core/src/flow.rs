@@ -10,8 +10,9 @@
 //!   `wheel`, `mouse_motion`);
 //! * plays `take_sounds()` / `take_music()`, stores `take_saved()` (the hall of fame list) and passes the stored list
 //!   back to `Flow::new`; shows the system pointer when `cursor_visible()`; ends when `quit_requested()`.
-use crate::assets::{Assets, HiscoreAssets, Intro1Assets, Intro2Assets, MenuAssets};
-use crate::game::{Game, GameEnd, Key, Options, SoundEvent};
+use crate::assets::{Assets, CoconutAssets, HiscoreAssets, Intro1Assets, Intro2Assets, MenuAssets};
+use crate::coconut::{self, Coconut};
+use crate::game::{Game, GameEnd, Key, Options, Phase, SoundEvent};
 use crate::hiscore::{self, HiKey, Hiscore};
 use crate::intro1::{self, Intro1};
 use crate::intro2::{self, Intro2, Music};
@@ -33,6 +34,7 @@ pub enum Start {
     Game,
     Demo,
     Hiscore,
+    Coconut,
 }
 
 /// Which screen is shown (for the front end and tests).
@@ -45,6 +47,7 @@ pub enum ScreenKind {
     Demo,
     Hiscore,
     Loading,
+    Coconut,
 }
 
 /// Mouse buttons (touch: Left).
@@ -64,6 +67,8 @@ pub enum FlowKey {
     Backspace,
     Up,
     Down,
+    Left,
+    Right,
     PageUp,
     PageDown,
     Home,
@@ -86,6 +91,7 @@ enum Next {
     Game,
     Demo,
     Hiscore(hiscore::Mode),
+    Coconut,
 }
 
 enum Screen {
@@ -94,6 +100,7 @@ enum Screen {
     Menu(Menu),
     Game(Game),
     Hiscore(Hiscore),
+    Coconut(Coconut),
     Load(u32, Next),
 }
 
@@ -106,6 +113,7 @@ impl Screen {
             Screen::Menu(_) => Some((menu::W, menu::H, 1)),
             Screen::Game(_) => Some((crate::game::W, crate::game::H, 1)),
             Screen::Hiscore(_) => Some((hiscore::W, hiscore::H, 1)),
+            Screen::Coconut(_) => Some((coconut::W, coconut::H, 1)),
             Screen::Load(..) => None, // black, keeps the size of the previous screen
         }
     }
@@ -117,6 +125,9 @@ pub struct Flow {
     intro2_assets: Arc<Intro2Assets>,
     menu_assets: Arc<MenuAssets>,
     hi_assets: Arc<HiscoreAssets>,
+    ccn_assets: Arc<CoconutAssets>,
+    ccn_count: u32,       // coconut games so far (random numbers differ from game to game)
+    parked: Option<Game>, // the game that waits for the coconut game
     opt: Options,
     menu_opt: MenuOptions,
     stored: Option<Vec<(String, i64)>>, // the hall of fame (None = default list)
@@ -146,6 +157,9 @@ impl Flow {
             intro2_assets,
             menu_assets: Arc::new(MenuAssets::load()),
             hi_assets: Arc::new(HiscoreAssets::load()),
+            ccn_assets: Arc::new(CoconutAssets::load()),
+            ccn_count: 0,
+            parked: None,
             opt,
             menu_opt,
             stored: stored.filter(|l| l.len() == 100),
@@ -167,6 +181,7 @@ impl Flow {
             Start::Menu => f.next_screen(Next::Menu),
             Start::Game => f.next_screen(Next::Game),
             Start::Demo => f.next_screen(Next::Demo),
+            Start::Coconut => f.next_screen(Next::Coconut),
             Start::Hiscore => f.next_screen(Next::Hiscore(hiscore::Mode::Browse)),
         }
         f
@@ -207,6 +222,7 @@ impl Flow {
             Screen::Game(g) if g.is_demo() => ScreenKind::Demo,
             Screen::Game(_) => ScreenKind::Game,
             Screen::Hiscore(_) => ScreenKind::Hiscore,
+            Screen::Coconut(_) => ScreenKind::Coconut,
             Screen::Load(..) => ScreenKind::Loading,
         }
     }
@@ -216,9 +232,13 @@ impl Flow {
             m.set_stage(letter);
         }
     }
-    /// Read-only: the real game (not the demo) is shown and paused.
+    /// Read-only: the real game (not the demo) or the coconut game is shown and paused.
     pub fn game_paused(&self) -> bool {
-        matches!(&self.screen, Screen::Game(g) if !g.is_demo() && g.is_paused())
+        match &self.screen {
+            Screen::Game(g) => !g.is_demo() && g.is_paused(),
+            Screen::Coconut(c) => c.is_paused(),
+            _ => false,
+        }
     }
     /// HiStufe: the level the demo starts at.
     pub fn hi_level(&self) -> i32 {
@@ -237,6 +257,7 @@ impl Flow {
             Screen::Menu(m) => m.render(&mut self.fb),
             Screen::Game(g) => g.render(&mut self.fb),
             Screen::Hiscore(h) => h.render(&mut self.fb),
+            Screen::Coconut(c) => c.render(&mut self.fb),
             Screen::Load(..) => self.fb.fill(0),
         }
         let (w, h, xdiv) = self.fb_dims;
@@ -295,13 +316,20 @@ impl Flow {
                 let mut o = self.opt.clone();
                 o.stage = self.menu_opt.stage;
                 o.hiscore = self.stored.as_ref().map(|l| l.iter().map(|e| e.1).collect());
+                o.coconut = self.menu_opt.coconut;
                 if n == Next::Demo {
                     // Demo: Auto paddle, starts at HiStufe (web/index.html: ?demo=1&level=hiLevel&coconut=0)
                     o.demo = true;
                     o.level = self.hi_level;
                     o.cheat = false;
+                    o.coconut = false;
                 }
                 Screen::Game(Game::new(self.assets.clone(), o))
+            }
+            Next::Coconut => {
+                self.ccn_count += 1;
+                let seed = self.opt.seed.wrapping_add(self.ccn_count.wrapping_mul(0x9E37_79B9));
+                Screen::Coconut(Coconut::new(self.ccn_assets.clone(), &self.assets.font, seed))
             }
             Next::Hiscore(mode) => Screen::Hiscore(Hiscore::new(self.hi_assets.clone(), self.stored.clone(), mode, self.opt.seed)),
         };
@@ -312,6 +340,7 @@ impl Flow {
     pub fn step(&mut self) {
         let load = |n| Some(Screen::Load(LOAD_FRAMES, n));
         let mut next = None;
+        let mut coconut = None; // Some(nuts): the coconut game has ended
         match &mut self.screen {
             Screen::Intro1(s) => {
                 s.step();
@@ -341,7 +370,8 @@ impl Flow {
                         Choice::Demo => Next::Demo,
                         Choice::Hisc if r.idle => Next::Hiscore(hiscore::Mode::Attract), // idle: closed again after 15 s
                         Choice::Hisc => Next::Hiscore(hiscore::Mode::Browse),
-                        Choice::Edit | Choice::Coconut => Next::Menu, // not ported
+                        Choice::Coconut => Next::Coconut, // C: the coconut game on its own (not in the original)
+                        Choice::Edit => Next::Menu,       // not ported
                     });
                 }
             }
@@ -377,6 +407,13 @@ impl Flow {
                     next = load(Next::Menu);
                 }
             }
+            Screen::Coconut(c) => {
+                c.step();
+                if let Some(g) = self.parked.as_mut().filter(|_| !c.is_paused()) {
+                    g.step(); // the HTML game page keeps stepping behind the coconut page (colour cycling)
+                }
+                coconut = c.result();
+            }
             Screen::Load(n, to) => {
                 if *n <= 1 {
                     let to = *to;
@@ -386,8 +423,25 @@ impl Flow {
                 }
             }
         }
+        if let Some(nuts) = coconut {
+            next = match self.parked.take() {
+                Some(mut g) => {
+                    g.coconut_done(nuts);
+                    Some(Screen::Game(g))
+                }
+                None => load(Next::Menu), // started from the menu
+            };
+        }
         if let Some(s) = next {
             self.set_screen(s);
+        }
+        if matches!(&self.screen, Screen::Game(g) if g.phase() == Phase::Coconut) {
+            // every 3rd level change: the game waits, the coconut game takes over at once
+            if let Screen::Game(mut g) = std::mem::replace(&mut self.screen, Screen::Load(1, Next::Menu)) {
+                g.button(false);
+                self.parked = Some(g);
+            }
+            self.next_screen(Next::Coconut);
         }
     }
 
@@ -420,6 +474,7 @@ impl Flow {
             (Screen::Game(g), PointerButton::Left) => g.button(down),
             (Screen::Intro1(s), PointerButton::Left) => s.button(down), // ends the animation / the final wait (intro1.S)
             (Screen::Intro2(s), PointerButton::Left) if down => s.click(), // left mouse button: fade out
+            (Screen::Coconut(c), PointerButton::Left) => c.button(down), // jump
             (Screen::Hiscore(h), _) if down => h.mouse_down(),
             (Screen::Menu(m), b) => {
                 let b = match b {
@@ -470,10 +525,13 @@ impl Flow {
         }
     }
 
-    /// Raw vertical mouse movement (also outside the window): scrolls the hall of fame (JOY0DAT counter).
-    pub fn mouse_motion(&mut self, dy: f64) {
-        if let Screen::Hiscore(h) = &mut self.screen {
-            h.mouse_motion(dy);
+    /// Raw mouse movement (also outside the window, JOY0DAT counter): vertical scrolls the hall of fame, horizontal
+    /// moves Herby in the coconut game.
+    pub fn mouse_motion(&mut self, dx: f64, dy: f64) {
+        match &mut self.screen {
+            Screen::Hiscore(h) => h.mouse_motion(dy),
+            Screen::Coconut(c) => c.mouse_motion(dx),
+            _ => {}
         }
     }
 
@@ -491,6 +549,7 @@ impl Flow {
                     FlowKey::Backspace => HiKey::Backspace,
                     FlowKey::Up => HiKey::Up,
                     FlowKey::Down => HiKey::Down,
+                    FlowKey::Left | FlowKey::Right => HiKey::Other,
                     FlowKey::PageUp => HiKey::PageUp,
                     FlowKey::PageDown => HiKey::PageDown,
                     FlowKey::Home => HiKey::Home,
@@ -505,7 +564,16 @@ impl Flow {
                 FlowKey::Space | FlowKey::Char('h' | 'H') => m.key(MenuKey::Hisc), // SPACE (original) or H = hall of fame
                 FlowKey::Enter => m.key(MenuKey::Enter),
                 FlowKey::Escape => self.quit = true, // not in the original: leaves the program
-                _ => {}                              // C (coconut game) is not ported
+                FlowKey::Char('c' | 'C') => m.key(MenuKey::Coconut), // not in the original
+                _ => {}
+            },
+            Screen::Coconut(c) => match k {
+                FlowKey::Left | FlowKey::Char('a' | 'A') => c.key(coconut::Key::Left, down),
+                FlowKey::Right | FlowKey::Char('d' | 'D') => c.key(coconut::Key::Right, down),
+                FlowKey::Space | FlowKey::Up => c.key(coconut::Key::Jump, down),
+                FlowKey::Char('p' | 'P') if down && !repeat => c.toggle_pause(),
+                FlowKey::Escape if down && !repeat => c.quit(),
+                _ => {}
             },
             // intro 1: Esc, Space or Enter act like a click; intro 2 reacts to the mouse button only (as on the Amiga)
             Screen::Intro1(s) if down && matches!(k, FlowKey::Escape | FlowKey::Space | FlowKey::Enter) => s.click(),

@@ -155,3 +155,59 @@ fn hall_of_fame_drag_only_on_the_list() {
     drag(&mut f, 120.0, 100.0); // too far left
     assert_eq!(f.hiscore_list_pos(), Some(30));
 }
+
+#[test]
+fn coconut_game_from_the_menu() {
+    let mut f = Flow::new(Options::default(), Start::Menu, None);
+    key(&mut f, FlowKey::Char('c'));
+    run_until(&mut f, ScreenKind::Coconut, 200);
+    f.set_viewport(960.0, 600.0);
+    let fr = f.frame();
+    assert_eq!((fr.w, fr.h, fr.xdiv), (320, 256, 1));
+    key(&mut f, FlowKey::Char('p'));
+    assert!(f.game_paused());
+    click(&mut f, PointerButton::Left); // ends the pause
+    assert!(!f.game_paused());
+    key(&mut f, FlowKey::Escape);
+    run_until(&mut f, ScreenKind::Menu, 100);
+    // played to the end (1583 frames + 40): back to the menu
+    key(&mut f, FlowKey::Char('c'));
+    run_until(&mut f, ScreenKind::Coconut, 200);
+    run_until(&mut f, ScreenKind::Loading, 1700);
+    run_until(&mut f, ScreenKind::Menu, 100);
+}
+
+/// Every 3rd level change plays the coconut game, the game continues with the next level and the same score and lives.
+#[test]
+fn coconut_game_between_levels() {
+    let mut f = Flow::new(Options { cheat: true, ..Default::default() }, Start::Game, None);
+    for change in 1..=3 {
+        steps(&mut f, 400); // ball in play (automatic launch) or still waiting: both are Phase::Play
+        key(&mut f, FlowKey::Char('x')); // cheat: next level
+        if change < 3 {
+            steps(&mut f, 400);
+            assert_eq!(f.screen(), ScreenKind::Game, "change {change}");
+        }
+    }
+    run_until(&mut f, ScreenKind::Coconut, 400);
+    f.take_sounds();
+    key(&mut f, FlowKey::Escape); // left: 0 coconuts, straight to the next level
+    f.step();
+    assert_eq!(f.screen(), ScreenKind::Game);
+    steps(&mut f, 400);
+    assert_eq!(f.screen(), ScreenKind::Game);
+}
+
+/// Test access: a click / tap on the menu's title bar starts the coconut game, below it nothing changes.
+#[test]
+fn coconut_game_from_the_title_bar() {
+    for (y, want) in [(15.0, ScreenKind::Coconut), (58.5, ScreenKind::Game)] {
+        let mut f = Flow::new(Options::default(), Start::Menu, None);
+        f.set_viewport(874.0, 402.0);
+        f.step();
+        let (x, y) = at(&f, 160.0, y);
+        f.pointer(x, y);
+        click(&mut f, PointerButton::Left);
+        run_until(&mut f, want, 200);
+    }
+}

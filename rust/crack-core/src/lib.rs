@@ -3,6 +3,7 @@
 //! `tools/intro2_template.html`, `tools/menu_template.html`, `tools/hiscore_template.html`) of the 1986 Amiga game.
 //! `flow` chains the screens like `web/index.html`; a front end only adds window, audio output, input and storage.
 pub mod assets;
+pub mod coconut;
 pub mod flow;
 pub mod game;
 pub mod hiscore;

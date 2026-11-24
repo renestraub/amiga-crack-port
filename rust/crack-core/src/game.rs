@@ -32,6 +32,10 @@ pub enum Phase {
     GameOver,
     Fade,
     Black,
+    /// The coconut game runs (the flow shows it and calls `coconut_done`).
+    Coconut,
+    /// "ADDING BONUS TO YOUR SCORE" after the coconut game.
+    CcnBonus,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -42,6 +46,7 @@ pub enum Snd {
     Explosion,
     Fanfare,
     Shot,
+    Score,
 }
 
 /// Sound effect request, like `SoundOn*` of game.s: Paula channel 0..3 (0,3 left, 1,2 right), cut after `frames` 50 Hz frames (0 = play to the end).
@@ -52,6 +57,8 @@ pub struct SoundEvent {
     pub chan: usize,
     pub offset: usize, // start offset in sample bytes
     pub gain: f32,
+    /// Looping sound with this Paula period (a further event on the channel changes it, Some(0) stops it).
+    pub looped: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -82,11 +89,15 @@ pub struct Options {
     /// Demo mode (game.s: Demo=1, Auto=1; HTML `?demo=1`): one ball, the paddle follows the ball, no extra lives,
     /// no bonus catching, no laser; a mouse button / Enter / Esc ends it.
     pub demo: bool,
+    /// Coconut game on (menu): every 3rd level change plays it instead of changing the picture (`Phase::Coconut`).
+    pub coconut: bool,
+    /// Start value of LGameCnt (test, HTML `?lgame=2`: the next level change already plays it).
+    pub lgame: i32,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { stage: 'A', level: 1, pic: 1, seed: 0x1234_5678, cheat: false, hiscore: None, demo: false }
+        Options { stage: 'A', level: 1, pic: 1, seed: 0x1234_5678, cheat: false, hiscore: None, demo: false, coconut: false, lgame: 0 }
     }
 }
 
@@ -162,6 +173,13 @@ pub struct Game {
     pending_next: bool,
     lv_dir: i32,
     lv_slide: bool,
+    lgame_cnt: i32,
+    // count after the coconut game: steps left, LochCnt2, spe (ScoreSound period), score shown, end wait
+    ccn_left: i32,
+    ccn_lc: i32,
+    ccn_spe: u32,
+    ccn_shown: i64,
+    ccn_wait: i32,
     // flash
     fl: [u8; 176],
     fkeep: [u8; 176],
@@ -305,6 +323,12 @@ impl Game {
             pending_next: false,
             lv_dir: 0,
             lv_slide: false,
+            lgame_cnt: opt.lgame,
+            ccn_left: 0,
+            ccn_lc: 0,
+            ccn_spe: 0,
+            ccn_shown: 0,
+            ccn_wait: 0,
             fl: [0; 176],
             fkeep: [0; 176],
             fa_k: 0,
@@ -512,7 +536,10 @@ impl Game {
             Key::Enlarge => self.ext = 1,
             Key::Normal => self.ext = -1,
             Key::Restart => self.restart(),
-            Key::Sound => self.sound_on = !self.sound_on,
+            Key::Sound => {
+                self.sound_on = !self.sound_on;
+                self.score_sound(0); // a looping ScoreSound starts again with the next step
+            }
             Key::Door => {
                 self.door = !self.door;
                 self.set_raw(self.raw_x);
@@ -543,7 +570,7 @@ impl Game {
     }
     fn sfx(&mut self, snd: Snd, frames: u32, chan: usize) {
         if self.sound_on {
-            self.snd.push(SoundEvent { snd, frames, chan, offset: 0, gain: 1.0 });
+            self.snd.push(SoundEvent { snd, frames, chan, offset: 0, gain: 1.0, looped: None });
         }
     }
     fn sound_level_end(&mut self) {
@@ -552,7 +579,7 @@ impl Game {
             return;
         }
         for (chan, offset) in [(0usize, 2000usize), (1, 0), (2, 0), (3, 2000)] {
-            self.snd.push(SoundEvent { snd: Snd::Fanfare, frames: 0, chan, offset, gain: 0.5 });
+            self.snd.push(SoundEvent { snd: Snd::Fanfare, frames: 0, chan, offset, gain: 0.5, looped: None });
         }
     }
     fn rv(&self, v: f64) -> f64 {
@@ -685,8 +712,78 @@ impl Game {
             return;
         }
         self.level_no = 1.max(nl);
+        if self.opt.coconut {
+            self.lgame_cnt += 1;
+            if self.lgame_cnt == 3 {
+                // CCNut instead of the next picture (the picture counter stays)
+                self.lgame_cnt = 0;
+                self.phase = Phase::Coconut;
+                return;
+            }
+        }
         self.pic_no = self.pic_no % 8 + 1;
         self.finish_level_change();
+    }
+    /// The coconut game has ended with `nuts` coconuts (0 = none or left with Esc): count the bonus, then the next level.
+    pub fn coconut_done(&mut self, nuts: i32) {
+        if self.phase != Phase::Coconut {
+            return;
+        }
+        if nuts > 0 {
+            self.phase = Phase::CcnBonus;
+            self.ccn_left = nuts * 25; // NutCounter x 25 steps; LochCnt2 = 1, spe = 400
+            self.ccn_lc = 1;
+            self.ccn_spe = 400;
+            self.ccn_shown = self.score;
+            self.ccn_wait = 0;
+        } else {
+            self.finish_level_change(); // NutCounter = 0 -> ENDCCNCNT
+        }
+    }
+    /// CountIt: ScoreSound on channels 0 (whole sample) and 1 (from byte 500), both looping; period 0 = stop.
+    fn score_sound(&mut self, period: u32) {
+        if self.sound_on || period == 0 {
+            for (chan, offset) in [(0, 0), (1, 500)] {
+                self.snd.push(SoundEvent { snd: Snd::Score, frames: 0, chan, offset, gain: 0.5, looped: Some(period) });
+            }
+        }
+    }
+    fn step_ccn_bonus(&mut self) {
+        if self.ccn_left > 0 {
+            // one step per frame: Score +5 (AddLives is checked by update_score)
+            self.ccn_shown = self.score;
+            self.score += 5;
+            self.ccn_lc += 1;
+            if self.ccn_lc == 4 {
+                self.ccn_lc = 0;
+                self.ccn_spe -= 1;
+            }
+            self.ccn_left -= 1;
+            self.score_sound(self.ccn_spe);
+        } else {
+            if self.ccn_wait == 0 {
+                self.score_sound(0);
+            }
+            self.ccn_wait += 1;
+            if self.ccn_wait >= 30 {
+                self.finish_level_change(); // ENDCCNCNT: 30 frames
+            }
+        }
+    }
+    /// copperl5: black screen, text colour $ff0 (Page1+$dbf, Page1+$1279; 48 bytes per row, plane pointer +8).
+    fn render_ccn_bonus(&self, out: &mut [u32]) {
+        out.fill(0);
+        let shown = format!("0{:05}0", self.ccn_shown % 100000);
+        for (s, x, y) in [("ADDING BONUS TO YOUR SCORE", 56, 73), (shown.as_str(), 136, 98)] {
+            for (n, ch) in s.chars().enumerate() {
+                for r in 0..10 {
+                    let b = self.font_row(ch, r);
+                    for c in (0..8).filter(|c| (b >> (7 - c)) & 1 != 0) {
+                        out[(y + r) * W + x + n * 8 + c] = 0xffff00;
+                    }
+                }
+            }
+        }
     }
     fn finish_level_change(&mut self) {
         self.size = 4;
@@ -714,6 +811,8 @@ impl Game {
         self.stc = 0;
         self.level_no = self.opt.level.clamp(1, 32);
         self.pic_no = self.opt.pic.clamp(1, 8);
+        self.lgame_cnt = self.opt.lgame;
+        self.score_sound(0);
         self.pending_next = false;
         self.lives = if self.demo { 0 } else { 2 };
         self.score = 0;
@@ -1376,6 +1475,9 @@ impl Game {
         if self.quitting || matches!(self.phase, Phase::Fade | Phase::Black | Phase::GameOver) {
             return;
         }
+        if self.phase == Phase::CcnBonus {
+            self.score_sound(0);
+        }
         self.quitting = true;
         self.game_paused = false;
         self.phase = Phase::Fade;
@@ -1500,6 +1602,8 @@ impl Game {
                     }
                 }
             }
+            Phase::Coconut => {} // the flow runs the coconut game
+            Phase::CcnBonus => self.step_ccn_bonus(),
             Phase::LFade => {
                 self.compose();
                 self.fade_n += 1;
@@ -1841,6 +1945,9 @@ impl Game {
 
     /// Render the current frame into `out` (320x200, 0x00RRGGBB): copper colour changes per line, EHB half bright, fades.
     pub fn render(&mut self, out: &mut [u32]) {
+        if self.phase == Phase::CcnBonus {
+            return self.render_ccn_bonus(out);
+        }
         if self.game_paused {
             self.compose();
         }

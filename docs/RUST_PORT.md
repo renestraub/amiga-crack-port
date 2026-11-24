@@ -18,7 +18,7 @@ Needs a native toolchain (René's first install was Intel and failed with "bad C
 - Release profile tuned for size (opt-level "s", lto thin, strip, 1 codegen unit); set opt-level back to 3 if it feels slow.
 
 ## Scope
-Intro 1, intro 2 (with music), main menu, hall of fame and the main game screen: ball (incl. two balls), bricks (all types), paddle (6 sizes, second paddle, reverse), bonuses 9-17, laser, power tower, score/HUD/lives/extra lives, level change (fanfare, fade, slide-out, flash), game over, ESC fade, pause, cheat keys. All 15 stages x 32 levels are the original data (the Stage A bonus test patch is off since 2026-11-21, opt-in with `CRACK_TEST_BONUS`). NOT ported: coconut game, enemies (`DoLoch`), level editor, menu counter mode (`?rel=1`).
+Intro 1, intro 2 (with music), main menu, hall of fame and the main game screen: ball (incl. two balls), bricks (all types), paddle (6 sizes, second paddle, reverse), bonuses 9-17, laser, power tower, score/HUD/lives/extra lives, level change (fanfare, fade, slide-out, flash), game over, ESC fade, pause, cheat keys. All 15 stages x 32 levels are the original data (the Stage A bonus test patch is off since 2026-11-21, opt-in with `CRACK_TEST_BONUS`). Coconut game (menu key C, every 3rd level change, bonus count; `coconut.rs`, compared with `rust/tools/compare_coconut.py`). NOT ported: enemies (`DoLoch`), level editor, menu counter mode (`?rel=1`).
 
 ## Verification (2026-11-18)
 Same seed + same scripted input (pointer moves, launch click) in the HTML port (headless Chrome, `paused=true` + `step()`) and the Rust core; frames compared pixel by pixel: stage A L1 (every 7th frame to 1085, includes a death, game over, fade, black), stage C L5, F L12, K L20 (every 5th frame to 1000): 0 differing pixels until the game-over restart. Found and fixed one difference (`set_raw` composes immediately, like `setRaw` in the HTML). Only the scripted scenes are covered (bonuses/two balls/laser are not exercised by that script). Audio and the macOS window were not tested by Claude (cloud Linux only: window under Xvfb ran, no audio device).
@@ -29,4 +29,4 @@ Bonuses (2026-11-18): every falling bonus 9..17 (17 in both variants) and the ro
 Random numbers: both sides use the same LCG (`seed*1664525+1013904223`, top 8 bits) and consume it in the same places (incl. the `demoRnd` call in `startReady`).
 
 ## Next steps
-port the coconut game; CI workflow `.github/workflows/rust.yml` (macOS/Linux/Windows matrix: `cargo build --release`, headless smoke test) still has to be added by hand (the file could not be written from the Claude session, it is a protected path); later iOS (same core, different front end).
+CI workflow `.github/workflows/rust.yml` (macOS/Linux/Windows matrix: `cargo build --release`, headless smoke test) still has to be added by hand (the file could not be written from the Claude session, it is a protected path); later iOS (same core, different front end).
