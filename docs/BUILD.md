@@ -48,6 +48,8 @@ make setup
 ## 2. Build and run
 
 `make help` (or just `make`) lists all targets and their options.
+`make build` builds everything without running it: web pages, desktop app, iOS simulator app and iOS library.
+The signed app for a device is built by `make ios-device` only.
 `make check-tools` reports which tools are present or missing and how to get them; it installs nothing.
 `make clean` removes all build output; the next build starts from scratch. It keeps the tools in `.tools/`,
 `ios/Local.xcconfig` and the committed pages in `web/` (`make web-rebuild` regenerates those).

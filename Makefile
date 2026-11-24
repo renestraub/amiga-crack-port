@@ -6,6 +6,8 @@
 ##   help          this list (default target)
 ##   setup         one-time tool setup (Xcode check, Rust, Python venv, XcodeGen, iOS simulator)
 ##   check-tools   report which required tools are present or missing (installs nothing)
+##   build         build everything without running it: web pages, desktop app, iOS simulator app and
+##                 iOS library (the iOS parts on macOS only; ios-device builds the signed app)
 ##   test          all Rust tests (core, screen flow, C interface) + the C header check
 ##   ffi-test      only the C header check
 ##   clean         remove all build output (Rust, iOS, Xcode project, web build stamps); keeps the tools
@@ -34,7 +36,7 @@
 ##   ios-device    build signed, install and launch on a connected device (needs ios/Local.xcconfig)
 ##                   DEVICE="iPad (4)"                         device (default: first paired one)
 ##                   START=...                                 as for ios-run
-.PHONY: help setup check-tools test ffi-test clean desktop web web-build web-rebuild ios-lib ios-lib-sim ios-project ios-sim ios-run ios-device
+.PHONY: help setup check-tools build test ffi-test clean desktop web web-build web-rebuild ios-lib ios-lib-sim ios-project ios-sim ios-run ios-device
 
 help:
 	@sed -n 's/^## \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
@@ -44,6 +46,16 @@ setup:
 
 check-tools:
 	@scripts/check_tools.sh
+
+# one after the other, also with make -j: the Rust builds embed the web assets, and ios-sim leaves a simulator-only
+# CrackCore.xcframework, so ios-lib (device + simulator) comes last
+build:
+	$(MAKE) web-build
+	cd rust && cargo build -p crack --release
+ifeq ($(shell uname),Darwin)
+	$(MAKE) ios-sim
+	$(MAKE) ios-lib
+endif
 
 test: ffi-test
 	cd rust && cargo test --release
