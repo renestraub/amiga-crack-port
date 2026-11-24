@@ -90,6 +90,7 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
 - New high score: the on-screen keyboard opens for the name; Return ends it. A tap brings a closed keyboard back.
 - On-screen buttons: ✕ = Esc, in the game and the hall of fame; pause / resume, in the game only. Hall of fame and
   iPad: ✕ top left, pause top right. Game on the iPhone: both at the top right, above the pad.
+- The game pauses by itself when the app is left or interrupted (app switcher, call, lock). A tap or the button resumes.
 - Sound follows the silent switch, like most games. In the simulator it plays through the Mac's output.
 
 Build only, without starting anything (no Apple account or signing needed):

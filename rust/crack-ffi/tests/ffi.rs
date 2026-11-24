@@ -110,3 +110,27 @@ fn demo_makes_sound_through_the_mixer() {
     crack_audio_free(a);
     crack_free(f);
 }
+
+/// Pause as the iOS auto-pause uses it: Space sets it (also while the level still fades in: it sticks), the picture
+/// stays frozen, a tap resumes. The demo is never paused.
+#[test]
+fn pause_sticks_and_a_tap_resumes() {
+    let f = crack_new(1, CRACK_START_GAME, std::ptr::null());
+    crack_set_viewport(f, 844.0, 390.0);
+    crack_step(f);
+    assert!(!crack_paused(f));
+    tap_key(f, 0x20); // first frames: before the ball waits
+    assert!(crack_paused(f));
+    steps(f, 600); // far beyond the fade-in and the automatic launch
+    assert!(crack_paused(f) && crack_screen(f) == CRACK_SCREEN_GAME);
+    crack_button(f, CRACK_BUTTON_LEFT, true);
+    crack_button(f, CRACK_BUTTON_LEFT, false);
+    assert!(!crack_paused(f));
+    crack_free(f);
+
+    let d = crack_new(1, CRACK_START_DEMO, std::ptr::null());
+    steps(d, 100);
+    tap_key(d, 0x20);
+    assert!(!crack_paused(d));
+    crack_free(d);
+}

@@ -22,6 +22,7 @@ final class GameView: UIView {
     private var nameEntry = false // the hall of fame shown now is a new-high-score name entry
     private var pauseShowsPlay = false
     private var picker: StagePicker?
+    private var resignObserver: NSObjectProtocol?
 
     private static let frameTime = 0.02 // 50 Hz
 
@@ -53,6 +54,9 @@ final class GameView: UIView {
             if code == UInt32(CRACK_KEY_ENTER) { self?.endNameEntry() } // Enter ends the name (and the keyboard)
         }
         addSubview(nameField)
+        // pause the game when the app stops being active (app switcher, call, control centre, lock)
+        resignObserver = NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil,
+                                                               queue: .main) { [weak self] _ in self?.pauseGame() }
         updateButtons()
     }
 
@@ -74,6 +78,7 @@ final class GameView: UIView {
     }
 
     deinit {
+        if let o = resignObserver { NotificationCenter.default.removeObserver(o) }
         audio = nil // stops the audio output before the flow (and its mixer) goes
         crack_free(flow)
     }
@@ -246,6 +251,14 @@ final class GameView: UIView {
     private func tapKey(_ code: UInt32) {
         crack_key(flow, code, true, false)
         crack_key(flow, code, false, false)
+    }
+
+    /// Auto-pause: Space, unless already paused. Only the real game (not the demo). During a fade or explosion the core
+    /// keeps the flag and pauses as soon as the ball is in play again. The player resumes with a tap or the button.
+    private func pauseGame() {
+        if inGame && !crack_paused(flow) { tapKey(0x20) }
+        draw() // the app switcher shows the paused picture
+        updateButtons()
     }
 
     /// Esc in the game and the hall of fame, pause in the game only (the menu has no use for them on iOS: Esc would

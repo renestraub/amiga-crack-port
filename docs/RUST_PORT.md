@@ -29,4 +29,4 @@ Bonuses (2026-11-18): every falling bonus 9..17 (17 in both variants) and the ro
 Random numbers: both sides use the same LCG (`seed*1664525+1013904223`, top 8 bits) and consume it in the same places (incl. the `demoRnd` call in `startReady`).
 
 ## Next steps
-port the coconut game; iOS: auto-pause in the background; CI workflow `.github/workflows/rust.yml` (macOS/Linux/Windows matrix: `cargo build --release`, headless smoke test) still has to be added by hand (the file could not be written from the Claude session, it is a protected path); later iOS (same core, different front end).
+port the coconut game; CI workflow `.github/workflows/rust.yml` (macOS/Linux/Windows matrix: `cargo build --release`, headless smoke test) still has to be added by hand (the file could not be written from the Claude session, it is a protected path); later iOS (same core, different front end).
