@@ -4,7 +4,7 @@
 - background.png      – Intro2_Gfx 320x230x5 (palette at +46000)
 - crack_stone.png     – "CRACK" stone writing (Intro2_Gfx2), verified against screenshots (carved in via CopyListe)
 - herby_frames.png    – 25 Herby frames from HiBobs (3456 bytes each = 8 bytes/line x 72 lines x 6 planes; plane 6 = mask). Frames 0-13 walk, 14-23 vine/crash poses, 24/25 clear/edge.
-- scroller_mask.png   – oval mask (_backup/loose_files/Maske, 144x20, 18 bytes/line)
+- scroller_mask.png   – oval mask (Gfx/Maske, 144x20, 18 bytes/line)
 - scroller_text.txt   – credit text (18 chars/line, hold times 40/80 frames)
 
 ## Music (Sound/Music = adf_extract/Crack/Music.raw, loaded at $20000)

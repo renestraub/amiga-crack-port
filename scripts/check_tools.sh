@@ -51,8 +51,6 @@ fi
 if ! has ffmpeg; then miss ffmpeg "to regenerate intro 2 (music): brew install ffmpeg"
 elif ffmpeg -hide_banner -encoders 2>/dev/null </dev/null | grep -q libmp3lame; then ok ffmpeg "$(command -v ffmpeg)"
 else miss "ffmpeg MP3" "this ffmpeg has no MP3 encoder (libmp3lame)"; fi
-if [[ -e _backup/loose_files/Maske ]]; then ok "intro 2 Maske"
-else opt "intro 2 Maske" "_backup/loose_files/Maske is not in git; only for regenerating intro 2"; fi
 
 if [[ $mac == 1 ]]; then
     echo "iOS"

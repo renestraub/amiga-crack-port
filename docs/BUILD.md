@@ -42,8 +42,7 @@ make setup
 - To regenerate pages, the generators also need `numpy` and `pillow`. `make web` (and `make setup`) puts them into
   `.tools/venv` the first time a page must be rebuilt; nothing is installed system-wide.
 - Rebuilding intro 2 also needs `ffmpeg` (`brew install ffmpeg`). Without it, `make web` keeps the old intro 2 page
-  and prints a warning. The same happens on a fresh clone, because the source
-  `_backup/loose_files/Maske` is not in git.
+  and prints a warning.
 
 ## 2. Build and run
 

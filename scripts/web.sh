@@ -47,7 +47,7 @@ pages=(
   "menu|tools/make_menu_web.py|tools/menu_template.html $A/MenuGfx.dec assets/game/menu/font.bin assets/game/menu/menu_copper.json"
   "hiscore|tools/make_hiscore_web.py|tools/hiscore_template.html src/game.s $A/HiBobs.dec assets/game/hiscore/hi_index.png assets/game/hiscore/hiscore_data.jsonc"
   "intro1|tools/make_intro1_web.py|tools/intro1_template.html src/intro1.S $A/Intro1_Bobs.dec $A/Intro1_Gfx.dec"
-  "intro2|tools/make_intro2_web.py|tools/intro1_template.html tools/intro2_template.html src/intro2.S $A/HiBobs.dec $A/Intro2_Gfx.raw $A/Intro2_Gfx2.raw _backup/loose_files/Maske assets/sound/*.wav"
+  "intro2|tools/make_intro2_web.py|tools/intro1_template.html tools/intro2_template.html src/intro2.S $A/HiBobs.dec $A/Intro2_Gfx.raw $A/Intro2_Gfx2.raw Gfx/Maske assets/sound/*.wav"
   "coconut|tools/make_coconut_web.py|tools/coconut_template.html src/game.s $A/CCNBobs.dec $A/CCNDigits.raw $A/CCNGfx.dec"
 )
 mkdir -p .tools/web

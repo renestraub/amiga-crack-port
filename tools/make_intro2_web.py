@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generate web/intro2/index.html (self-contained) from decoded Intro2 assets + tables in src/intro2.S.
-Needs: adf_extract/Crack/{Intro2_Gfx.raw,Intro2_Gfx2.raw,HiBobs.dec}, _backup/loose_files/Maske, assets/sound/music_song{A,B}.mp3 (re-encoded with ffmpeg)."""
+Needs: adf_extract/Crack/{Intro2_Gfx.raw,Intro2_Gfx2.raw,HiBobs.dec}, Gfx/Maske, assets/sound/music_song{A,B}.mp3 (re-encoded with ffmpeg)."""
 import re,io,json,os,subprocess,sys
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__))))
 from webassets import Page
@@ -76,7 +76,7 @@ for f in range(25):
             for p in range(5): v|=((d[p*576+y*8+x//8]>>(7-x%8))&1)<<p
             m=(d[5*576+y*8+x//8]>>(7-x%8))&1
             q[f*64+x,y]=(v,0,0,255 if m else 0)
-mk=open('_backup/loose_files/Maske','rb').read()[:360]
+mk=open('Gfx/Maske','rb').read()[:360]
 # ---- audio (small mp3s)
 os.makedirs('_backup/_tmp',exist_ok=True)
 def mp3(name,br):
