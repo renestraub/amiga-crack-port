@@ -418,7 +418,7 @@ impl Flow {
         match (&mut self.screen, b) {
             (Screen::Game(g), _) if g.is_demo() => g.button(down), // demo: any mouse button ends it
             (Screen::Game(g), PointerButton::Left) => g.button(down),
-            (Screen::Intro1(s), PointerButton::Left) if down => s.skip(), // flow: a click ends intro 1 at once
+            (Screen::Intro1(s), PointerButton::Left) => s.button(down), // ends the animation / the final wait (intro1.S)
             (Screen::Intro2(s), PointerButton::Left) if down => s.click(), // left mouse button: fade out
             (Screen::Hiscore(h), _) if down => h.mouse_down(),
             (Screen::Menu(m), b) => {
@@ -507,8 +507,8 @@ impl Flow {
                 FlowKey::Escape => self.quit = true, // not in the original: leaves the program
                 _ => {}                              // C (coconut game) is not ported
             },
-            // intro 1 in the flow: Esc, Space or Enter skip it; intro 2 reacts to the mouse button only (as on the Amiga)
-            Screen::Intro1(s) if down && matches!(k, FlowKey::Escape | FlowKey::Space | FlowKey::Enter) => s.skip(),
+            // intro 1: Esc, Space or Enter act like a click; intro 2 reacts to the mouse button only (as on the Amiga)
+            Screen::Intro1(s) if down && matches!(k, FlowKey::Escape | FlowKey::Space | FlowKey::Enter) => s.click(),
             _ => {}
         }
     }

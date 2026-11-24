@@ -107,24 +107,25 @@ function drawStar(){
 // ---------- state machine (one tick = one 50 Hz frame) ----------
 let page, herbySheet, logoSheet;
 const pageBuf = new Uint8Array(PAGE_W * PAGE_H);
-let phase, f, cnt, starNext, pressed = false;
+let phase, f, cnt, starNext, faded = 0, pressed = false, clicked = false;   // clicked = pressed since the last frame (short taps); faded = FadeOut steps done
 function reset(){
   resetPalette(); newBobs();
-  phase = 'fade'; f = 0; cnt = 0; starNext = 0; star = null;
+  phase = 'fade'; f = 0; cnt = 0; starNext = 0; star = null; faded = 0; drawText();
   over.style.display = 'none';
 }
-function stepColors(){            // FadeOut: every colour 1..31 moves 1 step per channel towards $222
-  for (let i = 1; i < 32; i++){
-    let v = pal[i], out = 0;
-    for (const sh of [8,4,0]){
-      let a = (v >> sh) & 15; const t = 2;
-      if (a < t) a++; else if (a > t) a--;
-      out |= a << sh;
-    }
+// Deviations from intro1.S (René 2026-11-24): shorter wait after PRESENTS (original 100 + 250 frames = 7 s) and
+// FadeOut to black incl. the copyright line (original: to $222, 25 steps, the line stays).
+const DELAY_FRAMES = 25, WAIT_FRAMES = 50, FADE_FRAMES = 16;   // 15 fade steps reach black from any colour, one black frame
+function stepColors(){            // FadeOut: every colour moves 1 step per channel towards black
+  for (let i = 0; i < 32; i++){
+    let out = 0;
+    for (const sh of [8,4,0]) out |= Math.max(0, ((pal[i] >> sh) & 15) - 1) << sh;
     pal[i] = out;
   }
+  faded++; drawText();
 }
 function tick(){
+  const btn = pressed || clicked; clicked = false;
   switch (phase){
     case 'fade':                  // 15 x (WaitTOF, WaitTOF, copy 8 colours)
       f++;
@@ -137,21 +138,21 @@ function tick(){
         star = {x: D.stars[starNext][1], y: D.stars[starNext][2], str: 1, scnt: 0}; starNext++;
       }
       if (star && star.str){ star.cur = star.str; if (++star.scnt === 2){ star.scnt = 0; if (++star.str === 9){ star.str = 0; star.cur = 0; } } }
-      if (cnt >= 332 || pressed){ phase = 'presents'; f = 0; break; }
+      if (cnt >= 332 || btn){ phase = 'presents'; f = 0; break; }
       animBob(herbyBob); moveBob(herbyBob); moveBob(logoBob);
       break; }
     case 'presents':              // FadeInLogo: 10 steps
       { const row = D.c5[f]; if (row){ pal[24] = row[0]; pal[25] = row[1]; pal[26] = row[2]; } }
       if (++f >= 10){ phase = 'delay'; f = 0; }
       break;
-    case 'delay':                 // ShortDelay = 100 ticks
-      if (++f >= 100){ phase = 'wait'; f = 0; }
+    case 'delay':                 // ShortDelay
+      if (++f >= DELAY_FRAMES){ phase = 'wait'; f = 0; }
       break;
-    case 'wait':                  // Timer 250 or mouse button
-      if (++f >= 250 || pressed){ phase = 'fadeout'; f = 0; }
+    case 'wait':                  // Timer or mouse button
+      if (++f >= WAIT_FRAMES || btn){ phase = 'fadeout'; f = 0; }
       break;
     case 'fadeout':
-      stepColors(); if (++f >= 26){ phase = 'done'; over.style.display = 'flex'; flowSend({intro1:'done'}); }
+      stepColors(); if (++f >= FADE_FRAMES){ phase = 'done'; over.style.display = 'flex'; flowSend({intro1:'done'}); }
       break;
   }
 }
@@ -170,7 +171,7 @@ function drawText(){
   for (let i = 0; i < t.length; i++){
     const g = FONT[t[i]]; if (!g) continue;
     for (let r = 0; r < 8; r++){
-      tctx.fillStyle = GRAD[r];
+      tctx.fillStyle = 'rgb(' + [1,3,5].map(o => Math.max(0, parseInt(GRAD[r].substr(o, 2), 16) - 17 * faded)) + ')';
       for (let c = 0; c < 8; c++) if ((g[r] >> (7 - c)) & 1) tctx.fillRect(x0 + i * 8 + c, y0 + r, 1, 1);
     }
   }
@@ -196,7 +197,7 @@ function render(){
       d[o] = c[0]; d[o+1] = c[1]; d[o+2] = c[2]; d[o+3] = 255;
     }
   }
-  if (phase === 'main' || phase === 'presents') drawStar();
+  drawStar();                      // a star cut off by a click stays (sprite, frozen) and fades with the rest
   ctx.putImageData(img32, 0, 0);
   if (document.getElementById('hudon').checked)
     hud.textContent = `${phase}  f=${phase === 'main' ? cnt : f}  Herby x=${herbyBob.x}  logo x=${logoBob.x}`;
@@ -215,14 +216,15 @@ function loop(ts){
 }
 function flowSend(m){ try{ if(window.parent!==window) window.parent.postMessage(m,'*'); }catch(e){} }
 const FLOW = window.parent!==window;
-document.addEventListener('keydown', e => { if(FLOW && phase!=='done' && (e.key==='Escape'||e.key===' '||e.key==='Enter')){ phase='done'; flowSend({intro1:'done'}); } });
-cv.addEventListener('pointerdown', () => { if(FLOW && phase!=='done'){ phase='done'; flowSend({intro1:'done'}); return; } pressed = true; if (phase === 'done') { reset(); } });
+document.addEventListener('keydown', e => { if(FLOW && !e.repeat && (e.key==='Escape'||e.key===' '||e.key==='Enter')) clicked = true; });   // keys act like a click (not in the original)
+cv.addEventListener('pointerdown', () => { pressed = clicked = true; if (phase === 'done' && !FLOW) reset(); });   // intro1.S: a click ends the animation (-> PRESENTS) or the final wait (-> fade-out)
 addEventListener('pointerup', () => { pressed = false; });
+addEventListener('pointercancel', () => { pressed = false; });
 document.getElementById('restart').onclick = reset;
 
 Promise.all([loadIdx(ASSET.page), loadIdx(ASSET.herby), loadIdx(ASSET.logo)]).then(([p, h, l]) => {
   page = {idx: new Uint8Array(PAGE_W * PAGE_H)};
   for (let y = 0; y < 230; y++) for (let x = 0; x < 512; x++) page.idx[y * PAGE_W + x] = p.idx[y * 512 + x];
   herbySheet = h; logoSheet = l;
-  reset(); drawText(); requestAnimationFrame(loop);
+  reset(); requestAnimationFrame(loop);
 });

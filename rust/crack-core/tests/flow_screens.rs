@@ -42,10 +42,14 @@ fn intros_to_menu_with_music() {
     assert_eq!(f.screen(), ScreenKind::Intro1);
     let fr = f.frame();
     assert_eq!((fr.w, fr.h, fr.xdiv), (712, 284, 2));
+    steps(&mut f, 50); // fade-in 30, then the animation
+    key(&mut f, FlowKey::Space); // like a click: the animation ends (PRESENTS 10 + delay 25 + wait 50 + fade-out 16)
+    steps(&mut f, 45);
+    assert_eq!(f.screen(), ScreenKind::Intro1);
+    click(&mut f, PointerButton::Left); // in the wait: fade-out
     steps(&mut f, 10);
-    key(&mut f, FlowKey::Space); // flow: Space ends intro 1 at once
-    f.step();
-    assert_eq!(f.screen(), ScreenKind::Loading);
+    assert_eq!(f.screen(), ScreenKind::Intro1, "still fading out");
+    assert!(run_until(&mut f, ScreenKind::Loading, 100) < 10);
     assert_eq!(run_until(&mut f, ScreenKind::Intro2, 100), crack_core::flow::LOAD_FRAMES); // black loading pause
     steps(&mut f, 600); // boot 40 + reveal 52, music A starts at counter 466
     let music = f.take_music();

@@ -178,3 +178,47 @@ fn relative_paddle_movement() {
     g.step();
     assert!(g.probe().mous_x > left, "moves right again right away");
 }
+
+/// Intro 1 clicks as in intro1.S: the animation jumps to PRESENTS, the final wait to the fade-out (to black); ignored in
+/// between. Also for a tap (down + up between two frames).
+#[test]
+fn intro1_clicks_like_the_original() {
+    use crack_core::assets::Intro1Assets;
+    use crack_core::intro1::{Intro1, Phase, FB_W, H};
+    let mut s = Intro1::new(Arc::new(Intro1Assets::load()));
+    let tap = |s: &mut Intro1| {
+        s.button(true);
+        s.button(false);
+        s.step();
+    };
+    tap(&mut s);
+    assert_eq!(s.phase(), Phase::Fade, "fade-in: ignored");
+    while s.phase() != Phase::Main {
+        s.step();
+    }
+    for _ in 0..20 {
+        s.step();
+    }
+    tap(&mut s);
+    assert_eq!(s.phase(), Phase::Presents);
+    tap(&mut s);
+    assert_eq!(s.phase(), Phase::Presents, "PRESENTS: ignored");
+    while s.phase() != Phase::Delay {
+        s.step();
+    }
+    tap(&mut s);
+    assert_eq!(s.phase(), Phase::Delay, "delay: ignored");
+    while s.phase() != Phase::Wait {
+        s.step();
+    }
+    s.step();
+    assert_eq!(s.phase(), Phase::Wait, "the earlier taps are forgotten");
+    tap(&mut s);
+    assert_eq!(s.phase(), Phase::FadeOut);
+    while !s.done() {
+        tap(&mut s);
+    }
+    let mut fb = vec![1u32; FB_W * H];
+    s.render(&mut fb);
+    assert!(fb.iter().all(|&p| p == 0), "all black");
+}

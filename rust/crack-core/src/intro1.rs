@@ -20,6 +20,12 @@ const GRAD: [u32; 8] = [0xddddee, 0xccccee, 0xaaaaee, 0x9999ee, 0x8888ee, 0x6666
 /// Copyright line: 0 = disk version (the HTML default), 1 = 1995 source.
 pub const TEXTS: [&str; 2] = ["© 1988 by LINEL Switzerland", "© 1988-95 by René Straub"];
 
+// Deviations from intro1.S (René 2026-11-24): shorter wait after PRESENTS (original 100 + 250 frames = 7 s) and
+// FadeOut to black incl. the copyright line (original: to $222, 25 steps, the line stays).
+const DELAY_FRAMES: i32 = 25;
+const WAIT_FRAMES: i32 = 50;
+const FADE_FRAMES: i32 = 16; // 15 steps reach black from any colour, one black frame
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Phase {
     Fade,
@@ -72,7 +78,9 @@ pub struct Intro1 {
     f: i32,
     cnt: i32,
     star_next: usize,
-    pressed: bool,
+    faded: u32, // FadeOut steps done
+    pressed: bool, // mouse button held
+    clicked: bool, // pressed since the last frame (a tap can be down + up between two frames)
     page: Vec<u8>,
     pub text: usize,
 }
@@ -202,7 +210,9 @@ impl Intro1 {
             f: 0,
             cnt: 0,
             star_next: 0,
+            faded: 0,
             pressed: false,
+            clicked: false,
             page,
             text: 0,
         };
@@ -228,6 +238,7 @@ impl Intro1 {
         self.f = 0;
         self.cnt = 0;
         self.star_next = 0;
+        self.faded = 0;
         self.star = None;
     }
 
@@ -237,35 +248,29 @@ impl Intro1 {
     pub fn done(&self) -> bool {
         self.phase == Phase::Done
     }
-    /// Mouse button state (standalone page behaviour: ends the main loop / the wait).
+    /// Mouse button, as in intro1.S: ends the animation (-> PRESENTS) or the final wait (-> fade-out); ignored in the
+    /// fade-in, PRESENTS, the delay and the fade-out.
     pub fn button(&mut self, down: bool) {
         self.pressed = down;
+        self.clicked |= down;
     }
-    /// Flow behaviour of the HTML page (click, Esc, Space, Enter): end the intro at once.
-    pub fn skip(&mut self) {
-        self.phase = Phase::Done;
+    /// Key as a click (not in the original): Esc, Space, Enter.
+    pub fn click(&mut self) {
+        self.clicked = true;
     }
 
     fn step_colors(&mut self) {
-        // FadeOut: every colour 1..31 moves 1 step per channel towards $222
-        for i in 1..32 {
-            let v = self.pal[i];
-            let mut out = 0;
-            for sh in [8, 4, 0] {
-                let mut a = (v >> sh) & 15;
-                if a < 2 {
-                    a += 1;
-                } else if a > 2 {
-                    a -= 1;
-                }
-                out |= a << sh;
-            }
-            self.pal[i] = out;
+        // FadeOut: every colour moves 1 step per channel towards black
+        for v in &mut self.pal {
+            *v = [8, 4, 0].iter().fold(0, |out, sh| out | (((*v >> sh) & 15) - 1).max(0) << sh);
         }
+        self.faded += 1;
     }
 
     /// One 50 Hz frame.
     pub fn step(&mut self) {
+        let btn = self.pressed || std::mem::take(&mut self.clicked);
+        self.clicked = false;
         let d = &self.a.tables;
         match self.phase {
             Phase::Fade => {
@@ -305,7 +310,7 @@ impl Intro1 {
                         }
                     }
                 }
-                if self.cnt >= 332 || self.pressed {
+                if self.cnt >= 332 || btn {
                     self.phase = Phase::Presents;
                     self.f = 0;
                     return;
@@ -328,17 +333,17 @@ impl Intro1 {
                 }
             }
             Phase::Delay => {
-                // ShortDelay = 100 ticks
+                // ShortDelay
                 self.f += 1;
-                if self.f >= 100 {
+                if self.f >= DELAY_FRAMES {
                     self.phase = Phase::Wait;
                     self.f = 0;
                 }
             }
             Phase::Wait => {
-                // Timer 250 or mouse button
+                // Timer or mouse button
                 self.f += 1;
-                if self.f >= 250 || self.pressed {
+                if self.f >= WAIT_FRAMES || btn {
                     self.phase = Phase::FadeOut;
                     self.f = 0;
                 }
@@ -346,7 +351,7 @@ impl Intro1 {
             Phase::FadeOut => {
                 self.step_colors();
                 self.f += 1;
-                if self.f >= 26 {
+                if self.f >= FADE_FRAMES {
                     self.phase = Phase::Done;
                 }
             }
@@ -400,10 +405,10 @@ impl Intro1 {
                 out[fy * FB_W + 2 * fx + 1] = c;
             }
         }
-        if matches!(self.phase, Phase::Main | Phase::Presents) {
-            self.draw_star(out);
-        }
+        self.draw_star(out); // a star cut off by a click stays (sprite, frozen) and fades with the rest
+        let k = self.faded * 17; // one step of a 4 bit channel = 17
+        let grad = GRAD.map(|c| [16, 8, 0].iter().fold(0, |out, sh| out | ((c >> sh) & 255).saturating_sub(k) << sh));
         // hires copyright line (copper changes colour 1 each line): x 465, line 242
-        topaz::draw(out, FB_W, 465, 242, TEXTS[self.text.min(1)], &GRAD);
+        topaz::draw(out, FB_W, 465, 242, TEXTS[self.text.min(1)], &grad);
     }
 }
