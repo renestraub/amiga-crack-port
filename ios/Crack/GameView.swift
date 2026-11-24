@@ -32,11 +32,9 @@ final class GameView: UIView {
         picture.magnificationFilter = .nearest // sharp Amiga pixels
         picture.minificationFilter = .nearest
         layer.addSublayer(picture)
-        pad.fillColor = UIColor(white: 0, alpha: 0.25).cgColor // visible on the light score panel too
-        pad.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
-        pad.lineWidth = 1.5
         pad.isHidden = true
         layer.addSublayer(pad)
+        stylePad(strong: true, animated: false)
         let seed = UInt32(truncatingIfNeeded: UInt64(Date().timeIntervalSince1970 * 1000))
         let start = Self.startScreen()
         if let json = HallOfFame.load() {
@@ -109,11 +107,14 @@ final class GameView: UIView {
         if n > 0 {
             if inGame != gameLayout { // entering / leaving the game: other picture position
                 gameLayout = inGame
+                padSteps = 0
+                launched = false
                 setNeedsLayout()
                 layoutIfNeeded()
             }
             draw()
             updateButtons()
+            updatePad(steps: n)
         }
     }
 
@@ -173,6 +174,32 @@ final class GameView: UIView {
         CATransaction.setDisableActions(true)
         pad.isHidden = padRect == nil
         if let r = padRect { pad.path = UIBezierPath(roundedRect: r, cornerRadius: 14).cgPath }
+        CATransaction.commit()
+    }
+
+    // The pad is clearly visible until the game is under way (first tap, or the ball's automatic launch) and while the
+    // game is paused, then it fades to a faint frame.
+    private var padSteps = 0 // 50 Hz steps since the game screen appeared
+    private var launched = false // the player has tapped in this game
+    private var padStrong = true
+    private static let autoLaunch = 251 // steps after which the waiting ball starts by itself (game.s WaitBall)
+
+    private func updatePad(steps: Int) {
+        guard padRect != nil else { return }
+        let paused = crack_paused(flow)
+        if !paused && padSteps < Self.autoLaunch { padSteps += steps }
+        let strong = paused || (!launched && padSteps < Self.autoLaunch)
+        if strong != padStrong { stylePad(strong: strong, animated: true) }
+    }
+
+    private func stylePad(strong: Bool, animated: Bool) {
+        padStrong = strong
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        CATransaction.setAnimationDuration(0.6)
+        pad.fillColor = strong ? UIColor(white: 1, alpha: 0.28).cgColor : UIColor(white: 0, alpha: 0.12).cgColor
+        pad.strokeColor = UIColor(white: 1, alpha: strong ? 0.95 : 0.25).cgColor
+        pad.lineWidth = strong ? 3 : 1.5
         CATransaction.commit()
     }
 
@@ -347,6 +374,7 @@ final class GameView: UIView {
                 return
             }
             if nameEntry && !nameField.isFirstResponder { nameField.becomeFirstResponder() } // bring the keyboard back
+            if inGame && !crack_paused(flow) { launched = true }
             crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true)
             crack_button(flow, UInt32(CRACK_BUTTON_LEFT), false)
         }
