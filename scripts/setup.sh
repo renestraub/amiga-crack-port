@@ -4,6 +4,7 @@
 #   Rust             rustup; the pinned version + iOS targets come from rust/rust-toolchain.toml
 #   XcodeGen         generates ios/Crack.xcodeproj from ios/project.yml (pinned release in .tools/, no Homebrew)
 #   iOS simulator    downloaded with xcodebuild if no iOS runtime is installed (several GB)
+#   Python venv      .tools/venv with numpy + pillow for the HTML page generators (scripts/web.sh)
 # Used by `make setup` and by the GitHub workflow.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -26,6 +27,9 @@ if ! command -v rustup >/dev/null; then
 fi
 (cd rust && rustup show active-toolchain >/dev/null 2>&1 || true; cargo --version) # installs the pinned toolchain + targets
 (cd rust && rustup target list --installed | tr '\n' ' '); echo
+
+say "Python for the HTML page generators"
+scripts/web.sh --setup
 
 say "XcodeGen"
 # pinned release, kept in the project (.tools/, git-ignored): no Homebrew needed, same version on every machine.

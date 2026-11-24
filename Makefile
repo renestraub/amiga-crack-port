@@ -1,18 +1,49 @@
 # Crack - build entry points. The real work is in scripts/ (the GitHub workflow calls the same commands).
-#   make setup        one-time tool setup (Xcode check, Rust, XcodeGen, iOS simulator)
-#   make test         Rust tests (core, screen flow, C interface) + the C header check
-#   make desktop      run the desktop version (macOS/Linux/Windows)
-#   make ios-lib      Rust core for iOS -> ios/build/CrackCore.xcframework (phone + simulator)
-#   make ios-sim      build the iOS app for the simulator (no signing)
-#   make ios-run      ios-sim, then start the simulator and launch Crack (SIM="iPhone 17" picks a device,
-#                     START=demo skips the intros: intro2|menu|game|demo|hiscore)
-#   make ios-device   build signed, install and launch on a connected iPhone (needs ios/Local.xcconfig;
-#                     DEVICE="name" picks one, START=demo as for ios-run)
-#   make ios-project  generate ios/Crack.xcodeproj (to work in Xcode: open ios/Crack.xcodeproj)
-.PHONY: setup test ffi-test desktop ios-lib ios-lib-sim ios-project ios-sim ios-run ios-device
+# `make` or `make help` prints the lines marked ## below; keep them up to date with the targets.
+## Usage: make <target> [OPTION=value ...]
+##
+## General
+##   help          this list (default target)
+##   setup         one-time tool setup (Xcode check, Rust, Python venv, XcodeGen, iOS simulator)
+##   check-tools   report which required tools are present or missing (installs nothing)
+##   test          all Rust tests (core, screen flow, C interface) + the C header check
+##   ffi-test      only the C header check
+##   clean         remove all build output (Rust, iOS, Xcode project, web build stamps); keeps the tools
+##                 in .tools/, ios/Local.xcconfig and the committed pages in web/
+##
+## Desktop (macOS/Linux/Windows)
+##   desktop       build and run the desktop version
+##
+## HTML version
+##   web           regenerate changed pages, serve web/ and open the browser (Ctrl+C stops)
+##                   START=flow|game|intro1|intro2|menu|hiscore|coconut   page to open (default flow)
+##                   PORT=8080                                            server port (default 8000)
+##   web-build     only regenerate the changed pages
+##   web-rebuild   regenerate all pages
+##                   CRACK_TEST_BONUS=all|"col:type,..."   (web, web-build, web-rebuild) test bonus bricks
+##                                                         in Stage A level 1
+##
+## iOS
+##   ios-lib       Rust core for iOS -> ios/build/CrackCore.xcframework (device + simulator)
+##   ios-lib-sim   the same, simulator only (faster)
+##   ios-project   generate ios/Crack.xcodeproj (then: open ios/Crack.xcodeproj)
+##   ios-sim       build the app for the simulator (no signing)
+##   ios-run       ios-sim, then launch in the simulator
+##                   SIM="iPhone 17"                           simulator (default: newest iPhone Pro)
+##                   START=intro2|menu|game|demo|hiscore       skip the intros
+##   ios-device    build signed, install and launch on a connected device (needs ios/Local.xcconfig)
+##                   DEVICE="iPad (4)"                         device (default: first paired one)
+##                   START=...                                 as for ios-run
+.PHONY: help setup check-tools test ffi-test clean desktop web web-build web-rebuild ios-lib ios-lib-sim ios-project ios-sim ios-run ios-device
+
+help:
+	@sed -n 's/^## \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
 
 setup:
 	scripts/setup.sh
+
+check-tools:
+	@scripts/check_tools.sh
 
 test: ffi-test
 	cd rust && cargo test --release
@@ -20,8 +51,20 @@ test: ffi-test
 ffi-test:
 	scripts/ffi_test.sh
 
+clean: # only git-ignored files that the other targets build again; never web/ (committed, embedded by Rust)
+	rm -rf rust/target ios/build ios/Crack.xcodeproj .tools/web tools/__pycache__
+
 desktop:
 	cd rust && cargo run -p crack --release
+
+web:
+	scripts/web.sh $(if $(START),--start $(START))
+
+web-build:
+	scripts/web.sh --build
+
+web-rebuild:
+	scripts/web.sh --rebuild
 
 ios-lib:
 	scripts/ios_lib.sh

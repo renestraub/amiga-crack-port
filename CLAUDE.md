@@ -13,14 +13,14 @@ Read `docs/PROJECT_STATE.md` first (goal, folder layout, rebuild commands, conve
 
 ## Build / run
 Full instructions (install, build, run, test, troubleshooting): `docs/BUILD.md`.
-- HTML pages (need http, not file://): `python3 -m http.server -d web`, open `http://localhost:8000/` (flow) or `/game/game_demo.html?stage=A&level=1&seed=7`.
+- HTML pages (need http, not file://): `make web` (regenerates changed pages via `scripts/web.sh`, Python env in `.tools/venv`, serves `web/` on :8000 and opens the flow; `START=game` for the game page, `make web-build` / `make web-rebuild` without server), or by hand `python3 -m http.server -d web`, then `http://localhost:8000/` or `/game/game_demo.html?stage=A&level=1&seed=7`.
 - Rebuild the game page after changing `tools/game_anim_template.html` or `tools/make_game_anim.py`: `python3 tools/make_game_anim.py` from the project root (needs numpy + PIL). Other pages: `python3 -I tools/make_menu_web.py` etc. (see PROJECT_STATE.md "Rebuild the web pages").
 - Rust: `cd rust && cargo run -p crack --release -- --stage A --level 1` (native arm64 toolchain on the Mac; starts with the intros, `--start menu|game|demo|hiscore` skips them). Headless PNG dump: `cargo run -p crack-core --release --example headless -- --seed 7 --frames 100,300 --out /tmp/crack`. Rust assets are embedded from `web/game/assets`; rebuild after regenerating them.
 - Build automation: `make setup` once (Xcode check, pinned Rust from `rust/rust-toolchain.toml` incl. iOS targets, XcodeGen in `.tools/`, iOS simulator), `make test` (all Rust tests + C header check), `make ios-lib` (`ios/build/CrackCore.xcframework` from `rust/crack-ffi`), `make ios-sim` (simulator build, no signing), `make ios-run START=demo` (build + launch in the simulator; Xcode 27 shows it in DeviceHub). The iOS project is `ios/project.yml` (XcodeGen), never edit the generated `ios/Crack.xcodeproj`. The scripts live in `scripts/`; the later GitHub workflow calls the same make targets.
 - Rust vs HTML pixel comparison: `rust/tools/README.md`. The Rust core mirrors `tools/game_anim_template.html` function by function; when the HTML game logic changes, port the change to `rust/crack-core/src/game.rs` and rerun the comparison.
 
 ## Current test setup
-- `tools/make_game_anim.py` patches Stage A level 1 for bonus tests (marked `TEST (René ...)`, 2026-11-18): the lowest brick row gets one brick of each bonus type 9..17 in columns 1..9. `CRACK_TEST_BONUS="5:13"` (env var when generating) puts a single bonus brick instead. All other levels/stages are the original ADF data. Remove the patch when the real Stage A is wanted.
+- All stages/levels are the original ADF data (the Stage A bonus test patch is off since 2026-11-21). For bonus tests, generate with `CRACK_TEST_BONUS=all make web-build` (lowest brick row of Stage A level 1 = bonus types 9..17 in columns 1..9) or `CRACK_TEST_BONUS="5:13"` (single brick), then rebuild Rust; `make web-build` without the variable afterwards.
 - Game keys: Esc end, Space pause, Enter/click launch (and fire with the laser), E/N paddle size, 0-5 size, D lose life, L door, S sound, R restart, C cheat (X next, Y/Z previous level), HTML only: P freeze, Right step, M mouse mode.
 
 ## Headless testing (HTML)

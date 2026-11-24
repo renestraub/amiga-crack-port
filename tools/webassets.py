@@ -38,13 +38,26 @@ def dump_json(obj):
         return '[\n' + ',\n'.join(json.dumps(x, separators=(',', ':')) for x in obj) + '\n]\n'
     return json.dumps(obj, separators=(',', ':')) + '\n'
 
+def same_png(path, data):
+    """True if the PNG file at path has the same size, mode, palette and pixels as the PNG bytes in data."""
+    if not os.path.exists(path): return False
+    try:
+        import io
+        from PIL import Image
+        a, b = Image.open(path), Image.open(io.BytesIO(data))
+        return (a.size, a.mode, a.getpalette(), a.tobytes()) == (b.size, b.mode, b.getpalette(), b.tobytes())
+    except Exception:
+        return False
+
 class Page:
     def __init__(self, outdir, name='index'):
         self.outdir, self.name, self.manifest = outdir, name, []
         os.makedirs(f'{outdir}/assets', exist_ok=True)
     def _w(self, sub, fn, data):
         os.makedirs(f'{self.outdir}/assets/{sub}', exist_ok=True)
-        with open(f'{self.outdir}/assets/{sub}/{fn}', 'wb') as f: f.write(data)
+        path = f'{self.outdir}/assets/{sub}/{fn}'
+        if not (fn.endswith('.png') and same_png(path, data)):   # keep a PNG whose pixels did not change (other Pillow
+            with open(path, 'wb') as f: f.write(data)            # versions compress differently: no meaningless diffs)
         return f'assets/{sub}/{fn}'
     def json(self, key, obj, fn=None, raw=None):
         """raw = already serialised JSON(C) text (comments are stripped, the rest is written unchanged)."""

@@ -38,10 +38,19 @@ make setup
 - `make setup` is macOS only. On Linux and Windows, use `cargo` directly (see below).
 
 ### HTML version (optional)
-- Python 3 with `numpy` and `pillow` (`pip install numpy pillow`). This is only needed to regenerate the pages.
-- Python 3 alone is enough to serve them.
+- Python 3. That is enough to serve the pages.
+- To regenerate pages, the generators also need `numpy` and `pillow`. `make web` (and `make setup`) puts them into
+  `.tools/venv` the first time a page must be rebuilt; nothing is installed system-wide.
+- Rebuilding intro 2 also needs `ffmpeg` (`brew install ffmpeg`). Without it, `make web` keeps the old intro 2 page
+  and prints a warning. The same happens on a fresh clone, because the source
+  `_backup/loose_files/Maske` is not in git.
 
 ## 2. Build and run
+
+`make help` (or just `make`) lists all targets and their options.
+`make check-tools` reports which tools are present or missing and how to get them; it installs nothing.
+`make clean` removes all build output; the next build starts from scratch. It keeps the tools in `.tools/`,
+`ios/Local.xcconfig` and the committed pages in `web/` (`make web-rebuild` regenerates those).
 
 ### Desktop app
 ```sh
@@ -117,17 +126,25 @@ make ios-device DEVICE="iPad (4)" # a given device (list: xcrun devicectl list d
 
 ### HTML version
 ```sh
-python3 -m http.server -d web
+make web                 # regenerate changed pages, serve web/ on http://localhost:8000/, open the full flow
+make web START=game      # open the game page directly (also intro1, intro2, menu, hiscore, coconut)
+make web PORT=8080       # another port
+make web-build           # only regenerate the changed pages
+make web-rebuild         # regenerate all pages
 ```
-Then open http://localhost:8000/ for the full flow, or
-http://localhost:8000/game/game_demo.html?stage=A&level=1&seed=7 for the game only.
-The pages need http; `file://` does not work.
-To regenerate the game page after changing `tools/game_anim_template.html` or `tools/make_game_anim.py`:
-```sh
-python3 tools/make_game_anim.py
-```
-The other pages are listed in `docs/PROJECT_STATE.md` under "Rebuild the web pages".
-The Rust app embeds the assets from `web/*/assets`, so rebuild it after regenerating them.
+`make web` keeps running as the web server; stop it with Ctrl+C. If a server is already running on the port,
+`make web` only opens the browser.
+
+A page is regenerated when one of its sources changed: its template `tools/*_template.html`, its generator
+`tools/make_*.py`, `tools/webassets.py`, or its data files. The script stores a hash of these sources in
+`.tools/web/`. On a fresh clone the committed pages count as up to date. The script is `scripts/web.sh`.
+
+The game page takes URL parameters, e.g. http://localhost:8000/game/game_demo.html?stage=A&level=1&seed=7 (all
+parameters: `docs/PROJECT_STATE.md`). The pages need http; `file://` does not work.
+
+Bonus test row in Stage A level 1: `CRACK_TEST_BONUS=all make web-build` (back to the original: `make web-build`).
+The Rust apps embed the assets from `web/*/assets`, so rebuild them after regenerating pages (`make desktop`,
+`make ios-lib`).
 
 ## 3. Test
 ```sh
