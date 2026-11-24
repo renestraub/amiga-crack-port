@@ -80,10 +80,16 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
 ```
 - The simulator window opens in **DeviceHub** (Xcode 27; older Xcode versions have the Simulator app).
 - A mouse click is a tap, and dragging moves the finger. The Mac keyboard also works: Esc, Space, letters.
-- Touch: in the game, the paddle moves with the finger's movement; the finger can be anywhere on the screen.
+- Touch: in the game, the paddle moves with the finger's movement. On the iPhone, put the finger on the framed pad
+  over the score panel: it is bright until the game is under way and while paused, then faint. The paddle moves 1.6
+  times as far as the finger. Swipes above or beside the pad work too, but touches that start in the bottom 60 points
+  are ignored, because swipes there can open the app switcher. The iPad has no pad: the finger can be anywhere (1:1).
   In the menu, the finger points at the entries. A short tap is a click: it launches the ball, fires the laser
   and picks menu entries. In the hall of fame, swipe up and down on the list to scroll it.
-- On-screen buttons: ✕ (top left) = Esc, in the game and the hall of fame; pause (top right), in the game only.
+- Stage: tap the STAGE column in the menu to pick A to O.
+- New high score: the on-screen keyboard opens for the name; Return ends it. A tap brings a closed keyboard back.
+- On-screen buttons: ✕ = Esc, in the game and the hall of fame; pause / resume, in the game only. Hall of fame and
+  iPad: ✕ top left, pause top right. Game on the iPhone: both at the top right, above the pad.
 - Sound follows the silent switch, like most games. In the simulator it plays through the Mac's output.
 
 Build only, without starting anything (no Apple account or signing needed):
