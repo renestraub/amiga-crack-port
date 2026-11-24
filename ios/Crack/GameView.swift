@@ -168,7 +168,8 @@ final class GameView: UIView {
         if gameLayout && bounds.width - inset.left - w >= Self.padMargin {
             area = CGRect(x: inset.left, y: 0, width: w, height: bounds.height)
             let x = area.minX + w * Self.panelX / 320 + 4
-            padRect = CGRect(x: x, y: 60, width: bounds.width - 20 - x, height: bounds.height - 60 - Self.padBottom)
+            // right edge: the safe area, so that the Dynamic Island does not cut the frame
+            padRect = CGRect(x: x, y: 60, width: bounds.width - max(inset.right, 20) - x, height: bounds.height - 60 - Self.padBottom)
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
