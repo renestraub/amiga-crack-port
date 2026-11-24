@@ -59,7 +59,27 @@ let MenuCnt=0; const IDLE_MS=_q.get('idle')!==null?+_q.get('idle'):30000, NEXT=_
 function pick(e){ lastPX=e.clientX; const k=itemAt(e); if(k!==null) selPos=k; }
 document.addEventListener('mousemove',e=>{ if(ended)return; if(!REL){ pick(e); return; } if(document.pointerLockElement) mouseAcc+=e.movementY; else if(e.buttons===0&&lastY!==null) mouseAcc+=e.clientY-lastY; lastY=e.clientY; });
 let lastY=null;
+// stage letter without a mouse: keyboard Left/Right (or - / +); touch: see openStage
+function stepStage(d){ stage=String.fromCharCode(Math.max(65,Math.min(79,stage.charCodeAt(0)+d))); }
+// touch: tapping the STAGE column opens a popup with all stages A-O
+const sp=document.getElementById('sp'), spg=document.getElementById('spg'); let spOpen=false;
+function closeStage(){ spOpen=false; sp.style.display='none'; }
+function openStage(){ spOpen=true; spg.innerHTML='';
+  for(let c=65;c<=79;c++){ const b=document.createElement('button'), L=String.fromCharCode(c); b.textContent=L; if(L===stage) b.className='cur';
+    b.addEventListener('click',()=>{ stage=L; closeStage(); }); spg.appendChild(b); }
+  sp.style.display='flex'; }
+sp.addEventListener('click',e=>{ if(e.target===sp) closeStage(); });
+setInterval(()=>{ if(spOpen) MenuCnt=0; },200);   // no idle demo while the popup is open
+cv.addEventListener('touchstart',e=>{
+  e.preventDefault(); MenuCnt=0; if(ended||spOpen||e.touches.length<1) return;
+  const t=e.touches[0], k=itemAt(t); if(k===null) return;
+  selPos=k; MousePos=k; lastPX=t.clientX;
+  if(k===6) openStage(); else press(0);
+},{passive:false});
+cv.addEventListener('touchend',e=>{ e.preventDefault(); toggleLock=false; },{passive:false});
 document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowLeft'||e.key==='-') stepStage(-1);
+  if(e.key==='ArrowRight'||e.key==='+'||e.key==='=') stepStage(1);
   if(e.key==='ArrowDown'){selPos=(selPos+1)%7;mouseAcc=selPos*ZONE+ZONE/2;}
   if(e.key==='ArrowUp'){selPos=(selPos+6)%7;mouseAcc=selPos*ZONE+ZONE/2;}
   if(e.key===' '||e.key==='h'||e.key==='H'){report('HISC');}   // SPACE (original) or H = high score list

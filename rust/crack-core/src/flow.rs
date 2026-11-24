@@ -210,6 +210,16 @@ impl Flow {
             Screen::Load(..) => ScreenKind::Loading,
         }
     }
+    /// Touch front end: set the menu's stage letter (A..O); ignored when the menu is not shown.
+    pub fn set_menu_stage(&mut self, letter: char) {
+        if let Screen::Menu(m) = &mut self.screen {
+            m.set_stage(letter);
+        }
+    }
+    /// Read-only: the real game (not the demo) is shown and paused.
+    pub fn game_paused(&self) -> bool {
+        matches!(&self.screen, Screen::Game(g) if !g.is_demo() && g.is_paused())
+    }
     /// HiStufe: the level the demo starts at.
     pub fn hi_level(&self) -> i32 {
         self.hi_level

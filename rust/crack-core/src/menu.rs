@@ -128,6 +128,13 @@ impl Menu {
             None
         }
     }
+    /// Front end (touch): set the stage letter 'A'..='O' directly, instead of holding a mouse button on the STAGE column.
+    pub fn set_stage(&mut self, letter: char) {
+        let c = letter.to_ascii_uppercase();
+        if ('A'..='O').contains(&c) {
+            self.stage = c as u8;
+        }
+    }
     pub fn selected(&self) -> usize {
         self.mouse_pos
     }

@@ -99,6 +99,23 @@ function newTick(){
       N.phase='list'; fixedScroll=null; imgX=(N.pos-1)*4; buildText(); } }
 }
 const KEYC={};
+// touch / iOS: a focused <input> brings up the soft keyboard (key events alone never do)
+const nmI=document.getElementById('nm'), kbB=document.getElementById('kb'), backB=document.getElementById('back');
+function focusName(){ try{ nmI.focus({preventScroll:true}); }catch(e){} }
+nmI.addEventListener('input',()=>{ const v=nmI.value; nmI.value=''; if(!(N.active&&N.phase==='name')) return;
+  for(const ch of v) nameKey({key:ch}); });
+nmI.addEventListener('keydown',e=>{ if(!(N.active&&N.phase==='name')) return;
+  if(e.key==='Backspace'||e.key==='Delete'||e.key==='Enter'){ e.preventDefault(); if(!e.repeat) nameKey(e); } });
+kbB.addEventListener('click',focusName);
+cv.addEventListener('pointerdown',()=>{ if(N.active&&N.phase==='name') focusName(); });
+backB.addEventListener('click',()=>{ if(document.pointerLockElement) document.exitPointerLock(); nmI.blur(); closed=true; report(); });
+function updateTouchUI(){ const nameP=N.active&&N.phase==='name';
+  kbB.style.display=nameP?'block':'none';
+  backB.style.display=(!closed&&!nameP&&!(N.active&&N.phase!=='list'))?'block':'none';
+  if(!nameP&&document.activeElement===nmI) nmI.blur(); }
+let ty=null;
+document.addEventListener('touchstart',e=>{ ty=e.touches[0].clientY; },{passive:true});
+document.addEventListener('touchmove',e=>{ if(closed||ty===null||(N.active&&N.phase!=='list')) return; const y=e.touches[0].clientY; acc+=(ty-y)/6; ty=y; const n=Math.trunc(acc); if(n){acc-=n; move(n);} e.preventDefault(); },{passive:false});
 function nameKey(e){
   let v=null; const k=e.key;
   if(k==='Backspace'||k==='Delete') v=0xFF; else if(k==='Enter') v=0xFD;
@@ -129,7 +146,7 @@ function render(){
   document.getElementById('info').textContent=(N.active&&N.phase!=='list'?('NEW HIGH SCORE  position '+N.pos+' ('+N.score+'0)  phase: '+N.phase+(N.phase==='name'?'   type name (max 8, Backspace, Enter)':'')+'\ncheat name: AMIGA 88'):N.msg?N.msg+'\n':'')+(N.active&&N.phase!=='list'?'':(closed?'(list closed - press R to reopen)':'scroll '+imgX+' (row '+scrollRows()+')'+(extended?'  [H] extended view ON':'')+'\n[mouse up/down or wheel / arrows / PgUp PgDn / Home End] scroll   [H] hidden credits   [Esc] close   (click = capture mouse)')+(N.cheat?'\nCHEAT MODE ON (name " CRACK  ")':''));
 }
 function tick(){ // HiscoreInt: Herby blinks (eye2 counts down; new blink when Rnd = 0)
-  frame++; if(N.active) newTick();
+  frame++; if(N.active) newTick(); updateTouchUI();
   if(eye2>0) eye2--; else if(Math.floor(Math.random()*256)===0) eye2=5;
   compose(); render();
 }
@@ -163,7 +180,7 @@ im.onload=()=>{const t=document.createElement('canvas');t.width=320;t.height=200
   compose(); render(); setInterval(tick,20); report();
   if(q.get('attract')){   // idle display between two demo plays (flow): shown for ?hold=ms (default 15 s), then {hiscore:'closed',timeout:1}; a key or mouse button ends it at once
     setTimeout(()=>{ closed=true; flowSend({hiscore:'closed',timeout:1}); },+(q.get('hold')||15000));
-    const out=()=>{ closed=true; flowSend({hiscore:'closed'}); }; document.addEventListener('keydown',out); document.addEventListener('mousedown',out); }
+    const out=()=>{ closed=true; flowSend({hiscore:'closed'}); }; document.addEventListener('keydown',out); document.addEventListener('mousedown',out); document.addEventListener('touchstart',out,{passive:true}); }
 };
 im.src=PIC;
 document.getElementById('go').onclick=function(){ this.blur(); startNew(+document.getElementById('sc').value); };

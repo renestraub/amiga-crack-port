@@ -16,6 +16,12 @@ final class GameView: UIView {
     private let escButton = GameView.overlayButton("xmark", label: "End") // Esc: end the game, close the hall of fame
     private let pauseButton = GameView.overlayButton("pause.fill", label: "Pause") // Space in the game
 
+    private let nameField = NameField() // hidden: brings up the soft keyboard for the hall of fame name entry
+    private var sawGame = false // a game ran since the last menu / hall of fame: the next hall of fame is a name entry
+    private var nameEntry = false // the hall of fame shown now is a new-high-score name entry
+    private var pauseShowsPlay = false
+    private var picker: StagePicker?
+
     private static let frameTime = 0.02 // 50 Hz
 
     override init(frame: CGRect) {
@@ -37,6 +43,12 @@ final class GameView: UIView {
         pauseButton.addAction(UIAction { [weak self] _ in self?.tapKey(0x20) }, for: .touchUpInside)
         addSubview(escButton)
         addSubview(pauseButton)
+        nameField.frame = CGRect(x: -100, y: -100, width: 1, height: 1) // off screen, but not hidden (it must be able to focus)
+        nameField.onText = { [weak self] code in
+            self?.tapKey(code)
+            if code == UInt32(CRACK_KEY_ENTER) { self?.endNameEntry() } // Enter ends the name (and the keyboard)
+        }
+        addSubview(nameField)
         updateButtons()
     }
 
@@ -164,6 +176,40 @@ final class GameView: UIView {
         let game = screen == UInt32(CRACK_SCREEN_GAME)
         escButton.isHidden = !(game || screen == UInt32(CRACK_SCREEN_HISCORE))
         pauseButton.isHidden = !game
+        let paused = game && crack_paused(flow)
+        if paused != pauseShowsPlay { // play symbol while paused
+            pauseShowsPlay = paused
+            pauseButton.configuration?.image = UIImage(systemName: paused ? "play.fill" : "pause.fill",
+                                                       withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold))
+            pauseButton.accessibilityLabel = paused ? "Resume" : "Pause"
+        }
+        updateNameEntry(screen: screen, game: game)
+    }
+
+    // MARK: name entry (soft keyboard)
+    // The flow shows the hall of fame after a game only when the score makes the list (DoHiScore), so "a game ran,
+    // now the hall of fame" is the name entry. Then a hidden text field takes the keyboard; its characters go to the
+    // core as ordinary key presses (the same path as a hardware keyboard). Return = Enter ends the name; the keyboard
+    // goes when the hall of fame is left. A tap on the picture brings it back if it was dismissed.
+    private func updateNameEntry(screen: UInt32, game: Bool) {
+        if game { sawGame = true }
+        if screen == UInt32(CRACK_SCREEN_HISCORE) {
+            if sawGame {
+                sawGame = false
+                nameEntry = true
+                nameField.becomeFirstResponder()
+            }
+        } else if screen != UInt32(CRACK_SCREEN_LOADING) {
+            if screen == UInt32(CRACK_SCREEN_MENU) { sawGame = false }
+            endNameEntry()
+        }
+    }
+
+    fileprivate func endNameEntry() {
+        guard nameEntry else { return }
+        nameEntry = false
+        nameField.resignFirstResponder()
+        becomeFirstResponder() // hardware keyboard again
     }
 
     /// Top corners of the safe area (the black margins beside the 320 x 200 picture on a phone).
@@ -235,6 +281,14 @@ final class GameView: UIView {
         guard let t = touch, touches.contains(t) else { return }
         if !inGame { pointer(t) }
         if let s = touchStart, !dragged, t.timestamp - s.time < Self.tapTime {
+            if onStageColumn(t.location(in: self)) { // menu: a tap on STAGE opens the stage picker instead of a click
+                touch = nil
+                touchStart = nil
+                lastMove = nil
+                showStagePicker()
+                return
+            }
+            if nameEntry && !nameField.isFirstResponder { nameField.becomeFirstResponder() } // bring the keyboard back
             crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true)
             crack_button(flow, UInt32(CRACK_BUTTON_LEFT), false)
         }
@@ -255,6 +309,40 @@ final class GameView: UIView {
     private func pointer(_ t: UITouch) {
         let p = t.location(in: self)
         crack_pointer(flow, Double(p.x), Double(p.y))
+    }
+
+    // MARK: stage picker
+    // The core only changes the stage letter while a mouse button is held on the STAGE column, which a finger cannot
+    // do. A tap there opens a plain popup with A-O instead and sets the letter directly (crack_set_stage).
+
+    /// Is this viewport point on the menu's STAGE column (x >= 205, y 40..<100 of the 320 x 256 picture)?
+    private func onStageColumn(_ p: CGPoint) -> Bool {
+        guard crack_screen(flow) == UInt32(CRACK_SCREEN_MENU) else { return false }
+        let l = crack_layout(flow)
+        guard l.scale > 0 else { return false }
+        let x = (Double(p.x) - l.x) / l.scale, y = (Double(p.y) - l.y) / l.scale
+        return x >= 205 && x < 320 && y >= 40 && y < 100
+    }
+
+    private func showStagePicker() {
+        guard picker == nil else { return }
+        let v = StagePicker(frame: bounds)
+        v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        v.onPick = { [weak self, weak v] n in
+            v?.removeFromSuperview()
+            self?.picker = nil
+            self?.setStage(n)
+        }
+        v.onCancel = { [weak self, weak v] in
+            v?.removeFromSuperview()
+            self?.picker = nil
+        }
+        addSubview(v)
+        picker = v
+    }
+
+    private func setStage(_ n: Int) { // n = 0 (A) ... 14 (O)
+        crack_set_stage(flow, UInt32(65 + n))
     }
 
     // MARK: hardware keyboard
@@ -324,5 +412,108 @@ enum HallOfFame {
         } catch {
             print("hall of fame not saved: \(error)")
         }
+    }
+}
+
+/// Plain popup: stage letters A-O in a 5 x 3 grid; tapping outside the box cancels.
+private final class StagePicker: UIView {
+    var onPick: ((Int) -> Void)?
+    var onCancel: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = UIColor(white: 0, alpha: 0.75)
+        let box = UIView()
+        box.backgroundColor = UIColor(white: 0.1, alpha: 1)
+        box.layer.cornerRadius = 12
+        box.layer.borderWidth = 2
+        box.layer.borderColor = UIColor(white: 0.55, alpha: 1).cgColor
+        box.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(box)
+
+        let title = UILabel()
+        title.text = "SELECT STAGE"
+        title.textColor = UIColor(white: 0.8, alpha: 1)
+        title.font = .monospacedSystemFont(ofSize: 16, weight: .regular)
+        title.textAlignment = .center
+
+        let rows = UIStackView()
+        rows.axis = .vertical
+        rows.spacing = 8
+        for r in 0..<3 {
+            let row = UIStackView()
+            row.axis = .horizontal
+            row.spacing = 8
+            row.distribution = .fillEqually
+            for c in 0..<5 {
+                let n = r * 5 + c
+                var cfg = UIButton.Configuration.filled()
+                cfg.title = String(UnicodeScalar(UInt8(65 + n)))
+                cfg.baseBackgroundColor = UIColor(white: 0.22, alpha: 1)
+                cfg.baseForegroundColor = .white
+                let b = UIButton(configuration: cfg)
+                b.titleLabel?.font = .monospacedSystemFont(ofSize: 24, weight: .bold)
+                b.widthAnchor.constraint(equalToConstant: 56).isActive = true
+                b.heightAnchor.constraint(equalToConstant: 56).isActive = true
+                b.addAction(UIAction { [weak self] _ in self?.onPick?(n) }, for: .touchUpInside)
+                row.addArrangedSubview(b)
+            }
+            rows.addArrangedSubview(row)
+        }
+        let stack = UIStackView(arrangedSubviews: [title, rows])
+        stack.axis = .vertical
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(stack)
+        NSLayoutConstraint.activate([
+            box.centerXAnchor.constraint(equalTo: centerXAnchor),
+            box.centerYAnchor.constraint(equalTo: centerYAnchor),
+            stack.topAnchor.constraint(equalTo: box.topAnchor, constant: 14),
+            stack.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -14),
+            stack.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 14),
+            stack.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -14),
+        ])
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func tapped(_ g: UITapGestureRecognizer) {
+        // buttons handle their own taps; this is the dimmed area around the box
+        if let box = subviews.first, !box.frame.contains(g.location(in: self)) { onCancel?() }
+    }
+}
+
+/// Invisible text field that only exists to bring up the soft keyboard: every typed character, Backspace and
+/// Return is handed over as a core key code (letters as typed, CRACK_KEY_BACKSPACE, CRACK_KEY_ENTER).
+private final class NameField: UITextField, UITextFieldDelegate {
+    var onText: ((UInt32) -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        autocapitalizationType = .allCharacters
+        autocorrectionType = .no
+        spellCheckingType = .no
+        keyboardType = .asciiCapable
+        returnKeyType = .done
+        alpha = 0.01
+        delegate = self
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func insertText(_ text: String) {
+        for u in text.unicodeScalars {
+            if u.value >= 0x20 { onText?(u.value) }
+        }
+        // the field itself stays empty
+    }
+
+    override func deleteBackward() { onText?(UInt32(CRACK_KEY_BACKSPACE)) }
+
+    // Return: a UITextField reports it here, not through insertText
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        onText?(UInt32(CRACK_KEY_ENTER))
+        return false
     }
 }

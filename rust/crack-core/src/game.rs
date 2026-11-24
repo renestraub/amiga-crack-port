@@ -402,6 +402,10 @@ impl Game {
     pub fn take_sounds(&mut self) -> Vec<SoundEvent> {
         std::mem::take(&mut self.snd)
     }
+    /// Read-only: is the game paused (Space)? For a front end's pause button symbol.
+    pub fn is_paused(&self) -> bool {
+        self.game_paused
+    }
     /// Set once the game has ended (black screen after the fade-out), like the flow message of the HTML game.
     pub fn result(&self) -> Option<GameEnd> {
         if self.phase != Phase::Black {

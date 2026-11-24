@@ -90,6 +90,8 @@ void crack_drag_begin(CrackFlow *f, double x, double y);
 void crack_drag(CrackFlow *f, double dy);
 
 uint32_t crack_screen(CrackFlow *f);
+bool crack_paused(CrackFlow *f);
+void crack_set_stage(CrackFlow *f, uint32_t letter);
 bool crack_cursor_visible(CrackFlow *f);
 bool crack_quit_requested(CrackFlow *f);
 

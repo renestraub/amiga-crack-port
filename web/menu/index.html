@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>CRACK - Main menu</title>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>CRACK - Main menu</title>
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden}
 #wrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,125vh);aspect-ratio:320/256}
@@ -7,9 +7,15 @@ canvas{width:100%;height:100%;image-rendering:pixelated;display:block}
 #msg{position:fixed;left:8px;bottom:26px;color:#999;font:12px monospace}
 #keys{position:fixed;left:0;right:0;bottom:6px;text-align:center;color:#777;font:12px monospace}
 #keys b{color:#ccc;font-weight:normal;border:1px solid #555;border-radius:3px;padding:0 4px;margin:0 2px 0 10px}
+#sp{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:9}
+#sp .box{background:#111;border:2px solid #888;border-radius:10px;padding:14px;text-align:center;color:#ccc;font:16px monospace}
+#sp .grid{display:grid;grid-template-columns:repeat(5,56px);gap:8px;margin-top:10px}
+#sp button{height:56px;background:#222;color:#fff;border:1px solid #777;border-radius:8px;font:bold 24px monospace}
+#sp button.cur{background:#c80;color:#000}
 </style></head><body>
 <div id="wrap"><canvas id="c" width="320" height="256"></canvas></div>
-<div id="keys"><b>↑ ↓</b>select <b>Enter</b>/click start <b>H</b>/<b>Space</b>high scores <b>C</b>coconut game</div>
+<div id="keys"><b>↑ ↓</b>select <b>Enter</b>/click start <b>H</b>/<b>Space</b>high scores <b>C</b>coconut game <b>← →</b>stage</div>
+<div id="sp"><div class="box">SELECT STAGE<div class="grid" id="spg"></div></div></div>
 <div id="msg">point at an item and click = start / toggle - arrow keys also work</div>
 <script>
 // asset loader: fetches the files below into ASSET (key.sub = nested), then starts index.js

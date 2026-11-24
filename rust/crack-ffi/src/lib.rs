@@ -244,6 +244,20 @@ pub extern "C" fn crack_screen(f: *mut CrackFlow) -> u32 {
     }
 }
 
+/// Set the menu's stage letter ('A'..'O'); only has an effect while the menu is shown (the stage picker of a touch UI).
+#[no_mangle]
+pub extern "C" fn crack_set_stage(f: *mut CrackFlow, letter: u32) {
+    if let (Some(fl), Some(c)) = (flow(f), char::from_u32(letter)) {
+        fl.set_menu_stage(c);
+    }
+}
+
+/// Read-only: the game is paused (for the pause button's play / pause symbol).
+#[no_mangle]
+pub extern "C" fn crack_paused(f: *mut CrackFlow) -> bool {
+    flow(f).is_some_and(|fl| fl.game_paused())
+}
+
 /// Touch start (viewport units): decides whether the following drags scroll the hall of fame (only when the touch
 /// starts on the list, plus a margin).
 #[no_mangle]
