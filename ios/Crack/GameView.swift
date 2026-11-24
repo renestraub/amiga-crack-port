@@ -8,6 +8,7 @@ import UIKit
 final class GameView: UIView {
     private var flow: OpaquePointer?
     private let picture = CALayer()
+    private let pad = CAShapeLayer() // faint frame: where to move the thumb in the game (drawn here, not by the core)
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
     private var behind: CFTimeInterval = 0 // time not yet stepped
@@ -31,6 +32,11 @@ final class GameView: UIView {
         picture.magnificationFilter = .nearest // sharp Amiga pixels
         picture.minificationFilter = .nearest
         layer.addSublayer(picture)
+        pad.fillColor = UIColor(white: 0, alpha: 0.25).cgColor // visible on the light score panel too
+        pad.strokeColor = UIColor(white: 1, alpha: 0.35).cgColor
+        pad.lineWidth = 1.5
+        pad.isHidden = true
+        layer.addSublayer(pad)
         let seed = UInt32(truncatingIfNeeded: UInt64(Date().timeIntervalSince1970 * 1000))
         let start = Self.startScreen()
         if let json = HallOfFame.load() {
@@ -101,6 +107,11 @@ final class GameView: UIView {
         }
         if behind > 0.1 { behind = 0 } // too far behind (app was in the background): skip
         if n > 0 {
+            if inGame != gameLayout { // entering / leaving the game: other picture position
+                gameLayout = inGame
+                setNeedsLayout()
+                layoutIfNeeded()
+            }
             draw()
             updateButtons()
         }
@@ -126,9 +137,49 @@ final class GameView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        crack_set_viewport(flow, Double(bounds.width), Double(bounds.height))
+        layoutArea()
+        crack_set_viewport(flow, Double(area.width), Double(area.height))
         layoutButtons()
         draw()
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
+    }
+
+    // In the game on a phone the picture moves to the left and the score panel + the black margin right of it become
+    // the touch pad. The pad ends well above the bottom edge: a touch that STARTS near that edge can switch apps (home
+    // gesture), so touches starting below the pad are ignored, which teaches the thumb to stay higher. Other screens,
+    // and displays without a free margin (iPad), show the picture centred and have no pad.
+    private var gameLayout = false // the game screen is laid out
+    private var area = CGRect.zero // the part of the view that the core's viewport covers
+    private var padRect: CGRect? // nil = no pad
+    private static let padBottom: CGFloat = 60 // points kept free at the bottom edge
+    private static let padMargin: CGFloat = 80 // a pad needs this much free width right of the picture
+    private static let panelX: CGFloat = 220 // score panel: left edge in the 320 pixel wide picture
+
+    private func layoutArea() {
+        area = bounds
+        padRect = nil
+        let inset = window?.safeAreaInsets ?? safeAreaInsets
+        let w = bounds.height * 320 / 200
+        if gameLayout && bounds.width - inset.left - w >= Self.padMargin {
+            area = CGRect(x: inset.left, y: 0, width: w, height: bounds.height)
+            let x = area.minX + w * Self.panelX / 320 + 4
+            padRect = CGRect(x: x, y: 60, width: bounds.width - 20 - x, height: bounds.height - 60 - Self.padBottom)
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pad.isHidden = padRect == nil
+        if let r = padRect { pad.path = UIBezierPath(roundedRect: r, cornerRadius: 14).cgPath }
+        CATransaction.commit()
+    }
+
+    /// Touch position in the core's viewport.
+    private func viewportPoint(_ t: UITouch) -> CGPoint {
+        let p = t.location(in: self)
+        return CGPoint(x: p.x - area.minX, y: p.y - area.minY)
     }
 
     private func draw() {
@@ -148,7 +199,7 @@ final class GameView: UIView {
         CATransaction.setDisableActions(true) // no implicit animations
         picture.contents = image
         // hires screens (xdiv 2) are w/2 lores pixels wide
-        picture.frame = CGRect(x: l.x, y: l.y, width: Double(w / Int(max(f.xdiv, 1))) * l.scale, height: Double(h) * l.scale)
+        picture.frame = CGRect(x: area.minX + l.x, y: area.minY + l.y, width: Double(w / Int(max(f.xdiv, 1))) * l.scale, height: Double(h) * l.scale)
         CATransaction.commit()
     }
 
@@ -216,6 +267,11 @@ final class GameView: UIView {
     private func layoutButtons() {
         let inset = window?.safeAreaInsets ?? safeAreaInsets
         let size: CGFloat = 44
+        if padRect != nil { // game with the pad: both in the margin right of the picture
+            escButton.frame = CGRect(x: area.maxX + 4, y: inset.top + 4, width: size, height: size)
+            pauseButton.frame = escButton.frame.offsetBy(dx: size + 4, dy: 0)
+            return
+        }
         escButton.frame = CGRect(x: inset.left + 4, y: inset.top + 4, width: size, height: size)
         pauseButton.frame = CGRect(x: bounds.width - inset.right - 4 - size, y: inset.top + 4, width: size, height: size)
     }
@@ -241,14 +297,16 @@ final class GameView: UIView {
     private static let flingMin: CGFloat = 30 // slower = stop
     private static let tapTime: TimeInterval = 0.3 // longer = not a tap
     private static let tapSlop: CGFloat = 10 // points; moved further = a drag, not a tap
-    private static let paddleGain: Double = 1.0 // paddle movement per finger movement (1 = same distance on screen)
+    // paddle movement per finger movement (1 = same distance on screen); more with the pad: a full sweep must fit in it
+    private var paddleGain: Double { padRect == nil ? 1.0 : 1.6 }
 
     private var inGame: Bool { crack_screen(flow) == UInt32(CRACK_SCREEN_GAME) }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard touch == nil, let t = touches.first else { return }
+        if let r = padRect, t.location(in: self).y > r.maxY { return } // too close to the bottom edge (see layoutArea)
         touch = t
-        let p = t.location(in: self)
+        let p = viewportPoint(t)
         touchStart = (t.timestamp, p)
         lastMove = (t.timestamp, p)
         crack_drag_begin(flow, Double(p.x), Double(p.y)) // scrolls only when started on the hall of fame list
@@ -260,10 +318,10 @@ final class GameView: UIView {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let t = touch, touches.contains(t) else { return }
-        let p = t.location(in: self)
+        let p = viewportPoint(t)
         if let m = lastMove {
             if inGame {
-                crack_pointer_move(flow, Double(p.x - m.at.x) * Self.paddleGain)
+                crack_pointer_move(flow, Double(p.x - m.at.x) * paddleGain)
             } else {
                 pointer(t)
             }
@@ -281,7 +339,7 @@ final class GameView: UIView {
         guard let t = touch, touches.contains(t) else { return }
         if !inGame { pointer(t) }
         if let s = touchStart, !dragged, t.timestamp - s.time < Self.tapTime {
-            if onStageColumn(t.location(in: self)) { // menu: a tap on STAGE opens the stage picker instead of a click
+            if onStageColumn(viewportPoint(t)) { // menu: a tap on STAGE opens the stage picker instead of a click
                 touch = nil
                 touchStart = nil
                 lastMove = nil
@@ -307,7 +365,7 @@ final class GameView: UIView {
     }
 
     private func pointer(_ t: UITouch) {
-        let p = t.location(in: self)
+        let p = viewportPoint(t)
         crack_pointer(flow, Double(p.x), Double(p.y))
     }
 

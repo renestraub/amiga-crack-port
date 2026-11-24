@@ -9,7 +9,7 @@ struct CrackApp: App {
             GameViewRepresentable()
                 .ignoresSafeArea()
                 .statusBarHidden(true)
-                .persistentSystemOverlays(.hidden)
+                // no .persistentSystemOverlays(.hidden): hiding the home indicator may disable the deferral below
                 .defersSystemGestures(on: .all) // edge swipes (home, control centre) need a second swipe: no accidental exit
         }
     }
