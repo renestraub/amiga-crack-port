@@ -4,11 +4,11 @@
 - background          – Intro2_Gfx 320x230x5 (palette at +46000)
 - stone               – "CRACK" stone writing (Intro2_Gfx2), verified against screenshots (carved in via CopyListe)
 - Herby frames        – 25 Herby frames from HiBobs (3456 bytes each = 8 bytes/line x 72 lines x 6 planes; plane 6 = mask). Frames 0-13 walk, 14-23 vine/crash poses, 24/25 clear/edge.
-- scroller mask       – oval mask (amiga/data/Gfx/Maske, 144x20, 18 bytes/line)
+- scroller mask       – oval mask (amiga/source/maske, 144x20, 18 bytes/line)
 - scroller text       – credit text (18 chars/line, hold times 40/80 frames)
 
 ## Music (amiga/data/Sound/Music = converted/disk/Crack/Music.raw, loaded at $20000)
-Note: `amiga/data/Sound/Intro2_Song` in the folder is NOT the player: it has no 68000 code, 76 % zero bytes and renders as
+Note: `amiga/data/Sound/Intro2_Song.1995` (the file of the 1995 folder) is NOT the player: it has no 68000 code, 76 % zero bytes and renders as
 a bitmap (stale graphics dump). The player + song + samples are in Music.raw (the ADF's `Music` file).
 
 Single 112640-byte blob: player code, song/pattern data, samples. Custom tracker-style format (not ProTracker).

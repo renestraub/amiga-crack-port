@@ -49,7 +49,7 @@ components=(
   "menu|port/tools/assets/make_menu.py|$A/MenuGfx.dec converted/data/font.bin converted/data/menu_copper.json"
   "hiscore|port/tools/assets/make_hiscore.py|amiga/source/game.s $A/HiBobs.dec converted/data/hi_index.png converted/data/hiscore_data.jsonc"
   "intro1|port/tools/assets/make_intro1.py|amiga/source/intro1.S $A/Intro1_Bobs.dec $A/Intro1_Gfx.dec"
-  "intro2|port/tools/assets/make_intro2.py|amiga/source/intro2.S $A/HiBobs.dec $A/Intro2_Gfx.raw $A/Intro2_Gfx2.raw amiga/data/Gfx/Maske $A/Music.raw port/tools/convert/render_music.py"
+  "intro2|port/tools/assets/make_intro2.py|amiga/source/intro2.S $A/HiBobs.dec $A/Intro2_Gfx.raw $A/Intro2_Gfx2.raw amiga/source/maske $A/Music.raw port/tools/convert/render_music.py"
   "coconut|port/tools/assets/make_coconut.py|amiga/source/game.s $A/CCNBobs.dec $A/CCNDigits.raw $A/CCNGfx.dec"
 )
 mkdir -p build/work/assets

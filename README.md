@@ -23,8 +23,9 @@ game.s 1995-02-11 (disk1: 1988, disk4: 1994, disk12: 1988), intro1.S 1995-02-14,
 constr.s 1995-02-09, iff.s/iff.i/iff.h 1994-05-23.
 
 ## Dependencies / open points
-- Sources use `INCDIR "INCLUDE:"` and `graphics/gfx.i` from the Amiga NDK (not in the tree).
-- `game.s` line ~8473 includes `Sprites.i`, which is **not present** anywhere (only the IFF `Sprites` in disk3/4/5). Probably generated.
+- Sources use `INCDIR "INCLUDE:"`: assign `INCLUDE:` to `amiga/source/include`. `graphics/gfx.i` there is a small replacement for the Amiga NDK file. File names differ in case (`Dos.i` / `dos.i`); the Amiga ignores that.
+- All included and loaded files are present (recovered ones: `docs/PROJECT_STRUCTURE.md`); the sources have not been assembled yet.
+- `game.s` line ~8473 includes `Sprites.i`: recovered from `_backup/disk1/game.S`.
 - Assembler: Genim2, linker SLink (SAS/C); makefile paths are not adjusted to the new `amiga/source/include/` folder.
 - Dragon Slayer images (disk6: BubiTraps, Characters3/4, Schlussbild, SideLast, TitelAnimBackOvers, NewBackOvers352,270, backgroundnew) were not exported.
 

@@ -40,7 +40,7 @@ ORIGINAL (amiga/)            CONVERTED (converted/)      APP ASSETS             
 disk/Crack.adf ─ adf_extract ─► disk/Crack ───────┐
 source/*.s ── tables, fonts, copper ──► data/ ────┤
 source/*.s ── tables, read directly ──────────────┤
-data/Gfx/Back, Maske ─────────────────────────────┼─ make_*.py ─► port/assets ──┬─► web/ (copied to build/web)
+data/Gfx/Back, source/maske ──────────────────────┼─ make_*.py ─► port/assets ──┬─► web/ (copied to build/web)
 data/Stages/Stage_F, _G ──────────────────────────┤                             └─► rust/crack-core (embedded)
 data/Sound/SoundFX ──► sound/effects ─────────────┤                                     ├─► rust/crack-app  (desktop)
 Music (disk) ─────────────────────────────────────┘                                     └─► rust/crack-ffi ─► ios/
@@ -64,8 +64,27 @@ the order is always: regenerate the assets, then rebuild (`make build` does both
 | `amiga/source/include/` | include files for the assembler | 1994-95 |
 | `amiga/source/boot_block.S`, `amiga/source/linel2.S` | boot block, Linel logo helper | old |
 
-Apart from `Sprites.i`, these files are unchanged since the project's first commits. `game.s` is the 1995 state with some
+Apart from the recovered and new files below, these files are unchanged since the project's first commits. `game.s` is the 1995 state with some
 debug leftovers; the shipped disk may differ (`docs/TODO.md`).
+
+### Recovered files, to recreate an Amiga version
+Everything the sources include or load is now in `amiga/`:
+
+| File | Needed by | Where it comes from |
+|---|---|---|
+| `source/Sprites.i` | `game.s` | `game.S` on an old disk (`_backup/disk1`) |
+| `source/back2` | `constr.s` | `_backup/disk12`; byte-identical inside the editor code on `Crack.adf` |
+| `source/maske` | `intro2.S` | `_backup/loose_files`; its 360 bytes are identical in the intro 2 code on `Crack.adf` |
+| `source/include/graphics/gfx.i` | `iff.s`, `constr.s` | **new**: a small replacement for the Amiga developer kit file |
+| `data/Sound/Music`, `Intro2_Song` | `game.s`, `intro2.S` | `Crack.adf` |
+| `data/Stages/Stage_N`, `_O` | `game.s` | `Crack.adf` |
+
+- `BackPic0` in `game.s` is only a name pattern: `LoadBackPic` replaces the digit by 1 to 8.
+- `boot_block.S` is identical to `_backup/disk1/boot.S`. It starts the parts from fixed disk blocks, the same ones as on
+  `Crack.adf`. The boot block on that disk was changed by the crackers.
+- The 1995 sources load their data as **files** (DOS version), so they need an AmigaDOS disk, not this boot block.
+  Their music calls are switched off: loading is commented out in `intro2.S` (`SongFlag` = 0) and `game.s`.
+- Not assembled yet: so far it is only checked that all files exist.
 
 ### Data
 | Path | Content |
@@ -73,11 +92,13 @@ debug leftovers; the shipped disk may differ (`docs/TODO.md`).
 | `amiga/disk/Crack.adf` | disk image of the game, as spread by a cracker group (with their intro on blocks 2-21) |
 | `amiga/data/Gfx/` | graphics as the game loads them: planar Amiga bitmaps, mostly crunched |
 | `amiga/data/Sound/SoundFX` | sound effects, one bank of 8 bit samples |
-| `amiga/data/Sound/Intro2_Song`, `amiga/data/Sound/CCNFx` | `Intro2_Song`: not usable, no player code (a stale graphics dump); the real music is `Music` on the disk. `CCNFx`: coconut game samples |
+| `amiga/data/Sound/Music`, `Intro2_Song` | music with its 68000 player (both the same file, loaded at $20000). **Recovered** from the disk |
+| `amiga/data/Sound/Intro2_Song.1995` | the `Intro2_Song` of the 1995 folder: not usable, no player code (a stale graphics dump) |
+| `amiga/data/Sound/CCNFx` | coconut game samples |
 | `amiga/data/Stages/Stage_A` ... `_O` | levels, 32 per stage |
 | `amiga/data/Datas/Bahn`, `amiga/data/Datas/Hiscore` | paths of the enemies, high scores |
 
-`amiga/data/Gfx/Maske` was copied from `_backup/` in 2026, `amiga/data/Stages/Stage_N` and `_O` from the disk image. `amiga/data/Gfx/Intro2_Bobs` and `amiga/data/Gfx/HiBobs` are the same file.
+`amiga/data/Gfx/Intro2_Bobs` and `amiga/data/Gfx/HiBobs` are the same file.
 
 ### Folder or disk?
 Most data exists twice: in these folders (1995) and on the disk image (the released game). Most graphics, `SoundFX`,

@@ -54,7 +54,7 @@ Sprite line = 2 words (A, B), colour = A + 2*B, 16 px wide. Slots (InitCopper): 
 - `ball_1`, `ball_2`: 8 rows (6 px ball). `shot` (laser). `bomb`: brown diamond dropped by enemies in Battle mode.
 - `bonus_00..10`: falling bonus, 11 frames (`fcounter` 0..10 ping-pong) of a white ring turning edge-on and back.
 - Enemies (flying enemies) come out of the top gate (`DoLoch`), fly along a `amiga/data/Datas/Bahn` path (`Bahnen_tabelle`) and are chosen from `Bahnen_tabelle2` (lists b9/b10 -> sp1..sp8): `blatt` 1-6 (leaf, 20 rows, ping-pong), `crack` 1-29 (the letters C,R,A,C,K turning around, 16 rows, from the game font), `lanze` (spear, 33 rows), `gkugel`, `kugel` (balls), `man` 1-2 (Herby on a liane, 42 rows), `rotate` 1-10 (red ring, Battle mode only). Per-struct values: ytest1/ytest2 (hit window), height, colours, start x/y, animation speed.
-- Note: `Sprites.i` (included at game.s line 8473) is missing in the project; the frame data was recovered from `_backup/disk1/game.S` into `amiga/source/Sprites.i`.
+- Note: `Sprites.i` (included at game.s line 8473) was missing in the project; the frame data was recovered from `_backup/disk1/game.S` into `amiga/source/Sprites.i`.
 - Checked (René): R and A upside down is correct - the original sprite sheet `_backup/disk3/Sprites` shows CRACK rotating around the horizontal axis, the back side of the coin shows the letters upside down. The frames in `Sprites.i` match.
 
 ## Main menu (`port/tools/convert/render_menu.py` -> `build/previews/menu/`)
