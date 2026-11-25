@@ -2,6 +2,8 @@
 
 How to install the tools, build and run the desktop app, the iOS app (simulator) and the HTML version: [docs/BUILD.md](docs/BUILD.md).
 
+Which files are original, converted or new: [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md).
+
 ## Layout
 | Folder | Content |
 |---|---|

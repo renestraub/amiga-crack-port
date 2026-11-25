@@ -2,7 +2,7 @@
 
 Port of René Straub's 1986 Amiga game **Crack** (68000 asm, Arkanoid clone, hero Herby Stone) to macOS/iOS. Routes so far: faithful HTML/JS ports (reference, compared against vAmiga) and a Rust port (`rust/`, macOS/Linux/Windows).
 
-Read `docs/PROJECT_STATE.md` first (goal, folder layout, rebuild commands, conventions), then `docs/TODO.md`, `docs/RUST_PORT.md` and `docs/game_analysis.md`. Newer topic notes (they supersede older parts of PROJECT_STATE.md): `docs/BONUS_STATUS.md` (all bonuses 9-17), `docs/COCONUT_GAME.md`, `docs/VAMIGA_SETUP.md` (emulator comparison, parked), `docs/GAMEPLAY_IMPROVEMENTS.md` (ideas for later, nothing to implement now).
+Read `docs/PROJECT_STATE.md` first (goal, folder layout, rebuild commands, conventions), then `docs/TODO.md`, `docs/RUST_PORT.md` and `docs/game_analysis.md`. Which files are original, converted, generated or new: `docs/PROJECT_STRUCTURE.md`. Newer topic notes (they supersede older parts of PROJECT_STATE.md): `docs/BONUS_STATUS.md` (all bonuses 9-17), `docs/COCONUT_GAME.md`, `docs/VAMIGA_SETUP.md` (emulator comparison, parked), `docs/GAMEPLAY_IMPROVEMENTS.md` (ideas for later, nothing to implement now).
 
 ## Working rules
 - Faithful first: keep the original behaviour (source `src/game.s`, 1995 state with debug leftovers; the shipped ADF may differ) unless René asks otherwise. When source and René's observation disagree, follow the observation and note the open question in `docs/TODO.md`.
