@@ -77,6 +77,9 @@ Everything the sources include or load is now in `amiga/`:
 | `source/maske` | `intro2.S` | `_backup/loose_files`; its 360 bytes are identical in the intro 2 code on `Crack.adf` |
 | `source/include/graphics/gfx.i` | `iff.s`, `constr.s` | **new**: a small replacement for the Amiga developer kit file |
 | `data/Sound/Music`, `Intro2_Song` | `game.s`, `intro2.S` | `Crack.adf` |
+| `data/Sound/CCNFx` | `game.s` | `Crack.adf` (IFF sample). The 1995 file had only zeros |
+| `data/Datas/Hiscore` | `game.s` | new: the 100 scores of `Crack.adf`, all names ` CRACK  ` (the same list as in the port) |
+| `data/Stages/Stage_A` | `game.s` | `Crack.adf`. The 1995 file had other bricks in level 1; it is the same as `Stage_H` |
 | `data/Stages/Stage_N`, `_O` | `game.s` | `Crack.adf` |
 
 - `BackPic0` in `game.s` is only a name pattern: `LoadBackPic` replaces the digit by 1 to 8.
@@ -102,18 +105,15 @@ Everything the sources include or load is now in `amiga/`:
 
 ### Folder or disk?
 Most data exists twice: in these folders (1995) and on the disk image (the released game). Most graphics, `SoundFX`,
-`Bahn` and most stages are identical. Where they differ, the port uses:
+`Bahn` and most stages are identical (`Music`, `CCNFx` and `Stage_A` were taken from the disk). `amiga/data` keeps the
+folder version of the files below; the port uses:
 
 | Data | Difference | Used |
 |---|---|---|
-| `Stage_A` | the folder has a 1995 template | disk |
-| `Stage_F`, `Stage_G` | differ | folder |
-| `Stage_H` ... `_O` | disk and folder identical, all copies of the 1995 template `amiga/data/Stages/Stage_A` | disk |
-| `Rahmen` (frame) | differs | disk |
-| `CCNGfx` (coconut background) | 2 bytes | disk |
-| music | different data | disk |
-| high scores | differ | disk, with neutral names |
-| `CCNFx` | differs | not used |
+| `Stage_F`, `Stage_G` | the disk has only filler levels (= `Stage_H`) | folder |
+| `Stage_H` ... `_O` | disk and folder identical, all the same filler: `Stage_A` with another level 1 | disk |
+| `Rahmen` (frame) | folder: unpacked with palette, as the 1995 `game.s` loads it, drops drawn in; disk: packed | disk |
+| `CCNGfx` (coconut background) | folder: unpacked, as the 1995 `game.s` loads it; disk: packed, 2 bytes differ | disk |
 
 ## 2. Converted files
 

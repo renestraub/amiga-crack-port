@@ -80,8 +80,8 @@ Stage file = 32 levels x 190 bytes (+64 bytes junk). Level = word 'hits' (editor
 - 015/021 = amiga/data/Stages/Stage_A level 1 (stone design, 5 columns, bonus brick type 14 at column 6 of the top row) - matches.
 - 020 = Stage_C level 1 (checkerboard orange/green) - matches.
 - 019 = the original Stage_A level 1 from the ADF (6 full rows of types 4,4,1,1,3,3) - matches.
-- Stage files differ between sources: `amiga/data/Stages/Stage_A` in the 1995 folder is the empty "template" level set (md5 df05cb) - the original Stage_A is `converted/disk/Crack/Stage_A.raw` (md5 65cbf7). B-E are identical everywhere. F and G in the folder (Feb 1995) are newer than the ADF (where F, G, H-O are the template). Template = stone design on all 32 levels.
-- So the real level set is: Stage A from the ADF, B-E, and F, G from the folder; H-O are empty templates.
+- Stage files differ between sources: the `Stage_A` of the 1995 folder was the filler level set (md5 df05cb = `Stage_H`..`_O`: Stage A with another level 1); the original Stage_A (md5 65cbf7, `converted/disk/Crack/Stage_A.raw`) is in `amiga/data/Stages/` since 2026-11-25. B-E are identical everywhere. F and G in the folder (Feb 1995) are newer than the ADF (where F, G, H-O are the template). Template = stone design on all 32 levels.
+- So the real level set is: Stage A from the ADF, B-E, and F, G from the folder; H-O are filler (Stage A with another level 1).
 
 ## Game screen composition (`port/tools/convert/render_game.py` -> preview PNG, by default in the temp folder)
 Reproduces `LoadScr`/`CopyPic`/`BuildLevel`/`DrawBlock`/`Shadow`/`DrawSchlaeger`/`Print` and the copper list `copperl`:
