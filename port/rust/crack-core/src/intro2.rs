@@ -1,4 +1,4 @@
-//! Intro 2 (Herby Stone carves the logo, `intro2.S`): port of `port/templates/intro2_template.html`, function by function.
+//! Intro 2 (Herby Stone carves the logo, `intro2.S`): port of `port/web/intro2/index.html`, function by function.
 //! Screen: 320x230 (208 lores rows + a hires copyright line below); `render` writes 640x230 (each lores pixel twice).
 //! The music (two MP3s) is played by the front end: `take_music()` returns the requests.
 use crate::assets::Intro2Assets;

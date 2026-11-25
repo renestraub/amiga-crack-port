@@ -37,7 +37,7 @@ CAP = f'''() => {{ const o=document.createElement('canvas'); o.width={W}; o.heig
   x.imageSmoothingEnabled=false; x.drawImage(document.getElementById('c'),0,0,{W},{H});
   const t=document.getElementById('t'); if(t.style.visibility!=='hidden') x.drawImage(t,0,0);
   return o.toDataURL('image/png'); }}'''
-srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(a.port), '-d', f'{root}/web'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(a.port), '-d', f'{os.path.dirname(root)}/build/web'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 js = {}
 try:

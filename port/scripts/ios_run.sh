@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.." # port/
 scripts/ios_build.sh
-app=ios/build/dd/Build/Products/Debug-iphonesimulator/Crack.app
+app=../build/ios/simulator/Crack.app
 bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
 
 name="${SIM:-}"

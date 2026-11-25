@@ -72,7 +72,7 @@ Sprite line = 2 words (A, B), colour = A + 2*B, 16 px wide. Slots (InitCopper): 
 ## Stages N and O
 The stage selector in the menu goes from A to O. Stage_N and Stage_O exist in the ADF right after Stage_M (blocks 1603 and 1615, 12 blocks each, just before SoundFX); extracted to `converted/disk/*/Stage_N.raw|Stage_O.raw` and copied to `amiga/data/Stages/`. Stage_H..O are byte-identical copies of Stage_A (md5 df05cbd1), i.e. only A-G are distinct levels.
 
-## Menu port (`port/web/menu/index.html`, built by `port/tools/web/make_menu_web.py` from `port/templates/menu_template.html`)
+## Menu port (`port/web/menu/index.html`, assets by `port/tools/assets/make_menu.py`)
 Picture + copper gradient + highlighting + stage letter sprite as described above. Input as in the original: relative vertical mouse movement in 8 zones (original 32 counts, port 80 px per zone, constant ZONE) (zone 7 -> 6; pointer lock after the first click), left/right click starts (points 0-3), toggles (4, 5) or changes the stage (6, with the 5-frame start delay speeding up to 1). Extra: arrow keys select, Enter starts, SPACE = high score. The result is reported via `postMessage` / the status line as {menu, stage, player2, coconut}. Not ported yet: idle timer (4800 frames -> hiscore/demo), ESC fast exit, music. Exit wipe (`DelScrLine`, ported): the stage sprite is removed, then 128 iterations clear (all 5 planes, colour 0) one even line from the top (0,2,4..254) and one odd line from the bottom (255,253..1) per iteration, with one WaitTOF per 2 iterations = 64 frames = 1.28 s; the result is only returned afterwards (ESC `FastExit` skips it).
 
 ## Level format - verified with screenshots 015, 019, 020, 021
@@ -91,7 +91,7 @@ Reproduces `LoadScr`/`CopyPic`/`BuildLevel`/`DrawBlock`/`Shadow`/`DrawSchlaeger`
 - HUD digits are the 8x10 `Font` glyphs written into all 5 planes (colour 31), copper changes colour 31 (digits) and colour 5 (power gauge) per line. Positions: points 1876, level 3711, place 3717, score 5556, hiscore 7396 (byte offsets in Screen1, rightmost digit).
 - Verified against screenshots 019/020/021: brick layout, colours, shadows, HUD and gauge match; backgrounds differ only because of the piccounter state.
 
-## Copper colour cycling (`port/web/game/cycle_demo.html`, built by `port/tools/web/make_game_anim.py`)
+## Copper colour cycling (`port/web/game/cycle_demo.html`, old experiment)
 `ColorCycle1` (called from MainInt at 50 Hz) writes 9 values from `cyclelist1` into the colour-5 copper entries at the bottom (lines $e0-$e8, the small bar at the lower left) and 23 values from `cyclelist2` into the colour-31 entries (the digit colour, $2e..$c8 lines). Pointers `c1cnt`/`c2cnt` count down by 2 (reset 178/182), so the colours run as a moving rainbow. Note: cyclelist1's end label is directly followed by cyclelist2 in memory, so the wrap reads one word of cyclelist2 (ported exactly). The power gauge (colour 5, `Powerturm`, lines $2e-$c8) is static in this demo.
 
 ## Hall of fame screen (DoHiScore / ListScore, ported in port/web/hiscore)
@@ -110,4 +110,4 @@ Reproduces `LoadScr`/`CopyPic`/`BuildLevel`/`DrawBlock`/`Shadow`/`DrawSchlaeger`
 - DrawBobs also copies plane 3 of the sign (10 rows x 10 bytes at page byte 12, y=41) into planes 3+4 at page byte 30, y=83, i.e. the typed name appears live in the new list row (colour 24).
 - `GetName`: only starts when Herby x==244. Keys through `CodeTabelle` (raw code -> A-Z 0-9 - = . ? space; $FF backspace, $FD enter). Any valid key switches Herby to `AnimSeq2` (chisel, frames 14..18). Max 8 chars (extra ignored); backspace writes ',' (44, not '.'). `AMIGA 88` becomes ' CRACK  ' and sets `Cheat`.
 - After Enter: wait 51 frames, `AnimSeq3`/`AnimCoord3` (Herby jumps off to the right on an arc, 55 positions, frames 19..22), wait 76 frames, then `ListScore` with `NoPrint` (no bobs): normal list at the new position, then `SaveHiScore`.
-- Port: `port/web/hiscore/index.html`, `port/tools/web/make_hiscore_web.py` (embeds HiBobs frames 0..22 and parses the Anim tables from game.s).
+- Port: `port/web/hiscore/index.html`, `port/tools/assets/make_hiscore.py` (embeds HiBobs frames 0..22 and parses the Anim tables from game.s).

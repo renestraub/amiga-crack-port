@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Rust core as a static library for iOS (phone + simulator) and packs it with the C header into
-# ios/build/CrackCore.xcframework. Swift then uses it with `import CrackCore`.
+# build/ios/CrackCore.xcframework. Swift then uses it with `import CrackCore`.
 #   port/scripts/ios_lib.sh                 both platforms (default)
 #   port/scripts/ios_lib.sh sim             simulator only (also: iphonesimulator = Xcode's $PLATFORM_NAME)
 #   port/scripts/ios_lib.sh device          phone only (also: iphoneos)
@@ -22,9 +22,9 @@ for t in "${targets[@]}"; do
         IPHONEOS_DEPLOYMENT_TARGET="$target_os" cargo build -p crack-ffi --release --target "$t")
 done
 
-out=ios/build
-hdr="$out/include"
-mkdir -p "$hdr"
+out=../build/ios
+hdr=../build/work/ios_include
+mkdir -p "$out" "$hdr"
 cp rust/crack-ffi/include/crack.h "$hdr/"
 cat > "$hdr/module.modulemap" <<'EOF'
 module CrackCore {
@@ -35,8 +35,8 @@ EOF
 
 args=()
 for t in "${targets[@]}"; do
-    args+=(-library "rust/target/$t/release/libcrack_ffi.a" -headers "$hdr")
+    args+=(-library "../build/work/cargo/$t/release/libcrack_ffi.a" -headers "$hdr")
 done
 rm -rf "$out/CrackCore.xcframework"
 xcodebuild -create-xcframework "${args[@]}" -output "$out/CrackCore.xcframework" >/dev/null
-echo "port/$out/CrackCore.xcframework (${targets[*]})"
+echo "build/ios/CrackCore.xcframework (${targets[*]})"

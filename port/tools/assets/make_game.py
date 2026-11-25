@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Build web/game/game_demo.html + game_demo.js + assets/ (data, img, sound, stages) from converted/data/frame_data.json + frame_index.png (run `DUMP=1 render_game.py` first)."""
+"""Build port/assets/game/ (data, img, sound, stages) and common/bin/font.bin from converted/data/frame_data.json + frame_index.png (made by port/tools/convert/render_game.py, options: docs/PROJECT_STATE.md)."""
 import os, sys, json, re, io
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from webassets import Page, load_jsonc
+from assetlib import Assets, load_jsonc
 import numpy as np
 from PIL import Image
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 s=f'{root}/converted/data'
-t=open(f'{root}/port/templates/game_anim_template.html').read()
-P=Page(f'{root}/port/web/game','game_demo')
+P=Assets('game')
 # drop data from the Back sheet (MakeBlitz): 5 planes x 8000 bytes, 40 bytes per row
 B=open(f'{root}/amiga/data/Gfx/Back','rb').read()
 def W(plane,row,byte): o=plane*8000+row*40+byte; return (B[o]<<8)|B[o+1]
@@ -43,7 +42,7 @@ def flash_frame(d0):
     o=22+2*d0; y,xb=o//40,o%40
     return [sum(px(p,y+r,xb*8+c)<<p for p in range(5)) for r in range(8) for c in range(16)]
 P.json('flash',{'a':[flash_frame(d) for d in range(2,9)],'b':[flash_frame(d) for d in range(150,157)]})
-P.bin('font',open(f'{root}/converted/data/font.bin','rb').read(),'font.bin')
+P.bin('font',open(f'{root}/converted/data/font.bin','rb').read(),'font.bin',component='common')
 
 # --- stage files A..O (32 levels x 190 bytes + 64): A-E and H-O from the ADF, F/G from the folder (see PROJECT_STATE)
 A=f'{root}/converted/disk/Crack'
@@ -84,4 +83,4 @@ for n in ['BallStein','BallHolz','BallStock','StockZerfall','Harve','Schuss','Sc
     P.bin('sound.'+n,open(f'{root}/converted/sound/effects/{n}.wav','rb').read(),f'{n}.wav','sound')
 P.json('frame_data',None,'frame_data.json',raw=open(f'{s}/frame_data.json').read())
 P.png('frame_index',open(f'{s}/frame_index.png','rb').read(),'frame_index.png')
-print(P.write(t))
+print(P.write())

@@ -1,4 +1,4 @@
-//! Game state and logic. Names follow the HTML reference port (`game_anim_template.html`) and the original `game.s`.
+//! Game state and logic. Names follow the HTML reference port (`port/web/game/game_demo.html`) and the original `game.s`.
 //! Screen: 320x200, colour index 0..31 (+32 = half bright shadow plane, Amiga EHB), copper colour changes per line.
 use crate::assets::Assets;
 use std::sync::Arc;

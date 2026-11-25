@@ -1,0 +1,6 @@
+[
+["hiscore_data","json","hiscore/data/hiscore_data.json"],
+["anim_tables","json","hiscore/data/anim_tables.json"],
+["bobs","bin","hiscore/bin/HiBobs_0-22.bin"],
+["pic","url","hiscore/img/hi_index.png"]
+]

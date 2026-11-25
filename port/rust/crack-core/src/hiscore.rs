@@ -1,4 +1,4 @@
-//! Hall of fame (`ListScore`, `DoHiScore`, `GetName` of game.s): port of `port/templates/hiscore_template.html`, function by function.
+//! Hall of fame (`ListScore`, `DoHiScore`, `GetName` of game.s): port of `port/web/hiscore/index.html`, function by function.
 //! Screen 320x200: the list scrolls in a masked 176x160 window of the picture; a new high score lets Herby walk in
 //! and chisel the name into the sign.
 use crate::assets::HiscoreAssets;

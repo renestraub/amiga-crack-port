@@ -39,7 +39,7 @@ Verified musically plausible (tonal peaks, steady level); not yet compared with 
 
 - SoundFX (67584 bytes) and CCNFx (4096 bytes) look like bare signed 8-bit sample banks (offsets in game.s).
 
-## HTML/JS port (port/web/intro2/index.html, built by port/tools/web/make_intro2_web.py from port/templates/intro2_template.html)
+## HTML/JS port (port/web/intro2/index.html, assets by port/tools/assets/make_intro2.py)
 Self-contained (images index-coded PNG, music as MP3, tables parsed from amiga/source/intro2.S). Everything runs on the original 50 Hz logic:
 - Screen = 48-byte-wide pages (384 px) shown through a 320 px window, plane pointer = page+8. Bob dest = y*48 + ((x>>3)&~1) bytes, so x >= 384 wraps to the *next row at the left edge*: this is how Herby 'walks in' from the left (x 384..) and how the vine-Herby crashes into the left edge (x ~ 365: right half of the 64-px bob wraps).
 - Boot: black 40 frames -> venetian-blind reveal of the background (odd rows from top, even rows from bottom, 2 rows/iteration, 4 rows/frame) -> main loop (Counter 0..).

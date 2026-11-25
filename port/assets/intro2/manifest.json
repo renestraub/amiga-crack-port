@@ -1,0 +1,8 @@
+[
+["bg","url","intro2/img/background.png"],
+["stone","url","intro2/img/stone.png"],
+["bobs","url","intro2/img/herby_sheet.png"],
+["musicA","url","intro2/sound/music_songA.mp3"],
+["musicB","url","intro2/sound/music_songB.mp3"],
+["tables","json","intro2/data/tables.json"]
+]

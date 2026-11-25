@@ -37,7 +37,7 @@ CATCH = '''([f,even])=>{ if(f===10||(f>=300&&f%300===0)){btn=true;pressed=true;a
   if(f>=3){ const T2=[19,18,17,16,15,15], off=[0,4,-4,8,-8][Math.floor(f/250)%5];
     const t=(fall&&fh>0&&(by<150||(fv>190&&by<195)))?((2*(fh-74)-T2[size])&(even?~1:~0)):2*bx-162+off, g=(revers?148-t:t)+46;
     if(!auto){ gx=g; setRaw(rv(gx-32-PW[4]/2)); } } }'''   # = the mousemove handler (ignored while Auto); same formulas as the headless example
-srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(a.port), '-d', f'{root}/web/game'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(a.port), '-d', f'{os.path.dirname(root)}/build/web'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 js = {}
 try:
@@ -46,7 +46,7 @@ try:
         pg = b.new_page()
         pg.on('pageerror', lambda e: print('page error:', e))
         pg.add_init_script('window.setInterval = () => 0;')   # no free-running loop before paused=true (it would run the colour cycling ahead)
-        pg.goto(f'http://localhost:{a.port}/game_demo.html?seed={a.seed}&coconut=0&stage={a.stage}&level={a.level}' + ('&demo=1' if a.demo else ''))
+        pg.goto(f'http://localhost:{a.port}/game/game_demo.html?seed={a.seed}&coconut=0&stage={a.stage}&level={a.level}' + ('&demo=1' if a.demo else ''))
         pg.wait_for_function('typeof step==="function" && idx!==null', polling=100, timeout=20000)
         pg.evaluate('paused=true')
         last = max(frames)

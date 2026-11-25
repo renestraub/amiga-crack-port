@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Generate web/intro1/index.html (self-contained) from the decoded Intro1 assets + data tables in amiga/source/intro1.S."""
+"""Build port/assets/intro1/ from the decoded Intro1 assets + data tables in amiga/source/intro1.S."""
 import sys,os,re,io,json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from webassets import Page
+from assetlib import Assets
 from PIL import Image
 def png(img):
     b=io.BytesIO();img.save(b,'PNG',optimize=True);return b.getvalue()
@@ -41,8 +41,7 @@ def bob(buf,w,h):
 logo=bob(b[:6600],176,50)
 sheet=Image.new('RGBA',(96*16,72))
 for i in range(16): sheet.paste(bob(b[6600+i*5184:6600+(i+1)*5184],96,72),(i*96,0))
-tpl=open('port/templates/intro1_template.html',encoding='utf-8').read()
-P=Page('port/web/intro1')
+P=Assets('intro1')
 P.png('page',png(page),'page.png'); P.png('herby',png(sheet),'herby_sheet.png'); P.png('logo',png(logo),'logo.png')
 P.json('tables',dict(o1=o1,c5=c5,stars=star,stern=stern),'tables.json')
-print('written',P.write(tpl))
+print('written',P.write())

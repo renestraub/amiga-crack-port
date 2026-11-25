@@ -1,5 +1,7 @@
 # Rust core vs HTML port: pixel comparison
 
+The scripts read the HTML version from `build/web`: run `make web-build` first.
+
 Local (Mac) version for the game, does both sides and the diff: `compare_game.py`
 
     python3 port/rust/tools/compare_game.py 0:1085:7 --seed 7                              # scripted input

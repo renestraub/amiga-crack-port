@@ -1,4 +1,4 @@
-//! Hires Topaz-8 glyphs for the copyright lines of the intros (`FONT` in `port/templates/intro1_template.html`;
+//! Hires Topaz-8 glyphs for the copyright lines of the intros (`FONT` in `port/web/intro1/index.html`;
 //! read pixel-exact from the Amiga screenshot, '-', '5', 'R', 'é', 'u' hand-drawn in the same style).
 
 fn glyph(c: char) -> Option<[u8; 8]> {

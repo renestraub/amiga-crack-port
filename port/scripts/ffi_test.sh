@@ -8,6 +8,6 @@ export PATH="$HOME/.cargo/bin:$PATH"
 out=$(mktemp -d)
 libs=""
 [[ "$(uname)" == Darwin ]] && libs="-framework CoreFoundation"
-cc -std=c99 -Wall -Werror -I rust/crack-ffi/include rust/crack-ffi/tests/c_smoke.c rust/target/release/libcrack_ffi.a $libs -o "$out/c_smoke" -lm -lpthread -ldl
+cc -std=c99 -Wall -Werror -I rust/crack-ffi/include rust/crack-ffi/tests/c_smoke.c ../build/work/cargo/release/libcrack_ffi.a $libs -o "$out/c_smoke" -lm -lpthread -ldl
 "$out/c_smoke"
 rm -rf "$out"

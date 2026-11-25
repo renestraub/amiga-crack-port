@@ -13,7 +13,8 @@ Which files are original, converted or new: [docs/PROJECT_STRUCTURE.md](docs/PRO
 | `amiga/source/coconut_game/` | Bonus game: `s.S`, `key.s`, `key2.s`, `bigdata.c` + raw data |
 | `converted/images/old_disks/` | IFF pictures of the old disks as PNG (68, see `MANIFEST.csv`) |
 | `converted/` | Everything made from `amiga/` by tools (disk files, images, sounds, tables) |
-| `port/` | The new apps: `web/`, `rust/`, `ios/`, with `templates/`, `tools/`, `scripts/` |
+| `port/` | The new apps: `web/`, `rust/`, `ios/`, their graphics and sound in `assets/`, with `tools/`, `scripts/` |
+| `build/` | Everything that is built (not in git, `make clean` deletes it) |
 | `_backup/` | Old disk1–disk12 backups, old png_export, loose files. Nothing deleted |
 
 ## Latest versions

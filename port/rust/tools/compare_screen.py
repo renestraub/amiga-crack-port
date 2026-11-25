@@ -57,7 +57,7 @@ def js_event(e):
         return f'document.dispatchEvent(new WheelEvent("wheel",{{deltaY:{e[1]},bubbles:true,cancelable:true}}));'
     raise SystemExit('unknown event ' + ':'.join(e))
 
-srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(a.port), '-d', f'{root}/web'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(a.port), '-d', f'{os.path.dirname(root)}/build/web'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 js = {}
 try:

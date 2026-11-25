@@ -1,7 +1,7 @@
 # Crack – native Rust port (macOS, Linux, Windows)
 
 Cross-platform port of the 1986 Amiga game *Crack*, ported from the HTML reference port
-(`port/templates/game_anim_template.html`), which in turn follows the original `game.s`.
+(`port/web/game/game_demo.html`), which in turn follows the original `game.s`.
 
 * `crack-core` – game logic + software renderer (320x200, Amiga EHB, copper colour changes, colour cycling). No platform code; testable headless.
 * `crack-ffi` – C interface (`include/crack.h`) around the screen flow, static library for the iOS app (`make ios-lib` in the project root).
@@ -24,4 +24,4 @@ Game keys: mouse = paddle, click/Enter = launch, Space pause, Esc end the game (
     cargo run -p crack-core --release --example headless -- --seed 7 --frames 100,300 --out /tmp/crack
 writes PNGs of the chosen frames (`--demo` = demo mode, no input); `--screen intro1|intro2 [--click F]` dumps intro frames (hires, 712x284 / 640x230), `--screen menu|hiscore [--score N] [--events ...]` menu / hall of fame frames with scripted input. `cargo test -p crack-core` runs the flow tests.
 
-Assets are embedded from `port/web/game/assets`, `port/web/intro1|2/assets`, `port/web/menu/assets` and `port/web/hiscore/assets` at compile time.
+Assets are embedded from `port/assets/game`, `port/assets/intro1|2`, `port/assets/menu` and `port/assets/hiscore` at compile time.

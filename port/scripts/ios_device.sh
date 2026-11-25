@@ -43,8 +43,11 @@ echo "device: $name ($udid)"
 scripts/ios_lib.sh device
 # -allowProvisioningUpdates: Xcode registers the device and creates the provisioning profile (Automatic signing)
 xcodebuild -project ios/Crack.xcodeproj -scheme Crack -configuration Debug \
-    -destination "id=$udid" -derivedDataPath ios/build/dd -allowProvisioningUpdates -quiet build
-app=ios/build/dd/Build/Products/Debug-iphoneos/Crack.app
+    -destination "id=$udid" -derivedDataPath ../build/work/xcode -allowProvisioningUpdates -quiet build
+app=../build/ios/device/Crack.app
+mkdir -p ../build/ios/device
+rm -rf "$app"
+cp -R ../build/work/xcode/Build/Products/Debug-iphoneos/Crack.app ../build/ios/device/
 bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
 
 xcrun devicectl device install app --device "$ident" "$app"

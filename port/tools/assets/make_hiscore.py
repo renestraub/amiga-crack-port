@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Build web/hiscore/index.html (run render_hiscore.py first).
-Embeds: HiPic index PNG + palette/copper data, HiBobs frames 0..22 (Herby), AnimSeq/AnimCoord tables parsed from amiga/source/game.s."""
+"""Build port/assets/hiscore/ (run port/tools/convert/render_hiscore.py first).
+Content: HiPic index PNG + palette/copper data, HiBobs frames 0..22 (Herby), AnimSeq/AnimCoord tables parsed from amiga/source/game.s."""
 import os, sys, re, json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from webassets import Page
+from assetlib import Assets
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 s=f'{root}/converted/data'
-t=open(f'{root}/port/templates/hiscore_template.html').read()
 src=open(f'{root}/amiga/source/game.s',encoding='latin-1').read().split('\n')
 def table(label):
     i=next(n for n,l in enumerate(src) if re.match(label+r':',l)); vals=[]
@@ -36,9 +35,9 @@ def coords(v):
 c1,c3=coords(table('AnimCoord1')),coords(table('AnimCoord3'))
 SEQ=dict(seq1=seq1,seq2=seq2,seq3=seq3,coord1=c1,coord3=c3)
 bobs=open(f'{root}/converted/disk/Crack/HiBobs.dec','rb').read()[:23*3456]
-P=Page(f'{root}/port/web/hiscore')
+P=Assets('hiscore')
 P.json('hiscore_data',None,'hiscore_data.json',raw=open(f'{s}/hiscore_data.jsonc').read())
 P.json('anim_tables',SEQ,'anim_tables.json')
 P.bin('bobs',bobs,'HiBobs_0-22.bin')
 P.png('pic',open(f'{s}/hi_index.png','rb').read(),'hi_index.png')
-print(P.write(t),{k:(len(v)) for k,v in SEQ.items()}, c1, c3[:2], c3[-2:], seq1[-3:], seq2[-3:], seq3[-3:])
+print(P.write(),{k:(len(v)) for k,v in SEQ.items()}, c1, c3[:2], c3[-2:], seq1[-3:], seq2[-3:], seq3[-3:])

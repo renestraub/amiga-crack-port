@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Add the game-flow hooks (postMessage to the parent frame web/index.html) to the page templates. Idempotent.
+"""Add the game-flow hooks (postMessage to the parent frame port/web/index.html) to the page sources (done; kept for reference). Idempotent.
 Messages: {intro1:'done'} {intro2:'done'} {menu:..} {game:'over',score} {hiscore:'open'|'closed'|'noentry'}"""
 import os,sys
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 SEND="function flowSend(m){ try{ if(window.parent!==window) window.parent.postMessage(m,'*'); }catch(e){} }\n"
 def patch(fn, edits, marker='flowSend'):
-    p=f'{root}/port/templates/{fn}'; t=open(p).read()
+    c=fn.replace('_template.html','').replace('_anim',''); p=f'{root}/port/web/{c}/'+('game_demo.html' if c=='game' else 'index.html'); t=open(p).read()
     if marker in t: print(fn,'already patched'); return
     for old,new in edits:
         if t.count(old)!=1: sys.exit(f'{fn}: anchor not unique/found: {old[:60]}')

@@ -11,7 +11,7 @@ targets:
     platform: iOS
     sources: [Crack]
     dependencies:
-      - framework: build/CrackCore.xcframework # the Rust core (scripts/ios_lib.sh)
+      - framework: ../../build/ios/CrackCore.xcframework # the Rust core (scripts/ios_lib.sh)
         embed: false # static library
     preBuildScripts:
       - name: Build Rust core
@@ -36,4 +36,4 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64 # the Rust core is built for arm64 Macs only
-        ENABLE_USER_SCRIPT_SANDBOXING: NO # the Rust build step writes to rust/target and ios/build
+        ENABLE_USER_SCRIPT_SANDBOXING: NO # the Rust build step writes to build/

@@ -9,38 +9,44 @@ Windows). This file says which files are the Amiga originals, which are converte
 |---|---|---|
 | `amiga/` | **original** Amiga sources (`source/`), data (`data/`) and disk image (`disk/`) | no, reference only |
 | `converted/` | **made from** `amiga/`: disk files (`disk/`), pictures (`images/`), sound (`sound/`), tables (`data/`) | no, made by `port/tools/convert/` |
-| `port/` | **new**: everything to build the apps | **yes**, except the generated pages in `port/web/` |
+| `port/` | **new**: everything to build the apps | **yes**, except the generated `port/assets/` |
+| `build/` | everything that is built, can be deleted at any time (`make clean`) | no, not in git |
 | `docs/` | documentation, reference screenshots (`docs/screenshots/`) | yes |
 | `Makefile`, `README.md`, `CLAUDE.md` | build entry points, overview, working rules | yes |
 | `_backup/`, `Kickstarts/`, `.tools/` | not in git | see [below](#not-in-git) |
 
 ```
 port/
-  web/             the HTML pages and the assets of all apps: generated, except web/index.html
-  templates/       page code (HTML/JavaScript)
-  tools/convert/   amiga/ -> converted/
-  tools/web/       amiga/ + converted/ + templates/ -> web/
+  assets/          graphics, sound and tables of all apps, by component; generated, but in git
+  web/             the HTML version: page sources
   rust/  ios/      the Rust and iOS apps
+  tools/convert/   amiga/ -> converted/
+  tools/assets/    amiga/ + converted/ -> port/assets/
+  tools/web/       port/web/ + port/assets/ -> build/web/
   scripts/         build scripts, called by the Makefile
+build/
+  web/             pages and their assets, ready to serve or publish
+  macos/ linux/ windows/   desktop app (built on that system)
+  ios/             CrackCore.xcframework, simulator/ and device/ Crack.app
+  work/            temporary files: Cargo, Xcode, hashes
 ```
 
 ## How the parts connect
 
 ```
-ORIGINAL (amiga/)            CONVERTED (converted/)      GENERATED                NEW CODE THAT USES IT (port/)
+ORIGINAL (amiga/)            CONVERTED (converted/)      APP ASSETS               NEW CODE THAT USES IT (port/)
 
 disk/Crack.adf ─ adf_extract ─► disk/Crack ───────┐
 source/*.s ── tables, fonts, copper ──► data/ ────┤
 source/*.s ── tables, read directly ──────────────┤
-data/Gfx/Back, Maske ─────────────────────────────┼─ make_*.py ─► web/*/assets ─┬─► HTML pages in web/
-data/Stages/Stage_F, _G ──────────────────────────┤      ▲                      └─► rust/crack-core (embedded)
-data/Sound/SoundFX ──► sound/effects ─────────────┤      │                              ├─► rust/crack-app  (desktop)
-Music (disk) ────────► sound/music ───────────────┘      │                              └─► rust/crack-ffi ─► ios/
-                                              templates/*_template.html (new page code)
+data/Gfx/Back, Maske ─────────────────────────────┼─ make_*.py ─► port/assets ──┬─► web/ (copied to build/web)
+data/Stages/Stage_F, _G ──────────────────────────┤                             └─► rust/crack-core (embedded)
+data/Sound/SoundFX ──► sound/effects ─────────────┤                                     ├─► rust/crack-app  (desktop)
+Music (disk) ────────► sound/music ───────────────┘                                     └─► rust/crack-ffi ─► ios/
 ```
 
-`port/web/*/assets` is the only asset set the programs use. The Rust core embeds these files at compile time, so the order
-is always: regenerate the web assets, then rebuild Rust.
+`port/assets` is the only asset set the programs use. The web build copies it, the Rust core embeds it at compile time, so
+the order is always: regenerate the assets, then rebuild (`make build` does both).
 
 ## 1. Original files
 
@@ -117,28 +123,28 @@ of `Crack.adf` are in `converted/disk/Crack`. A second image, `Crack2.adf`, diff
 |---|---|---|
 | `converted/sound/effects/*.wav` (9 effects) | `amiga/data/Sound/SoundFX`, cut into samples (8 bit, 19705 Hz, `Harve` 20864 Hz) | no script kept; positions in `docs/game_analysis.md` |
 | `converted/sound/music/music_songA`, `music_songB` (`.wav`, `.mp3`) | `converted/disk/Crack/Music.raw` | `render_music.py` runs the original player in a 68000 emulator. The `.mp3` were made from the `.wav` |
-| `port/web/intro2/assets/sound/*.mp3` | `converted/sound/music/*.wav` | `make_intro2_web.py` (ffmpeg, smaller files) |
+| `port/assets/intro2/sound/*.mp3` | `converted/sound/music/*.wav` | `make_intro2.py` (ffmpeg, smaller files) |
 
 `NussFangen.wav` and `SpritePlopp.wav` are converted but not used yet.
 
-### `port/web/`: generated pages
-One generator and one template per page. Everything in `port/web/` is overwritten by the generators, except the files named
-below the table.
+### `port/assets/`: the files of the apps
+Generated from `amiga/` and `converted/`, one generator per component. In git, so that the apps build without Python
+packages and ffmpeg.
 
-| Page | Template (page code, **new source**) | Generator |
+| Component | Page source (**new**) | Asset generator |
 |---|---|---|
-| `port/web/intro1/` | `port/templates/intro1_template.html` | `port/tools/web/make_intro1_web.py` |
-| `port/web/intro2/` | `port/templates/intro2_template.html` | `port/tools/web/make_intro2_web.py` |
-| `port/web/menu/` | `port/templates/menu_template.html` | `port/tools/web/make_menu_web.py` |
-| `port/web/game/` | `port/templates/game_anim_template.html` | `port/tools/web/make_game_anim.py` |
-| `port/web/hiscore/` | `port/templates/hiscore_template.html` | `port/tools/web/make_hiscore_web.py` |
-| `port/web/coconut/` | `port/templates/coconut_template.html` | `port/tools/web/make_coconut_web.py` |
+| `intro1` | `port/web/intro1/index.html` | `port/tools/assets/make_intro1.py` |
+| `intro2` | `port/web/intro2/index.html` | `port/tools/assets/make_intro2.py` |
+| `menu` | `port/web/menu/index.html` | `port/tools/assets/make_menu.py` |
+| `game` | `port/web/game/game_demo.html` | `port/tools/assets/make_game.py` |
+| `hiscore` | `port/web/hiscore/index.html` | `port/tools/assets/make_hiscore.py` |
+| `coconut` | `port/web/coconut/index.html` | `port/tools/assets/make_coconut.py` |
+| `common` | - | shared file (`font.bin`), written by `make_game.py` and `make_menu.py` |
 
-- In each page folder: `index.html` + `index.js` (game: `game_demo.*`) and `assets/` with `data/` (JSON tables), `img/`
-  (PNGs holding colour **numbers** instead of colours, so they look dark), `sound/`, `bin/` and, for the game, `stages/`.
-- `port/web/index.html` is written by hand: it chains the pages to the full game.
-- `port/web/coconut/coconut_standalone.html` is made by `port/tools/web/make_coconut_standalone.py`, which `make web` does not run.
-- `port/web/game/cycle_demo.html` is an old experiment, not generated any more.
+- In each component: `data/` (JSON tables), `img/` (PNGs holding colour **numbers** instead of colours, so they look dark),
+  `sound/`, `bin/`, for the game `stages/`, and `manifest.json` (the files the page loads).
+- `port/web/game/cycle_demo.html` is an old experiment; the web build copies it unchanged.
+- `build/web/coconut/coconut_standalone.html` is the coconut game as one file, made by the web build.
 
 ## 3. New sources
 
@@ -150,7 +156,7 @@ below the table.
 | - `intro1.rs`, `intro2.rs`, `menu.rs`, `hiscore.rs`, `coconut.rs` | the other screens |
 | - `flow.rs` | order of the screens, input routing |
 | - `mixer.rs` | sound mixer |
-| - `assets.rs` | embeds the files from `port/web/*/assets` |
+| - `assets.rs` | embeds the files from `port/assets` |
 | - `topaz.rs` | Amiga system font for the intros |
 | `port/rust/crack-app/src/` | desktop program: window, sound output, keyboard and mouse |
 | `port/rust/crack-ffi/` | C interface for Swift (`src/lib.rs`, `include/crack.h`) |
@@ -168,20 +174,20 @@ below the table.
 ### HTML/JavaScript, tools and build
 | Path | Content |
 |---|---|
-| `port/templates/*_template.html`, `port/web/index.html` | the HTML version of the game |
-| `port/tools/convert/`, `port/tools/web/` | converters and page generators (`webassets.py` = shared helper) |
+| `port/web/` | the HTML version of the game: one page source per screen, `index.html` chains them |
+| `port/tools/convert/`, `port/tools/assets/`, `port/tools/web/` | converters, asset generators (`assetlib.py` = shared helper), web build |
 | `Makefile`, `port/scripts/` | build commands (`make help`) |
 | `docs/`, `CLAUDE.md`, `README.md` | documentation |
 
 ### Which original became which new code?
-| Amiga | HTML | Rust (`crack-core/src`) |
+| Amiga | HTML (`port/web`) | Rust (`crack-core/src`) |
 |---|---|---|
-| `intro1.S` | `intro1_template.html` | `intro1.rs` |
-| `intro2.S` | `intro2_template.html` | `intro2.rs` |
-| `game.s`: menu | `menu_template.html` | `menu.rs` |
-| `game.s`: game | `game_anim_template.html` | `game.rs` |
-| `game.s`: hall of fame | `hiscore_template.html` | `hiscore.rs` |
-| `game.s`: coconut game (`CCNut`, `CCNInt`) | `coconut_template.html` | `coconut.rs` |
+| `intro1.S` | `intro1/index.html` | `intro1.rs` |
+| `intro2.S` | `intro2/index.html` | `intro2.rs` |
+| `game.s`: menu | `menu/index.html` | `menu.rs` |
+| `game.s`: game | `game/game_demo.html` | `game.rs` |
+| `game.s`: hall of fame | `hiscore/index.html` | `hiscore.rs` |
+| `game.s`: coconut game (`CCNut`, `CCNInt`) | `coconut/index.html` | `coconut.rs` |
 | `game.s`: enemies (`DoLoch`) | not ported yet | not ported yet |
 | `constr.s` (level editor) | not ported | not ported |
 
@@ -190,11 +196,11 @@ The HTML version was made first from the assembly source and is the reference; t
 ## Where do I change ...?
 | I want to change | File | Then |
 |---|---|---|
-| game behaviour | `port/templates/game_anim_template.html` **and** `port/rust/crack-core/src/game.rs` | `make web-build`, compare (`port/rust/tools/README.md`) |
+| game behaviour | `port/web/game/game_demo.html` **and** `port/rust/crack-core/src/game.rs` | `make web-build`, compare (`port/rust/tools/README.md`) |
 | touch control, iOS layout | `port/ios/Crack/*.swift` | `make ios-device` |
 | desktop window, keys | `port/rust/crack-app/src/main.rs` | `make desktop` |
 | an image, sound or table | its generator or converter in `port/tools/` | `make web-build`, then rebuild Rust |
-| level data | the stage files are originals; patch them in `port/tools/web/make_game_anim.py` | `make web-build`, then rebuild Rust |
+| level data | the stage files are originals; patch them in `port/tools/assets/make_game.py` | `make web-build`, then rebuild Rust |
 
 ## Not in git
 | Path | Content |
@@ -202,7 +208,7 @@ The HTML version was made first from the assembly source and is the reference; t
 | `_backup/` | contents of the old disks and loose files. **Never delete anything here** |
 | `Kickstarts/` | Amiga ROMs (copyrighted) |
 | `.tools/` | XcodeGen, Python environment (`make setup`) |
-| `port/rust/target/`, `port/ios/build/`, `port/ios/Crack.xcodeproj` | build output (`make clean` removes it) |
+| `build/`, `port/ios/Crack.xcodeproj` | build output (`make clean` removes it) |
 | `port/ios/Local.xcconfig` | personal signing settings |
 
 ## More

@@ -6,7 +6,7 @@ There are three versions of the game, all built from this repository:
 |---|---|---|
 | Desktop app | `port/rust/` (Rust) | macOS, Linux, Windows |
 | iOS app | `port/ios/` (Swift) + the Rust core | iPhone/iPad simulator; a real phone comes later |
-| HTML version | `port/web/`, generated from `port/templates/` and `port/tools/web/` | any browser |
+| HTML version | `port/web/` (page sources) + `port/assets/` | any browser |
 
 All commands are run from the project root. The `Makefile` lists the entry points. The real work is in `port/scripts/`,
 which the later GitHub workflow will call as well.
@@ -51,11 +51,12 @@ make setup
 The signed app for a device is built by `make ios-device` only.
 `make check-tools` reports which tools are present or missing and how to get them; it installs nothing.
 `make clean` removes all build output; the next build starts from scratch. It keeps the tools in `.tools/`,
-`port/ios/Local.xcconfig` and the committed pages in `port/web/` (`make web-rebuild` regenerates those).
+`port/ios/Local.xcconfig` and the committed assets in `port/assets/` (`make web-rebuild` regenerates those).
 
 ### Desktop app
 ```sh
-make desktop
+make desktop                # build, copy to build/macos (build/linux, build/windows), start
+make desktop START=menu     # skip the intros
 ```
 or with options:
 ```sh
@@ -97,7 +98,7 @@ Build only, without starting anything (no Apple account or signing needed):
 ```sh
 make ios-sim
 ```
-The app is written to `port/ios/build/dd/Build/Products/Debug-iphonesimulator/Crack.app`.
+The app is written to `build/ios/simulator/Crack.app`.
 
 To work in Xcode:
 ```sh
@@ -135,31 +136,34 @@ make ios-device DEVICE="iPad (4)" # a given device (list: xcrun devicectl list d
 
 ### HTML version
 ```sh
-make web                 # regenerate changed pages, serve port/web/ on http://localhost:8000/, open the full flow
+make web                 # regenerate changed assets, build, serve build/web/ on http://localhost:8000/, open the full flow
 make web START=game      # open the game page directly (also intro1, intro2, menu, hiscore, coconut)
 make web PORT=8080       # another port
-make web-build           # only regenerate the changed pages
-make web-rebuild         # regenerate all pages
+make web-build           # only regenerate the changed assets and build build/web
+make web-rebuild         # the same with all assets
+make assets              # only regenerate the changed assets (port/assets)
 ```
 `make web` keeps running as the web server; stop it with Ctrl+C. If a server is already running on the port,
 `make web` only opens the browser.
 
-A page is regenerated when one of its sources changed: its template `port/templates/*_template.html`, its generator
-`port/tools/web/make_*.py`, `port/tools/web/webassets.py`, or its data files. The script stores a hash of these sources in
-`.tools/web/`. On a fresh clone the committed pages count as up to date. The script is `port/scripts/web.sh`.
+`build/web` holds the finished HTML version (pages and assets) and can be copied to a web server as it is. Building it
+needs only Python. The assets in `port/assets/` are in git; those of a component are regenerated when one of their
+sources changed: the generator `port/tools/assets/make_*.py`, `assetlib.py`, or the data files (needs numpy, pillow and,
+for intro 2, ffmpeg). The script `port/scripts/web.sh` stores a hash of these sources in `build/work/assets/`. On a fresh
+clone the committed assets count as up to date.
 
 The game page takes URL parameters, e.g. http://localhost:8000/game/game_demo.html?stage=A&level=1&seed=7 (all
 parameters: `docs/PROJECT_STATE.md`). The pages need http; `file://` does not work.
 
 Bonus test row in Stage A level 1: `CRACK_TEST_BONUS=all make web-build` (back to the original: `make web-build`).
-The Rust apps embed the assets from `port/web/*/assets`, so rebuild them after regenerating pages (`make desktop`,
+The Rust apps embed the assets from `port/assets`, so rebuild them after regenerating assets (`make desktop`,
 `make ios-lib`).
 
 ## 3. Test
 ```sh
 make test        # all Rust tests (game core, screen flow, C interface) + C header check
 make ffi-test    # only: compile a C program against crack.h and the library
-make ios-lib     # Rust core for phone + simulator -> port/ios/build/CrackCore.xcframework
+make ios-lib     # Rust core for phone + simulator -> build/ios/CrackCore.xcframework
 ```
 - Comparing Rust and HTML pixel by pixel: see `port/rust/tools/README.md`.
 - Screenshot of the running simulator:
@@ -174,7 +178,9 @@ make ios-lib     # Rust core for phone + simulator -> port/ios/build/CrackCore.x
 | `port/ios/project.yml`, `port/ios/Crack/` | iOS project description and Swift code |
 | `port/scripts/` | setup, build and run scripts (called by `make`) |
 | `.tools/` | Downloaded tools such as XcodeGen (git-ignored) |
-| `port/ios/build/` | iOS build output (git-ignored) |
+| `port/assets/` | Graphics, sound and tables of all apps, generated, in git |
+| `build/web`, `build/macos` (`linux`, `windows`), `build/ios` | Finished builds (git-ignored) |
+| `build/work/` | Temporary files: Cargo, Xcode (git-ignored) |
 
 Saved hall of fame:
 - Desktop, macOS: `~/Library/Application Support/Crack/hiscore.json`

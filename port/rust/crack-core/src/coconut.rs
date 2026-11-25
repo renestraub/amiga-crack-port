@@ -1,5 +1,5 @@
 //! Coconut game (CCNut / CCNInt of game.s, 1987 Christian Haller, graphics Orlando): Herby Stone catches falling
-//! coconuts in his bowl for 1583 frames. Port of `port/templates/coconut_template.html`, function by function; 320x256.
+//! coconuts in his bowl for 1583 frames. Port of `port/web/coconut/index.html`, function by function; 320x256.
 //! Additions (not in the HTML page): visible pause text, a click ends the pause, clicks between two frames count.
 use crate::assets::CoconutAssets;
 use std::sync::Arc;

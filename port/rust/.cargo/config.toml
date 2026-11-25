@@ -1,0 +1,3 @@
+# Cargo output outside the source tree (relative to port/rust); make copies the finished programs to build/<platform>
+[build]
+target-dir = "../../build/work/cargo"

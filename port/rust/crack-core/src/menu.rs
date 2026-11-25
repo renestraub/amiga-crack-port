@@ -1,4 +1,4 @@
-//! Main menu (`MainMenu` of game.s): port of `port/templates/menu_template.html`, function by function.
+//! Main menu (`MainMenu` of game.s): port of `port/web/menu/index.html`, function by function.
 //! Screen 320x256; copper colour bars mark the selected item; the stage letter is sprite 4.
 //! The pointer position selects the item (absolute mode of the HTML page; its `?rel=1` counter mode is not ported).
 use crate::assets::MenuAssets;

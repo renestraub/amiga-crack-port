@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generate web/intro2/index.html (self-contained) from decoded Intro2 assets + tables in amiga/source/intro2.S.
-Needs: converted/disk/Crack/{Intro2_Gfx.raw,Intro2_Gfx2.raw,HiBobs.dec}, amiga/data/Gfx/Maske, converted/sound/music/music_song{A,B}.mp3 (re-encoded with ffmpeg)."""
+"""Build port/assets/intro2/ from decoded Intro2 assets + tables in amiga/source/intro2.S.
+Needs: converted/disk/Crack/{Intro2_Gfx.raw,Intro2_Gfx2.raw,HiBobs.dec}, amiga/data/Gfx/Maske, converted/sound/music/music_song{A,B}.wav (encoded to MP3 with ffmpeg)."""
 import re,io,json,os,subprocess,sys
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__))))
-from webassets import Page
+from assetlib import Assets
 from PIL import Image
 def png(img):
     b=io.BytesIO(); img.save(b,'PNG',optimize=True); return b.getvalue()
@@ -78,17 +78,14 @@ for f in range(25):
             q[f*64+x,y]=(v,0,0,255 if m else 0)
 mk=open('amiga/data/Gfx/Maske','rb').read()[:360]
 # ---- audio (small mp3s)
-os.makedirs('_backup/_tmp',exist_ok=True)
+os.makedirs('build/work/audio',exist_ok=True)
 def mp3(name,br):
-    out=f'_backup/_tmp/{name}_web.mp3'
+    out=f'build/work/audio/{name}.mp3'
     subprocess.run(['ffmpeg','-loglevel','error','-y','-i',f'converted/sound/music/{name}.wav','-b:a',br,'-ac','2',out],check=True)
     return open(out,'rb').read()
 audA=mp3('music_songA','96k'); audB=mp3('music_songB','64k')
-P=Page('port/web/intro2')
+P=Assets('intro2')
 P.png('bg',png(bg),'background.png'); P.png('stone',png(st),'stone.png'); P.png('bobs',png(sheet),'herby_sheet.png')
 P.mp3('musicA',audA,'music_songA.mp3'); P.mp3('musicB',audB,'music_songB.mp3')
 P.json('tables',dict(pal=pal,mask=list(mk),font=font,text=text,seq=seq,mov=mov),'tables.json')
-tpl=open('port/templates/intro2_template.html',encoding='utf-8').read()
-topaz=[l for l in open('port/templates/intro1_template.html',encoding='utf-8') if l.startswith('const FONT')][0]
-html=tpl.replace('/*TOPAZ*/',topaz)
-print('written',P.write(html))
+print('written',P.write())

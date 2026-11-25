@@ -1,14 +1,15 @@
-"""Shared helper of the make_*_web.py generators: writes a page as
-    <page>.html   small shell + asset loader
-    <page>.js     the page code (the template's <script> body, placeholders resolved)
-    assets/       data/*.json, img/*.png, sound/*.wav|mp3, bin/*.bin|*.raw  (one file per former embedded blob)
-so code, data, images and sounds are tracked separately.  The loader fetches the assets (cache: no-store),
-fills the global `ASSET` object and then starts the page code.  Needs an http server (python3 -m http.server -d web)."""
+"""Shared helper of the asset generators (make_*.py): writes the graphics, sounds and tables of one component
+(intro1, intro2, menu, game, hiscore, coconut) to port/assets/<component>/
+    data/*.json  img/*.png  sound/*.wav|mp3  bin/*.bin  stages/*.raw  manifest.json
+All apps use these files: the HTML build copies them to build/web/assets, Rust (and so iOS) embeds them."""
 import os, json, re
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+ASSETS = f'{ROOT}/port/assets'
 
 def strip_jsonc(text):
     """JSONC -> JSON: removes // line comments and /* block comments */ (string aware) and trailing commas.
-    Source data files with comments are *.jsonc; what goes into web/ is always plain JSON (browsers' JSON.parse has no comments)."""
+    Source data files with comments are *.jsonc; what goes into port/assets is always plain JSON (browsers' JSON.parse has no comments)."""
     out = []; i = 0; n = len(text); instr = False
     while i < n:
         c = text[i]
@@ -49,47 +50,27 @@ def same_png(path, data):
     except Exception:
         return False
 
-class Page:
-    def __init__(self, outdir, name='index'):
-        self.outdir, self.name, self.manifest = outdir, name, []
-        os.makedirs(f'{outdir}/assets', exist_ok=True)
-    def _w(self, sub, fn, data):
-        os.makedirs(f'{self.outdir}/assets/{sub}', exist_ok=True)
-        path = f'{self.outdir}/assets/{sub}/{fn}'
+class Assets:
+    """Writes the files of one component to port/assets/<component>/ and lists them in manifest.json:
+    [key, kind, path below port/assets], the order in which the HTML page gets them (port/tools/web/build_web.py)."""
+    def __init__(self, component):
+        self.component, self.manifest = component, []
+    def _w(self, sub, fn, data, component=None):
+        rel = f'{component or self.component}/{sub}/{fn}'
+        path = f'{ASSETS}/{rel}'
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         if not (fn.endswith('.png') and same_png(path, data)):   # keep a PNG whose pixels did not change (other Pillow
             with open(path, 'wb') as f: f.write(data)            # versions compress differently: no meaningless diffs)
-        return f'assets/{sub}/{fn}'
+        return rel
     def json(self, key, obj, fn=None, raw=None):
         """raw = already serialised JSON(C) text (comments are stripped, the rest is written unchanged)."""
         txt = strip_jsonc(raw) if raw is not None else dump_json(obj)
         self.manifest.append([key, 'json', self._w('data', fn or key + '.json', txt.encode('utf-8'))])
     def png(self, key, data, fn=None):  self.manifest.append([key, 'url', self._w('img', fn or key + '.png', data)])
     def mp3(self, key, data, fn=None):  self.manifest.append([key, 'url', self._w('sound', fn or key + '.mp3', data)])
-    def bin(self, key, data, fn, sub='bin'): self.manifest.append([key, 'bin', self._w(sub, fn, data)])
-    def write(self, template):
-        """template: full HTML text with one <script>...</script> at the end"""
-        i = template.rindex('<script>'); j = template.index('</script>', i)
-        head, js, tail = template[:i], template[i + 8:j], template[j + 9:]
-        js = js.lstrip('\n')
-        open(f'{self.outdir}/{self.name}.js', 'w', encoding='utf-8').write(js)
-        man = ',\n'.join('  ' + json.dumps(m) for m in self.manifest)
-        loader = f'''<script>
-// asset loader: fetches the files below into ASSET (key.sub = nested), then starts {self.name}.js
-(async()=>{{
-  const V=Date.now(), MAN=[
-{man}
-  ];
-  window.ASSET={{}};
-  try{{
-    await Promise.all(MAN.map(async([key,kind,path])=>{{
-      const r=await fetch(path+'?'+V,{{cache:'no-store'}}); if(!r.ok) throw new Error(path+': HTTP '+r.status);
-      const v=kind==='json'?await r.json():kind==='bin'?new Uint8Array(await r.arrayBuffer()):URL.createObjectURL(await r.blob());
-      const k=key.split('.'); let o=ASSET; while(k.length>1){{ const p=k.shift(); o=o[p]||(o[p]={{}}); }} o[k[0]]=v;
-    }}));
-  }}catch(e){{ document.body.insertAdjacentHTML('afterbegin','<pre style="color:#f88">Asset loading failed ('+e.message+').\\nServe the web folder over http: python3 -m http.server -d web</pre>'); throw e; }}
-  const s=document.createElement('script'); s.src='{self.name}.js?'+V; document.body.appendChild(s);
-}})();
-</script>'''
-        html = head + loader + tail
-        open(f'{self.outdir}/{self.name}.html', 'w', encoding='utf-8').write(html)
-        return len(html), len(js)
+    def bin(self, key, data, fn, sub='bin', component=None):
+        """component='common': a file shared by several components."""
+        self.manifest.append([key, 'bin', self._w(sub, fn, data, component)])
+    def write(self):
+        with open(f'{ASSETS}/{self.component}/manifest.json', 'w', encoding='utf-8') as f: f.write(dump_json(self.manifest))
+        return f'port/assets/{self.component}: {len(self.manifest)} files'

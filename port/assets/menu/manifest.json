@@ -1,0 +1,6 @@
+[
+["pic","url","menu/img/menu_index.png"],
+["palette","json","menu/data/palette.json"],
+["copper","json","menu/data/copper.json"],
+["font","bin","common/bin/font.bin"]
+]

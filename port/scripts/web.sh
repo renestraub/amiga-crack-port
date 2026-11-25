@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# HTML version: regenerate the pages whose sources changed, serve port/web/ and open it in the browser.
-#   port/scripts/web.sh                 build if needed, serve on http://localhost:8000/, open the game flow
+# HTML version: regenerate the assets whose sources changed, build build/web, serve it and open it in the browser.
+#   port/scripts/web.sh                 build, serve on http://localhost:8000/, open the game flow
 #   port/scripts/web.sh --start game    open one page: flow (default) | game | intro1 | intro2 | menu | hiscore | coconut
-#   port/scripts/web.sh --build         only build (if needed), no server
-#   port/scripts/web.sh --rebuild       regenerate all pages, no server
-#   port/scripts/web.sh --setup         only create the Python environment for the generators (.tools/venv)
-#   PORT=8080 scripts/web.sh       another port
-# A page is rebuilt when the hash of its sources (template, generator, data files) differs from the last build
-# (.tools/web/<page>.sha). Without a stamp (fresh clone) the committed pages count as up to date as long as
-# git shows no local changes in their sources. Called by `make web` / `make web-build`.
+#   port/scripts/web.sh --build         only build, no server
+#   port/scripts/web.sh --rebuild       regenerate all assets, then build, no server
+#   port/scripts/web.sh --assets        only regenerate the changed assets (port/assets), no web build
+#   port/scripts/web.sh --setup         only create the Python environment for the asset generators (.tools/venv)
+#   PORT=8080 port/scripts/web.sh       another port
+# Assets: a component is regenerated when the hash of its sources (generator, data files) differs from the last time
+# (build/work/assets/<component>.sha). Without a stamp (fresh clone) the committed assets count as up to date as long
+# as git shows no local changes in their sources. The web build itself needs only Python. Called by `make web` etc.
 set -euo pipefail
 cd "$(dirname "$0")/../.." # project root
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
@@ -20,6 +21,7 @@ while [[ $# -gt 0 ]]; do
         --start) start=${2:?--start needs a page}; shift ;;
         --build) mode=build ;;
         --rebuild) mode=rebuild ;;
+        --assets) mode=assets ;;
         --setup) mode=setup ;;
         *) fail "unknown argument: $1" ;;
     esac
@@ -32,7 +34,7 @@ VENV=.tools/venv
 py_ok() { "$1" -I -c 'import numpy, PIL' >/dev/null 2>&1; }
 python_env() {
     if [[ -x $VENV/bin/python ]] && py_ok $VENV/bin/python; then PY=$VENV/bin/python; return; fi
-    say "Python environment for the page generators ($VENV: numpy, pillow)"
+    say "Python environment for the asset generators ($VENV: numpy, pillow)"
     command -v python3 >/dev/null || fail "python3 not found"
     python3 -m venv $VENV
     $VENV/bin/python -m pip install -q --disable-pip-version-check numpy pillow
@@ -40,53 +42,56 @@ python_env() {
 }
 if [[ $mode == setup ]]; then python_env; $PY -I -c 'import numpy, PIL; print("numpy", numpy.__version__, "pillow", PIL.__version__)'; exit; fi
 
-# --- pages: name | generator | sources (globs; generator, template and port/tools/web/webassets.py are added below)
+# --- assets: component | generator | sources (globs; the generator and assetlib.py are added below)
 A=converted/disk/Crack
-pages=(
-  "game|port/tools/web/make_game_anim.py|port/templates/game_anim_template.html amiga/source/game.s $A/Stage_*.raw amiga/data/Stages/Stage_F amiga/data/Stages/Stage_G $A/BackPic*.dec amiga/data/Gfx/Back converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/effects/*.wav converted/data/hiscore_data.jsonc"
-  "menu|port/tools/web/make_menu_web.py|port/templates/menu_template.html $A/MenuGfx.dec converted/data/font.bin converted/data/menu_copper.json"
-  "hiscore|port/tools/web/make_hiscore_web.py|port/templates/hiscore_template.html amiga/source/game.s $A/HiBobs.dec converted/data/hi_index.png converted/data/hiscore_data.jsonc"
-  "intro1|port/tools/web/make_intro1_web.py|port/templates/intro1_template.html amiga/source/intro1.S $A/Intro1_Bobs.dec $A/Intro1_Gfx.dec"
-  "intro2|port/tools/web/make_intro2_web.py|port/templates/intro1_template.html port/templates/intro2_template.html amiga/source/intro2.S $A/HiBobs.dec $A/Intro2_Gfx.raw $A/Intro2_Gfx2.raw amiga/data/Gfx/Maske converted/sound/music/*.wav"
-  "coconut|port/tools/web/make_coconut_web.py|port/templates/coconut_template.html amiga/source/game.s $A/CCNBobs.dec $A/CCNDigits.raw $A/CCNGfx.dec"
+components=(
+  "game|port/tools/assets/make_game.py|amiga/source/game.s $A/Stage_*.raw amiga/data/Stages/Stage_F amiga/data/Stages/Stage_G $A/BackPic*.dec amiga/data/Gfx/Back converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/effects/*.wav converted/data/hiscore_data.jsonc"
+  "menu|port/tools/assets/make_menu.py|$A/MenuGfx.dec converted/data/font.bin converted/data/menu_copper.json"
+  "hiscore|port/tools/assets/make_hiscore.py|amiga/source/game.s $A/HiBobs.dec converted/data/hi_index.png converted/data/hiscore_data.jsonc"
+  "intro1|port/tools/assets/make_intro1.py|amiga/source/intro1.S $A/Intro1_Bobs.dec $A/Intro1_Gfx.dec"
+  "intro2|port/tools/assets/make_intro2.py|amiga/source/intro2.S $A/HiBobs.dec $A/Intro2_Gfx.raw $A/Intro2_Gfx2.raw amiga/data/Gfx/Maske converted/sound/music/*.wav"
+  "coconut|port/tools/assets/make_coconut.py|amiga/source/game.s $A/CCNBobs.dec $A/CCNDigits.raw $A/CCNGfx.dec"
 )
-mkdir -p .tools/web
+mkdir -p build/work/assets
 built=0
-for p in "${pages[@]}"; do
+for p in "${components[@]}"; do
     IFS='|' read -r name gen srcs <<<"$p"
     # shellcheck disable=SC2086 # the globs are meant to expand
-    files=($gen port/tools/web/webassets.py $srcs)
+    files=($gen port/tools/assets/assetlib.py $srcs)
     missing=""
     for f in "${files[@]}"; do
         [[ -e $f ]] && continue
         git check-ignore -q -- "$f" 2>/dev/null || fail "$name: source missing: $f"
         missing=$f
     done
-    if [[ $missing ]]; then # git-ignored source (_backup/), absent on a fresh clone: the committed page is used
-        printf '\033[33mwarning:\033[0m port/web/%s not rebuilt: %s is not in git; the committed page stays\n' "$name" "$missing" >&2
+    if [[ $missing ]]; then # git-ignored source (_backup/), absent on a fresh clone: the committed files are used
+        printf '\033[33mwarning:\033[0m port/assets/%s not rebuilt: %s is not in git; the committed files stay\n' "$name" "$missing" >&2
         continue
     fi
     extra=""
     [[ $name == game ]] && extra="CRACK_TEST_BONUS=${CRACK_TEST_BONUS:-}" # bonus test patch changes the stage files
     hash=$( { shasum "${files[@]}"; echo "$extra"; } | shasum | cut -d' ' -f1)
-    stamp=.tools/web/$name.sha
+    stamp=build/work/assets/$name.sha
     if [[ $mode != rebuild ]]; then
         [[ -f $stamp && $(cat "$stamp") == "$hash" ]] && continue
-        if [[ ! -f $stamp && -z ${extra#*=} && -z $(git status --porcelain -- "${files[@]}" "port/web/$name" 2>/dev/null) ]]; then
-            echo "$hash" >"$stamp"; continue # fresh clone: the committed page matches its committed sources
+        if [[ ! -f $stamp && -z ${extra#*=} && -z $(git status --porcelain -- "${files[@]}" "port/assets/$name" port/assets/common 2>/dev/null) ]]; then
+            echo "$hash" >"$stamp"; continue # fresh clone: the committed files match its committed sources
         fi
     fi
     [[ ${PY:-} ]] || python_env
     if [[ $name == intro2 ]] && ! command -v ffmpeg >/dev/null; then
-        printf '\033[33mwarning:\033[0m port/web/intro2 not rebuilt: needs ffmpeg (brew install ffmpeg); the old page stays\n' >&2
+        printf '\033[33mwarning:\033[0m port/assets/intro2 not rebuilt: needs ffmpeg (brew install ffmpeg); the old files stay\n' >&2
         continue
     fi
-    say "build port/web/$name ($gen)"
+    say "assets: port/assets/$name ($gen)"
     "$PY" -I "$gen" >/dev/null
     echo "$hash" >"$stamp"
     built=$((built + 1))
 done
-[[ $built -gt 0 ]] && echo "$built page(s) rebuilt; the Rust apps embed port/web/*/assets: rebuild them too (make desktop, make ios-lib)"
+[[ $built -gt 0 ]] && echo "$built component(s) regenerated; the Rust apps embed port/assets: rebuild them too (make desktop, make ios-lib)"
+[[ $mode == assets ]] && exit 0
+command -v python3 >/dev/null || fail "python3 not found"
+python3 -I port/tools/web/build_web.py
 [[ $mode == serve ]] || exit 0
 
 # --- serve and open
@@ -103,6 +108,6 @@ if curl -sf "http://localhost:$PORT/index.html" 2>/dev/null | grep -q 'CRACK - g
     $opener "$url"
     exit 0
 fi
-say "serving port/web/ on http://localhost:$PORT/ (Ctrl+C stops): $url"
+say "serving build/web/ on http://localhost:$PORT/ (Ctrl+C stops): $url"
 (sleep 1 && $opener "$url") &
-exec python3 -m http.server "$PORT" --bind 127.0.0.1 -d port/web
+exec python3 -m http.server "$PORT" --bind 127.0.0.1 -d build/web

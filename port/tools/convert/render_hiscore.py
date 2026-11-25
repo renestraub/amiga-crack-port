@@ -3,8 +3,8 @@
 Reads converted/disk/Crack/{HiPic.dec,Hiscore.raw}, parses copperl5 and writes converted/data/{hiscore_data.jsonc,hi_index.png} and converted/images/hiscore/hiscore_preview.png.
 usage: render_hiscore.py [scroll_rows]  (preview only)"""
 import re, os, sys, json, struct, numpy as np
-sys.path.insert(0,os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'web'))
-from webassets import strip_jsonc
+sys.path.insert(0,os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'assets'))
+from assetlib import strip_jsonc
 from PIL import Image
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 A=f'{root}/converted/disk/Crack'; out=f'{root}/converted/images/hiscore'; os.makedirs(out,exist_ok=True)
@@ -43,7 +43,7 @@ for i in range(100): e=d[i*12:i*12+12]; entries.append([e[:8].decode('latin-1'),
 for e in entries: e[0]=' CRACK  '
 font=list(open(f'{root}/converted/data/font.bin','rb').read())
 # --- write hiscore_data.jsonc: JSON with comments, human readable. Same values as before; only 'pal' is split into [R,G,B] 4-bit tuples (0..15, like the Amiga $0RGB words).
-# The web build (port/tools/web/webassets.py strip_jsonc) removes the comments again: web/ only gets plain JSON.
+# The asset generators (port/tools/assets/assetlib.py strip_jsonc) remove the comments again: port/assets only gets plain JSON.
 def rows(v,n,ind='    ',cm=None): return '\n'.join(ind+', '.join(str(x) for x in v[i:i+n])+(',' if i+n<len(v) else '')+(('  // '+cm(i)) if cm else '') for i in range(0,len(v),n))
 def lines(v,ind='    ',cm=None): return '\n'.join(ind+json.dumps(x)+(',' if k<len(v)-1 else '')+(('  // '+cm(k,x)) if cm else '') for k,x in enumerate(v))
 palrgb=[[(c>>8)&15,(c>>4)&15,c&15] for c in pal]

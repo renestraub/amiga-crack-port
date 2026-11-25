@@ -1,4 +1,4 @@
-//! Intro 1 (Linel logo, `intro1.S`): port of `port/templates/intro1_template.html`, function by function.
+//! Intro 1 (Linel logo, `intro1.S`): port of `port/web/intro1/index.html`, function by function.
 //! Screen: 356x284 lores (PAL overscan) plus a hires copyright line; `render` writes 712x284 (each lores pixel twice).
 use crate::assets::{IdxImg, Intro1Assets};
 use crate::topaz;
