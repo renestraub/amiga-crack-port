@@ -1,6 +1,6 @@
-# Intro 1 – Linel logo (`src/intro1.S`, 1771 lines)
+# Intro 1 – Linel logo (`amiga/source/intro1.S`, 1771 lines)
 
-Screenshots: `screenshots/intro1/000-004.png` (contact sheet `docs/intro1_screenshots.png`).
+Screenshots: `docs/screenshots/intro1/000-004.png`.
 
 ## What the player sees (matches the screenshots)
 1. Dark screen, a large magenta/pink calligraphic **"L"** (Linel) is already drawn (`Intro1_Gfx`, 512x230, 5 planes). The text line "© 1988 by LINEL Switzerland" sits bottom right (the 1995 source prints "© 1988-95 by René Straub" instead – the screenshots show the original disk version).
@@ -9,7 +9,7 @@ Screenshots: `screenshots/intro1/000-004.png` (contact sheet `docs/intro1_screen
 4. At frame 332 (or mouse button) the main loop ends, the word **"PRESENTS"** fades in (`FadeInLogo`, 10 colour steps, `c5` table), 2 s delay (`ShortDelay`), wait max 250 frames or left mouse button, then all 32 colours fade to $222 (`FadeOut`, 25 steps) and the program exits. Total about 15 s with the default waits (30 + 331 + 10 + 100 + 250 + 25 frames at 50 Hz); a mouse click shortens the wait phases.
 
 ## Program flow
-`Main` → open libs (dos/graphics/intuition) → open dummy screen/window (takes over OS) → `LoadView(NULL)`, Topaz-8 prefs → print copyright text with `Text()` into 100x20 1-plane bitmap (`page3`, own copper section `plane2/plane4`) → load + ByteKiller-decrunch `Gfx/Intro1_Bobs` (to `bobs2`/`bobs`) and `Gfx/Intro1_Gfx` (to `page1`) → `InitBobList`, `SetPages` (bitplane pointers into copper list) → fade the L in over 15 steps (`o1` colour table, 8 colours each) → install VBlank copper interrupt (`AddIntServer`, INTB_COPER via `$009c`) → wait for `endit` → fade/exit, restore original copper list and view.
+`Main` → open libs (dos/graphics/intuition) → open dummy screen/window (takes over OS) → `LoadView(NULL)`, Topaz-8 prefs → print copyright text with `Text()` into 100x20 1-plane bitmap (`page3`, own copper section `plane2/plane4`) → load + ByteKiller-decrunch `amiga/data/Gfx/Intro1_Bobs` (to `bobs2`/`bobs`) and `amiga/data/Gfx/Intro1_Gfx` (to `page1`) → `InitBobList`, `SetPages` (bitplane pointers into copper list) → fade the L in over 15 steps (`o1` colour table, 8 colours each) → install VBlank copper interrupt (`AddIntServer`, INTB_COPER via `$009c`) → wait for `endit` → fade/exit, restore original copper list and view.
 
 ## Per-frame work (`VBlankInt`)
 - `Cnt++`; start a star when `Cnt >= Starlist.frame` (writes sprite header x/y), advance star phase every 2 frames.
@@ -26,7 +26,7 @@ Blitter based, single buffered with background save:
 ## Graphics / hardware used
 - Playfield: 512 px wide (`PageWidth` 64 bytes) x 230, 5 planes, 32 colours; copper list `copperl` with DIWSTRT/DDFSTRT, bitplane pointers (`BitmapPtr`), colour fades done by rewriting colour words in the copper list (`fadecol`, `prescol`) plus the text section.
 - Sprite 0 = sparkle star (`Star`, `stern0..7`), others point to `DummySprite`.
-- Files: `Gfx/Intro1_Bobs` (ByteKiller, end pointer +21900), `Gfx/Intro1_Gfx` (ByteKiller, +7484). Decoded with `tools/adf_decode_gfx.py` (`Intro1_Bobs.dec` 89544 bytes, `Intro1_Gfx.dec` 73600 bytes).
+- Files: `amiga/data/Gfx/Intro1_Bobs` (ByteKiller, end pointer +21900), `amiga/data/Gfx/Intro1_Gfx` (ByteKiller, +7484). Decoded with `port/tools/convert/adf_decode_gfx.py` (`Intro1_Bobs.dec` 89544 bytes, `Intro1_Gfx.dec` 73600 bytes).
 
 ## Porting notes (macOS/iOS)
 - Replace blitter with CPU/GPU sprite drawing; no background save needed – redraw the scene each frame from the original image, draw bobs with alpha from the mask plane.
@@ -48,7 +48,7 @@ For the port: use a 320 x 222 viewport, bob positions `x mod 512` (minus nothing
 - Bob timeline: logo moves 1 px/frame from x=352 starting at frame 1; Herby waits 53 frames, then moves 1 px/frame from x=352; both arrive at frame ~264 (logo 616, Herby 563). Herby animation = 4 frames per image: 66 walk images (264 frames), then push images 13,13,14,14,15,15,14,14,13,13, finally image 1.
 
 ## HTML/JS version
-`web/intro1/index.html` (self-contained, open in any browser; regenerate with `python3 tools/make_intro1_web.py`, template `tools/intro1_template.html`). Palette-indexed rendering with the original colour fades.
+`port/web/intro1/index.html` (self-contained, open in any browser; regenerate with `python3 port/tools/web/make_intro1_web.py`, template `port/templates/intro1_template.html`). Palette-indexed rendering with the original colour fades.
 
 ## Copyright text font
-The text is printed with `Text()` in Topaz 8 into a **hires** (640 px) 1-plane bitmap, so each glyph is 8x8 hires pixels = 4 lores pixels wide. The HTML version draws it on a second canvas at double horizontal resolution (712 px) with real bitmap glyphs. The glyphs for "© 1988 by LINEL Switzerland" were extracted pixel-exact from `screenshots/intro1/000.png` (hires pixel = 2 x 4 screenshot pixels, text origin hires x=465, line 242); `-`, `5`, `R`, `é`, `u` (only needed for the 1995 text) are hand-drawn in the same style and should be checked against a real Topaz 8 screenshot. Colour per text line comes from the copper list (colour 1 changes each line, pale blue-white to blue).
+The text is printed with `Text()` in Topaz 8 into a **hires** (640 px) 1-plane bitmap, so each glyph is 8x8 hires pixels = 4 lores pixels wide. The HTML version draws it on a second canvas at double horizontal resolution (712 px) with real bitmap glyphs. The glyphs for "© 1988 by LINEL Switzerland" were extracted pixel-exact from `docs/screenshots/intro1/000.png` (hires pixel = 2 x 4 screenshot pixels, text origin hires x=465, line 242); `-`, `5`, `R`, `é`, `u` (only needed for the 1995 text) are hand-drawn in the same style and should be checked against a real Topaz 8 screenshot. Colour per text line comes from the copper list (colour 1 changes each line, pale blue-white to blue).

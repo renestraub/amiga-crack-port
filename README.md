@@ -7,12 +7,13 @@ Which files are original, converted or new: [docs/PROJECT_STRUCTURE.md](docs/PRO
 ## Layout
 | Folder | Content |
 |---|---|
-| `src/` | Latest sources + makefile: `game.s` (main game, 10.4k lines), `intro1.S` (publisher logo), `intro2.S` (Herby Stone / title), `constr.s` + `iff.s` (level editor "Construction"). makefile targets: constr, intro1, intro2, game |
-| `include/` | `dos.i exec.i graphics.i intuition.i` (system includes), `iff.i`, `iff.h` |
-| `tools/` | `boot_block.S`, `linel2.S` (Linel publisher logo helper) |
-| `Gfx/ Sound/ Stages/ Datas/` | Runtime data loaded by the game (relative paths such as `Gfx/Rahmen`, `Stages/Stage_A`, `Datas/Hiscore`) – kept in place |
-| `coconut_game/` | Bonus game: `s.S`, `key.s`, `key2.s`, `bigdata.c` + raw data |
-| `png/` | Converted IFF images (79 unique, see `MANIFEST.csv`) |
+| `amiga/source/` | Original sources + makefile (also `boot_block.S`, `linel2.S`): `game.s` (main game, 10.4k lines), `intro1.S` (publisher logo), `intro2.S` (Herby Stone / title), `constr.s` + `iff.s` (level editor "Construction"). makefile targets: constr, intro1, intro2, game |
+| `amiga/source/include/` | `dos.i exec.i graphics.i intuition.i` (system includes), `iff.i`, `iff.h` |
+| `amiga/data/` | Runtime data loaded by the game, in `Gfx/`, `Sound/`, `Stages/`, `Datas/` (the game loads `Gfx/Rahmen`, `Stages/Stage_A`, ..., relative to this folder) |
+| `amiga/source/coconut_game/` | Bonus game: `s.S`, `key.s`, `key2.s`, `bigdata.c` + raw data |
+| `converted/images/old_disks/` | IFF pictures of the old disks as PNG (68, see `MANIFEST.csv`) |
+| `converted/` | Everything made from `amiga/` by tools (disk files, images, sounds, tables) |
+| `port/` | The new apps: `web/`, `rust/`, `ios/`, with `templates/`, `tools/`, `scripts/` |
 | `_backup/` | Old disk1–disk12 backups, old png_export, loose files. Nothing deleted |
 
 ## Latest versions
@@ -23,13 +24,13 @@ constr.s 1995-02-09, iff.s/iff.i/iff.h 1994-05-23.
 ## Dependencies / open points
 - Sources use `INCDIR "INCLUDE:"` and `graphics/gfx.i` from the Amiga NDK (not in the tree).
 - `game.s` line ~8473 includes `Sprites.i`, which is **not present** anywhere (only the IFF `Sprites` in disk3/4/5). Probably generated.
-- Assembler: Genim2, linker SLink (SAS/C); makefile paths are not adjusted to the new `include/` folder.
+- Assembler: Genim2, linker SLink (SAS/C); makefile paths are not adjusted to the new `amiga/source/include/` folder.
 - Dragon Slayer images (disk6: BubiTraps, Characters3/4, Schlussbild, SideLast, TitelAnimBackOvers, NewBackOvers352,270, backgroundnew) were not exported.
 
-## ADF disk layout (`ADF/Crack.adf`, `ADF/Crack2.adf`)
+## ADF disk layout (`amiga/disk/Crack.adf`, `amiga/disk/Crack2.adf`)
 Plain 512-byte block layout, no filesystem. Offsets come from `_backup/disk1/game.S` / `boot.S`
 (equates `datadisk, rahmenc, backgroundc, stagebase, picbase, menupic`). Both ADFs are identical except the
-3 hi-score blocks (185-187). Extract with `python3 tools/adf_extract.py ADF/Crack.adf adf_extract/Crack`
+3 hi-score blocks (185-187). Extract with `python3 port/tools/convert/adf_extract.py amiga/disk/Crack.adf converted/disk/Crack`
 (writes `.raw`, decrunched `.dec`, `.png` and `MAP.csv`).
 
 | Block | Blocks | Content |
@@ -58,17 +59,17 @@ Crunch format (`Decruncher` in game.s): byte b with bit 7 set = repeat next byte
 Gfx are planar, 5 bitplanes stored one after another; palette (32 x $0RGB words) at the end of the file.
 Unreferenced non-empty blocks: 167-175, 468, 870, 1443-1446, 1603-1626 (probably padding / leftovers).
 
-### ADF graphics decoding (`tools/adf_extract.py`, then `tools/adf_decode_gfx.py adf_extract/Crack`)
+### ADF graphics decoding (`port/tools/convert/adf_extract.py`, then `port/tools/convert/adf_decode_gfx.py converted/disk/Crack`)
 Two crunchers are used:
 1. **RLE** (`Decruncher`): Back, Rahmen, MenuGfx, CCNGfx, BackPic1-8.
-2. **ByteKiller** (`Decru`, `tools/bytekiller.py`): HiPic, HiBobs (= Intro2_Bobs), CCNBobs, Intro1_Bobs, Intro1_Gfx.
+2. **ByteKiller** (`Decru`, `port/tools/convert/bytekiller.py`): HiPic, HiBobs (= Intro2_Bobs), CCNBobs, Intro1_Bobs, Intro1_Gfx.
    Data is read backwards from the end pointer (`ReadC`, e.g. HiPic 18924, HiBobs 29480, CCNBobs 45448, Intro1_Bobs 21900, Intro1_Gfx 7484); trailer = length, checksum, first longword. All checksums verify.
 
 | File | Decoded | Format |
 |---|---|---|
-| Back, Rahmen | 40000 | 320x200, 5 planes, palette from Gfx/Rahmen |
+| Back, Rahmen | 40000 | 320x200, 5 planes, palette from amiga/data/Gfx/Rahmen |
 | MenuGfx | 51264 | 320x256, 5 planes + 64 byte palette |
-| CCNGfx | 51200 | 320x256, 5 planes (palette: coconut_game/hszsbackpal) |
+| CCNGfx | 51200 | 320x256, 5 planes (palette: amiga/source/coconut_game/hszsbackpal) |
 | BackPic1-8 | 25284 | 208x194, 5 planes + palette |
 | HiPic | 43584 | 3520 byte mask, then 320x200x5 planes, palette at +43520 |
 | Intro1_Gfx | 73600 | 512x230, 5 planes (palette in intro1.S copper list) |

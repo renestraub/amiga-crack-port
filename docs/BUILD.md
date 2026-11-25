@@ -4,11 +4,11 @@ There are three versions of the game, all built from this repository:
 
 | Version | Code | Runs on |
 |---|---|---|
-| Desktop app | `rust/` (Rust) | macOS, Linux, Windows |
-| iOS app | `ios/` (Swift) + the Rust core | iPhone/iPad simulator; a real phone comes later |
-| HTML version | `web/`, generated from `tools/` | any browser |
+| Desktop app | `port/rust/` (Rust) | macOS, Linux, Windows |
+| iOS app | `port/ios/` (Swift) + the Rust core | iPhone/iPad simulator; a real phone comes later |
+| HTML version | `port/web/`, generated from `port/templates/` and `port/tools/web/` | any browser |
 
-All commands are run from the project root. The `Makefile` lists the entry points. The real work is in `scripts/`,
+All commands are run from the project root. The `Makefile` lists the entry points. The real work is in `port/scripts/`,
 which the later GitHub workflow will call as well.
 
 ## 1. Install (once)
@@ -27,13 +27,13 @@ make setup
 `make setup` installs only what is missing and can be run again at any time. It:
 - checks that Xcode is selected and set up;
 - installs **rustup** if it is missing (into `~/.cargo`);
-- installs the pinned Rust version and the iOS targets from `rust/rust-toolchain.toml`;
+- installs the pinned Rust version and the iOS targets from `port/rust/rust-toolchain.toml`;
 - downloads **XcodeGen** (a pinned version, checksum-verified) into `.tools/`. Homebrew is not needed;
 - downloads the **iOS simulator** if none is installed (about 8 GB; this takes a while);
-- generates the Xcode project `ios/Crack.xcodeproj`.
+- generates the Xcode project `port/ios/Crack.xcodeproj`.
 
 ### Linux / Windows (desktop app only)
-- Install Rust: https://rustup.rs. The right version is picked up from `rust/rust-toolchain.toml`.
+- Install Rust: https://rustup.rs. The right version is picked up from `port/rust/rust-toolchain.toml`.
 - Linux also needs the ALSA headers for sound: `sudo apt install libasound2-dev` (Debian/Ubuntu).
 - `make setup` is macOS only. On Linux and Windows, use `cargo` directly (see below).
 
@@ -51,7 +51,7 @@ make setup
 The signed app for a device is built by `make ios-device` only.
 `make check-tools` reports which tools are present or missing and how to get them; it installs nothing.
 `make clean` removes all build output; the next build starts from scratch. It keeps the tools in `.tools/`,
-`ios/Local.xcconfig` and the committed pages in `web/` (`make web-rebuild` regenerates those).
+`port/ios/Local.xcconfig` and the committed pages in `port/web/` (`make web-rebuild` regenerates those).
 
 ### Desktop app
 ```sh
@@ -59,7 +59,7 @@ make desktop
 ```
 or with options:
 ```sh
-cd rust
+cd port/rust
 cargo run -p crack --release -- --start menu --stage A --level 1
 ```
 Options:
@@ -97,23 +97,23 @@ Build only, without starting anything (no Apple account or signing needed):
 ```sh
 make ios-sim
 ```
-The app is written to `ios/build/dd/Build/Products/Debug-iphonesimulator/Crack.app`.
+The app is written to `port/ios/build/dd/Build/Products/Debug-iphonesimulator/Crack.app`.
 
 To work in Xcode:
 ```sh
 make ios-project
-open ios/Crack.xcodeproj
+open port/ios/Crack.xcodeproj
 ```
 In Xcode, pick a simulator and press Cmd+R. The project's "Build Rust core" step rebuilds the Rust part automatically.
-Change the project in `ios/project.yml`, then run `make ios-project` again. Never edit the generated
-`ios/Crack.xcodeproj`; it is git-ignored and gets overwritten.
+Change the project in `port/ios/project.yml`, then run `make ios-project` again. Never edit the generated
+`port/ios/Crack.xcodeproj`; it is git-ignored and gets overwritten.
 
 ### iOS app on your iPhone/iPad
 One-time setup:
 1. **Apple ID in Xcode**: Xcode → Settings → Apple Accounts → sign in. A free Apple ID is enough. Xcode then
    shows a "Personal Team".
 2. **Signing certificate**: in the same pane, click "Manage Certificates…", then "+" → "Apple Development".
-3. **Team ID and app ID**: copy `ios/Local.xcconfig.example` to `ios/Local.xcconfig`, which is git-ignored, and
+3. **Team ID and app ID**: copy `port/ios/Local.xcconfig.example` to `port/ios/Local.xcconfig`, which is git-ignored, and
    fill it in.
    - `DEVELOPMENT_TEAM` is the OU field printed by:
      `security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject`
@@ -135,7 +135,7 @@ make ios-device DEVICE="iPad (4)" # a given device (list: xcrun devicectl list d
 
 ### HTML version
 ```sh
-make web                 # regenerate changed pages, serve web/ on http://localhost:8000/, open the full flow
+make web                 # regenerate changed pages, serve port/web/ on http://localhost:8000/, open the full flow
 make web START=game      # open the game page directly (also intro1, intro2, menu, hiscore, coconut)
 make web PORT=8080       # another port
 make web-build           # only regenerate the changed pages
@@ -144,37 +144,37 @@ make web-rebuild         # regenerate all pages
 `make web` keeps running as the web server; stop it with Ctrl+C. If a server is already running on the port,
 `make web` only opens the browser.
 
-A page is regenerated when one of its sources changed: its template `tools/*_template.html`, its generator
-`tools/make_*.py`, `tools/webassets.py`, or its data files. The script stores a hash of these sources in
-`.tools/web/`. On a fresh clone the committed pages count as up to date. The script is `scripts/web.sh`.
+A page is regenerated when one of its sources changed: its template `port/templates/*_template.html`, its generator
+`port/tools/web/make_*.py`, `port/tools/web/webassets.py`, or its data files. The script stores a hash of these sources in
+`.tools/web/`. On a fresh clone the committed pages count as up to date. The script is `port/scripts/web.sh`.
 
 The game page takes URL parameters, e.g. http://localhost:8000/game/game_demo.html?stage=A&level=1&seed=7 (all
 parameters: `docs/PROJECT_STATE.md`). The pages need http; `file://` does not work.
 
 Bonus test row in Stage A level 1: `CRACK_TEST_BONUS=all make web-build` (back to the original: `make web-build`).
-The Rust apps embed the assets from `web/*/assets`, so rebuild them after regenerating pages (`make desktop`,
+The Rust apps embed the assets from `port/web/*/assets`, so rebuild them after regenerating pages (`make desktop`,
 `make ios-lib`).
 
 ## 3. Test
 ```sh
 make test        # all Rust tests (game core, screen flow, C interface) + C header check
 make ffi-test    # only: compile a C program against crack.h and the library
-make ios-lib     # Rust core for phone + simulator -> ios/build/CrackCore.xcframework
+make ios-lib     # Rust core for phone + simulator -> port/ios/build/CrackCore.xcframework
 ```
-- Comparing Rust and HTML pixel by pixel: see `rust/tools/README.md`.
+- Comparing Rust and HTML pixel by pixel: see `port/rust/tools/README.md`.
 - Screenshot of the running simulator:
   `xcrun simctl io booted screenshot shot.png`
 
 ## 4. Where things are
 | Path | What |
 |---|---|
-| `rust/crack-core` | Game logic and renderer, no platform code |
-| `rust/crack-app` | Desktop front end (window, sound, hall of fame file) |
-| `rust/crack-ffi` | C interface for iOS; the header is `include/crack.h`, written by hand |
-| `ios/project.yml`, `ios/Crack/` | iOS project description and Swift code |
-| `scripts/` | setup, build and run scripts (called by `make`) |
+| `port/rust/crack-core` | Game logic and renderer, no platform code |
+| `port/rust/crack-app` | Desktop front end (window, sound, hall of fame file) |
+| `port/rust/crack-ffi` | C interface for iOS; the header is `include/crack.h`, written by hand |
+| `port/ios/project.yml`, `port/ios/Crack/` | iOS project description and Swift code |
+| `port/scripts/` | setup, build and run scripts (called by `make`) |
 | `.tools/` | Downloaded tools such as XcodeGen (git-ignored) |
-| `ios/build/` | iOS build output (git-ignored) |
+| `port/ios/build/` | iOS build output (git-ignored) |
 
 Saved hall of fame:
 - Desktop, macOS: `~/Library/Application Support/Crack/hiscore.json`
@@ -189,10 +189,10 @@ Saved hall of fame:
   Reinstall rustup natively; `rustc -vV` must show `aarch64-apple-darwin`.
 - **"XcodeGen missing"**: run `make setup`.
 - **No iPhone simulator found**: run `make setup`, which downloads one. Alternatively, use Xcode → Settings → Components.
-- **Changing the Rust version**: edit `rust/rust-toolchain.toml`. The next `cargo` call installs that version.
-- **Changing the XcodeGen version**: edit `XCODEGEN_VERSION` and `XCODEGEN_SHA256` in `scripts/setup.sh`,
+- **Changing the Rust version**: edit `port/rust/rust-toolchain.toml`. The next `cargo` call installs that version.
+- **Changing the XcodeGen version**: edit `XCODEGEN_VERSION` and `XCODEGEN_SHA256` in `port/scripts/setup.sh`,
   delete `.tools/xcodegen`, then run `make setup`.
-- **"no team in ios/Local.xcconfig"**: see "iOS app on your iPhone/iPad" above.
+- **"no team in port/ios/Local.xcconfig"**: see "iOS app on your iPhone/iPad" above.
 - **The signing certificate is not valid** (`security find-identity -v -p codesigning` shows 0 valid identities):
   the intermediate certificate "Apple Worldwide Developer Relations G3" is missing from the keychain.
   - Xcode usually installs it on the first signed build.

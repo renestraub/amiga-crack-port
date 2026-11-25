@@ -1,6 +1,6 @@
 # Ball physics of Crack (game.s: movespr2, CheckBlock, checkball, checkspry)
 
-Decoded from the 1995 source (`src/game.s`: `MoveSpr` ~1100, `CheckBlock` 6089, `checkball` 5921). Faithful, including the flaws. Ported into `web/game/game_demo.html` (`ballStep`, `checkBlock`, `checkBall`).
+Decoded from the 1995 source (`amiga/source/game.s`: `MoveSpr` ~1100, `CheckBlock` 6089, `checkball` 5921). Faithful, including the flaws. Ported into `port/web/game/game_demo.html` (`ballStep`, `checkBlock`, `checkBall`).
 
 ## Units and variables
 - Ball = hardware sprite 0 (`spr1`: +0 pointer to sprite data, +4 x, +5 y, +6 dx, +7 dy, all signed bytes). `spr2` = second ball (twoball bonus), same code.
