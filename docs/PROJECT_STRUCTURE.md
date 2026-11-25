@@ -7,7 +7,7 @@ Windows). This file says which files are the Amiga originals, which are converte
 
 | Folder | Content | Edit by hand? |
 |---|---|---|
-| `amiga/` | **original** Amiga sources (`source/`), data (`data/`) and disk images (`disk/`) | no, reference only |
+| `amiga/` | **original** Amiga sources (`source/`), data (`data/`) and disk image (`disk/`) | no, reference only |
 | `converted/` | **made from** `amiga/`: disk files (`disk/`), pictures (`images/`), sound (`sound/`), tables (`data/`) | no, made by `port/tools/convert/` |
 | `port/` | **new**: everything to build the apps | **yes**, except the generated pages in `port/web/` |
 | `docs/` | documentation, reference screenshots (`docs/screenshots/`) | yes |
@@ -63,7 +63,7 @@ debug leftovers; the shipped disk may differ (`docs/TODO.md`).
 ### Data
 | Path | Content |
 |---|---|
-| `amiga/disk/Crack.adf`, `Crack2.adf` | disk images of the game, as spread by a cracker group (with their intro on blocks 2-21). Differ only in the high scores |
+| `amiga/disk/Crack.adf` | disk image of the game, as spread by a cracker group (with their intro on blocks 2-21) |
 | `amiga/data/Gfx/` | graphics as the game loads them: planar Amiga bitmaps, mostly crunched |
 | `amiga/data/Sound/SoundFX` | sound effects, one bank of 8 bit samples |
 | `amiga/data/Sound/Intro2_Song`, `amiga/data/Sound/CCNFx` | `Intro2_Song`: not usable, no player code (a stale graphics dump); the real music is `Music` on the disk. `CCNFx`: coconut game samples |
@@ -89,9 +89,9 @@ Most data exists twice: in these folders (1995) and on the disk image (the relea
 
 ## 2. Converted files
 
-### `converted/disk/`: files taken from the disk images
-Made by `port/tools/convert/adf_extract.py`, then `port/tools/convert/adf_decode_gfx.py` (with `port/tools/convert/bytekiller.py`). Only `Crack.adf` is
-extracted (`converted/disk/Crack`); `Crack2.adf` has the same files except the high scores (`Hiscore.raw`).
+### `converted/disk/`: files taken from the disk image
+Made by `port/tools/convert/adf_extract.py`, then `port/tools/convert/adf_decode_gfx.py` (with `port/tools/convert/bytekiller.py`). The files
+of `Crack.adf` are in `converted/disk/Crack`. A second image, `Crack2.adf`, differed only in the high scores and was removed.
 
 | Ending | Meaning |
 |---|---|

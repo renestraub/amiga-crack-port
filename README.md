@@ -27,10 +27,10 @@ constr.s 1995-02-09, iff.s/iff.i/iff.h 1994-05-23.
 - Assembler: Genim2, linker SLink (SAS/C); makefile paths are not adjusted to the new `amiga/source/include/` folder.
 - Dragon Slayer images (disk6: BubiTraps, Characters3/4, Schlussbild, SideLast, TitelAnimBackOvers, NewBackOvers352,270, backgroundnew) were not exported.
 
-## ADF disk layout (`amiga/disk/Crack.adf`, `amiga/disk/Crack2.adf`)
+## ADF disk layout (`amiga/disk/Crack.adf`)
 Plain 512-byte block layout, no filesystem. Offsets come from `_backup/disk1/game.S` / `boot.S`
-(equates `datadisk, rahmenc, backgroundc, stagebase, picbase, menupic`). Both ADFs are identical except the
-3 hi-score blocks (185-187). Extract with `python3 port/tools/convert/adf_extract.py amiga/disk/Crack.adf converted/disk/Crack`
+(equates `datadisk, rahmenc, backgroundc, stagebase, picbase, menupic`). A second image, `Crack2.adf`, differed only in the
+3 hi-score blocks (185-187); it was removed and is in the git history (`5cc7a21`). Extract with `python3 port/tools/convert/adf_extract.py amiga/disk/Crack.adf converted/disk/Crack`
 (writes `.raw`, decrunched `.dec`, `.png` and `MAP.csv`).
 
 | Block | Blocks | Content |
