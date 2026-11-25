@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build port/assets/intro2/ from decoded Intro2 assets + tables in amiga/source/intro2.S.
-Needs: converted/disk/Crack/{Intro2_Gfx.raw,Intro2_Gfx2.raw,HiBobs.dec}, amiga/data/Gfx/Maske, converted/sound/music/music_song{A,B}.wav (encoded to MP3 with ffmpeg)."""
-import re,io,json,os,subprocess,sys
+Needs: converted/disk/Crack/{Intro2_Gfx.raw,Intro2_Gfx2.raw,HiBobs.dec}, amiga/data/Gfx/Maske, and, only when the music changes, converted/disk/Crack/Music.raw with machine68k and ffmpeg."""
+import re,io,json,os,subprocess,sys,hashlib,shutil,importlib.util
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__))))
-from assetlib import Assets
+from assetlib import Assets, ASSETS
 from PIL import Image
 def png(img):
     b=io.BytesIO(); img.save(b,'PNG',optimize=True); return b.getvalue()
@@ -77,13 +77,24 @@ for f in range(25):
             m=(d[5*576+y*8+x//8]>>(7-x%8))&1
             q[f*64+x,y]=(v,0,0,255 if m else 0)
 mk=open('amiga/data/Gfx/Maske','rb').read()[:360]
-# ---- audio (small mp3s)
-os.makedirs('build/work/audio',exist_ok=True)
-def mp3(name,br):
-    out=f'build/work/audio/{name}.mp3'
-    subprocess.run(['ffmpeg','-loglevel','error','-y','-i',f'converted/sound/music/{name}.wav','-b:a',br,'-ac','2',out],check=True)
-    return open(out,'rb').read()
-audA=mp3('music_songA','96k'); audB=mp3('music_songB','64k')
+# ---- music: the two MP3s are rendered (original player in a 68000 emulator) and encoded only when their sources
+# changed, because every encoding gives a different file. music.sha256 = hash of the sources they were made from.
+MUSIC,RENDER='converted/disk/Crack/Music.raw','port/tools/convert/render_music.py'
+SONGS={'music_songA':('A','96k'),'music_songB':('B','64k')}
+OUT=f'{ASSETS}/intro2/sound'; STAMP=f'{ASSETS}/intro2/music.sha256'
+h=hashlib.sha256(open(MUSIC,'rb').read()+open(RENDER,'rb').read().replace(b'\r\n',b'\n')+repr(SONGS).encode()).hexdigest()
+have=open(STAMP).read().strip() if os.path.exists(STAMP) else ''
+if have!=h or not all(os.path.exists(f'{OUT}/{n}.mp3') for n in SONGS):
+    if not shutil.which('ffmpeg'): sys.exit('the music changed: encoding it needs ffmpeg (brew install ffmpeg)')
+    if importlib.util.find_spec('machine68k') is None: sys.exit(f'the music changed: rendering it needs machine68k ({sys.executable} -m pip install machine68k==0.5.2)')
+    os.makedirs('build/work/audio',exist_ok=True); os.makedirs(OUT,exist_ok=True)
+    for n,(mode,br) in SONGS.items():
+        wav,mp3=f'build/work/audio/{n}.wav',f'build/work/audio/{n}.mp3'
+        subprocess.run([sys.executable,'-I',RENDER,MUSIC,wav,'20000',mode],check=True)
+        subprocess.run(['ffmpeg','-loglevel','error','-y','-i',wav,'-b:a',br,'-ac','2',mp3],check=True)
+    for n in SONGS: shutil.copyfile(f'build/work/audio/{n}.mp3',f'{OUT}/{n}.mp3')
+    open(STAMP,'w').write(h+'\n')
+audA,audB=(open(f'{OUT}/{n}.mp3','rb').read() for n in SONGS)
 P=Assets('intro2')
 P.png('bg',png(bg),'background.png'); P.png('stone',png(st),'stone.png'); P.png('bobs',png(sheet),'herby_sheet.png')
 P.mp3('musicA',audA,'music_songA.mp3'); P.mp3('musicB',audB,'music_songB.mp3')

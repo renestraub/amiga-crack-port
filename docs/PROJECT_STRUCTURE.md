@@ -43,7 +43,7 @@ source/*.s ── tables, read directly ─────────────�
 data/Gfx/Back, Maske ─────────────────────────────┼─ make_*.py ─► port/assets ──┬─► web/ (copied to build/web)
 data/Stages/Stage_F, _G ──────────────────────────┤                             └─► rust/crack-core (embedded)
 data/Sound/SoundFX ──► sound/effects ─────────────┤                                     ├─► rust/crack-app  (desktop)
-Music (disk) ────────► sound/music ───────────────┘                                     └─► rust/crack-ffi ─► ios/
+Music (disk) ─────────────────────────────────────┘                                     └─► rust/crack-ffi ─► ios/
 ```
 
 `port/assets` is the only asset set the programs use. The web build copies it, the Rust core embeds it at compile time, so
@@ -121,8 +121,7 @@ of `Crack.adf` are in `converted/disk/Crack`. A second image, `Crack2.adf`, diff
 | Output | Made from | Tool |
 |---|---|---|
 | `converted/sound/effects/*.wav` (9 effects) | `amiga/data/Sound/SoundFX`, cut into samples (8 bit, 19705 Hz, `Harve` 20864 Hz) | no script kept; positions in `docs/game_analysis.md` |
-| `converted/sound/music/music_songA`, `music_songB` (`.wav`) | `converted/disk/Crack/Music.raw` | `render_music.py` runs the original player in a 68000 emulator. |
-| `port/assets/intro2/sound/*.mp3` | `converted/sound/music/*.wav` | `make_intro2.py` (ffmpeg, smaller files) |
+| `port/assets/intro2/sound/*.mp3` (music) | `converted/disk/Crack/Music.raw` | `make_intro2.py`, only when the music changes (`music.sha256`): `render_music.py` runs the original player in a 68000 emulator (machine68k), ffmpeg encodes. The WAVs in between go to `build/work/audio` |
 
 `NussFangen.wav` and `SpritePlopp.wav` are converted but not used yet.
 

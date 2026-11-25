@@ -39,10 +39,10 @@ make setup
 
 ### HTML version (optional)
 - Python 3. That is enough to serve the pages.
-- To regenerate pages, the generators also need `numpy` and `pillow`. `make web` (and `make setup`) puts them into
-  `.tools/venv` the first time a page must be rebuilt; nothing is installed system-wide.
-- Rebuilding intro 2 also needs `ffmpeg` (`brew install ffmpeg`). Without it, `make web` keeps the old intro 2 page
-  and prints a warning.
+- To regenerate assets, the generators also need `numpy` and `pillow`. `make web` (and `make setup`) puts them into
+  `.tools/venv` the first time an asset must be rebuilt; nothing is installed system-wide.
+- The intro 2 music is rendered and encoded again only when its sources change (`port/assets/intro2/music.sha256`).
+  That needs `ffmpeg` (`brew install ffmpeg`) and `.tools/venv/bin/python -m pip install machine68k==0.5.2`.
 
 ## 2. Build and run
 
@@ -148,8 +148,8 @@ make assets              # only regenerate the changed assets (port/assets)
 
 `build/web` holds the finished HTML version (pages and assets) and can be copied to a web server as it is. Building it
 needs only Python. The assets in `port/assets/` are in git; those of a component are regenerated when one of their
-sources changed: the generator `port/tools/assets/make_*.py`, `assetlib.py`, or the data files (needs numpy, pillow and,
-for intro 2, ffmpeg). The script `port/scripts/web.sh` stores a hash of these sources in `build/work/assets/`. On a fresh
+sources changed: the generator `port/tools/assets/make_*.py`, `assetlib.py`, or the data files (needs numpy and
+pillow). The script `port/scripts/web.sh` stores a hash of these sources in `build/work/assets/`. On a fresh
 clone the committed assets count as up to date.
 
 The game page takes URL parameters, e.g. http://localhost:8000/game/game_demo.html?stage=A&level=1&seed=7 (all

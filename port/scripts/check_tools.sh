@@ -48,9 +48,9 @@ if [[ -x ../.tools/venv/bin/python ]] && v=$(../.tools/venv/bin/python -I -c 'im
 else
     miss "Python packages" "numpy + pillow in .tools/venv: port/scripts/web.sh --setup (make web does it when needed)"
 fi
-if ! has ffmpeg; then miss ffmpeg "to regenerate intro 2 (music): brew install ffmpeg"
+if ! has ffmpeg; then opt ffmpeg "only when the intro 2 music changes: brew install ffmpeg (and machine68k in .tools/venv)"
 elif ffmpeg -hide_banner -encoders 2>/dev/null </dev/null | grep -q libmp3lame; then ok ffmpeg "$(command -v ffmpeg)"
-else miss "ffmpeg MP3" "this ffmpeg has no MP3 encoder (libmp3lame)"; fi
+else opt "ffmpeg MP3" "only when the intro 2 music changes: this ffmpeg has no MP3 encoder (libmp3lame)"; fi
 
 if [[ $mac == 1 ]]; then
     echo "iOS"

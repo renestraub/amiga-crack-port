@@ -34,7 +34,7 @@ Structure:
 ## Rendering
 `port/tools/convert/render_music.py` runs the original player code inside a Musashi 68000 core (`pip install machine68k`), traces writes to the Paula registers
 (chip registers relocated to $1E0000 for tracing), and renders 4 channels (0,3 left; 1,2 right) at 44.1 kHz.
-Output: `converted/sound/music/music_songA.wav` (intro stinger) and `music_songB.wav` (main tune).
+Output (called by `port/tools/assets/make_intro2.py`, modes A and B; byte-identical to the first rendering, checked 2026-11-25): `build/work/audio/music_songA.wav` (intro stinger) and `music_songB.wav` (main tune).
 Verified musically plausible (tonal peaks, steady level); not yet compared with a recording from the real game.
 
 - SoundFX (67584 bytes) and CCNFx (4096 bytes) look like bare signed 8-bit sample banks (offsets in game.s).
@@ -47,5 +47,5 @@ Self-contained (images index-coded PNG, music as MP3, tables parsed from amiga/s
 - Vine = hardware sprite 4 (3 px wide, colours 25-27), x = bob4.x-242 (HSTART), VSTART=40, VSTOP=min(y+59,160).
 - Copper: COLOR00=$222 from window top, COLOR29 sky gradient ($f..$3 down the screen), COLOR31=$950 from line $76 (scroller text colour), hires 1-plane region from line 264 with COLOR01 gradient for the copyright text.
 - Scroller (Counter >= 900): 160x20x5 buffer, scrolled 3 px per frame, a new 8-px glyph (font 10 bytes/char, OR-ed in all 5 planes at x=128) every 2nd frame, pause command (-1,n); displayed through the 144x20 oval mask at screen (80,62), buffer x = window x - 15. Text loops at the 0 terminator.
-- Music: song A starts at Counter 466, song B at 1051, ends with fade at Counter 10420 (all as in the source). Note: music is rendered audio (converted/sound/music), not the live player.
+- Music: song A starts at Counter 466, song B at 1051, ends with fade at Counter 10420 (all as in the source). Note: music is rendered audio (port/assets/intro2/sound), not the live player.
 - Source text/palette is the 1995 version ('(c) 1988-95 by René Straub', credits scroller); the screenshots in docs/screenshots/intro2 are from an older release (scroller 'PRESENTS CRACK', '(c) by Rene Straub 1988').
