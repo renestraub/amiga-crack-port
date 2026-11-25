@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Render the main menu: amiga/data/Gfx/MenuGfx (5 planes 320x256 + palette) with the copper list `copperl3`
-of game.s applied, plus the stage-letter sprite built from `Font`. Writes converted/images/menu/."""
+of game.s applied, plus the stage-letter sprite built from `Font`. Writes build/previews/menu/."""
 import re, os, json, numpy as np
 from PIL import Image
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-out=f'{root}/converted/images/menu'; os.makedirs(out,exist_ok=True)
+out=f'{root}/build/previews/menu'; os.makedirs(out,exist_ok=True)
 dec=open(f'{root}/converted/disk/Crack/MenuGfx.dec','rb').read()
 W,H=320,256; PL=40*H
 planes=[np.unpackbits(np.frombuffer(dec[i*PL:(i+1)*PL],np.uint8)).reshape(H,W) for i in range(5)]
@@ -63,7 +63,6 @@ st=base[13]; grad=[]; evs13=sorted([e for e in ev if e[1]==13 and e[0]>=0x2c]); 
 for y in range(H):
     while k<len(evs13) and evs13[k][0]<=y+0x2c: st=evs13[k][2] if evs13[k][3]!='rightcol' else base[13]; k+=1
     grad.append(st)
-open(f'{root}/converted/data/background_gradient.csv','w').write('line,color13\n'+'\n'.join(f'{y},${c:03x}' for y,c in enumerate(grad)))
 # --- Font: 10 bytes per char starting at ' ', rows 1..7 used by Printl
 fl=next(i for i,l in enumerate(src) if l.startswith('Font:'))
 data=bytearray(); i=fl

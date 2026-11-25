@@ -28,6 +28,7 @@ build/
   web/             pages and their assets, ready to serve or publish
   macos/ linux/ windows/   desktop app (built on that system)
   ios/             CrackCore.xcframework, simulator/ and device/ Crack.app
+  previews/        pictures made by the converters, for viewing
   work/            temporary files: Cargo, Xcode, hashes
 ```
 
@@ -103,26 +104,24 @@ of `Crack.adf` are in `converted/disk/Crack`. A second image, `Crack2.adf`, diff
 |---|---|
 | `.raw` | the bytes from the disk, unchanged |
 | `.dec` | decrunched (RLE or ByteKiller) |
-| `.png`, `.iff` | preview picture |
+| `.png` | preview picture in real colours |
 | `MAP.csv` | which disk blocks each file came from |
 
 ### Images
 | Output | Made from | Tool | Used by the port |
 |---|---|---|---|
-| `converted/images/back/` | `amiga/data/Gfx/Back` | `slice_back.py` | no, for viewing |
 | `converted/images/sprites/` | `amiga/source/game.s`, `amiga/source/Sprites.i` | `slice_sprites.py` | no, for viewing (the enemies are not ported yet) |
 | `converted/data/frame_index.png`, `frame_data.json` | `converted/disk/Crack`, `amiga/source/game.s` | `render_game.py` | **yes** |
 | `converted/data/font.bin`, `menu_copper.json` | `converted/disk/Crack`, `amiga/source/game.s` | `render_menu.py` | **yes** |
 | `converted/data/hi_index.png`, `hiscore_data.jsonc` | `converted/disk/Crack`, `amiga/source/game.s` | `render_hiscore.py` | **yes** |
-| `converted/images/{menu,hiscore,coconut,preview}/` | the same | the same, `ccn_preview.py` | no, previews and comparisons |
-| `converted/images/intro2/` | intro 2 graphics | no script kept | no, for viewing |
+| `build/previews/` (not in git) | the same | `render_menu.py`, `render_hiscore.py`, `ccn_preview.py`, `slice_back.py` | no, for viewing |
 | `converted/images/old_disks/` | IFF pictures of the old disks: drafts and earlier versions (list: `converted/images/old_disks/MANIFEST.csv`; the originals are in `_backup/`, not in git) | no script kept | no, for viewing |
 
 ### Sound
 | Output | Made from | Tool |
 |---|---|---|
 | `converted/sound/effects/*.wav` (9 effects) | `amiga/data/Sound/SoundFX`, cut into samples (8 bit, 19705 Hz, `Harve` 20864 Hz) | no script kept; positions in `docs/game_analysis.md` |
-| `converted/sound/music/music_songA`, `music_songB` (`.wav`, `.mp3`) | `converted/disk/Crack/Music.raw` | `render_music.py` runs the original player in a 68000 emulator. The `.mp3` were made from the `.wav` |
+| `converted/sound/music/music_songA`, `music_songB` (`.wav`) | `converted/disk/Crack/Music.raw` | `render_music.py` runs the original player in a 68000 emulator. |
 | `port/assets/intro2/sound/*.mp3` | `converted/sound/music/*.wav` | `make_intro2.py` (ffmpeg, smaller files) |
 
 `NussFangen.wav` and `SpritePlopp.wav` are converted but not used yet.

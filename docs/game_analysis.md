@@ -37,7 +37,7 @@ OpenTrd/LoadGame/Protect/InitTask (disk code), old disk offsets, Test_File. cons
 - Exact brick types / bonus meanings still to be read from DrawBlock (3543), CheckBlock (6089), SetBlockCols (3194).
 - Ball physics: MoveSpr (1103+) with Bahn tables, paddle reflection in CheckBlock/schlaeger code.
 
-## amiga/data/Gfx/Back layout (verified from blit code; `port/tools/convert/slice_back.py` -> `converted/images/back/`, previews in `converted/images/preview/`)
+## amiga/data/Gfx/Back layout (verified from blit code; `port/tools/convert/slice_back.py` -> `build/previews/back/`)
 Sheet is 320x200, 5 bitplanes (8000 bytes each). Cookie-cut (minterm $fca) uses the mask from plane 0 only.
 - Bricks: 16x8 at x=16*type, y=0 (`DrawBlock`; type 0 = erase from background copy in Screen3). 1-6 normal (green = palette placeholder, colours set per level by `SetBlockCols`), 7 grey stone (flashes, see `CreateFlash`), 8 flashing type, 9 = bonus/special brick (types >8 clamp to 9).
 - Flash/hit frames: 16x8 at x=176+16*n, y=0 (`DrawFlash`), n=1..8; frames 1-6 show the arrows moving outwards.
@@ -49,7 +49,7 @@ Sheet is 320x200, 5 bitplanes (8000 bytes each). Cookie-cut (minterm $fca) uses 
 - Drops (`MakeBlitz`, confirmed by screenshot 015): two drops fall vertically in the openings at the bottom left/right edge of the playfield. Texture column at x=288 (left) / x=304 (right), y=131..178, scrolled by `lcnt` (0..32) through a 15-row window; masks 16x16 at (0,43) left / (16,43) right. Exported as `drop_tex_*`, `drop_mask_*`.
 - Lives are shown as small paddles (`live_icon`) at the bottom right of the playfield, right-aligned, 16 px apart (`DrawLive`, Screen1+40*192+24, minus 2*lives bytes).
 
-## In-game hardware sprites (`port/tools/convert/slice_sprites.py` -> `converted/images/sprites/`, previews in `converted/images/preview/sp_*.png`)
+## In-game hardware sprites (`port/tools/convert/slice_sprites.py` -> `converted/images/sprites/`)
 Sprite line = 2 words (A, B), colour = A + 2*B, 16 px wide. Slots (InitCopper): spr0 `sprite1` (ball), spr1 `sprite2` (2nd ball), spr2 `fspr2` (enemy), spr3 `fspr3` (bomb), spr6 `shoot1` (laser shot), spr7 `fspr1` (bonus). Colours: ball 17-19 = $ddd/$aaa/$113; enemies 21-23 (set per enemy type by `DoLoch`, colour 23 = $640); spr6/7 29-31 = $a71/$d93/$fff ($1be is copper-cycled per line).
 - `ball_1`, `ball_2`: 8 rows (6 px ball). `shot` (laser). `bomb`: brown diamond dropped by enemies in Battle mode.
 - `bonus_00..10`: falling bonus, 11 frames (`fcounter` 0..10 ping-pong) of a white ring turning edge-on and back.
@@ -57,16 +57,16 @@ Sprite line = 2 words (A, B), colour = A + 2*B, 16 px wide. Slots (InitCopper): 
 - Note: `Sprites.i` (included at game.s line 8473) is missing in the project; the frame data was recovered from `_backup/disk1/game.S` into `amiga/source/Sprites.i`.
 - Checked (René): R and A upside down is correct - the original sprite sheet `_backup/disk3/Sprites` shows CRACK rotating around the horizontal axis, the back side of the coin shows the letters upside down. The frames in `Sprites.i` match.
 
-## Main menu (`port/tools/convert/render_menu.py` -> `converted/images/menu/`)
+## Main menu (`port/tools/convert/render_menu.py` -> `build/previews/menu/`)
 - Picture: `amiga/data/Gfx/MenuGfx` (crunched, 5 planes 320x256 + 32-colour palette at +$c800). The text of all menu items is part of the picture.
-- Background gradient (blue -> purple -> red -> orange) is colour 13 changed by the copper list `copperl3` every 4 lines (`background_gradient.csv`, all copper events in `menu_copper.json`). The ground below the gradient is colour 13 = palette value again.
+- Background gradient (blue -> purple -> red -> orange) is colour 13 changed by the copper list `copperl3` every 4 lines (all copper events in `menu_copper.json`). The ground below the gradient is colour 13 = palette value again.
 - Item highlighting is copper too: each text row band uses colour 26 (`much`..`much5`), the STAGE text colour 27 (`stagecol`), MOUSE/JOYSTICK/ON/OFF colours 28-31. Dark = $965, selected/active = $ECA. MousePos 0..6 = EDITOR, ONE PLAYER, TWO PLAYER, BATTLE MODE, ... STAGE.
 - Stage letter: hardware sprite 4 (colour 27), built by `Printl` from the game font `Font` (8x7 pixel glyphs, 10 bytes per char from ASCII 32, rows 1-7), every pixel doubled in x and y -> 16x14 sprite at x=239, y=79. Exported: `stage_letter_A..M.png`, `font_8x7.png` (all 59 glyphs ' '..'Z'), `menu_preview.png` (composite, ONE PLAYER selected, mouse, coconut on).
 - The cavemen, their hands and the title are part of the picture (confirmed by the author); the stage letter is the only sprite in the menu.
 - Menu music/sound calls are commented out in this source.
 
 ## Sound
-- In-game music = the same two songs as in intro 2 (confirmed by the author): `converted/sound/music/music_songA|B.wav|mp3`. The calls in this 1995 source are commented out, the port should play them.
+- In-game music = the same two songs as in intro 2 (confirmed by the author): `converted/sound/music/music_songA|B.wav`. The calls in this 1995 source are commented out, the port should play them.
 - `amiga/data/Sound/SoundFX` sample bank converted to `converted/sound/effects/*.wav` (8-bit mono, rate = 3546895/period, mostly period 180 = 19705 Hz; Harve 170). Lengths as in the table above (they match the word counts used by the SoundOn routines).
 
 ## Stages N and O

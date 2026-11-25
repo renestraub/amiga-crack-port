@@ -1,11 +1,11 @@
 # Intro 2 analysis (work in progress)
 
-## Assets (converted/images/intro2/)
-- background.png      – Intro2_Gfx 320x230x5 (palette at +46000)
-- crack_stone.png     – "CRACK" stone writing (Intro2_Gfx2), verified against screenshots (carved in via CopyListe)
-- herby_frames.png    – 25 Herby frames from HiBobs (3456 bytes each = 8 bytes/line x 72 lines x 6 planes; plane 6 = mask). Frames 0-13 walk, 14-23 vine/crash poses, 24/25 clear/edge.
-- scroller_mask.png   – oval mask (amiga/data/Gfx/Maske, 144x20, 18 bytes/line)
-- scroller_text.txt   – credit text (18 chars/line, hold times 40/80 frames)
+## Graphics (the app files are in port/assets/intro2)
+- background          – Intro2_Gfx 320x230x5 (palette at +46000)
+- stone               – "CRACK" stone writing (Intro2_Gfx2), verified against screenshots (carved in via CopyListe)
+- Herby frames        – 25 Herby frames from HiBobs (3456 bytes each = 8 bytes/line x 72 lines x 6 planes; plane 6 = mask). Frames 0-13 walk, 14-23 vine/crash poses, 24/25 clear/edge.
+- scroller mask       – oval mask (amiga/data/Gfx/Maske, 144x20, 18 bytes/line)
+- scroller text       – credit text (18 chars/line, hold times 40/80 frames)
 
 ## Music (amiga/data/Sound/Music = converted/disk/Crack/Music.raw, loaded at $20000)
 Note: `amiga/data/Sound/Intro2_Song` in the folder is NOT the player: it has no 68000 code, 76 % zero bytes and renders as
@@ -34,7 +34,7 @@ Structure:
 ## Rendering
 `port/tools/convert/render_music.py` runs the original player code inside a Musashi 68000 core (`pip install machine68k`), traces writes to the Paula registers
 (chip registers relocated to $1E0000 for tracing), and renders 4 channels (0,3 left; 1,2 right) at 44.1 kHz.
-Output: `converted/sound/music/music_songA.wav|mp3` (intro stinger) and `music_songB.wav|mp3` (main tune).
+Output: `converted/sound/music/music_songA.wav` (intro stinger) and `music_songB.wav` (main tune).
 Verified musically plausible (tonal peaks, steady level); not yet compared with a recording from the real game.
 
 - SoundFX (67584 bytes) and CCNFx (4096 bytes) look like bare signed 8-bit sample banks (offsets in game.s).

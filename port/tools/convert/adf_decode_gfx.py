@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Second stage: decrunch ByteKiller files and render PNGs from converted/disk/<disk>/ output."""
-import sys,os,struct,subprocess
+import tempfile, sys,os,struct,subprocess
 sys.path.insert(0,os.path.dirname(__file__))
 from bytekiller import decrunch
 from adf_extract import planar,pal
@@ -16,6 +16,6 @@ def main(out):
     planar(open(f'{out}/Intro1_Gfx.dec','rb').read(),512,230,5,gray).save(f'{out}/Intro1_Gfx.png')
     g=r('Intro2_Gfx');planar(g,320,230,5,pal(g[46000:46064])).save(f'{out}/Intro2_Gfx.png')
     planar(r('Intro2_Gfx2'),320,128,1,[(0,0,0),(255,255,255)]).save(f'{out}/Intro2_Gfx2.png')
-    open(f'{out}/Constr_Pic.iff','wb').write(r('Constr_Pic')[:25600])
-    subprocess.run(f'ilbmtoppm {out}/Constr_Pic.iff 2>/dev/null | convert ppm:- {out}/Constr_Pic.png',shell=True)
+    iff=os.path.join(tempfile.gettempdir(),'Constr_Pic.iff'); open(iff,'wb').write(r('Constr_Pic')[:25600])
+    subprocess.run(f'ilbmtoppm {iff} 2>/dev/null | convert ppm:- {out}/Constr_Pic.png',shell=True)
 if __name__=='__main__': main(sys.argv[1])

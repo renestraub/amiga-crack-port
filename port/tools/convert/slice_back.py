@@ -13,7 +13,7 @@ ref=np.array(Image.open(f'{root}/converted/disk/Crack/Back.png').convert('RGB'))
 pal={}
 for i in np.unique(idx):
     m=ref[idx==i]; pal[int(i)]=tuple(int(v) for v in m[0])
-out=f'{root}/converted/images/back'
+out=f'{root}/build/previews/back'; os.makedirs(out,exist_ok=True)
 def rgb(x,y,w,h):
     a=np.zeros((h,w,3),np.uint8)
     for yy in range(h):
