@@ -12,7 +12,7 @@ TABLE=[('boot_block',0,2,'raw'),('Game_code',22,78,'raw'),('Editor_code',100,32,
  ('CCNGfx',627,96,'crunch:51200'),('CCNBobs',723,89,'raw'),('HiBobs',812,58,'raw'),('HiPic',871,37,'raw')]
 TABLE+=[(f'BackPic{i+1}',910+46*i,46,'crunch:25284') for i in range(8)]
 TABLE+=[('Back',1278,50,'crunch:40000'),('Rahmen',1328,36,'crunch:40000'),('MenuGfx',1364,79,'crunch:51264')]
-TABLE+=[(f'Stage_{chr(65+i)}',1447+12*i,12,'raw') for i in range(13)]
+TABLE+=[(f'Stage_{chr(65+i)}',1447+12*i,12,'raw') for i in range(15)]  # A..O, O ends at SoundFX
 TABLE+=[('SoundFX',1627,132,'raw')]
 def decrunch(buf,n):
     out=bytearray();i=0
