@@ -247,8 +247,8 @@ fn main() {
                 println!(
                     "crack [--start intro1|intro2|menu|game|demo|hiscore|coconut] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--cheat] [--mute] [--resethi]\n\
                      Intros: click (intro 1 also Esc/Space/Enter) skips.\n\
-                     Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, C coconut game, right/left button on STAGE = next/previous stage, Esc quit;\n\
-                     idle for 30 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n\
+                     Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, C or click on the title coconut game, click bottom right = name entry test, right/left button on STAGE = next/previous stage, Esc quit;\n\
+                     idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n\
                      Hall of fame: mouse/wheel/arrows/PgUp/PgDn/Home/End scroll, H hidden credits, Esc close.\n\
                      Coconut game: mouse or Left/Right walk, button/Space/Up jump, P pause, Esc leave.\n\
                      Game: Esc end, Space pause, Enter/click launch, mouse = paddle, R restart, S sound, E/N paddle size, 0-5 size, D lose life, L door, C cheat (X next / Y previous level)"

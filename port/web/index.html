@@ -19,7 +19,7 @@
 <script>
 /* Game flow of the Amiga original:  Intro1 -> Intro2 -> Menu -> Game -> (Game over) -> Hall of Fame -> Menu
    Each screen is its own self-contained page (web/<name>/...); they report to this frame with postMessage:
-     {intro1:'done'} {intro2:'done'} {menu:'ONE'|'TWO'|'BATTLE'|'EDIT'|'HISC', stage, player2, coconut}
+     {intro1:'done'} {intro2:'done'} {menu:'ONE'|'TWO'|'BATTLE'|'EDIT'|'HISC'|'DEMO'|'COCONUT'|'HITEST', stage, player2, coconut}
      {game:'over', score} {hiscore:'open'|'closed'|'noentry'} {coconut:'done'|'quit', nuts}   (menu key C = coconut game)
    The flow only keeps the menu choices (stage letter, player 2 device, coconut game on/off) and the last score. */
 const PAGES={intro1:'intro1/index.html',intro2:'intro2/index.html',menu:'menu/index.html',game:'game/game_demo.html',hiscore:'hiscore/index.html',coconut:'coconut/index.html'};
@@ -54,6 +54,7 @@ window.addEventListener('message',e=>{
     if(m.idle) opt.idleNext=(m.menu==='DEMO'?'HISC':'DEMO');                          // MenuCnt ran out: FromMenu toggles (demo / hall of fame in turns)
     if(m.menu==='DEMO') go('game',{demo:1,level:opt.hiLevel,stage:opt.stage,coconut:0,flow:1});   // Demo: Auto paddle, starts at HiStufe
     else if(m.menu==='HISC') go('hiscore',m.idle?{flow:1,attract:1}:{flow:1});   // idle: list is closed again after 15 s
+    else if(m.menu==='HITEST') go('hiscore',{flow:1,rank:99});                          // test area bottom right of the menu: new high score with the score of entry 99 (the lowest that makes the list) -> name entry
     else if(m.menu==='COCONUT') go('coconut',{flow:1});                                // 'C' in the menu: coconut game on its own
     else if(m.menu==='EDIT') say('Level editor "Construction" is a separate program<br>and not ported yet.',menu);
     else go('game',Object.assign({mode:m.menu,stage:opt.stage,coconut:opt.coconut?1:0,cheat:opt.cheat?1:0,flow:1},(m.px!=null?{px:Math.round(m.px)}:{})));

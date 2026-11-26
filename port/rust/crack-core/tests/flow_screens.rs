@@ -123,14 +123,34 @@ fn new_high_score_is_saved() {
 #[test]
 fn idle_menu_demo_and_hall_of_fame_in_turns() {
     let mut f = Flow::new(Options::default(), Start::Menu, None);
-    run_until(&mut f, ScreenKind::Demo, 1700); // 30 s idle -> demo first
+    run_until(&mut f, ScreenKind::Demo, 5000); // 96 s idle -> demo first
     assert_eq!(f.hi_level(), 1);
     steps(&mut f, 100);
     click(&mut f, PointerButton::Right); // any button ends the demo
     run_until(&mut f, ScreenKind::Menu, 200);
-    run_until(&mut f, ScreenKind::Hiscore, 1700); // next idle: hall of fame (attract)
+    run_until(&mut f, ScreenKind::Hiscore, 5000); // next idle: hall of fame (attract)
     run_until(&mut f, ScreenKind::Menu, 900); // closed after 15 s
-    run_until(&mut f, ScreenKind::Demo, 1700); // and the demo again
+    run_until(&mut f, ScreenKind::Demo, 5000); // and the demo again
+}
+
+#[test]
+fn menu_test_area_opens_the_name_entry() {
+    let mut f = Flow::new(Options::default(), Start::Menu, None);
+    f.set_viewport(960.0, 600.0);
+    steps(&mut f, 5);
+    let (x, y) = at(&f, 300.0, 240.0);
+    f.pointer(x, y);
+    click(&mut f, PointerButton::Left);
+    run_until(&mut f, ScreenKind::Hiscore, 300);
+    steps(&mut f, 260); // Herby walks in
+    for c in "TEST".chars() {
+        key(&mut f, FlowKey::Char(c));
+        f.step();
+    }
+    key(&mut f, FlowKey::Enter);
+    f.step();
+    let saved = f.take_saved().expect("list to store");
+    assert_eq!(saved.iter().filter(|e| e.0 == "TEST....").count(), 1, "name entered at rank 99 or above");
 }
 
 #[test]
