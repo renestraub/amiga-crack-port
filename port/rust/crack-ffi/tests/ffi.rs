@@ -119,7 +119,7 @@ fn menu_test_area_name_entry() {
     let f = crack_new(1, CRACK_START_MENU, std::ptr::null());
     crack_set_viewport(f, 844.0, 390.0);
     crack_step(f);
-    assert!(!crack_name_entry(f));
+    assert!(!crack_name_entry(f) && !crack_esc_enabled(f)); // menu: no close button
     let l = crack_layout(f);
     crack_pointer(f, l.x + 300.0 * l.scale, l.y + 240.0 * l.scale);
     crack_button(f, CRACK_BUTTON_LEFT, true);
@@ -130,12 +130,22 @@ fn menu_test_area_name_entry() {
         n += 1;
     }
     assert!(crack_name_entry(f) && crack_screen(f) == CRACK_SCREEN_HISCORE); // only after Herby walked in
+    assert!(!crack_esc_enabled(f)); // Esc does nothing during the name entry
     for c in "ABC".chars() {
         tap_key(f, c as u32);
     }
     tap_key(f, CRACK_KEY_ENTER);
     crack_step(f);
     assert!(!crack_name_entry(f));
+    let mut n = 0;
+    while !crack_esc_enabled(f) && n < 800 {
+        crack_step(f); // Herby jumps away, then the list
+        n += 1;
+    }
+    assert!(crack_esc_enabled(f));
+    tap_key(f, CRACK_KEY_ESCAPE);
+    steps(f, 200);
+    assert_eq!(crack_screen(f), CRACK_SCREEN_MENU);
     crack_free(f);
 }
 

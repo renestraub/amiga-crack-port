@@ -248,6 +248,10 @@ impl Hiscore {
     pub fn cheat(&self) -> bool {
         self.cheat
     }
+    /// Esc closes the hall of fame now (not while Herby walks in, the name is typed or he jumps away; `key`).
+    pub fn can_close(&self) -> bool {
+        self.mode == Mode::Attract || (!self.closed && !(self.active && self.nphase != NPhase::List))
+    }
     pub fn entering_name(&self) -> bool {
         self.active && self.nphase == NPhase::Name
     }

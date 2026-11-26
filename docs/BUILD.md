@@ -89,8 +89,9 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
 - Coconut game (every 3rd level change; for tests: tap the title bar "CRACK CRACK CRACK" in the menu): hold ◀ or ▶ to walk, tap the arrow up to jump (also while walking). ✕ leaves it.
 - Stage: tap the STAGE column in the menu to pick A to O.
 - New high score: the on-screen keyboard opens for the name; Return ends it. A tap brings a closed keyboard back.
-- On-screen buttons: ✕ = Esc, in the game and the hall of fame; pause / resume, in the game only. Hall of fame and
-  iPad: ✕ top left, pause top right. Game on the iPhone: both at the top right, above the pad.
+- On-screen buttons: ✕ = Esc, in the game, the coconut game and the hall of fame; pause / resume, in the game and
+  the coconut game. Always in the top right corner: ✕ in the corner, pause left of it. In a new-high-score entry the
+  ✕ is dimmed (and does nothing) until the name is done and the list shows (`crack_esc_enabled`).
 - The game pauses by itself when the app is left or interrupted (app switcher, call, lock). A tap or the button resumes.
 - Sound follows the silent switch, like most games. In the simulator it plays through the Mac's output.
 

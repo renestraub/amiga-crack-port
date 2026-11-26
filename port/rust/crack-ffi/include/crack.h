@@ -95,6 +95,8 @@ void crack_drag(CrackFlow *f, double dy);
 
 uint32_t crack_screen(CrackFlow *f);
 bool crack_paused(CrackFlow *f);
+/* Esc has an effect now (game, coconut game; hall of fame only when Esc closes it): enable / dim a close button */
+bool crack_esc_enabled(CrackFlow *f);
 /* new high score: Herby stands in front of the list and the name can be typed (show a soft keyboard) */
 bool crack_name_entry(CrackFlow *f);
 void crack_set_stage(CrackFlow *f, uint32_t letter);

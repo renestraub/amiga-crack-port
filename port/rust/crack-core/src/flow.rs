@@ -226,6 +226,16 @@ impl Flow {
             Screen::Load(..) => ScreenKind::Loading,
         }
     }
+    /// Esc has an effect now: always in the game and the coconut game, in the hall of fame only when it closes it
+    /// (touch front end: the close button is dimmed otherwise).
+    pub fn esc_enabled(&self) -> bool {
+        match &self.screen {
+            Screen::Game(g) => !g.is_demo(),
+            Screen::Coconut(_) => true,
+            Screen::Hiscore(h) => h.can_close(),
+            _ => false,
+        }
+    }
     /// New high score: Herby stands in front of the list and the name can be typed (touch front end: soft keyboard).
     pub fn name_entry(&self) -> bool {
         matches!(&self.screen, Screen::Hiscore(h) if h.entering_name())

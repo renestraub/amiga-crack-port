@@ -293,6 +293,11 @@ final class GameView: UIView {
         let screen = crack_screen(flow)
         let game = inGame
         escButton.isHidden = !(game || screen == UInt32(CRACK_SCREEN_HISCORE))
+        let escOn = crack_esc_enabled(flow) // hall of fame: not while Herby walks in, the name is typed or he jumps away
+        if escButton.isEnabled != escOn {
+            escButton.isEnabled = escOn
+            escButton.alpha = escOn ? 1 : 0.3
+        }
         pauseButton.isHidden = !game
         let paused = game && crack_paused(flow)
         if paused != pauseShowsPlay { // play symbol while paused
@@ -327,7 +332,8 @@ final class GameView: UIView {
         becomeFirstResponder() // hardware keyboard again
     }
 
-    /// Top corners of the safe area (the black margins beside the 320 x 200 picture on a phone).
+    /// Both buttons in the top right corner of the safe area on every screen: X (end / close) in the corner, so it stays
+    /// at the same place everywhere (the hall of fame shows only the X), pause left of it.
     private func layoutButtons() {
         let inset = window?.safeAreaInsets ?? safeAreaInsets
         let size: CGFloat = 44
@@ -335,18 +341,8 @@ final class GameView: UIView {
         let s = min(bounds.width / 320, bounds.height / 256) // coconut picture: 320 x 256, centred
         let ccn = CGRect(x: (bounds.width - 320 * s) / 2, y: (bounds.height - 256 * s) / 2, width: 320 * s, height: 256 * s)
         coconutPad.layout(picture: ccn, inset: inset)
-        if gameLayout == UInt32(CRACK_SCREEN_COCONUT) && bounds.width - inset.right - ccn.maxX >= 2 * size + 8 {
-            escButton.frame = CGRect(x: ccn.maxX + 4, y: inset.top + 4, width: size, height: size)
-            pauseButton.frame = escButton.frame.offsetBy(dx: size + 4, dy: 0)
-            return
-        }
-        if padRect != nil { // game with the pad: both in the margin right of the picture
-            escButton.frame = CGRect(x: area.maxX + 4, y: inset.top + 4, width: size, height: size)
-            pauseButton.frame = escButton.frame.offsetBy(dx: size + 4, dy: 0)
-            return
-        }
-        escButton.frame = CGRect(x: inset.left + 4, y: inset.top + 4, width: size, height: size)
-        pauseButton.frame = CGRect(x: bounds.width - inset.right - 4 - size, y: inset.top + 4, width: size, height: size)
+        escButton.frame = CGRect(x: bounds.width - inset.right - 4 - size, y: inset.top + 4, width: size, height: size)
+        pauseButton.frame = escButton.frame.offsetBy(dx: -(size + 4), dy: 0)
     }
 
     // MARK: touch -> pointer moves + tap = click

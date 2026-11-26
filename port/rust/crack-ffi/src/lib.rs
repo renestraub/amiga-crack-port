@@ -266,6 +266,12 @@ pub extern "C" fn crack_paused(f: *mut CrackFlow) -> bool {
     flow(f).is_some_and(|fl| fl.game_paused())
 }
 
+/// Read-only: Esc has an effect now (game, coconut game; hall of fame only when Esc closes it) - for a close button.
+#[no_mangle]
+pub extern "C" fn crack_esc_enabled(f: *mut CrackFlow) -> bool {
+    flow(f).is_some_and(|fl| fl.esc_enabled())
+}
+
 /// Read-only: new high score, Herby stands in front of the list and the name can be typed (for a soft keyboard).
 #[no_mangle]
 pub extern "C" fn crack_name_entry(f: *mut CrackFlow) -> bool {
