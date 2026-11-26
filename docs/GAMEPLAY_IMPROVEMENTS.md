@@ -33,9 +33,9 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 ### 3. Bonus falling speed
 - Area: Power-ups
 - Problem in the original: bonuses fall at the same speed as the ball, which makes them very hard to catch when the ball is falling too.
-- Improvement idea: make bonus fall speed independent of ball speed (slower, constant).
+- Improvement idea: make bonus fall speed independent of ball speed (slower, constant). René (2026-11-26): the fall must differ from the ball's movement so that a bonus can actually be caught without losing the ball.
 - Amiga cost/risk: low.
-- Analysis: (todo) find bonus movement code.
+- Analysis: `MoveFSpr` (game.s) moves the bonus sprite a constant 2 px per frame (vstart +2); the ball moves dy = 1..4 (5 after a paddle-speed rule) px per frame. The bonus starts at the brick the ball just hit, so it often reaches the paddle line around the time the ball comes down again. Ideas: slower fall (1 px/frame or sub-pixel), or a short hold before it falls, so the ball and the bonus arrive at different times.
 - Priority: (later)
 
 ### 4. Ball shadow
@@ -66,6 +66,7 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Problem in the original: the player can't tell which bonus is falling and therefore which one he gets.
 - Improvement idea: give every bonus type its own graphics (symbol and/or colour).
 - Amiga cost/risk: medium (more graphics in chip RAM, still small).
+- Dependency: item 37 (show the type already in the brick).
 - Priority: (later)
 
 ### 8. Absolute ball position from angle and speed
@@ -105,6 +106,180 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Amiga cost/risk: low (table based).
 - Dependency: item 8; also related to item 2.
 - Analysis: (todo) document how the original computes the bounce.
+- Priority: (later)
+
+### 13. Hall of fame in the demo cycle: scroll through the list
+- Area: UI/Score, Intro/Presentation
+- Problem in the original: the idle hall of fame (shown in turns with the demo when the menu is idle) is a static list from the top; only the first entries are ever seen.
+- Improvement idea: scroll slowly from the highest entry towards the lower ones while it is shown (e.g. a fixed number of pixels per frame, a short pause at the top, then back to the menu after the end or the time limit).
+- Amiga cost/risk: low (the list window already scrolls in browse mode).
+- Analysis: idle display = `hiscore/index.html?attract=1` / Rust `hiscore::Mode::Attract` (closes after 15 s); browse mode scrolls with `ListcNT`.
+- Priority: (later)
+
+### 14. Remove battle mode
+- Area: UI/Score, Platform
+- Problem in the original: two players on one screen with a shared ball (both paddles anywhere, laser on the fire button, enemy bombs); hard to offer on a phone, and the ports never implemented it (the menu item starts the one-player game).
+- Improvement idea: drop the mode and the menu item BATTLE MODE.
+- Dependency: item 15 (same menu block); the battle-only code (`Sp5`, bombs `fspr3`, `BattleTime`, `LaserCnt`) is not needed in the new codebase.
+- Priority: (later)
+
+### 15. Remove two player mode
+- Area: UI/Score, Platform
+- Problem in the original: TWO PLAYER = two paddles on a split field (left / right half), shared ball, score and lives; not implemented in the ports.
+- Improvement idea: drop the mode, the menu item TWO PLAYER and the PLAYER TWO: MOUSE / JOYSTICK option.
+- Dependency: item 14; frees menu lines for item 17.
+- Priority: (later)
+
+### 16. Main menu: stage letter in the game font, with shadow
+- Area: UI/Score, Intro/Presentation
+- Problem in the original: the stage letter is a hardware sprite (glyph doubled in x and y, one colour) that does not match the rest of the screen.
+- Improvement idea: draw the letter with the game font (`font.bin`, as in the HUD) and a shadow.
+- Priority: (later)
+
+### 17. Main menu: hall of fame item
+- Area: UI/Score, Platform
+- Problem in the original: the hall of fame is only reachable with Space (or H in the ports, or the idle cycle); on touch devices there is no visible way.
+- Improvement idea: a menu item HALL OF FAME (e.g. in the place of a removed item, see 14/15).
+- Priority: (later)
+
+### 18. Remove the coconut game
+- Area: Bonus (Coconut game), UI/Score
+- Problem in the original: the coconut game interrupts the main game every 3rd level change.
+- Improvement idea: drop it, with the menu option COCONUT-GAME ON/OFF (and the test key C / title bar tap of the ports).
+- Dependency: it is a source of points (25 steps x +5 per nut); check the score balance without it (and the extra lives from `shiptable`).
+- Priority: (later)
+
+### 19. New levels for stages H–O
+- Area: Bricks/Levels
+- Problem in the original: the menu offers stages A–O, but on the disk H–O are byte-identical copies of a Stage A template; only A–G are real stages.
+- Improvement idea: design new stages H–O (32 levels each), or offer only the real stages.
+- Dependency: item 20 (an editor makes it easier).
+- Priority: (later)
+
+### 20. Level editor
+- Area: Bricks/Levels, Platform
+- Problem in the original: the editor "Construction" (`amiga/source/constr.s`) is a separate program and not ported.
+- Improvement idea: port it (desktop first) to build and change levels; maybe share levels.
+- Priority: (later)
+
+### 21. "Last brick" problem
+- Area: Ball/Physics, Difficulty
+- Problem in the original: the last few bricks can take very long when the ball repeats the same path.
+- Improvement idea: after N seconds without a brick hit, nudge the ball (small change of angle or position).
+- Dependency: related to items 2, 8 and 12.
+- Priority: (later)
+
+### 22. Power tower warning
+- Area: UI/Score
+- Problem in the original: the paddle explodes when the power tower is used up, without warning.
+- Improvement idea: the tower blinks and/or a sound plays when only a few bands are left.
+- Priority: (later)
+
+### 23. Continue after game over
+- Area: Difficulty, UI/Score
+- Problem in the original: game over always starts again at level 1.
+- Improvement idea: offer to continue at the level reached, with the score reset (like arcade machines).
+- Priority: (later)
+
+### 24. Save and resume (iOS)
+- Area: Platform
+- Problem in the ports: if iOS ends the app in the background, the running game is lost.
+- Improvement idea: save the game state when the app is left and offer to resume at the next start.
+- Priority: (later)
+
+### 25. Haptics (iOS)
+- Area: Platform, Audio
+- Improvement idea: a light vibration on paddle and brick hits (and a stronger one for the explosion); can be switched off.
+- Priority: (later)
+
+### 26. Game controller support
+- Area: Platform, Paddle/Control
+- Improvement idea: Xbox / PlayStation / MFi controllers (GameController framework on iOS/macOS, gilrs or similar on the desktop), in the spirit of the Amiga joystick.
+- Priority: (later)
+
+### 27. Game Center leaderboard
+- Area: UI/Score, Platform
+- Improvement idea: a global hall of fame in addition to the local one.
+- Priority: (later)
+
+### 28. Touch settings: paddle sensitivity, left-hand mode
+- Area: Platform, Paddle/Control
+- Improvement idea: adjustable paddle speed for the finger (`paddleGain`), and the touch pad on the left side for left-handed players.
+- Priority: (later)
+
+### 29. Use the black side margins (iPhone)
+- Area: UI/Score, Platform
+- Problem in the ports: on a wide phone screen the margins beside the picture are mostly empty.
+- Improvement idea: show the current bonus or a bonus legend there.
+- Dependency: item 7 (distinct bonus sprites).
+- Priority: (later)
+
+### 30. Optional CRT look
+- Area: Intro/Presentation
+- Improvement idea: scanlines / slight blur as an option, for the feel of a 1986 monitor.
+- Demo (2026-11-26, René: thumbs up, keep for later; the demo code was removed again): a page with the HTML game and a WebGL CRT shader on top (scanlines with a Gaussian beam per source line, RGB grille, glow, curvature, vignette; sliders and presets). Cost: GPU well under 1 % at 3 Mpx / 50 Hz, CPU about 0.05 ms per frame. The native apps draw on the CPU (softbuffer on the desktop, a CGImage in a CALayer on iOS), so there it needs a GPU path (wgpu / Metal); per pixel on the CPU it would cost one to two cores.
+- Priority: (later)
+
+### 31. Music in the menu
+- Area: Audio
+- Problem in the ports: the original plays the intro 2 songs in the menu; not ported yet (open item in `TODO.md`, faithful port).
+- Improvement idea: port it; optionally also music during the game (the original has none).
+- Priority: (later)
+
+### 32. Remove the reverse paddle bonus
+- Area: Power-ups, Paddle/Control
+- Problem in the original: bonus 17 reverses the paddle movement (the mouse works the wrong way round) when MousX is odd at the catch; with the other half of the coin flip it gives a second, mirrored paddle (`BONUS_STATUS.md`).
+- Improvement idea: remove the reverse effect. Decide what bonus 17 does instead: always the second paddle, or a new bonus (e.g. item 11, multi-ball).
+- Dependency: items 7 and 11.
+- Priority: (later)
+
+### 33. No black line between adjacent bricks
+- Area: Bricks/Levels, Intro/Presentation
+- Problem in the original: neighbouring bricks are separated by a black vertical line, so a row looks like single tiles instead of a wall.
+- Improvement idea: draw the bricks without the gap (change the brick graphics, or draw them overlapping by one pixel).
+- Analysis: (todo) check whether the line is part of the brick tiles (Back sheet, `DrawBlock`) or the background between the 16 px cells.
+- Priority: (later)
+
+### 34. Shadow for the life icons
+- Area: UI/Score, Intro/Presentation
+- Problem in the original: the small paddles showing the remaining lives (`MakeLives`, bottom right of the playfield) have no shadow, unlike the paddle and the bricks.
+- Improvement idea: add the same half-bright shadow as the paddle (EHB plane, offset down/right).
+- Priority: (later)
+
+### 35. Shadow for "GAME PAUSED"
+- Area: UI/Score, Intro/Presentation
+- Problem in the original: the pause text (colour 31, `Printtext`) has no shadow and can be hard to read on the background picture.
+- Improvement idea: draw a shadow (half-bright or black, 1 px down/right) under the text.
+- Priority: (later)
+
+### 36. Check the ball / brick collision
+- Area: Ball/Physics
+- Problem in the original: some brick hits and reflections look "unnatural".
+- Analysis so far (`ball_physics.md`, "Known flaws"): only two probe points per frame and probe 2 is skipped when probe 1 hits (corner hits, tunnelling at dy=4); x advances even when probe 1 hit; a destroyed brick adds one extra y step; random +-1 pushes after a hit; columns 11-12 alias into the next row; coarse x steps (2 px per unit).
+- Improvement idea: collect concrete cases (screenshots / seeds + frames in the headless HTML), then a new collision model: sweep the ball path, find the first brick edge hit, reflect on that edge (corner = both), no random pushes.
+- Dependency: items 2, 8, 12, 21.
+- Priority: (later)
+
+### 37. Show the bonus type in the bonus brick
+- Area: Power-ups, Bricks/Levels
+- Problem in the original: all bonus bricks (types 9..17) look the same (Back brick 9 with a small cycling bar), so the player can't aim for a wanted bonus or avoid an unwanted one.
+- Improvement idea: mark the type on the brick, e.g. a small symbol or letter, or a colour per type for the bar; the same symbol as the falling bonus (item 7).
+- Analysis: `DrawBlock` draws every type > 8 as brick 9; the bar is colour 31 (copper colour cycling).
+- Dependency: item 7.
+- Priority: (later)
+
+### 38. Animate the bonus bricks
+- Area: Power-ups, Bricks/Levels, Intro/Presentation
+- Problem in the original: bonus bricks are static (only the small bar in colour 31 cycles with the copper colours), so they barely stand out from the normal bricks.
+- Improvement idea: animate them somehow, e.g. a slow shimmer or glint running over the brick, a pulsing symbol, or a few frames of a turning sign.
+- Dependency: items 7 and 37 (the animation could show the bonus type).
+- Priority: (later)
+
+### 39. Row clear: animate the breaking row, with a sound
+- Area: Power-ups, Bricks/Levels, Audio
+- Problem in the original: hitting a row-clear brick (type 14, not a falling bonus) removes the whole row at once (all bricks except indestructible type 8, +10 points each); no animation, only the normal brick sound.
+- Improvement idea: the row breaks slowly, brick by brick from the hit brick outwards (crack, crumble, fall), with a matching breaking sound (a rumble, or a sequence of brick sounds).
+- Analysis: `checkBlock2` / `CheckBlock2` of game.s (type 14 clears `ZSpeicher` row `row*11`); the brick hit animation frames (`DrawFlash`) could be reused.
 - Priority: (later)
 
 ## Open questions
