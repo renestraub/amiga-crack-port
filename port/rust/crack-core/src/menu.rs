@@ -12,8 +12,11 @@ const MENU: [&str; 7] = ["much", "much1", "much2", "much3", "much4", "much5", "s
 const BANDS: [(f64, f64); 6] = [(36.0, 54.0), (54.0, 64.0), (64.0, 80.0), (80.0, 108.0), (108.0, 148.0), (148.0, 212.0)]; // copper bands of much..much5
 /// Title bar ("CRACK CRACK CRACK"), rows 0..30: a left click starts the coconut game (test, not in the original).
 pub const TITLE_H: f64 = 30.0;
-/// MenuCnt limit of the HTML page: 30 s (the original: 4800 frames = 96 s).
-pub const IDLE_FRAMES: u32 = 1500;
+/// Name entry test area (ground, bottom right): x >= HITEST_X, y >= HITEST_Y (HTML `inHiTest`).
+pub const HITEST_X: f64 = 272.0;
+pub const HITEST_Y: f64 = 212.0;
+/// MenuCnt limit: 4800 frames = 96 s, as in the original.
+pub const IDLE_FRAMES: u32 = 4800;
 
 /// What the menu returns (HTML: `{menu:'ONE'|...}`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -25,6 +28,8 @@ pub enum Choice {
     Hisc,
     Coconut,
     Demo,
+    /// Test area at the bottom right (not in the original): new high score entry with the score of list entry 99.
+    HiTest,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -169,6 +174,10 @@ impl Menu {
         self.menu_cnt = 0;
         if b == Button::Left && (0.0..W as f64).contains(&x) && (0.0..TITLE_H).contains(&y) {
             self.report(Choice::Coconut, false);
+            return;
+        }
+        if b == Button::Left && (HITEST_X..W as f64).contains(&x) && (HITEST_Y..H as f64).contains(&y) {
+            self.report(Choice::HiTest, false);
             return;
         }
         self.pick(x, y);

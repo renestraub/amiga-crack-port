@@ -112,6 +112,33 @@ fn demo_makes_sound_through_the_mixer() {
 }
 
 /// Pause as the iOS auto-pause uses it: Space sets it (also while the level still fades in: it sticks), the picture
+/// The menu's test area (bottom right) opens the new-high-score entry: crack_name_entry tells a touch front end to
+/// show its keyboard until the name is finished.
+#[test]
+fn menu_test_area_name_entry() {
+    let f = crack_new(1, CRACK_START_MENU, std::ptr::null());
+    crack_set_viewport(f, 844.0, 390.0);
+    crack_step(f);
+    assert!(!crack_name_entry(f));
+    let l = crack_layout(f);
+    crack_pointer(f, l.x + 300.0 * l.scale, l.y + 240.0 * l.scale);
+    crack_button(f, CRACK_BUTTON_LEFT, true);
+    crack_button(f, CRACK_BUTTON_LEFT, false);
+    let mut n = 0;
+    while !crack_name_entry(f) && n < 800 {
+        crack_step(f);
+        n += 1;
+    }
+    assert!(crack_name_entry(f) && crack_screen(f) == CRACK_SCREEN_HISCORE); // only after Herby walked in
+    for c in "ABC".chars() {
+        tap_key(f, c as u32);
+    }
+    tap_key(f, CRACK_KEY_ENTER);
+    crack_step(f);
+    assert!(!crack_name_entry(f));
+    crack_free(f);
+}
+
 /// stays frozen, a tap resumes. The demo is never paused.
 #[test]
 fn pause_sticks_and_a_tap_resumes() {

@@ -266,6 +266,12 @@ pub extern "C" fn crack_paused(f: *mut CrackFlow) -> bool {
     flow(f).is_some_and(|fl| fl.game_paused())
 }
 
+/// Read-only: new high score, Herby stands in front of the list and the name can be typed (for a soft keyboard).
+#[no_mangle]
+pub extern "C" fn crack_name_entry(f: *mut CrackFlow) -> bool {
+    flow(f).is_some_and(|fl| fl.name_entry())
+}
+
 /// Touch start (viewport units): decides whether the following drags scroll the hall of fame (only when the touch
 /// starts on the list, plus a margin).
 #[no_mangle]

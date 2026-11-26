@@ -18,7 +18,6 @@ final class GameView: UIView {
     private let pauseButton = GameView.overlayButton("pause.fill", label: "Pause") // Space in the game
 
     private let nameField = NameField() // hidden: brings up the soft keyboard for the hall of fame name entry
-    private var sawGame = false // a game ran since the last menu / hall of fame: the next hall of fame is a name entry
     private var nameEntry = false // the hall of fame shown now is a new-high-score name entry
     private var pauseShowsPlay = false
     private var picker: StagePicker?
@@ -302,24 +301,21 @@ final class GameView: UIView {
                                                        withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold))
             pauseButton.accessibilityLabel = paused ? "Resume" : "Pause"
         }
-        updateNameEntry(screen: screen, game: game)
+        updateNameEntry()
     }
 
     // MARK: name entry (soft keyboard)
-    // The flow shows the hall of fame after a game only when the score makes the list (DoHiScore), so "a game ran,
-    // now the hall of fame" is the name entry. Then a hidden text field takes the keyboard; its characters go to the
-    // core as ordinary key presses (the same path as a hardware keyboard). Return = Enter ends the name; the keyboard
-    // goes when the hall of fame is left. A tap on the picture brings it back if it was dismissed.
-    private func updateNameEntry(screen: UInt32, game: Bool) {
-        if game { sawGame = true }
-        if screen == UInt32(CRACK_SCREEN_HISCORE) {
-            if sawGame {
-                sawGame = false
+    // While the core waits for a new-high-score name (crack_name_entry: Herby stands in front of the list; after a
+    // game or from the menu's test area) a hidden text field takes the keyboard; its characters go to the core as
+    // ordinary key presses (the same path as a hardware keyboard). Return = Enter ends the name and the keyboard goes.
+    // A tap on the picture brings it back if it was dismissed.
+    private func updateNameEntry() {
+        if crack_name_entry(flow) {
+            if !nameEntry {
                 nameEntry = true
                 nameField.becomeFirstResponder()
             }
-        } else if screen != UInt32(CRACK_SCREEN_LOADING) {
-            if screen == UInt32(CRACK_SCREEN_MENU) { sawGame = false }
+        } else {
             endNameEntry()
         }
     }
@@ -652,6 +648,15 @@ private final class NameField: UITextField, UITextFieldDelegate {
     }
 
     override func deleteBackward() { onText?(UInt32(CRACK_KEY_BACKSPACE)) }
+
+    // The iOS keyboard types through the text field's own editor, which does not call insertText above (that only
+    // catches direct calls); the typed characters arrive here. The field itself stays empty.
+    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        for u in string.unicodeScalars {
+            if u.value >= 0x20 { onText?(u.value) }
+        }
+        return false
+    }
 
     // Return: a UITextField reports it here, not through insertText
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {

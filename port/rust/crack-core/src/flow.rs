@@ -226,6 +226,10 @@ impl Flow {
             Screen::Load(..) => ScreenKind::Loading,
         }
     }
+    /// New high score: Herby stands in front of the list and the name can be typed (touch front end: soft keyboard).
+    pub fn name_entry(&self) -> bool {
+        matches!(&self.screen, Screen::Hiscore(h) if h.entering_name())
+    }
     /// Touch front end: set the menu's stage letter (A..O); ignored when the menu is not shown.
     pub fn set_menu_stage(&mut self, letter: char) {
         if let Screen::Menu(m) = &mut self.screen {
@@ -371,6 +375,11 @@ impl Flow {
                         Choice::Hisc if r.idle => Next::Hiscore(hiscore::Mode::Attract), // idle: closed again after 15 s
                         Choice::Hisc => Next::Hiscore(hiscore::Mode::Browse),
                         Choice::Coconut => Next::Coconut, // C: the coconut game on its own (not in the original)
+                        Choice::HiTest => {
+                            // test area: the score of entry 99, the lowest that makes the list -> name entry
+                            let list = self.stored.as_deref().unwrap_or(Hiscore::default_list(&self.hi_assets));
+                            Next::Hiscore(hiscore::Mode::NewScore(list[98].1 * 10))
+                        }
                         Choice::Edit => Next::Menu,       // not ported
                     });
                 }
