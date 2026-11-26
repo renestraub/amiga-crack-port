@@ -47,6 +47,7 @@ pub enum Snd {
     Fanfare,
     Shot,
     Score,
+    Plopp,
 }
 
 /// Sound effect request, like `SoundOn*` of game.s: Paula channel 0..3 (0,3 left, 1,2 right), cut after `frames` 50 Hz frames (0 = play to the end).
@@ -57,6 +58,8 @@ pub struct SoundEvent {
     pub chan: usize,
     pub offset: usize, // start offset in sample bytes
     pub gain: f32,
+    /// Paula period of a one-shot effect (the sample rate stands for period 180).
+    pub period: u32,
     /// Looping sound with this Paula period (a further event on the channel changes it, Some(0) stops it).
     pub looped: Option<u32>,
 }
@@ -75,6 +78,8 @@ pub enum Key {
     NextLevel,
     PrevLevel,
     Quit,
+    /// Debug: open the enemy hole now (HTML key K).
+    Enemy,
 }
 
 #[derive(Clone, Debug)]
@@ -143,6 +148,18 @@ fn s8(v: i32) -> i32 {
 }
 fn neg8(v: i32) -> bool {
     v & 128 != 0
+}
+
+/// Enemy sprite fspr2: vstart, hstart, type, path offset, frame list index (PShap), Shapi, ShapCNT.
+#[derive(Clone, Copy)]
+struct Enemy {
+    v: i32,
+    h: i32,
+    t: usize,
+    path: usize,
+    ps: usize,
+    shapi: bool,
+    scnt: i32,
 }
 
 pub struct Game {
@@ -239,6 +256,16 @@ pub struct Game {
     shot_v: i32,
     shot_e: i32,
     shot_h: i32,
+    // enemies (DoLoch / MoveF2Spr): Away, LochCnt, LochDir, last hole frame drawn into the border (-1 = none),
+    // fspr2, f2cnt, oldshap, frame in the sprite data (type, frame) = enData of the HTML
+    away: bool,
+    loch_cnt: i32,
+    loch_dir: i32,
+    hole_frame: i32,
+    en: Option<Enemy>,
+    f2cnt: usize,
+    old_shap: i32,
+    en_data: Option<(usize, usize)>,
     // state
     phase: Phase,
     game_paused: bool,
@@ -384,6 +411,14 @@ impl Game {
             shot_v: 0,
             shot_e: 0,
             shot_h: 0,
+            away: false,
+            loch_cnt: 0,
+            loch_dir: 0,
+            hole_frame: -1,
+            en: None,
+            f2cnt: 0,
+            old_shap: -1,
+            en_data: None,
             phase: Phase::Play,
             game_paused: false,
             cheat: opt.cheat && !opt.demo,
@@ -531,6 +566,11 @@ impl Game {
     pub fn key(&mut self, k: Key) {
         match k {
             Key::Quit => self.quit_game(),
+            Key::Enemy => {
+                if !self.away && self.loch_dir == 0 {
+                    self.loch_dir = 1;
+                }
+            }
             Key::Pause => self.game_paused = !self.game_paused,
             Key::LoseLife => self.die(),
             Key::Enlarge => self.ext = 1,
@@ -570,7 +610,12 @@ impl Game {
     }
     fn sfx(&mut self, snd: Snd, frames: u32, chan: usize) {
         if self.sound_on {
-            self.snd.push(SoundEvent { snd, frames, chan, offset: 0, gain: 1.0, looped: None });
+            self.snd.push(SoundEvent { snd, frames, chan, offset: 0, gain: 1.0, period: 180, looped: None });
+        }
+    }
+    fn sfx_period(&mut self, snd: Snd, frames: u32, chan: usize, period: u32) {
+        if self.sound_on {
+            self.snd.push(SoundEvent { snd, frames, chan, offset: 0, gain: 1.0, period, looped: None });
         }
     }
     fn sound_level_end(&mut self) {
@@ -579,7 +624,7 @@ impl Game {
             return;
         }
         for (chan, offset) in [(0usize, 2000usize), (1, 0), (2, 0), (3, 2000)] {
-            self.snd.push(SoundEvent { snd: Snd::Fanfare, frames: 0, chan, offset, gain: 0.5, looped: None });
+            self.snd.push(SoundEvent { snd: Snd::Fanfare, frames: 0, chan, offset, gain: 0.5, period: 180, looped: None });
         }
     }
     fn rv(&self, v: f64) -> f64 {
@@ -744,7 +789,7 @@ impl Game {
     fn score_sound(&mut self, period: u32) {
         if self.sound_on || period == 0 {
             for (chan, offset) in [(0, 0), (1, 500)] {
-                self.snd.push(SoundEvent { snd: Snd::Score, frames: 0, chan, offset, gain: 0.5, looped: Some(period) });
+                self.snd.push(SoundEvent { snd: Snd::Score, frames: 0, chan, offset, gain: 0.5, period: 180, looped: Some(period) });
             }
         }
     }
@@ -806,6 +851,7 @@ impl Game {
 
     fn restart(&mut self) {
         self.quitting = false;
+        self.hole_frame = -1;
         self.finished = false;
         self.by_lives = false;
         self.stc = 0;
@@ -986,6 +1032,8 @@ impl Game {
 
     // ---------------------------------------------------------------- ball start / wait
     fn start_ready(&mut self) {
+        self.away = false; // WaitStart: ClearSpr, clr Away
+        self.en = None;
         self.demo_rnd = self.rnd() & 63; // demoRnd: the demo launches the ball after 0..63 frames
         self.twoschl = false;
         self.revers = false;
@@ -1463,6 +1511,7 @@ impl Game {
         self.fh = 0;
         self.fv = 0;
         self.shot_v = 0;
+        self.en = None; // Explosion: clr.l fspr2 (Away stays set until WaitStart)
         self.clear_bonus();
         self.ext = 0;
         self.power = 0;
@@ -1514,8 +1563,14 @@ impl Game {
                             self.ready_step();
                             self.compose();
                         } else {
+                            let hit_e = self.enemy_hit(); // CheckColl reads the collision of the frame just shown
                             self.ball_step();
+                            if hit_e && self.en.is_some() && self.phase == Phase::Play {
+                                self.check_coll();
+                            }
                             self.move_fspr();
+                            self.move_f2spr();
+                            self.do_loch();
                             self.drops();
                             self.power_step();
                         }
@@ -1841,6 +1896,163 @@ impl Game {
             }
         }
     }
+    // ---------------------------------------------------------------- enemies (DoLoch / DrawLoch / MoveF2Spr / CheckColl, see game_demo.html)
+    fn do_loch(&mut self) {
+        if !self.away && self.loch_dir == 0 && (self.rnd() & 0x7f) == 4 && (self.rnd() & 3) == 0 {
+            self.loch_dir = 1;
+        }
+        if self.loch_cnt == 10 {
+            let a = self.a.clone();
+            let k = (self.rnd() & 15) as usize;
+            let ti = a.enemy.kinds[k][(self.rnd() & 7) as usize];
+            let t = &a.enemy.types[ti];
+            self.init[21] = t.c1; // fsprcol: also picture colours 21/22 until the next level
+            self.init[22] = t.c2;
+            self.en = Some(Enemy { v: t.y, h: t.x, t: ti, path: a.enemy.paths[k], ps: 0, shapi: true, scnt: 0 });
+            self.away = true;
+            self.f2cnt = 0;
+        }
+        if self.loch_dir != 0 {
+            // DrawLoch
+            self.loch_cnt += self.loch_dir;
+            if self.loch_cnt == 10 {
+                self.loch_dir = -1;
+            }
+            if self.loch_cnt == 0 {
+                self.loch_dir = 0;
+            }
+            self.hole_frame = self.loch_cnt;
+        }
+    }
+    fn move_f2spr(&mut self) {
+        let a = self.a.clone();
+        let Some(mut e) = self.en else { return };
+        if e.v == 0 {
+            return;
+        }
+        self.f2cnt += 2;
+        if e.v >= 240 {
+            self.en = None;
+            self.f2cnt = 4;
+            self.away = false;
+            return;
+        }
+        let b = |i: usize| a.bahn[e.path + self.f2cnt + i] as i32;
+        e.v = (e.v + b(3) - b(1)) & 255;
+        let mut h = (e.h + b(2) - b(0)) & 255;
+        if h <= 75 {
+            h = 76;
+        }
+        if h >= 162 {
+            h = 161;
+        }
+        e.h = h;
+        let t = &a.enemy.types[e.t];
+        let mut next = e.shapi;
+        if !next {
+            e.scnt = (e.scnt + 1) & 0xffff;
+            next = e.scnt == (t.speed & 0xffff);
+        }
+        if next {
+            e.scnt = 0;
+            e.shapi = false;
+            e.ps += 1;
+            if e.ps >= t.frames.len() {
+                e.ps = 0;
+            }
+            let key = (e.t * 64 + e.ps) as i32;
+            if key != self.old_shap {
+                self.en_data = Some((e.t, e.ps));
+                self.old_shap = key;
+            }
+        }
+        self.en = Some(e);
+        if e.v > t.ytest1 && e.v <= t.ytest2 {
+            // over the paddle line: MousX, then MousX2 (= MousX without the second paddle)
+            let on = |p: i32| e.h > p && e.h <= p + TAB2[self.size];
+            let p1 = (((self.mous_x & 255) >> 1) + 74) & 255;
+            let p2 = (((self.pad2(self.mous_x) & 255) >> 1) + 74) & 255;
+            if on(p1) || (self.twoschl && on(p2)) {
+                self.power_soll += 30;
+                self.en = None;
+                self.away = false;
+                self.sfx_period(Snd::Plopp, 8, 2, 120); // SoundOn6
+                self.clear_bonus();
+            }
+        }
+    }
+    /// Colour 1..3 of the enemy sprite at screen pixel (x, y), 0 = none.
+    fn enemy_pix(&self, x: i32, y: i32) -> i32 {
+        let (Some(e), Some((dt, df))) = (self.en, self.en_data) else { return 0 };
+        if e.v == 0 {
+            return 0;
+        }
+        let (r, c) = (y - (e.v - 44), x - (2 * e.h - 129));
+        let rows = &self.a.enemy.types[dt].frames[df];
+        if r < 0 || r as usize >= self.a.enemy.types[e.t].height || !(0..16).contains(&c) || r as usize >= rows.len() {
+            return 0;
+        }
+        let row = rows[r as usize];
+        ((row[0] >> (15 - c)) & 1) | (((row[1] >> (15 - c)) & 1) << 1)
+    }
+    /// CLXDAT bit 9: a ball pixel on an enemy pixel (inside the display window).
+    fn enemy_hit(&self) -> bool {
+        if !matches!(self.en, Some(e) if e.v != 0) {
+            return false;
+        }
+        let balls: &[(i32, i32)] = if self.twoball { &[(self.bx, self.by), (self.b2x, self.b2y)] } else { &[(self.bx, self.by)] };
+        for &(x0, y0) in balls {
+            let (sx, sy) = (2 * x0 - 129, y0 - 44);
+            for (r, b) in BALL.iter().enumerate() {
+                for x in 0..16 {
+                    if ((b[0] | b[1]) >> (15 - x)) & 1 == 0 {
+                        continue;
+                    }
+                    let (px, py) = (sx + x, sy + r as i32);
+                    if (0..320).contains(&px) && (0..200).contains(&py) && self.enemy_pix(px, py) != 0 {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+    /// Zitter (both balls get dx,dy from shake_table[Rnd&7]), SoundOn4, enemy gone.
+    fn check_coll(&mut self) {
+        let s = SHAKE[(self.rnd() & 7) as usize];
+        self.bdx = s[0];
+        self.bdy = s[1];
+        let s = SHAKE[(self.rnd() & 7) as usize];
+        self.b2dx = s[0];
+        self.b2dy = s[1];
+        self.sfx(Snd::Plopp, 15, 2);
+        self.en = None;
+        self.away = false;
+    }
+    fn draw_enemy(&mut self) {
+        let (Some(e), Some((dt, df))) = (self.en, self.en_data) else { return };
+        if e.v == 0 {
+            return;
+        }
+        let a = self.a.clone();
+        let h = a.enemy.types[e.t].height;
+        let rows: Vec<(i32, i32)> = a.enemy.types[dt].frames[df].iter().take(h).map(|p| (p[0], p[1])).collect();
+        self.draw_sprite16(2 * e.h - 129, e.v - 44, &rows, 20);
+    }
+    fn draw_hole(&mut self) {
+        if self.hole_frame < 0 {
+            return;
+        }
+        let a = self.a.clone();
+        let f = &a.enemy.hole[self.hole_frame as usize];
+        for r in 0..7 {
+            for c in 0..48 {
+                let i = r * W + 96 + c;
+                self.idx[i] = (self.idx[i] & 32) | f[r * 48 + c];
+            }
+        }
+    }
+
     fn draw_ball_at(&mut self, x: i32, y: i32) {
         let rows: Vec<(i32, i32)> = BALL.iter().map(|b| (b[0], b[1])).collect();
         self.draw_sprite16(2 * x - 129, y - 44, &rows, 16);
@@ -1865,6 +2077,7 @@ impl Game {
         }
         self.idx.copy_from_slice(&self.layer);
         self.draw_hud();
+        self.draw_hole();
         for r in 0..16 {
             for x in 208..216 {
                 self.idx[(175 + r) * W + x] &= 31;
@@ -1906,6 +2119,7 @@ impl Game {
                         }
                     }
                 }
+                self.draw_enemy(); // sprite priority: balls 0/1 over enemy 2 over shot 6 over bonus 7
                 self.draw_ball_at(self.bx, self.by);
                 if self.twoball {
                     self.draw_ball_at(self.b2x, self.b2y);

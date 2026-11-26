@@ -13,7 +13,8 @@ Local (Mac) version for the game, does both sides and the diff: `compare_game.py
     python3 port/rust/tools/compare_game.py 0:2200:3 --seed 1 --script catch-even           # same, even MousX at the catch (bonus 17 = second paddle)
 
 Result (2026-11-18, real Stage A, no test patch): 0 differing pixels until the game/demo ends (afterwards the headless
-example restarts by design). The page's own setInterval loop is switched off before `paused=true`.
+example restarts by design). With the enemies (2026-11-26): `0:12000:4 --seed 7 --script catch` (16 enemies, ball and
+paddle hits, two level changes) and `0:8000:4 --demo` with seeds 3 and 7: 0 differing pixels until the end. The page's own setInterval loop is switched off before `paused=true`.
 
 The older scripts below were written for the cloud session (paths `/mnt/user-data/...`, `/usr/bin/google-chrome`):
 

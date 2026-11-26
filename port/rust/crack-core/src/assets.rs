@@ -64,6 +64,7 @@ pub struct Wav {
 }
 
 pub struct Sounds {
+    pub plopp: Wav,      // SpritePlopp (enemy hit by the ball / touches the paddle)
     pub brick: Wav,      // BallStein
     pub wall: Wav,       // BallHolz
     pub paddle: Wav,     // BallStock
@@ -88,6 +89,33 @@ pub struct Assets {
     pub frame_index: Vec<u8>,       // 320x200, colour index (+32 = half bright)
     pub back_pics: Vec<u8>,         // 8 pictures of 208x194
     pub sounds: Sounds,
+    pub enemy: EnemyData,
+    pub bahn: &'static [u8], // Datas/Bahn: flight path points (x,y bytes)
+}
+
+/// One enemy type (sp1, sp2, sp8, sp3, sp6 of game.s): header words and the animation frames (`height` rows of sprite words A,B).
+#[derive(Deserialize)]
+pub struct EnemyType {
+    pub name: String,
+    pub ytest1: i32,
+    pub ytest2: i32,
+    pub height: usize,
+    pub c1: i32,
+    pub c2: i32,
+    pub x: i32,
+    pub y: i32,
+    pub speed: i32,
+    pub frames: Vec<Vec<[i32; 2]>>,
+}
+
+/// `game/data/enemy.json` (make_game.py): hole frames (11 x 48x7 colour indices), 16 path offsets into `bahn`,
+/// 16 lists of 8 type indices, the types.
+#[derive(Deserialize)]
+pub struct EnemyData {
+    pub hole: Vec<Vec<u8>>,
+    pub paths: Vec<usize>,
+    pub kinds: Vec<Vec<usize>>,
+    pub types: Vec<EnemyType>,
 }
 
 fn gray_png(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
@@ -351,6 +379,8 @@ impl Assets {
             ],
             frame_index,
             back_pics,
+            enemy: serde_json::from_slice(asset!("game/data/enemy.json")).expect("enemy"),
+            bahn: asset!("game/bin/Bahn.raw"),
             sounds: Sounds {
                 brick: wav(asset!("game/sound/BallStein.wav")),
                 wall: wav(asset!("game/sound/BallHolz.wav")),
@@ -359,6 +389,7 @@ impl Assets {
                 fanfare: wav(asset!("game/sound/Harve.wav")),
                 shot: wav(asset!("game/sound/Schuss.wav")),
                 score: wav(asset!("game/sound/ScoreSound.wav")),
+                plopp: wav(asset!("game/sound/SpritePlopp.wav")),
             },
         }
     }

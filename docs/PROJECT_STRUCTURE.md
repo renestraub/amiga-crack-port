@@ -131,7 +131,7 @@ of `Crack.adf` are in `converted/disk/Crack`. A second image, `Crack2.adf`, diff
 ### Images
 | Output | Made from | Tool | Used by the port |
 |---|---|---|---|
-| `converted/images/sprites/` | `amiga/source/game.s`, `amiga/source/Sprites.i` | `slice_sprites.py` | no, for viewing (the enemies are not ported yet) |
+| `converted/images/sprites/` | `amiga/source/game.s`, `amiga/source/Sprites.i` | `slice_sprites.py` | no, for viewing (the ports take the enemies from `port/assets/game/data/enemy.json`) |
 | `converted/data/frame_index.png`, `frame_data.json` | `converted/disk/Crack`, `amiga/source/game.s` | `render_game.py` | **yes** |
 | `converted/data/font.bin`, `menu_copper.json` | `converted/disk/Crack`, `amiga/source/game.s` | `render_menu.py` | **yes** |
 | `converted/data/hi_index.png`, `hiscore_data.jsonc` | `converted/disk/Crack`, `amiga/source/game.s` | `render_hiscore.py` | **yes** |
@@ -144,7 +144,7 @@ of `Crack.adf` are in `converted/disk/Crack`. A second image, `Crack2.adf`, diff
 | `converted/sound/effects/*.wav` (9 effects) | `amiga/data/Sound/SoundFX`, cut into samples (8 bit, 19705 Hz, `Harve` 20864 Hz) | no script kept; positions in `docs/game_analysis.md` |
 | `port/assets/intro2/sound/*.mp3` (music) | `converted/disk/Crack/Music.raw` | `make_intro2.py`, only when the music changes (`music.sha256`): `render_music.py` runs the original player in a 68000 emulator (machine68k), ffmpeg encodes. The WAVs in between go to `build/work/audio` |
 
-`NussFangen.wav` and `SpritePlopp.wav` are converted but not used yet.
+`NussFangen.wav` is converted but not used yet.
 
 ### `port/assets/`: the files of the apps
 Generated from `amiga/` and `converted/`, one generator per component. In git, so that the apps build without Python
@@ -207,7 +207,7 @@ packages and ffmpeg.
 | `game.s`: game | `game/game_demo.html` | `game.rs` |
 | `game.s`: hall of fame | `hiscore/index.html` | `hiscore.rs` |
 | `game.s`: coconut game (`CCNut`, `CCNInt`) | `coconut/index.html` | `coconut.rs` |
-| `game.s`: enemies (`DoLoch`) | not ported yet | not ported yet |
+| `game.s`: enemies (`DoLoch`) | `game/game_demo.html` | `game.rs` |
 | `constr.s` (level editor) | not ported | not ported |
 
 The HTML version was made first from the assembly source and is the reference; the Rust code follows it function by function.

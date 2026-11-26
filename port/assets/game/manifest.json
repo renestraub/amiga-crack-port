@@ -24,6 +24,8 @@
 ["backpics","url","game/img/BackPic1-8_index.png"],
 ["bonus","json","game/data/bonus.json"],
 ["hiscore_default","json","game/data/hiscore_default.json"],
+["enemy","json","game/data/enemy.json"],
+["bahn","bin","game/bin/Bahn.raw"],
 ["sound.BallStein","bin","game/sound/BallStein.wav"],
 ["sound.BallHolz","bin","game/sound/BallHolz.wav"],
 ["sound.BallStock","bin","game/sound/BallStock.wav"],
@@ -31,6 +33,7 @@
 ["sound.Harve","bin","game/sound/Harve.wav"],
 ["sound.Schuss","bin","game/sound/Schuss.wav"],
 ["sound.ScoreSound","bin","game/sound/ScoreSound.wav"],
+["sound.SpritePlopp","bin","game/sound/SpritePlopp.wav"],
 ["frame_data","json","game/data/frame_data.json"],
 ["frame_index","url","game/img/frame_index.png"]
 ]

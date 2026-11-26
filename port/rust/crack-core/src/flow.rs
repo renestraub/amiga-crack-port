@@ -596,6 +596,7 @@ impl Flow {
             FlowKey::Space => Key::Pause,
             FlowKey::Char(c) => match c.to_ascii_lowercase() {
                 'd' => Key::LoseLife,
+                'k' => Key::Enemy,
                 'e' => Key::Enlarge,
                 'n' => Key::Normal,
                 'r' => Key::Restart,

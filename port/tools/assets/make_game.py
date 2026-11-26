@@ -79,7 +79,51 @@ for l in gs[gi+1:gi+200]:
 bframes=[brows[1+15*k:1+15*k+13] for k in range(11)]; assert len(bframes[10])==13
 P.json('bonus',[[list(r) for r in fr] for fr in bframes])
 P.json('hiscore_default',load_jsonc(f'{root}/converted/data/hiscore_data.jsonc')['entries'])
-for n in ['BallStein','BallHolz','BallStock','StockZerfall','Harve','Schuss','ScoreSound']:   # SoundFX samples used by the ported events (8 bit unsigned WAV, 19705 Hz = period 180)
+# --- enemies (DoLoch / DrawLoch / MoveF2Spr of game.s), one player only (Battle: Sp5 and the bombs are not exported)
+# hole: DrawLoch blits 48x7 px (5 planes) from the Back sheet x=272, y=42+8*LochCnt (LochCnt 0..10) to the top border at x=96, y=0
+# (destination Screen1+13: the blitter ignores bit 0 of the address -> byte 12); frame 0 = the closed border
+hole=[[sum(px(p,42+8*k+r,272+c)<<p for p in range(5)) for r in range(7) for c in range(48)] for k in range(11)]
+# flight paths: Datas/Bahn (5120 bytes) is loaded to Bahn1, Bahn2..Bahn10 follow in memory (ds.b sizes of game.s); Bahnen_tabelle picks one of 16
+gtxt=[l.split(';')[0].rstrip() for l in gs]
+def labelled(name):   # lines of a label: the label line (rest after the colon) and the following lines up to the next label
+    i=next(n for n,l in enumerate(gtxt) if re.match(rf'{name}:',l)); out=[gtxt[i].split(':',1)[1]]
+    for l in gtxt[i+1:]:
+        if re.match(r'\w+:',l): break
+        out.append(l)
+    return [l.strip() for l in out if l.strip()]
+def ev(e): return int(eval(e.replace('$','0x')))
+boff={}; o=0
+for n in range(1,11):
+    boff[f'Bahn{n}']=o; o+=ev(labelled(f'Bahn{n}')[0].split('ds.b')[1])
+bahn=open(f'{root}/amiga/data/Datas/Bahn','rb').read(); assert len(bahn)==o==5120
+dcl=lambda name: [l.split('dc.l')[1].strip() for l in labelled(name) if l.startswith('dc.l')]
+paths=[boff[n] for n in dcl('Bahnen_tabelle')]; lists=dcl('Bahnen_tabelle2'); assert len(paths)==len(lists)==16
+# enemy types (sp1, sp2, sp3, sp6, sp8): ytest1, ytest2, yhoehe, colour 21, colour 22, hstart, vstart, Speed (-1 = no animation), then the frame list
+# frames: sprite words (A,B) per row, yhoehe rows copied to fspr2 (Sprites.i; Kugel is in game.s and is followed by dc.l 0 = an empty row)
+shapes={}; cur=None
+for l in open(f'{root}/amiga/source/Sprites.i',encoding='latin-1').read().split('\n')+labelled('Kugel')[:1]:
+    m=re.match(r'(\w+):',l)
+    if m: cur=m.group(1); shapes[cur]=[]; continue
+    m=re.match(r'\s*dc\.w\s+\$([0-9A-Fa-f]+),\$([0-9A-Fa-f]+)\s*$',l)
+    if m and cur: shapes[cur].append([int(m.group(1),16),int(m.group(2),16)])
+shapes['Kugel']=[[int(a,16),int(b,16)] for a,b in re.findall(r'\$([0-9A-Fa-f]+),\$([0-9A-Fa-f]+)',' '.join(l for l in labelled('Kugel') if l.startswith('dc.w')))]+[[0,0]]
+tnames=[]; kinds=[]
+for ln in lists:
+    row=[]
+    for sp in dcl(ln):
+        if sp not in tnames: tnames.append(sp)
+        row.append(tnames.index(sp))
+    kinds.append(row)
+types=[]
+for sp in tnames:
+    h=[ev(v) for v in labelled(sp)[0].split('dc.w')[1].split(',')]; assert len(h)==8
+    fr=[]
+    for f in dcl(sp)[:-1]:
+        assert len(shapes[f])>=h[2], (sp,f); fr.append(shapes[f][:h[2]])
+    types.append({'name':sp,'ytest1':h[0],'ytest2':h[1],'height':h[2],'c1':h[3],'c2':h[4],'x':h[5],'y':h[6],'speed':h[7],'frames':fr})
+P.json('enemy',{'hole':hole,'paths':paths,'kinds':kinds,'types':types})
+P.bin('bahn',bahn,'Bahn.raw')
+for n in ['BallStein','BallHolz','BallStock','StockZerfall','Harve','Schuss','ScoreSound','SpritePlopp']:   # SoundFX samples used by the ported events (8 bit unsigned WAV, 19705 Hz = period 180)
     P.bin('sound.'+n,open(f'{root}/converted/sound/effects/{n}.wav','rb').read(),f'{n}.wav','sound')
 P.json('frame_data',None,'frame_data.json',raw=open(f'{s}/frame_data.json').read())
 P.png('frame_index',open(f'{s}/frame_index.png','rb').read(),'frame_index.png')
