@@ -222,6 +222,11 @@ static void restore(int y0, int y1, int w0, int w1)
 static void clear6(int y0, int y1, int w0, int w1)
 {
     int nw = w1 - w0 + 1;
+#ifdef PROFILE   /* the emulator of the tests has no blitter: clear with the CPU there */
+    int y, w;
+    for (y = y0; y < y1; y++) for (w = w0; w <= w1; w++) ((cg_u16 *)(SCREEN + 5 * PLANE + y * 40))[w] = 0;
+    return;
+#endif
     bwait();
     REG(BLTCON0) = 0x0100; REG(BLTCON1) = 0; REG(BLTDMOD) = (cg_u16)(40 - 2 * nw);
     bptr(BLTDPTH, SCREEN + 5 * PLANE + y0 * 40 + w0 * 2);
@@ -332,21 +337,25 @@ static void shadow_all(void)
 
 static cg_u8 cell_r[176], cell_c[176];   /* row / column of a cell (no division) */
 
-/* one cell: draw it if it differs from what is on the screen; *rows gets the row bit if a brick came or went */
+/* one cell: draw it if it differs from what is on the screen; *rows gets the row bit if a brick went, bit 31 if a
+ * brick came (into an empty cell: the shadows have to be computed anew, see draw_bricks) */
 static void brick_cell(int i, cg_u32 *rows)
 {
     int tt = g.z[14 + i] & 31, fk = g.fkeep[i];
     if (tt > 8) tt = 9;
     if (tt == 0) fk = 0;
     if (tt == drawn_t[i] && fk == drawn_k[i]) return;
-    if ((tt != 0) != (drawn_t[i] != 0)) *rows |= 1u << cell_r[i];
+    if (tt == 0 && drawn_t[i] != 0) *rows |= 1u << cell_r[i];
+    else if (tt != 0 && drawn_t[i] == 0) *rows |= 0x80000000u;
     draw_cell(cell_r[i], cell_c[i], tt, fk);
     drawn_t[i] = (cg_u8)tt;
     drawn_k[i] = (cg_u8)fk;
 }
 
-/* bricks: all = level start (every cell, ShadowAll); else only the cells the core marked as changed (g.dirty),
- * then one Shadow pass per row where a brick came or went */
+/* bricks: all = level start (every cell, ShadowAll); else only the cells the core marked as changed (g.dirty).
+ * Bricks gone: one Shadow pass per row (as DrawBlock of game.s; tested equal to ShadowAll for removed bricks).
+ * Bricks come back (a restart or a new level with the same picture): a pass only adds shadow bits in filled cells
+ * and would keep the old ones, so ShadowAll. */
 static void draw_bricks(int all)
 {
     cg_u32 rows = 0;
@@ -357,7 +366,8 @@ static void draw_bricks(int all)
     } else {
         if (g.dirty_all) for (i = 0; i < 176; i++) brick_cell(i, &rows);
         else for (i = 0; i < g.dirty_n; i++) brick_cell(g.dirty[i], &rows);
-        if (rows) {
+        if (rows & 0x80000000u) shadow_all();
+        else if (rows) {
             bwait();
             for (r = 0; r < 16; r++) if (rows & (1u << r)) shadow_pass(r);
         }
@@ -390,7 +400,9 @@ static void paddle_blit(int x0, int ps, int shadow)
     cg_u8 *d = SCREEN + 179 * 40 + w0 * 2;
     if (nw > 4) nw = 4;
     amod = (cg_u16)(nw == 4 ? -2 : 6 - 2 * nw);
-    lwm = (cg_u16)(nw == 4 ? 0 : 0xffff);
+    /* nw == 4: the extra word is masked out. Narrower (clipped at x 208): mask the last word's rightmost s bits, which
+     * would be shifted beyond the clip edge; else the shifter carries them into the start of the next row */
+    lwm = (cg_u16)(nw == 4 ? 0 : (0xffff << s) & 0xffff);
     sz = (cg_u16)((8 << 6) | nw);
     for (p = 0; p < 5; p++, d += PLANE) {
         bwait();
@@ -593,7 +605,12 @@ int main(void)
 #ifdef PROFILE
     for (i = 0; i < PROFILE; i++) {   /* PROFILE frames, the paddle under the ball, launch at frame 10 */
         *(volatile cg_u32 *)0x100 = (cg_u32)i;   /* frame number for the profiler (cycles per frame) */
+        *(volatile cg_u32 *)0x108 = (cg_u32)&g;  /* the game state, for tests (brick grid) */
+#ifdef PROFILE_LOSE   /* from this frame on the paddle stays at the left edge: game over, restart (tests) */
+        cg_pointer(&g, (i < PROFILE_LOSE ? 2 * g.bx - 162 + 46 : 0) * CG_FIX);
+#else
         cg_pointer(&g, (2 * g.bx - 162 + 46) * CG_FIX);
+#endif
         cg_button(&g, i >= 10 && i < 12);
         cg_step(&g);
         g.nsnd = 0;

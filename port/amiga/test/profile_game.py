@@ -17,7 +17,7 @@ def run(cmd):
     subprocess.run(cmd, check=True, cwd=ROOT)
 
 
-def build(frames, opt):
+def build(frames, opt, lose=0):
     """non-static copies (every function gets a symbol) built with -DPROFILE; returns the symbol table"""
     os.makedirs(W, exist_ok=True)
     objs = []
@@ -29,7 +29,7 @@ def build(frames, opt):
         base = f'{W}/{os.path.basename(src)[:-2]}'
         txt = re.sub(r'^static ((const )?[A-Za-z0-9_ ]+\*? *[a-z0-9_]+\()', r'\1', open(f'{ROOT}/{src}').read(), flags=re.M)
         open(f'{base}.c', 'w').write(txt)
-        run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', f'-O={opt}', f'-DPROFILE={frames}', '-Iport/core',
+        run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', f'-O={opt}', f'-DPROFILE={frames}', *([f'-DPROFILE_LOSE={lose}'] if lose else []), '-Iport/core',
              '-Iport/amiga/game', f'{base}.c', f'-o={base}.s'])
         run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
         objs.insert(1, f'{base}.o')
@@ -43,10 +43,11 @@ def main():
     a.add_argument('--frames', type=int, default=1500)
     a.add_argument('--opt', default='1')
     a.add_argument('--top', type=int, default=20)
+    a.add_argument('--lose', type=int, default=0, help='from this frame on the paddle stays left (game over, restart)')
     a.add_argument('--slow', type=int, nargs='?', const=141800, default=0,
                    help='frames over this many cycles (default one PAL frame): count, game phases, hot functions')
     o = a.parse_args()
-    syms = build(o.frames, o.opt)
+    syms = build(o.frames, o.opt, o.lose)
     addrs = [x for x, _ in syms]
     mc = m.Machine(m.CPUType.M68000, 16384)   # 16 MB: the custom chip and CIA addresses are plain memory here
     mem, cpu, R = mc.mem, mc.cpu, m.Register
