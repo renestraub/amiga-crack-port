@@ -516,6 +516,28 @@ impl Game {
             twoschl: self.twoschl,
         }
     }
+    /// One line of game state for the comparison with the C core (port/core/test): ball, paddle, score, power,
+    /// bonus, laser, enemy, counters and checksums of the brick grid, flash lists and power tower colours.
+    #[doc(hidden)]
+    pub fn trace(&self) -> String {
+        fn ck<T: Copy + Into<i64>>(v: &[T]) -> u32 {
+            v.iter().enumerate().fold(0u32, |s, (i, &x)| s.wrapping_add((i as u32 + 1).wrapping_mul(x.into() as u32)))
+        }
+        let (eo, ev, eh, et, eps) = match self.en {
+            Some(e) => (1, e.v, e.h, e.t as i32, e.ps as i32),
+            None => (0, 0, 0, 0, 0),
+        };
+        format!(
+            "f{} ph{} b{},{},{},{} b2{},{},{},{},{} m{} sz{} ext{} dr{} sc{} li{} pw{}/{} sd{:08x} k{} fa{},{},{},{} sh{} \
+             en{},{},{},{},{} aw{} lo{},{} hf{} lc{} cc{},{} z{:08x} fl{:08x},{:08x} pc{:08x} pl{},{},{} fn{} ex{} rp{} sl{}",
+            self.frame, self.phase as i32, self.bx, self.by, self.bdx, self.bdy, self.twoball as i32, self.b2x, self.b2y,
+            self.b2dx, self.b2dy, self.mous_x, self.size, self.ext, self.door as i32, self.score, self.lives, self.power,
+            self.power_soll, self.seed, self.kept as i32, self.fall as i32, self.fh, self.fv, self.bonus_type, self.shot_v,
+            eo, ev, eh, et, eps, self.away as i32, self.loch_cnt, self.loch_dir, self.hole_frame, self.lcnt, self.c1cnt,
+            self.c2cnt, ck(&self.z[..190]), ck(&self.fl), ck(&self.fkeep), ck(&self.pw_col), self.place, self.points,
+            self.hi_score, self.fade_n, self.exp_k, self.rp_k, self.slide_x
+        )
+    }
     pub fn is_demo(&self) -> bool {
         self.demo
     }

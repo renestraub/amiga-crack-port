@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build port/assets/game/ (data, img, sound, stages) and common/bin/font.bin from converted/data/frame_data.json + frame_index.png (made by port/tools/convert/render_game.py, options: docs/PROJECT_STATE.md)."""
-import os, sys, json, re, io
+import os, sys, json, re, io, struct
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from assetlib import Assets, load_jsonc
 import numpy as np
@@ -122,6 +122,16 @@ for sp in tnames:
         assert len(shapes[f])>=h[2], (sp,f); fr.append(shapes[f][:h[2]])
     types.append({'name':sp,'ytest1':h[0],'ytest2':h[1],'height':h[2],'c1':h[3],'c2':h[4],'x':h[5],'y':h[6],'speed':h[7],'frames':fr})
 P.json('enemy',{'hole':hole,'paths':paths,'kinds':kinds,'types':types})
+# the same for the C core (port/core), big-endian 16-bit words: ntypes, 16 path offsets, 16 x 8 type bytes (kinds),
+# per type 10 words (ytest1, ytest2, height, c1, c2, x, y, speed, nframes, byte offset of its frames), then the frames
+# (per frame `height` rows of 2 words A, B)
+eb=bytearray(); eb+=struct.pack('>H',len(types)); eb+=b''.join(struct.pack('>H',p) for p in paths); eb+=bytes(v for r in kinds for v in r)
+fo=len(eb)+20*len(types); fdat=bytearray()
+for t in types:
+    eb+=struct.pack('>9hH',t['ytest1'],t['ytest2'],t['height'],t['c1'],t['c2'],t['x'],t['y'],t['speed'],len(t['frames']),fo+len(fdat))
+    fdat+=b''.join(struct.pack('>HH',a_,b_) for fr in t['frames'] for a_,b_ in fr)
+eb+=fdat
+P.bin('enemy_bin',bytes(eb),'enemy.bin')
 P.bin('bahn',bahn,'Bahn.raw')
 for n in ['BallStein','BallHolz','BallStock','StockZerfall','Harve','Schuss','ScoreSound','SpritePlopp']:   # SoundFX samples used by the ported events (8 bit unsigned WAV, 19705 Hz = period 180)
     P.bin('sound.'+n,open(f'{root}/converted/sound/effects/{n}.wav','rb').read(),f'{n}.wav','sound')

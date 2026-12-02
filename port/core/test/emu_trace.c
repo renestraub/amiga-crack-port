@@ -1,0 +1,127 @@
+/* The C core compiled twice: natively on the Mac (-DHOST) and with vbcc for the 68000 (run in the machine68k
+ * emulator by emu_compare.py). Both run the same scripted game and record NF state values per frame (32-bit words,
+ * big-endian in the file / in the 68000 memory); the records must be identical.
+ *
+ * Amiga side: the parameters are 32-bit words at PARAMS, written by emu_compare.py:
+ *   0..14 stage files A..O, 15 Bahn, 16 enemy.bin, 17 hiscore scores (100 words), 18 seed, 19 stage letter,
+ *   20 level, 21 frames, 22 script (0 follow, 1 wave, 2 catch), 23 output buffer (NF words per frame), 24 demo */
+#include "cg_game.h"
+
+#define NF 32
+#define PARAMS 0x70000
+
+typedef struct {
+    CgAssets a;
+    CgOptions o;
+    cg_s32 frames, script;
+    cg_s32 *out;
+} EmuRun;
+
+static CgGame g;
+
+static cg_u32 rot(cg_u32 s, cg_u32 v) { return ((s << 1) | (s >> 31)) ^ v; }   /* checksum without multiplication */
+
+static void emu_run(EmuRun *e)
+{
+    cg_s32 f;
+    int i;
+    cg_init(&g, &e->a, &e->o);
+    for (f = 0; f < e->frames; f++) {
+        static const cg_s32 OFF[5] = {0, 4, -4, 8, -8}, T2[6] = {19, 18, 17, 16, 15, 15};
+        cg_u32 zs = 0, ps = 0;
+        cg_s32 *r = e->out + f * NF;
+        if (!e->o.demo) {
+            cg_s32 gx, t;
+            if (e->script == 1) { t = (f * 2) % 360; gx = 40 + (t < 180 ? t : 360 - t); }
+            else if (e->script == 2 && g.fall && g.fh > 0 && (g.by < 150 || (g.fv > 190 && g.by < 195))) {
+                t = 2 * (g.fh - 74) - T2[g.size];
+                gx = (g.revers ? 148 - t : t) + 46;
+            } else gx = 2 * g.bx - 162 + 46 + OFF[(f / 250) % 5];
+            cg_pointer(&g, gx * CG_FIX);
+            if (f == 10 || (f >= 300 && f % 300 == 0)) cg_button(&g, 1);
+            if (f == 12 || (f >= 300 && f % 300 == 2)) cg_button(&g, 0);
+        }
+        cg_step(&g);
+        for (i = 0; i < 190; i++) zs = rot(zs, g.z[i]);
+        for (i = 0; i < 176; i++) zs = rot(zs, g.fl[i] ^ ((cg_u32)g.fkeep[i] << 8));
+        for (i = 0; i < 25; i++) ps = rot(ps, (cg_u32)g.pw_col[i]);
+        r[0] = (cg_s32)g.frame; r[1] = g.phase; r[2] = g.bx; r[3] = g.by; r[4] = g.bdx; r[5] = g.bdy; r[6] = g.mous_x;
+        r[7] = g.size; r[8] = g.score; r[9] = g.lives; r[10] = g.power; r[11] = g.power_soll; r[12] = (cg_s32)g.seed;
+        r[13] = g.kept; r[14] = g.fall; r[15] = g.fh; r[16] = g.fv; r[17] = g.shot_v; r[18] = g.en_on; r[19] = g.en.v;
+        r[20] = g.en.h; r[21] = g.loch_cnt; r[22] = g.hole_frame; r[23] = (cg_s32)zs; r[24] = (cg_s32)ps; r[25] = g.twoball;
+        r[26] = g.b2x; r[27] = g.b2y; r[28] = g.place; r[29] = g.points; r[30] = g.nsnd; r[31] = g.lcnt;
+        g.nsnd = 0;   /* sound events are compared in the Rust trace, not here */
+    }
+}
+
+#ifdef HOST
+/* emu_trace --seed N --frames N --script 0|1|2 [--stage X --level N --demo] --out file: records as big-endian words */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+static const cg_u8 *load(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    long n;
+    cg_u8 *p;
+    if (!f) { fprintf(stderr, "cannot open %s\n", path); exit(1); }
+    fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
+    p = malloc(n);
+    if (fread(p, 1, n, f) != (size_t)n) exit(1);
+    fclose(f);
+    return p;
+}
+int main(int argc, char **argv)
+{
+    static EmuRun e;
+    static cg_s32 hi[100];
+    const char *out = "emu_host.bin";
+    char path[256];
+    const cg_u8 *h;
+    FILE *fo;
+    int i;
+    e.o.stage = 'A'; e.o.level = 1; e.o.pic = 1; e.o.seed = 7; e.frames = 3000;
+    for (i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--seed")) e.o.seed = (cg_u32)strtoul(argv[++i], NULL, 10);
+        else if (!strcmp(argv[i], "--frames")) e.frames = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--script")) e.script = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--stage")) e.o.stage = argv[++i][0];
+        else if (!strcmp(argv[i], "--level")) e.o.level = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--demo")) e.o.demo = 1;
+        else if (!strcmp(argv[i], "--out")) out = argv[++i];
+        else { fprintf(stderr, "unknown argument %s\n", argv[i]); return 1; }
+    }
+    for (i = 0; i < 15; i++) { sprintf(path, "port/assets/game/stages/Stage_%c.raw", 'A' + i); e.a.stages[i] = load(path); }
+    e.a.bahn = load("port/assets/game/bin/Bahn.raw");
+    e.a.enemy = load("port/assets/game/bin/enemy.bin");
+    h = load("build/work/core/hiscore.bin");   /* 100 big-endian words, written by emu_compare.py */
+    for (i = 0; i < 100; i++) hi[i] = (cg_s32)(((cg_u32)h[4 * i] << 24) | (h[4 * i + 1] << 16) | (h[4 * i + 2] << 8) | h[4 * i + 3]);
+    e.a.hiscore = hi;
+    e.out = malloc((size_t)e.frames * NF * 4);
+    emu_run(&e);
+    fo = fopen(out, "wb");
+    for (i = 0; i < e.frames * NF; i++) {
+        cg_u32 v = (cg_u32)e.out[i];
+        cg_u8 b[4];
+        b[0] = (cg_u8)(v >> 24); b[1] = (cg_u8)(v >> 16); b[2] = (cg_u8)(v >> 8); b[3] = (cg_u8)v;
+        fwrite(b, 1, 4, fo);
+    }
+    fclose(fo);
+    return 0;
+}
+#else
+int main(void)
+{
+    static EmuRun e;
+    const cg_u32 *p = (const cg_u32 *)PARAMS;
+    int i;
+    for (i = 0; i < 15; i++) e.a.stages[i] = (const cg_u8 *)p[i];
+    e.a.bahn = (const cg_u8 *)p[15];
+    e.a.enemy = (const cg_u8 *)p[16];
+    e.a.hiscore = (const cg_s32 *)p[17];
+    e.o.seed = p[18]; e.o.stage = (char)p[19]; e.o.level = (cg_s32)p[20]; e.o.pic = 1; e.o.demo = (cg_u8)p[24];
+    e.frames = (cg_s32)p[21]; e.script = (cg_s32)p[22]; e.out = (cg_s32 *)p[23];
+    emu_run(&e);
+    return 0;
+}
+#endif

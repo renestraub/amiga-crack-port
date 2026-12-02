@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Build a bootable Amiga disk image (ADF, 880 KB) for the new Amiga version (port/amiga).
+
+Like the original Crack disk (amiga/source/boot_block.S): no file system, the bootblock loads the program
+from fixed blocks into reserved memory (AllocAbs) and jumps to it.
+
+    make_adf.py --program build/work/amiga/colours.bin --out build/amiga/colours.adf
+
+The program is a raw binary linked for LOADADR (vlink -brawbin1 -Ttext 0x12000). Plain Python; needs vasm
+(.tools/src/vasm/vasmm68k_mot or --vasm)."""
+import argparse, os, struct, subprocess, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+DISK_SIZE = 80 * 2 * 11 * 512            # DD floppy: 80 cylinders, 2 heads, 11 sectors of 512 bytes
+MEMLO, MEMSIZE = 0x11000, 0x6B000        # reserved like the original: $11000 .. $7C000 (512 KB chip RAM)
+LOADADR = 0x12000                        # the original game code also starts at $12000
+OFFSET = 2 * 512                         # program from block 2, right after the bootblock
+
+
+def boot_checksum(block):
+    """Bootblock checksum: sum of the 256 longs with end-around carry, stored inverted at offset 4."""
+    s = 0
+    for (v,) in struct.iter_unpack('>I', bytes(block)):
+        s += v
+        if s > 0xFFFFFFFF:
+            s = (s & 0xFFFFFFFF) + 1
+    return (~s) & 0xFFFFFFFF
+
+
+def bootblock(vasm, loadsize):
+    src = f'{ROOT}/port/amiga/boot/boot.s'
+    with tempfile.TemporaryDirectory() as t:
+        out = f'{t}/boot.bin'
+        defs = {'LOADADR': LOADADR, 'LOADSIZE': loadsize, 'OFFSET': OFFSET, 'MEMLO': MEMLO, 'MEMSIZE': MEMSIZE}
+        cmd = [vasm, '-quiet', '-m68000', '-Fbin', '-o', out, src] + [f'-D{k}={v}' for k, v in defs.items()]
+        subprocess.run(cmd, check=True)
+        code = open(out, 'rb').read()
+    assert len(code) <= 1024, f'bootblock too long: {len(code)} bytes'
+    block = bytearray(code.ljust(1024, b'\0'))
+    block[4:8] = b'\0\0\0\0'
+    block[4:8] = struct.pack('>I', boot_checksum(block))
+    return block
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    a.add_argument('--program', required=True, help='raw binary, linked for $12000')
+    a.add_argument('--out', required=True, help='ADF to write')
+    a.add_argument('--vasm', default=f'{ROOT}/.tools/src/vasm/vasmm68k_mot')
+    o = a.parse_args()
+    prog = open(o.program, 'rb').read()
+    loadsize = (len(prog) + 511) // 512 * 512
+    assert LOADADR + loadsize <= MEMLO + MEMSIZE, 'program larger than the reserved memory'
+    assert OFFSET + loadsize <= DISK_SIZE, 'program does not fit on the disk'
+    disk = bytearray(DISK_SIZE)
+    disk[0:1024] = bootblock(o.vasm, loadsize)
+    disk[OFFSET:OFFSET + len(prog)] = prog
+    os.makedirs(os.path.dirname(os.path.abspath(o.out)), exist_ok=True)
+    with open(o.out, 'wb') as f:
+        f.write(disk)
+    print(f'{o.out}: program {len(prog)} bytes ({loadsize // 512} blocks from block {OFFSET // 512}), load address ${LOADADR:X}')
+
+
+if __name__ == '__main__':
+    main()
