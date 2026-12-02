@@ -11,6 +11,7 @@ import machine68k as m
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 W, T = f'{ROOT}/build/work/core', f'{ROOT}/.tools/src'
 NF = 32
+VBCC_OPT = ['-O=1']
 NAMES = ['frame', 'phase', 'bx', 'by', 'bdx', 'bdy', 'mous_x', 'size', 'score', 'lives', 'power', 'power_soll', 'seed',
          'kept', 'fall', 'fh', 'fv', 'shot_v', 'en_on', 'en.v', 'en.h', 'loch_cnt', 'hole_frame', 'grid+flash', 'pw_col',
          'twoball', 'b2x', 'b2y', 'place', 'points', 'nsnd', 'lcnt']
@@ -29,7 +30,7 @@ def build():
     objs = []
     for src in ['port/core/cg_game.c', 'port/core/test/emu_trace.c']:
         base = f'{W}/m68k_' + os.path.basename(src)[:-2]
-        run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-Iport/core', src, f'-o={base}.s'])
+        run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', *VBCC_OPT, '-Iport/core', src, f'-o={base}.s'])
         run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
         objs.append(f'{base}.o')
     for src in ['port/amiga/start.s', 'port/amiga/runtime.s']:
@@ -40,6 +41,23 @@ def build():
     return hi
 
 
+def profile_build():
+    """A copy of the 68000 build without `static` (every function gets a symbol) + its symbol table."""
+    import re
+    objs = [f'{W}/m68k_start.o']
+    for src in ['port/core/cg_game.c', 'port/core/test/emu_trace.c']:
+        base = f'{W}/prof_' + os.path.basename(src)[:-2]
+        txt = re.sub(r'^static ((const )?[A-Za-z0-9_ ]+\*? *[a-z0-9_]+\()', r'\1', open(f'{ROOT}/{src}').read(), flags=re.M)
+        open(f'{base}.c', 'w').write(txt)
+        run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', *VBCC_OPT, '-Iport/core', f'{base}.c', f'-o={base}.s'])
+        run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
+        objs.append(f'{base}.o')
+    objs.append(f'{W}/m68k_runtime.o')
+    mp = subprocess.run([f'{T}/vlink/vlink', '-brawbin1', '-Ttext', hex(LOAD), '-M', '-o', f'{W}/prof.bin'] + objs,
+                        check=True, cwd=ROOT, capture_output=True, text=True).stdout
+    return sorted((int(a, 16), n) for a, n in re.findall(r'^\s+0x([0-9a-f]+) (_[A-Za-z_0-9]+): global', mp, re.M))
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument('--seed', type=int, default=7)
@@ -48,26 +66,26 @@ def main():
     a.add_argument('--stage', default='A')
     a.add_argument('--level', type=int, default=1)
     a.add_argument('--demo', action='store_true')
+    a.add_argument('--profile', action='store_true', help='also sample the program counter: cycles per core function')
+    a.add_argument('--opt', default='1', help='vbcc optimisation level (-O=N)')
     o = a.parse_args()
+    VBCC_OPT[0] = f'-O={o.opt}'
     hi = build()
+    syms = profile_build() if o.profile else None
     host = f'{W}/emu_host.bin'
     run([f'{W}/emu_trace', '--seed', str(o.seed), '--frames', str(o.frames), '--script', str(o.script), '--stage', o.stage,
          '--level', str(o.level), '--out', host] + (['--demo'] if o.demo else []))
     ref = open(host, 'rb').read()
 
+    if syms:
+        prof = run_68k(o, hi, f'{W}/prof.bin', syms)
+        core = {n: c for n, c in prof.items() if n not in ('_emu_run', '_rot', '_main', 'start')}
+        print(f'core: {sum(core.values()) / o.frames:.0f} cycles per frame (test loop excluded)')
+        for n, c in sorted(core.items(), key=lambda x: -x[1])[:15]:
+            print(f'  {n:22s} {c / o.frames:8.0f}')
     mc = m.Machine(m.CPUType.M68000, 8192)
     mem, cpu, R = mc.mem, mc.cpu, m.Register
-    mem.w_block(LOAD, open(f'{W}/emu_trace.bin', 'rb').read())
-    for i, L in enumerate('ABCDEFGHIJKLMNO'):
-        mem.w_block(STAGES + i * 6144, open(f'{ROOT}/port/assets/game/stages/Stage_{L}.raw', 'rb').read())
-    mem.w_block(BAHN, open(f'{ROOT}/port/assets/game/bin/Bahn.raw', 'rb').read())
-    mem.w_block(ENEMY, open(f'{ROOT}/port/assets/game/bin/enemy.bin', 'rb').read())
-    mem.w_block(HISC, b''.join(struct.pack('>i', v) for v in hi))
-    words = [STAGES + i * 6144 for i in range(15)] + [BAHN, ENEMY, HISC, o.seed & 0xffffffff, ord(o.stage), o.level,
-                                                      o.frames, o.script, OUT, int(o.demo)]
-    mem.w_block(PARAMS, b''.join(struct.pack('>I', w) for w in words))
-    mem.w16(RET, 0x60FE)   # bra.s * : stop here
-    mem.w32(STACK, RET)
+    load_all(mem, o, hi, f'{W}/emu_trace.bin')
     cpu.w_reg(R.A7, STACK)
     cpu.w_pc(LOAD)
     cycles = 0
@@ -84,6 +102,38 @@ def main():
             sys.exit(f'DIFFERENT at frame {f}: ' + ', '.join(diff))
     print(f'identical: {o.frames} frames ({" ".join(sys.argv[1:])}); 68000: {cycles / o.frames:.0f} cycles per frame on average '
           f'(incl. the test loop; a PAL frame has 141,800 cycles at 7.09 MHz)')
+
+
+def load_all(mem, o, hi, binary):
+    """Program, game data and parameter words into the emulator's memory; the return address stops the run."""
+    mem.w_block(LOAD, open(binary, 'rb').read())
+    for i, L in enumerate('ABCDEFGHIJKLMNO'):
+        mem.w_block(STAGES + i * 6144, open(f'{ROOT}/port/assets/game/stages/Stage_{L}.raw', 'rb').read())
+    mem.w_block(BAHN, open(f'{ROOT}/port/assets/game/bin/Bahn.raw', 'rb').read())
+    mem.w_block(ENEMY, open(f'{ROOT}/port/assets/game/bin/enemy.bin', 'rb').read())
+    mem.w_block(HISC, b''.join(struct.pack('>i', v) for v in hi))
+    words = [STAGES + i * 6144 for i in range(15)] + [BAHN, ENEMY, HISC, o.seed & 0xffffffff, ord(o.stage), o.level,
+                                                      o.frames, o.script, OUT, int(o.demo)]
+    mem.w_block(PARAMS, b''.join(struct.pack('>I', w) for w in words))
+    mem.w16(RET, 0x60FE)   # bra.s * : stop here
+    mem.w32(STACK, RET)
+
+
+def run_68k(o, hi, binary, syms):
+    """Run a 68000 build with program counter sampling: cycles per function."""
+    import bisect, collections
+    addrs = [a for a, _ in syms]
+    mc = m.Machine(m.CPUType.M68000, 8192)
+    mem, cpu, R = mc.mem, mc.cpu, m.Register
+    load_all(mem, o, hi, binary)
+    cpu.w_reg(R.A7, STACK)
+    cpu.w_pc(LOAD)
+    prof = collections.Counter()
+    while cpu.r_pc() != RET:
+        c = cpu.execute(97).cycles
+        i = bisect.bisect_right(addrs, cpu.r_pc()) - 1
+        prof[syms[i][1] if i >= 0 else 'start'] += c
+    return prof
 
 
 if __name__ == '__main__':

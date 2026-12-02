@@ -77,6 +77,7 @@ typedef struct {
     cg_s32 c1cnt, c2cnt, lcnt, cur_d0;
     /* flash */
     cg_u8 fl[176], fkeep[176];
+    cg_u8 fl_any;                  /* some fl[] entry may be set (flash_step skips the loop otherwise) */
     cg_s32 fa_k;
     /* paddle / mouse */
     cg_s32 size, mous_x, pad_x, ext, ex_cnt, out_level, slide_dir, slide_x, slide_k, dist, prev_m;
@@ -95,7 +96,8 @@ typedef struct {
     /* state */
     cg_s32 phase;
     cg_u8 game_paused, cheat, quitting, finished, by_lives, sound_on;
-    cg_s32 lives, score, hi_score, stc, place, points;
+    cg_s32 lives, score, hi_score, stc, place, points, pos_score;   /* pos_score: score of place/points (cache) */
+    cg_s32 pw_d0;                  /* power/10 that pw_col shows (power_step cache), -1 = recompute */
     cg_s32 power, power_soll, pw_col[25], rp_k, rp_next, fade_n, exp_k, exp_x, go_wait, black_wait;
     cg_u32 seed, frame;
     cg_s32 hi[100];

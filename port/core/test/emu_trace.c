@@ -23,7 +23,7 @@ static cg_u32 rot(cg_u32 s, cg_u32 v) { return ((s << 1) | (s >> 31)) ^ v; }   /
 
 static void emu_run(EmuRun *e)
 {
-    cg_s32 f;
+    cg_s32 f, t = 0, c250 = 0, k5 = 0, c300 = 0;   /* script counters: no division in the test loop (profiling) */
     int i;
     cg_init(&g, &e->a, &e->o);
     for (f = 0; f < e->frames; f++) {
@@ -31,16 +31,19 @@ static void emu_run(EmuRun *e)
         cg_u32 zs = 0, ps = 0;
         cg_s32 *r = e->out + f * NF;
         if (!e->o.demo) {
-            cg_s32 gx, t;
-            if (e->script == 1) { t = (f * 2) % 360; gx = 40 + (t < 180 ? t : 360 - t); }
+            cg_s32 gx;
+            if (e->script == 1) gx = 40 + (t < 180 ? t : 360 - t);   /* t = (f * 2) % 360 */
             else if (e->script == 2 && g.fall && g.fh > 0 && (g.by < 150 || (g.fv > 190 && g.by < 195))) {
-                t = 2 * (g.fh - 74) - T2[g.size];
-                gx = (g.revers ? 148 - t : t) + 46;
-            } else gx = 2 * g.bx - 162 + 46 + OFF[(f / 250) % 5];
+                cg_s32 u = 2 * (g.fh - 74) - T2[g.size];
+                gx = (g.revers ? 148 - u : u) + 46;
+            } else gx = 2 * g.bx - 162 + 46 + OFF[k5];   /* k5 = (f / 250) % 5 */
             cg_pointer(&g, gx * CG_FIX);
-            if (f == 10 || (f >= 300 && f % 300 == 0)) cg_button(&g, 1);
-            if (f == 12 || (f >= 300 && f % 300 == 2)) cg_button(&g, 0);
+            if (f == 10 || (f >= 300 && c300 == 0)) cg_button(&g, 1);   /* c300 = f % 300 */
+            if (f == 12 || (f >= 300 && c300 == 2)) cg_button(&g, 0);
         }
+        if ((t += 2) == 360) t = 0;
+        if (++c250 == 250) { c250 = 0; if (++k5 == 5) k5 = 0; }
+        if (++c300 == 300) c300 = 0;
         cg_step(&g);
         for (i = 0; i < 190; i++) zs = rot(zs, g.z[i]);
         for (i = 0; i < 176; i++) zs = rot(zs, g.fl[i] ^ ((cg_u32)g.fkeep[i] << 8));

@@ -40,17 +40,27 @@ machine68k (68000 emulator, `.tools/venv`) for the emulator test below.
   with vbcc runs in the 68000 emulator and is compared with the Mac build (32 values per frame,
   `test/emu_trace.c`). Result: identical (3000 frames, seed 7). `__divs` checked against Python: 20,013 cases.
 
-## Size and speed (68000, vbcc -O=1, not optimised yet)
-- Code of the core 10.6 KB, state 2.3 KB.
-- About 56,000 cycles per frame for the core (40 % of a PAL frame of 141,800 cycles; the emulator counts CPU cycles
-  only, a real A500 also loses cycles to the bitplane DMA). Hot spots (PC sampling): `flash_step` (176 bricks every
-  frame), `__divs` (`power/10`, pointer rounding by 256), `get_position` (100 entries every frame),
-  `enemy_hit`/`enemy_pix` (pixel test with function calls). All can be made cheaper without changing the
-  behaviour (the two comparisons check that).
+## Size and speed (68000, vbcc -O=1)
+- Code of the core about 10.5 KB, state 2.3 KB.
+- `emu_compare.py --profile` samples the program counter (a copy built without `static`, so every function has a
+  symbol) and reports the core's cycles per frame without the test loop. The emulator counts CPU cycles only; a real
+  A500 also loses cycles to the bitplane DMA.
+- 2026-12-02: 50,300 cycles per frame before, **10,400 after** the optimisations (7 % of a PAL frame of 141,800
+  cycles; average over 3000 frames, seed 7). Optimisations, all checked with both comparisons (Rust: 14 runs incl.
+  the bonus test row; 68000: 6 runs):
+  - `flash_step` skips the 176-brick loop while no brick flashes (`fl_any`);
+  - `update_score` recomputes place / points only when the score changed (`pos_score`);
+  - `power_step` rewrites the 25 tower colours only when the shown level changes (`pw_d0`; every other change of
+    `pw_col` resets it);
+  - no 32-bit division at run time: pointer rounding with shifts, `div10()` (x * 205 >> 11, exact up to 1028),
+    `pic_no & 7`, `home()` with a shift;
+  - `enemy_hit`: one mask comparison per ball row instead of a function call per pixel (the enemy always lies
+    inside the window horizontally, so only rows are clipped).
+- vbcc `-O=2` makes the code twice as large and slower (18,100 cycles), `-O=3` gains nothing (10,300): stay at `-O=1`.
+- Not measured yet: the worst frame (e.g. a level start); the average is what the emulator gives so far.
 
 ## Next
-1. The cheap optimisations above, vbcc `-O=2`, measure again.
-2. Amiga backend for the game screen: copper list with the palette and colour changes, bitplanes (frame, picture,
+1. Amiga backend for the game screen: copper list with the palette and colour changes, bitplanes (frame, picture,
    bricks with the blitter), hardware sprites (ball, bonus, enemy, shot), mouse, loading the data from disk;
    timing per frame on vAmiga.
-3. Then decide how to continue (other screens, sound, switching the desktop / iOS apps to the C core).
+2. Then decide how to continue (other screens, sound, switching the desktop / iOS apps to the C core).

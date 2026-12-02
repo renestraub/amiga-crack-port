@@ -20,7 +20,9 @@ static cg_s32 maxi(cg_s32 a, cg_s32 b) { return a > b ? a : b; }
 static cg_s32 rd16(const cg_u8 *p) { return (cg_s16)((p[0] << 8) | p[1]); }
 static cg_s32 rdu16(const cg_u8 *p) { return (p[0] << 8) | p[1]; }
 /* round half away from zero (f64::round of the Rust core) for CG_FIX values */
-static cg_s32 fround(cg_s32 v) { return v >= 0 ? (v + CG_FIX / 2) / CG_FIX : -((-v + CG_FIX / 2) / CG_FIX); }
+static cg_s32 fround(cg_s32 v) { return v >= 0 ? (v + CG_FIX / 2) >> 8 : -((-v + CG_FIX / 2) >> 8); }   /* CG_FIX = 256 */
+/* x / 10 without a division for the power tower (0..1028 exact: x * 205 >> 11), else the normal division */
+static cg_s32 div10(cg_s32 x) { return x >= 0 && x <= 1028 ? (x * 205) >> 11 : x / 10; }
 
 /* ---- enemy data (enemy.bin) */
 static const cg_u8 *etype(const CgGame *g, cg_s32 t) { return g->a->enemy + 2 + 32 + 128 + 20 * t; }
@@ -74,7 +76,7 @@ static void sound_level_end(CgGame *g)
 }
 static cg_s32 rv(const CgGame *g, cg_s32 v) { return g->revers ? 148 * CG_FIX - v : v; }
 static cg_s32 pad2(const CgGame *g, cg_s32 m) { return maxi(1, mini(TAB[g->size], TAB3[g->size] - m)); }
-static cg_s32 home(const CgGame *g) { return g->gx - 32 * CG_FIX - PW[4] * CG_FIX / 2; }   /* gx - 32 - PW[4]/2 */
+static cg_s32 home(const CgGame *g) { return g->gx - 32 * CG_FIX - ((PW[4] * CG_FIX) >> 1); }   /* gx - 32 - PW[4]/2 */
 
 /* ---------------------------------------------------------------- colour cycling (ColorCycle1): counters only */
 static void cycle(CgGame *g)
@@ -93,27 +95,32 @@ static void load_level(CgGame *g)
     for (i = 0; i < 800; i++) g->z[i] = i < 190 ? lv[i] : 0;
     g->en_col_on = 0;   /* the picture palette again (also colours 21/22) */
     for (i = 0; i < 176; i++) { g->fl[i] = 0; g->fkeep[i] = 0; }
+    g->fl_any = 0;
     g->bricks_dirty = 1;
     g->cleared = 0;
 }
 static void flash_step(CgGame *g)
 {
-    int i;
+    int i, any = 0;
+    if (!g->fl_any) return;   /* nothing flashes: the loop would change nothing */
     for (i = 0; i < 176; i++) {
-        if (g->z[14 + i] == 0 || g->fl[i] == 0) continue;
+        if (g->fl[i] == 0) continue;
+        any = 1;   /* stays set while a flash waits under an empty cell (z = 0 skips it, as in Rust) */
+        if (g->z[14 + i] == 0) continue;
         g->fl[i]++;
         if (g->fl[i] == 9 || g->fl[i] == 157) { g->fl[i] = 0; continue; }
         g->fkeep[i] = g->fl[i];
         g->bricks_dirty = 1;
     }
+    g->fl_any = (cg_u8)any;
 }
 static void create_flash(CgGame *g)
 {
     int i;
     for (i = 0; i < 176; i++) {
         int n = g->z[14 + i] & 15;
-        if (n == 7) g->fl[i] = 1;
-        else if (n == 8) g->fl[i] = 149;
+        if (n == 7) { g->fl[i] = 1; g->fl_any = 1; }
+        else if (n == 8) { g->fl[i] = 149; g->fl_any = 1; }
     }
 }
 static void level_change(CgGame *g, cg_s32 dir, int after_slide)
@@ -144,7 +151,7 @@ static void apply_level_change(CgGame *g)
         g->lgame_cnt++;
         if (g->lgame_cnt == 3) { g->lgame_cnt = 0; g->phase = CG_COCONUT; return; }    /* CCNut, picture stays */
     }
-    g->pic_no = g->pic_no % 8 + 1;
+    g->pic_no = (g->pic_no & 7) + 1;   /* pic_no % 8 + 1 for 1..8 */
     finish_level_change(g);
 }
 static void score_sound(CgGame *g, cg_s32 period)
@@ -187,6 +194,7 @@ static void restart(CgGame *g)
     g->lives = g->demo ? 0 : 2;
     g->score = 0; g->power = 0; g->power_soll = 0;
     for (k = 0; k < 25; k++) g->pw_col[k] = ORG[k];
+    g->pw_d0 = -1;
     g->fall = 0; g->fh = 0;
     load_level(g);
     start_ready(g);
@@ -204,9 +212,12 @@ static cg_s32 get_position(const CgGame *g, cg_s32 sc)
 }
 static void update_score(CgGame *g)
 {
-    g->place = get_position(g, g->score);
-    if (g->place == 1) g->points = 0;
-    else g->points = g->hi[(g->place == 0 ? 100 : g->place) - 2] - g->score;
+    if (g->score != g->pos_score) {   /* place and points depend only on the score (the list does not change) */
+        g->pos_score = g->score;
+        g->place = get_position(g, g->score);
+        if (g->place == 1) g->points = 0;
+        else g->points = g->hi[(g->place == 0 ? 100 : g->place) - 2] - g->score;
+    }
     if (g->score >= g->hi_score) g->hi_score = g->score;
     if (g->score >= SHIPTABLE[g->stc]) { if (!g->demo) g->lives++; g->stc++; }
 }
@@ -219,8 +230,10 @@ static void power_step(CgGame *g)
     if (g->power_soll < g->power) g->power -= 2;
     else if (g->power_soll > g->power) g->power += 2;
     if (g->power > 240) { die(g); return; }
-    d0 = g->power / 10;
+    d0 = div10(g->power);
+    if (d0 == g->pw_d0) return;   /* pw_col already shows this level */
     for (k = 0; k < 25; k++) g->pw_col[k] = k <= d0 ? GREY : ORG[k];
+    g->pw_d0 = d0;
 }
 static void start_restore(CgGame *g, int flash_all)
 {
@@ -391,6 +404,7 @@ static cg_s32 check_block2(CgGame *g, cg_s32 col, cg_s32 row, cg_s32 d4)
         d4 = s8(-d4);
         g->changed = 1;
         g->fl[ci - 14] = tt == 8 ? 149 : 1;
+        g->fl_any = 1;
         sfx(g, CG_SND_WALL, 2, 1);
     }
     return d4;
@@ -570,32 +584,34 @@ static void move_f2spr(CgGame *g)
         }
     }
 }
-/* colour 1..3 of the enemy sprite at screen pixel (x, y), 0 = none */
-static int enemy_pix(const CgGame *g, cg_s32 x, cg_s32 y)
-{
-    const cg_u8 *td, *row;
-    cg_s32 r, c, h;
-    if (!g->en_on || !g->en_data_on || g->en.v == 0) return 0;
-    r = y - (g->en.v - 44); c = x - (2 * g->en.h - 129);
-    td = etype(g, g->en_data_t);
-    h = ET_HEIGHT(etype(g, g->en.t));
-    if (r < 0 || r >= h || c < 0 || c > 15 || r >= ET_HEIGHT(td)) return 0;
-    row = g->a->enemy + ET_FRAMES(td) + (g->en_data_f * ET_HEIGHT(td) + r) * 4;
-    return ((rdu16(row) >> (15 - c)) & 1) | (((rdu16(row + 2) >> (15 - c)) & 1) << 1);
-}
-/* CLXDAT bit 9: a ball pixel on an enemy pixel (inside the display window) */
+/* CLXDAT bit 9: a ball pixel on an enemy pixel (inside the display window). One mask test per ball row instead of
+ * enemy_pix per pixel: the enemy (hstart clamped to 76..161, screen x 23..193) always lies inside the window
+ * horizontally, so only the rows are clipped (same result as the pixel test of the Rust core). */
 static int enemy_hit(const CgGame *g)
 {
-    int n, r, x;
-    if (!g->en_on || g->en.v == 0) return 0;
+    const cg_u8 *td, *fr;
+    cg_s32 ex, ey, h, hd;
+    int n, r;
+    if (!g->en_on || g->en.v == 0 || !g->en_data_on) return 0;
+    td = etype(g, g->en_data_t);
+    h = ET_HEIGHT(etype(g, g->en.t));
+    hd = ET_HEIGHT(td);
+    if (hd < h) h = hd;
+    fr = g->a->enemy + ET_FRAMES(td) + g->en_data_f * hd * 4;
+    ex = 2 * g->en.h - 129;
+    ey = g->en.v - 44;
     for (n = 0; n < (g->twoball ? 2 : 1); n++) {
-        cg_s32 sx = 2 * (n ? g->b2x : g->bx) - 129, sy = (n ? g->b2y : g->by) - 44;
-        for (r = 0; r < 7; r++)
-            for (x = 0; x < 16; x++) {
-                cg_s32 px = sx + x, py = sy + r;
-                if (!(((BALL[r][0] | BALL[r][1]) >> (15 - x)) & 1)) continue;
-                if (px >= 0 && px < 320 && py >= 0 && py < 200 && enemy_pix(g, px, py)) return 1;
-            }
+        cg_s32 sx = 2 * (n ? g->b2x : g->bx) - 129, sy = (n ? g->b2y : g->by) - 44, d = sx - ex;
+        if (d <= -16 || d >= 16) continue;
+        for (r = 0; r < 7; r++) {
+            cg_s32 py = sy + r, er = py - ey;
+            cg_u32 bm, em;
+            if (py < 0 || py >= 200 || er < 0 || er >= h) continue;
+            bm = (cg_u32)(BALL[r][0] | BALL[r][1]);
+            bm = d >= 0 ? bm >> d : (bm << -d) & 0xffff;   /* ball row in enemy columns (bit 15 = column 0) */
+            em = (cg_u32)(rdu16(fr + er * 4) | rdu16(fr + er * 4 + 2));
+            if (bm & em) return 1;
+        }
     }
     return 0;
 }
@@ -695,6 +711,7 @@ void cg_step(CgGame *g)
         if (++g->fa_k >= 8) {
             int i;
             for (i = 0; i < 176; i++) g->fl[i] = 0;
+            g->fl_any = 0;
             g->phase = CG_PLAY;
             g->pad_x = g->mous_x;
             start_ready(g);
@@ -703,7 +720,8 @@ void cg_step(CgGame *g)
     case CG_PDOWN:
         g->power += 2;
         g->score++;
-        if (g->power <= 230) { cg_s32 d0 = g->power / 10, k; for (k = 0; k <= mini(d0, 24); k++) g->pw_col[k] = GREY; }
+        if (g->power <= 230) { cg_s32 d0 = div10(g->power), k; for (k = 0; k <= mini(d0, 24); k++) g->pw_col[k] = GREY; }
+        g->pw_d0 = -1;
         compose(g);
         if (g->power > 230) { g->phase = CG_LFADE; g->fade_n = 0; }
         break;
@@ -711,6 +729,7 @@ void cg_step(CgGame *g)
         g->pad_x = g->mous_x;
         if (g->kept) { g->bx = ((g->mous_x >> 1) + 82) & 255; g->by = 218; }
         g->pw_col[23 - g->rp_k] = ORG[23 - g->rp_k];
+        g->pw_d0 = -1;
         compose(g);
         if (++g->rp_k >= 24) {
             if (g->rp_next == 1) start_flash_all(g);
@@ -767,6 +786,8 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     g->lives = o->demo ? 0 : 2;
     g->hi_score = g->hi[0];
     for (i = 0; i < 25; i++) g->pw_col[i] = ORG[i];
+    g->pw_d0 = -1;
+    g->pos_score = -1;
     g->seed = o->seed;
     g->sound_on = 1;
     load_level(g);
