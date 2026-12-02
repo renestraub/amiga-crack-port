@@ -41,7 +41,7 @@ static cg_u32 ck8(const cg_u8 *v, int n)
     return s;
 }
 
-static cg_u32 ck32(const cg_s32 *v, int n)
+static cg_u32 ck16(const cg_s16 *v, int n)
 {
     cg_u32 s = 0;
     int i;
@@ -137,7 +137,7 @@ int main(int argc, char **argv)
                g.door, g.score, g.lives, g.power, g.power_soll, g.seed, g.kept, g.fall, g.fh, g.fv, g.bonus_type, g.shot_v,
                g.en_on, g.en_on ? g.en.v : 0, g.en_on ? g.en.h : 0, g.en_on ? g.en.t : 0, g.en_on ? g.en.ps : 0, g.away,
                g.loch_cnt, g.loch_dir, g.hole_frame, g.lcnt, g.c1cnt, g.c2cnt, ck8(g.z, 190), ck8(g.fl, 176), ck8(g.fkeep, 176),
-               ck32(g.pw_col, 25), g.place, g.points, g.hi_score, g.fade_n, g.exp_k, g.rp_k, g.slide_x);
+               ck16(g.pw_col, 25), g.place, g.points, g.hi_score, g.fade_n, g.exp_k, g.rp_k, g.slide_x);
         n = cg_take_sounds(&g, s, CG_MAXSND);
         for (k = 0; k < n; k++)
             printf(" s%d,%d,%d,%d,%d,%d,%d", s[k].snd, s[k].chan, s[k].frames, s[k].offset, s[k].gain, s[k].period, s[k].looped);

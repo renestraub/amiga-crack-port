@@ -50,6 +50,13 @@ static void restart(CgGame *g);
 static void level_change(CgGame *g, cg_s32 dir, int after_slide);
 static void clear_bonus(CgGame *g);
 
+/* ---------------------------------------------------------------- display model: changed brick cells */
+static void dirty(CgGame *g, int cell)
+{
+    if (g->dirty_n < CG_MAXDIRTY) g->dirty[g->dirty_n++] = (cg_s16)cell;
+    else g->dirty_all = 1;
+}
+
 /* ---------------------------------------------------------------- helpers */
 static cg_s32 rnd(CgGame *g)
 {
@@ -97,6 +104,7 @@ static void load_level(CgGame *g)
     for (i = 0; i < 176; i++) { g->fl[i] = 0; g->fkeep[i] = 0; }
     g->fl_any = 0;
     g->bricks_dirty = 1;
+    g->dirty_all = 1;
     g->cleared = 0;
 }
 static void flash_step(CgGame *g)
@@ -111,6 +119,7 @@ static void flash_step(CgGame *g)
         if (g->fl[i] == 9 || g->fl[i] == 157) { g->fl[i] = 0; continue; }
         g->fkeep[i] = g->fl[i];
         g->bricks_dirty = 1;
+        dirty(g, i);
     }
     g->fl_any = (cg_u8)any;
 }
@@ -385,7 +394,7 @@ static cg_s32 check_block2(CgGame *g, cg_s32 col, cg_s32 row, cg_s32 d4)
         g->score += 10;
         for (k = 0; k < 11; k++) {
             cg_s32 j = 14 + row * 11 + k;
-            if (g->z[j] != 8 && g->z[j] != 0) g->z[j] = 0;
+            if (g->z[j] != 8 && g->z[j] != 0) { g->z[j] = 0; dirty(g, j - 14); }
         }
         g->bricks_dirty = 1;
         destroy = 1;
@@ -393,10 +402,12 @@ static cg_s32 check_block2(CgGame *g, cg_s32 col, cg_s32 row, cg_s32 d4)
     else if (tt == 7) {
         cg_s32 v = (cell - 32) & 255;
         g->z[ci] = (cg_u8)v;
+        dirty(g, ci - 14);
         if (v == 7) destroy = 1; else notdel = 1;
     } else destroy = 1;
     if (destroy) {
         g->z[ci] = 0;
+        dirty(g, ci - 14);
         g->score += 5;
         g->bricks_dirty = 1;
         if (!g->smash) { d4 = s8(-d4); g->changed = 1; g->y += 1; sfx(g, CG_SND_BRICK, 4, 0); }

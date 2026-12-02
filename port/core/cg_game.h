@@ -58,9 +58,11 @@ typedef struct {
 
 #define CG_FIX 256   /* pointer positions: 1/256 game pixel */
 #define CG_MAXSND 16
+#define CG_MAXDIRTY 24
 
 typedef struct {
-    cg_s32 v, h, t, path, ps, scnt;
+    cg_s16 v, h, t, path, ps;
+    cg_s32 scnt;                   /* & 0xffff compared with Speed: keep the full range */
     cg_u8 shapi;
 } CgEnemy;
 
@@ -69,42 +71,52 @@ typedef struct {
     CgOptions opt;
     /* level */
     cg_u8 z[800];
-    cg_s32 stage, level_no, pic_no;
+    cg_s16 stage, level_no, pic_no;
     cg_u8 cleared, pending_next, lv_slide, bricks_dirty;
-    cg_s32 lv_dir, lgame_cnt;
-    cg_s32 ccn_left, ccn_lc, ccn_spe, ccn_shown, ccn_wait;
+    /* display model: cells (0..175) changed since the platform last drew the bricks; dirty_all = redraw all
+     * (level start, or more changes than CG_MAXDIRTY). The platform clears it (dirty_n = 0, dirty_all = 0). */
+    cg_u8 dirty_all;
+    cg_s16 dirty_n, dirty[CG_MAXDIRTY];
+    cg_s16 lv_dir, lgame_cnt;
+    cg_s16 ccn_left, ccn_lc, ccn_spe, ccn_wait;
+    cg_s32 ccn_shown;
     /* copper cycling and drops (display) */
-    cg_s32 c1cnt, c2cnt, lcnt, cur_d0;
+    cg_s16 c1cnt, c2cnt, lcnt, cur_d0;
     /* flash */
     cg_u8 fl[176], fkeep[176];
     cg_u8 fl_any;                  /* some fl[] entry may be set (flash_step skips the loop otherwise) */
-    cg_s32 fa_k;
+    cg_s16 fa_k;
     /* paddle / mouse */
-    cg_s32 size, mous_x, pad_x, ext, ex_cnt, out_level, slide_dir, slide_x, slide_k, dist, prev_m;
+    cg_s16 size, mous_x, pad_x, ext, ex_cnt, out_level, slide_dir, slide_x, slide_k, dist, prev_m;
     cg_s32 raw_x, gx;              /* CG_FIX units */
     cg_u8 door;
     /* ball */
-    cg_s32 bx, by, bdx, bdy, x, y, ch, waiter, demo_rnd, pw_cnt2;
+    cg_s16 bx, by, bdx, bdy, x, y, ch, demo_rnd, pw_cnt2;
+    cg_s32 waiter;                 /* counts while the button is held: keep the full range */
     cg_u8 changed, kept, demo, pressed, btn, lost, held;
     /* bonuses */
     cg_u8 smash, hold, autop, laser, revers, twoschl, twoball, fall;
-    cg_s32 b2x, b2y, b2dx, b2dy, fh, fv, fcnt, fdir, bonus_type, shot_v, shot_e, shot_h;
+    cg_s16 b2x, b2y, b2dx, b2dy, fh, fv, fcnt, fdir, bonus_type, shot_v, shot_e, shot_h;
     /* enemies */
     cg_u8 away, en_on, en_data_on, en_col_on;
-    cg_s32 loch_cnt, loch_dir, hole_frame, f2cnt, old_shap, en_data_t, en_data_f, en_c1, en_c2;
+    cg_s16 loch_cnt, loch_dir, hole_frame, f2cnt, old_shap, en_data_t, en_data_f, en_c1, en_c2;
     CgEnemy en;
     /* state */
-    cg_s32 phase;
+    cg_s16 phase;
     cg_u8 game_paused, cheat, quitting, finished, by_lives, sound_on;
-    cg_s32 lives, score, hi_score, stc, place, points, pos_score;   /* pos_score: score of place/points (cache) */
-    cg_s32 pw_d0;                  /* power/10 that pw_col shows (power_step cache), -1 = recompute */
-    cg_s32 power, power_soll, pw_col[25], rp_k, rp_next, fade_n, exp_k, exp_x, go_wait, black_wait;
+    cg_s16 lives, stc, place;
+    cg_s32 score, hi_score, points, pos_score;   /* pos_score: score of place/points (cache) */
+    cg_s16 pw_d0;                  /* power/10 that pw_col shows (power_step cache), -1 = recompute */
+    cg_s16 power, power_soll, pw_col[25], rp_k, rp_next, fade_n, exp_k, exp_x, go_wait, black_wait;
     cg_u32 seed, frame;
     cg_s32 hi[100];
     /* sound events since the last cg_take_sounds */
     CgSound snd[CG_MAXSND];
-    cg_s32 nsnd;
+    cg_s16 nsnd;
 } CgGame;
+/* 16-bit fields where the values allow it (bytes, small counters): on the 68000 a 32-bit access costs two bus
+ * cycles, and every access to chip RAM can be delayed by the display DMA. 32 bits: scores, pointer positions,
+ * seed, frame, waiter, ShapCNT. */
 
 void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o);
 void cg_step(CgGame *g);                          /* one 50 Hz frame */

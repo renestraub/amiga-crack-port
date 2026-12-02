@@ -47,6 +47,8 @@ def main():
     a.add_argument('--program', required=True, help='raw binary, linked for $12000')
     a.add_argument('--out', required=True, help='ADF to write')
     a.add_argument('--vasm', default=f'{ROOT}/.tools/src/vasm/vasmm68k_mot')
+    a.add_argument('--data', help='data block for the program (it loads it itself)')
+    a.add_argument('--data-offset', type=lambda v: int(v, 0), default=0x10000, help='disk byte offset of --data')
     o = a.parse_args()
     prog = open(o.program, 'rb').read()
     loadsize = (len(prog) + 511) // 512 * 512
@@ -55,10 +57,17 @@ def main():
     disk = bytearray(DISK_SIZE)
     disk[0:1024] = bootblock(o.vasm, loadsize)
     disk[OFFSET:OFFSET + len(prog)] = prog
+    extra = ''
+    if o.data:
+        data = open(o.data, 'rb').read()
+        assert OFFSET + loadsize <= o.data_offset, 'program overlaps the data block'
+        assert o.data_offset + len(data) <= DISK_SIZE, 'data block does not fit on the disk'
+        disk[o.data_offset:o.data_offset + len(data)] = data
+        extra = f', data {len(data)} bytes at disk offset ${o.data_offset:X}'
     os.makedirs(os.path.dirname(os.path.abspath(o.out)), exist_ok=True)
     with open(o.out, 'wb') as f:
         f.write(disk)
-    print(f'{o.out}: program {len(prog)} bytes ({loadsize // 512} blocks from block {OFFSET // 512}), load address ${LOADADR:X}')
+    print(f'{o.out}: program {len(prog)} bytes ({loadsize // 512} blocks from block {OFFSET // 512}), load address ${LOADADR:X}{extra}')
 
 
 if __name__ == '__main__':

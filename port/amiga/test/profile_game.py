@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Profile the Amiga game (port/amiga/game/main.c + the C core) in the machine68k 68000 emulator: build with
+-DPROFILE=N (no OS, data block preloaded, scripted mouse, N frames), sample the program counter, print the 68000
+cycles per frame of each function. CPU cycles only: on a real Amiga the bitplane DMA slows the CPU down further.
+
+    .tools/venv/bin/python port/amiga/test/profile_game.py --frames 1500
+Needs build/work/amiga/gamedata.bin (port/scripts/amiga.sh) and the tools in .tools/src."""
+import argparse, bisect, collections, os, re, subprocess
+import machine68k as m
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+W, T = f'{ROOT}/build/work/amiga/prof', f'{ROOT}/.tools/src'
+LOAD, DATA, STACK, RET = 0x12000, 0x26000, 0x11F00, 0x11F80
+
+
+def run(cmd):
+    subprocess.run(cmd, check=True, cwd=ROOT)
+
+
+def build(frames, opt):
+    """non-static copies (every function gets a symbol) built with -DPROFILE; returns the symbol table"""
+    os.makedirs(W, exist_ok=True)
+    objs = []
+    for src in ['port/amiga/start.s', 'port/amiga/runtime.s']:
+        o = f'{W}/{os.path.basename(src)[:-2]}.o'
+        run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
+        objs.append(o)
+    for src in ['port/amiga/game/main.c', 'port/core/cg_game.c']:
+        base = f'{W}/{os.path.basename(src)[:-2]}'
+        txt = re.sub(r'^static ((const )?[A-Za-z0-9_ ]+\*? *[a-z0-9_]+\()', r'\1', open(f'{ROOT}/{src}').read(), flags=re.M)
+        open(f'{base}.c', 'w').write(txt)
+        run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', f'-O={opt}', f'-DPROFILE={frames}', '-Iport/core',
+             '-Iport/amiga/game', f'{base}.c', f'-o={base}.s'])
+        run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
+        objs.insert(1, f'{base}.o')
+    mp = subprocess.run([f'{T}/vlink/vlink', '-brawbin1', '-Ttext', hex(LOAD), '-M', '-o', f'{W}/game.bin'] + objs,
+                        check=True, cwd=ROOT, capture_output=True, text=True).stdout
+    return sorted((int(a, 16), n) for a, n in re.findall(r'^\s+0x([0-9a-f]+) (_[A-Za-z_0-9]+): global', mp, re.M))
+
+
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument('--frames', type=int, default=1500)
+    a.add_argument('--opt', default='1')
+    a.add_argument('--top', type=int, default=20)
+    a.add_argument('--slow', type=int, nargs='?', const=141800, default=0,
+                   help='frames over this many cycles (default one PAL frame): count, game phases, hot functions')
+    o = a.parse_args()
+    syms = build(o.frames, o.opt)
+    addrs = [x for x, _ in syms]
+    mc = m.Machine(m.CPUType.M68000, 16384)   # 16 MB: the custom chip and CIA addresses are plain memory here
+    mem, cpu, R = mc.mem, mc.cpu, m.Register
+    mem.w_block(LOAD, open(f'{W}/game.bin', 'rb').read())
+    mem.w_block(DATA, open(f'{ROOT}/build/work/amiga/gamedata.bin', 'rb').read())
+    mem.w8(0xBFE001, 0x40)   # CIA-A PRA: left mouse button not pressed
+    mem.w16(RET, 0x60FE)
+    mem.w32(STACK, RET)
+    cpu.w_reg(R.A7, STACK)
+    cpu.w_pc(LOAD)
+    prof, total, per_frame, phase_of, frame_fn = collections.Counter(), 0, collections.Counter(), {}, collections.Counter()
+    while cpu.r_pc() != RET:
+        c = cpu.execute(97).cycles
+        total += c
+        per_frame[mem.r32(0x100)] += c   # main.c writes the frame number to $100 (PROFILE build)
+        phase_of[mem.r32(0x100)] = mem.r32(0x104) & 15   # and the phase of the frame to $104
+        i = bisect.bisect_right(addrs, cpu.r_pc()) - 1
+        fn = syms[i][1] if i >= 0 else '?'
+        prof[fn] += c
+        if o.slow:
+            frame_fn[(mem.r32(0x100), fn)] += c
+    fr = sorted(v for k, v in per_frame.items() if k > 0)   # frame 0 includes the start (screen build)
+    if o.slow:
+        names = ['play', 'explode', 'slide', 'flashall', 'pdown', 'prestore', 'lfade', 'hell', 'gameover', 'fade', 'black',
+                 'coconut', 'ccnbonus']
+        slow = collections.Counter(names[phase_of[k]] for k, v in per_frame.items() if k > 0 and v > o.slow)
+        print(f'frames over {o.slow} cycles: {sum(slow.values())} of {o.frames}, by phase:', dict(slow))
+        hot = collections.Counter()
+        nslow = 0
+        for k, v in per_frame.items():
+            if k > 0 and v > o.slow:
+                nslow += 1
+                for (f2, fn), c in frame_fn.items():
+                    if f2 == k:
+                        hot[fn] += c
+        print('in these frames, cycles per frame:', ', '.join(f'{fn} {c // max(nslow, 1)}' for fn, c in hot.most_common(8)))
+    print(f'{total / o.frames:.0f} cycles per frame on average ({o.frames} frames; a PAL frame has 141,800 at 7.09 MHz); '
+          f'slowest frames: {fr[-1]}, {fr[-2]}, {fr[-3]}; 99 %: {fr[len(fr) * 99 // 100]}')
+    for n, c in prof.most_common(o.top):
+        print(f'  {n:24s} {c / o.frames:8.0f}  {100 * c / total:5.1f} %')
+
+
+if __name__ == '__main__':
+    main()
