@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Profile the Amiga game (port/amiga/game/main.c + the C core) in the machine68k 68000 emulator: build with
+"""Profile the Amiga game (port/amiga/game/game.c + the C core) in the machine68k 68000 emulator: build with
 -DPROFILE=N (no OS, data block preloaded, scripted mouse, N frames), sample the program counter, print the 68000
 cycles per frame of each function. CPU cycles only: on a real Amiga the bitplane DMA slows the CPU down further.
 
     .tools/venv/bin/python port/amiga/test/profile_game.py --frames 1500
-Needs build/work/amiga/gamedata.bin (port/scripts/amiga.sh) and the tools in .tools/src."""
+Needs build/work/amiga/game.bin (port/scripts/amiga.sh) and the tools in .tools/src."""
 import argparse, bisect, collections, os, re, subprocess
 import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 W, T = f'{ROOT}/build/work/amiga/prof', f'{ROOT}/.tools/src'
-LOAD, DATA, STACK, RET = 0x12000, 0x26000, 0x11F00, 0x11F80
+LOAD, DATA, STACK, RET = 0x12000, 0x2A000, 0x11F00, 0x11F80
 
 
 def run(cmd):
@@ -25,7 +25,8 @@ def build(frames, opt, lose=0, door=0):
         o = f'{W}/{os.path.basename(src)[:-2]}.o'
         run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
         objs.append(o)
-    for src in ['port/amiga/game/main.c', 'port/core/cg_game.c']:
+    for src in ['port/amiga/game/main.c', 'port/amiga/game/hw.c', 'port/amiga/game/game.c', 'port/amiga/game/menu.c',
+                'port/amiga/game/hiscore.c', 'port/core/cg_game.c']:
         base = f'{W}/{os.path.basename(src)[:-2]}'
         txt = re.sub(r'^static ((const )?[A-Za-z0-9_ ]+\*? *[a-z0-9_]+\()', r'\1', open(f'{ROOT}/{src}').read(), flags=re.M)
         open(f'{base}.c', 'w').write(txt)
@@ -53,7 +54,7 @@ def main():
     mc = m.Machine(m.CPUType.M68000, 16384)   # 16 MB: the custom chip and CIA addresses are plain memory here
     mem, cpu, R = mc.mem, mc.cpu, m.Register
     mem.w_block(LOAD, open(f'{W}/game.bin', 'rb').read())
-    mem.w_block(DATA, open(f'{ROOT}/build/work/amiga/gamedata.bin', 'rb').read())
+    mem.w_block(DATA, open(f'{ROOT}/build/work/amiga/game.bin', 'rb').read())
     mem.w8(0xBFE001, 0x40)   # CIA-A PRA: left mouse button not pressed
     mem.w16(RET, 0x60FE)
     mem.w32(STACK, RET)

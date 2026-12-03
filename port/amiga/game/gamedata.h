@@ -1,5 +1,6 @@
-/* Game data block of the new Amiga version (port/tools/amiga/make_gamedata.py): a table of (offset, length) pairs,
- * then the entries. Keep the order in step with NAMES in make_gamedata.py. */
+/* Data blocks of the new Amiga version (port/tools/amiga/make_gamedata.py): a table of (offset, length) pairs, then
+ * the entries. One block per screen (game, menu, hall of fame), loaded when the screen starts. Keep the order in step
+ * with GAME, MENU and HISC in make_gamedata.py. */
 #ifndef GAMEDATA_H
 #define GAMEDATA_H
 
@@ -25,6 +26,26 @@ enum {
     GD_DROP,     /* drop masks right (15 words) and left (14), textures right and left (5 planes x 47 words) */
     GD_HOLE,     /* 11 enemy hole frames x 5 planes x 7 rows x 3 words */
     GD_COUNT
+};
+
+enum {           /* menu block */
+    MD_PIC,      /* 5 planes x 10240: the menu picture (320 x 256), shown directly */
+    MD_PAL,      /* 32 colours */
+    MD_COPPER,   /* count, then (line, register, colour, label) words; line < 0: the initial block; label 255 = none
+                  * (0..5 much..much5, 6 stagecol, 7 mouse, 8 Joystick, 9 CCNon, 10 CCNoff, 11 rightcol) */
+    MD_FONT,     /* 8 x 10 font from ' ' */
+    MD_COUNT
+};
+
+enum {           /* hall of fame block */
+    HD_PIC,      /* 5 planes x 8000: the picture (320 x 200) */
+    HD_INIT,     /* 32 colours */
+    HD_EVENTS,   /* count, then (line, register, value) words */
+    HD_MASK,     /* 22 bytes x 160 rows: the list window */
+    HD_FONT,
+    HD_BOBS,     /* Herby: 23 frames x (5 planes + mask) x 72 rows x 4 words */
+    HD_ANIM,     /* n, AnimSeq1 (n words); n, AnimSeq2; n, AnimSeq3; n, AnimCoord1 (n x 3 words); n, AnimCoord3 */
+    HD_COUNT
 };
 
 #endif

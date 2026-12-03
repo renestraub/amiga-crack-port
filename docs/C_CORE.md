@@ -19,13 +19,19 @@ reference.
 - `port/amiga/`: Amiga side. `boot/boot.s` = bootblock (like the original: `AllocAbs` $11000-$7C000, loads the
   program from block 2 to $12000 with trackdisk, jumps to it with a1 = IORequest, a6 = ExecBase); `start.s` =
   program start (keeps a1/a6, clears the BSS, calls `main`); `runtime.s` = `__divs` (vbcc's 32-bit division) and
-  the OS calls `td_read`, `td_motor_off`, `forbid`; `test/colours.c` = boot test (colour bars, left click = green
-  screen); `game/main.c` = the game screen (see "Amiga game screen"), `game/gamedata.h` = its data entries.
-- `port/tools/amiga/make_gamedata.py`: the game data block from `port/assets/game` in Amiga format (bitplanes,
-  palettes, copper events, colour cycle lists, tiles, paddle, font, stages, paths, enemies, hiscore, bonus sprite,
-  life icon), 350 KB. `make_adf.py`: bootable ADF (bootblock + checksum + program, `--data` block at disk offset
-  `$10000`). `port/scripts/amiga.sh` builds `build/amiga/colours.adf` and `build/amiga/crack.adf` and checks that
-  program + BSS end below the screen ($1A000).
+  the OS calls `td_read`, `td_write`, `td_motor_off`, `forbid`, `permit`, `gfx_open`; `test/colours.c` = boot test
+  (colour bars, left click = green screen). `game/`: `main.c` = start and screen flow, `hw.h` / `hw.c` = registers,
+  memory map, disk layout and shared helpers (blitter wait, keyboard, mouse buttons, copper, taking over the machine,
+  disk access), `game.c` = the game screen, `menu.c` = main menu, `hiscore.c` = hall of fame, `gamedata.h` = the
+  entries of the data blocks (see "Amiga screens and flow").
+- `port/tools/amiga/make_gamedata.py --out-dir DIR`: the data blocks in Amiga format, one per screen: `game.bin`
+  (bitplanes, palettes, copper events, colour cycle lists, tiles, paddle, font, stages, paths, enemies, hiscore,
+  bonus sprite, life icon, explosion, drops, hole; 320.7 KB), `menu.bin` (picture, palette, copper bars with labels,
+  font; 52.5 KB), `hisc.bin` (picture, palette, copper events, list window mask, font, Herby's 23 frames, animation
+  tables; 124.7 KB), `hilist.bin` (the default list, 1536 bytes like the original `Hiscore` file). `make_adf.py`:
+  bootable ADF (bootblock + checksum + program, `--blob FILE@OFFSET` for the blocks, overlaps are refused).
+  `port/scripts/amiga.sh` builds `build/amiga/colours.adf` and `build/amiga/crack.adf` and checks that program + BSS
+  end below the game screen ($1E000) and that the blocks fit their memory.
 
 ## Tools (built from source in `.tools/src`, git-ignored)
 vasm (`vasmm68k_mot`, GitHub mirror StarWolf3000/vasm-mirror), vlink (mirror Leffmann/vlink), vbcc
@@ -46,12 +52,53 @@ machine68k (68000 emulator, `.tools/venv`) for the emulator test below.
   with vbcc runs in the 68000 emulator and is compared with the Mac build (32 values per frame,
   `test/emu_trace.c`). Result: identical (3000 frames, seed 7). `__divs` checked against Python: 20,013 cases.
 
-## Amiga game screen (`port/amiga/game/main.c`, 2026-12-02)
-Runs at 50 Hz on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed by René.
-- Start: the program loads the data block (table first, then all of it) to $26000 with trackdisk while the OS runs,
-  switches the motor off, `Forbid`, interrupts and DMA off, blitter DMA on at once (the first screen build blits),
-  then bitplanes, copper and sprites. Memory: program + BSS $12000..about $18600, screen (6 planes x 8000) $1A000,
-  data $26000..$7B800 (inside the $11000..$7C000 the bootblock reserves).
+## Amiga screens and flow (`port/amiga/game/main.c`, 2026-12-03)
+Menu, game, demo and hall of fame run on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed by René.
+- Flow (like `flow.rs`): menu -> game (ONE PLAYER; TWO PLAYER and BATTLE start the same game) -> hall of fame if the
+  score makes the list (DoHiScore; cheat mode: never) -> menu. Menu Space: the hall of fame to browse. Menu idle for
+  4800 frames (96 s): the demo (from HiStufe, the best level reached) and the hall of fame (attract, 750 frames) in
+  turns. Menu N (not in the original): the name entry with the score of list place 99 (test, as the hit area of the
+  other ports). The name AMIGA 88 turns cheat mode on. Not yet: intros, coconut game (the menu switch has no
+  effect, the game runs with `coconut = 0`), sound.
+- Loading per screen, as the original loaded its parts from floppy: each screen loads its block to $2A000 when it
+  starts (`load_block`: the table first, then the rest). For every disk transfer the machine goes back to the OS
+  (`sys_release`: black copper list, also as `GfxBase->LOFlist` because the graphics vertical blank interrupt
+  reloads the copper from there; the OS's DMA and interrupts; `Permit`), trackdisk reads or writes, the motor goes
+  off, and the machine is taken over again (`sys_takeover`: `Forbid`, interrupts and DMA off, blitter DMA on). The
+  game block (320 KB) takes several seconds at normal drive speed.
+- Hall of fame list: 128 x 12 bytes at disk offset $F000 (format of the original `Hiscore` file: 8 name
+  characters, score / 10), read at the start (LoadHiScore) and written after a name entry (SaveHiScore, trackdisk
+  `CMD_WRITE` + `CMD_UPDATE`; a write-protected disk is skipped without a message).
+- Memory: program + BSS $12000..about $1D000 (limit $1E000); game screen (6 planes x 8000) $1E000; data block
+  $2A000 (game up to $784BC; inside the $11000..$7C000 the bootblock reserves). Hall of fame: block $2A000..$486F0,
+  screen $49000 (5 planes x 200 rows x 60 bytes), text page $58000 (22 x 1700 bytes). Menu: the picture in the
+  block is the screen. Disk: program from $400, list $F000, game block $10000, menu $70000, hall of fame $80000.
+- Copper lists are built at run time into fixed arrays; `COP_END` stops with a magenta screen if one is longer than
+  its array (the hall of fame list once overwrote Herby's animation pointers).
+
+### Menu (`menu.c`, logic of `menu.rs`)
+- 320 x 256, 5 planes, the picture of the block shown directly; the copper bars of `copper.json` with value slots
+  for the labelled registers (selected item, joystick / mouse, coconut on / off). Stage letter = sprite 4 (font glyph
+  doubled in x and y, colour 27).
+- Mouse as in game.s: the vertical mouse counter selects the item (8 zones of 32 counts from the start position,
+  zone 7 = 6); left / right button choose (edges; a button held from the last screen does not count); on STAGE they
+  count the letter down / up, faster while held (`updown`). Keys: Space hall of fame, cursor up / down, Return,
+  N name entry test. Leaving: DelScrLine wipe, 4 lines per frame.
+
+### Hall of fame (`hiscore.c`, logic of `hiscore.rs`)
+- Screen rows of 60 bytes: 64 px invisible margin left and 96 px right, so Herby (64 x 72 bob, cookie cut over
+  5 planes, shift x & 15, the shifted-out bits dropped with BLTALWM as in hiscore.rs) walks in and jumps out without
+  clipping. The list: text page (font bytes, Write_Text); the 176 x 160 window shows planes 3 + 4 := mask ? text :
+  picture (blitter cookie cut, CopyToPic). Drawn only where something changes: the window when the list scrolls,
+  the rows under the bob, the sign (PrintName, CPU), the new list row (the sign copied into planes 3 + 4), the eye.
+- Input: vertical mouse counter scrolls (1 count = 3 rows, as MouseHandler); keys Esc, cursor up / down, H or
+  HELP (hidden credits); name entry with `CodeTabelle` of game.s (raw key code -> character, Backspace writes ',').
+  Attract: any key or button, or 750 frames.
+
+## Amiga game screen (`port/amiga/game/game.c`, 2026-12-02)
+Runs at 50 Hz on vAmiga, confirmed by René.
+- Start (`game_run`): the game block is loaded, the screen built while the display is off, then bitplanes, copper
+  and sprites. The game ends at the black phase (`cg_result`): game over, Esc, demo end.
 - Display as in game.s: 320 x 200 lores, 6 bitplanes = Extra Half Brite (plane 6 = shadow). Copper list: palette
   at the top, then the colour events of `frame_data` per line (power tower, colour cycling), written each frame
   into the list; the static palette (base, level colours, picture, enemy colours 21/22, fade) only when it changes.
@@ -70,14 +117,13 @@ Runs at 50 Hz on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed b
   all levels of stages A-G: one pass per row equals `ShadowAll` for removed bricks (5,178 single, 2,884 multiple
   changes); for added bricks it does not (old shadow bits stay), hence `ShadowAll` there.
 - Sprites as in game.s: 0/1 balls, 2 enemy, 6 laser shot, 7 falling bonus (data copied each frame).
-- Input: mouse counter JOY0DAT (2 counts = 1 paddle pixel, `cg_pointer_rel`), left button CIA-A PRA bit 6.
+- Input: mouse counter JOY0DAT (2 counts = 1 paddle pixel, `cg_pointer_rel`), left button CIA-A PRA bit 6 (right
+  button POTINP bit 10: ends the demo, like the left one).
   Keyboard without the OS: CIA-A serial register (ICR bit 3), handshake KDAT low for 3 raster lines (CRA bit 6),
   raw code = ~byte rotated right; keys as in the other ports: Esc, Space, C, X, Y/Z, D, E/N, 0-5, L, K, S, R.
 - Time measurement (like `IFD TIME`), key T: the border is red while the frame's work runs and the POINTS field
   shows the most raster lines one frame needed during the last second. Off at the start (POINTS = the points).
 - Data block: stages H-O are copies of one template and are stored once (`stage_map`), 320.7 KB in all.
-- Not yet: the coconut game and its bonus screen, sound, other screens (intros, menu, hall of fame). After a game
-  over or Esc a new game starts by itself (no menu yet).
 - `port/amiga/test/profile_game.py [--frames N --slow [cycles] --lose F --door F]`: the game built with
   `-DPROFILE=N` (no OS, data preloaded, the mouse follows the ball, `--lose F`: from frame F the paddle stays left ->
   game over, restart; `--door F`: at frame F the door opens and the paddle goes left -> slide-out)
@@ -85,6 +131,10 @@ Runs at 50 Hz on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed b
   with their game phase and hot functions. The emulator has no blitter (blits do nothing, `clear6` uses the CPU in
   this build) and no DMA. The build writes the frame number, phase and the address of the game state to
   $100/$104/$108.
+- `port/amiga/test/test_hiscore.py [--frames N --every N --keys f:code,...]`: the name entry (built with
+  `-DPROFILE -DHITEST=N`, block and list preloaded) in the emulator with scripted raw key codes; prints Herby's
+  position, frame and the phase. Checks the logic (no blitter in the emulator). In test builds `wait_line` returns at
+  once, the keyboard handshake does not wait and the CIA flag is cleared by the program.
 - Speed (CPU cycles per frame, without DMA): first version 345,000 on average (the game ran about 5 times too slow
   on vAmiga); now 34,200 on average, slowest frame 69,900, 99 % below 52,800. The work starts after the last
   display line; until the next picture starts there are about 50,000 cycles without bitplane DMA, so most frames
@@ -122,22 +172,23 @@ Input:
       ports (cheat C, X/Y levels, D, E/N, 0-5, L, K, S, R).
 - [ ] I2 Mouse: check the speed against the original (now 2 counts = 1 paddle pixel, as MouseHandler).
 
-Other screens and the flow (now: the game restarts by itself after a game over):
+Other screens and the flow (F3-F5 done and confirmed on vAmiga, 2026-12-03):
 - [ ] F1 Flow like `flow.rs`: intro 1 -> intro 2 -> menu -> game -> hall of fame -> menu; idle menu: demo and hall
-      of fame in turns; loading pauses.
+      of fame in turns; loading pauses. Done except the intros.
 - [ ] F2 Intro 1 and intro 2: from the original sources (`intro1.S`, `intro2.S`, standalone) or as C ports of the
       Rust screens; intro 2 music (original player).
-- [ ] F3 Main menu (stage selection, options, idle timer, menu music).
-- [ ] F4 Hall of fame: list, scrolling, new high score with Herby and the name entry; saving the list to disk
+- [x] F3 Main menu (stage selection, options, idle timer). Menu music: with S1/S2.
+- [x] F4 Hall of fame: list, scrolling, new high score with Herby and the name entry; saving the list to disk
       (trackdisk write, like SaveHiScore).
-- [ ] F5 Demo mode (the core has it: `CgOptions.demo`).
+- [x] F5 Demo mode (the core has it: `CgOptions.demo`).
 - [ ] F6 Coconut game (the core hands over in `CG_COCONUT`): C port of `coconut.rs` or the original
       (`amiga/source/coconut_game/`).
 
 Technical:
-- [ ] T1 Leaving the game cleanly is not needed (no return to the OS), but reading the disk again after the take-over
-      is (loading screens, saving the hall of fame): either keep the OS for loading phases or a trackloader.
-- [ ] T2 Memory: data block 350 KB of 438 KB; the other screens need their own data, so load per screen.
+- [x] T1 Disk access after the take-over: the OS gets the machine back for each transfer (`hw.c`).
+- [x] T2 Memory: one data block per screen, loaded when the screen starts. Possible later: load the background
+      picture per level as the original (`LoadBackPic`), so the game block shrinks from 320 KB to about 120 KB and a
+      game starts faster.
 
 ## Size and speed of the core (68000, vbcc -O=1)
 - Code of the core about 10.5 KB, state 2.3 KB.
@@ -159,7 +210,7 @@ Technical:
 - The 16-bit state (see Layout) and the changed-cell list came later; both comparisons still identical (2026-12-02).
 
 ## Next (to decide)
-1. The rest of the game screen on the Amiga (explosion, drops, enemy hole, texts, sound with Paula, keyboard),
-   then the other screens.
+1. The rest of the Amiga version: sound with Paula (S1, S2), coconut bonus screen and coconut game (A7, F6),
+   intros (F2), mouse speed (I2).
 2. Switching the desktop / iOS apps (and maybe the web version as WebAssembly) to the C core, with a software
    renderer for the display model; the pixel comparison against the Rust core decides.

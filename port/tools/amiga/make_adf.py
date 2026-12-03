@@ -49,6 +49,8 @@ def main():
     a.add_argument('--vasm', default=f'{ROOT}/.tools/src/vasm/vasmm68k_mot')
     a.add_argument('--data', help='data block for the program (it loads it itself)')
     a.add_argument('--data-offset', type=lambda v: int(v, 0), default=0x10000, help='disk byte offset of --data')
+    a.add_argument('--blob', action='append', default=[], metavar='FILE@OFFSET',
+                   help='more data at a disk byte offset (multiple of 512), e.g. build/work/amiga/menu.bin@0x70000')
     o = a.parse_args()
     prog = open(o.program, 'rb').read()
     loadsize = (len(prog) + 511) // 512 * 512
@@ -64,6 +66,19 @@ def main():
         assert o.data_offset + len(data) <= DISK_SIZE, 'data block does not fit on the disk'
         disk[o.data_offset:o.data_offset + len(data)] = data
         extra = f', data {len(data)} bytes at disk offset ${o.data_offset:X}'
+    used = [(0, OFFSET + loadsize, 'program')]
+    if o.data:
+        used.append((o.data_offset, o.data_offset + len(data), o.data))
+    for b in o.blob:
+        fn, off = b.rsplit('@', 1)
+        off = int(off, 0)
+        d = open(fn, 'rb').read()
+        assert off % 512 == 0 and off + len(d) <= DISK_SIZE, f'{fn}: offset ${off:X} not usable'
+        for lo, hi, nm in used:
+            assert off + len(d) <= lo or off >= hi, f'{fn} overlaps {nm}'
+        used.append((off, off + len(d), fn))
+        disk[off:off + len(d)] = d
+        extra += f', {os.path.basename(fn)} {len(d)} bytes at ${off:X}'
     os.makedirs(os.path.dirname(os.path.abspath(o.out)), exist_ok=True)
     with open(o.out, 'wb') as f:
         f.write(disk)

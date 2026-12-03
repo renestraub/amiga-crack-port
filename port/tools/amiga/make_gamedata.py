@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Game data of the new Amiga version (port/amiga/game) from port/assets/game, as one block in Amiga format.
+"""Data of the new Amiga version (port/amiga/game) from port/assets, as blocks in Amiga format: one per screen.
 
-The block is loaded from disk to DATA_ADDR in one go. It starts with a table of NENTRY big-endian (offset, length)
-pairs (offsets from the start of the block; entry order = enum in port/amiga/game/gamedata.h), then the entries,
+Each block is loaded from disk in one go (hw.c load_block). It starts with a table of big-endian (offset, length)
+pairs (offsets from the start of the block; entry order = enums in port/amiga/game/gamedata.h), then the entries,
 each aligned to 4 bytes. Bitplane data: 40 bytes per row (320 px) or 26 bytes (the 208 px pictures), plane after plane.
 
-    make_gamedata.py --out build/work/amiga/gamedata.bin
+    make_gamedata.py --out-dir build/work/amiga
+writes game.bin (game screen), menu.bin (main menu), hisc.bin (hall of fame) and hilist.bin (the default hall of fame
+list, 128 x 12 bytes like the original Hiscore file: 8 name characters, score / 10 as a 32-bit word).
 """
 import argparse, json, os, struct
 import numpy as np
@@ -14,8 +16,12 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 A = f'{ROOT}/port/assets/game'
 # entry order: keep in step with port/amiga/game/gamedata.h
-NAMES = ['frame', 'pics', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'stages', 'bahn',
-         'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'drop', 'hole']
+GAME = ['frame', 'pics', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'stages', 'bahn',
+        'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'drop', 'hole']
+MENU = ['pic', 'pal', 'copper', 'font']
+HISC = ['pic', 'init', 'events', 'mask', 'font', 'bobs', 'anim']
+MENU_LABELS = ['much', 'much1', 'much2', 'much3', 'much4', 'much5', 'stagecol', 'mouse', 'Joystick', 'CCNon', 'CCNoff',
+               'rightcol']
 
 
 def planes(idx, n):
@@ -33,10 +39,19 @@ def cell_planes(pix, w, h, n):
     return planes(np.array(pix, dtype=np.uint8).reshape(h, w), n)
 
 
-def main():
-    a = argparse.ArgumentParser()
-    a.add_argument('--out', required=True)
-    o = a.parse_args()
+def block(e, names):
+    """table of (offset, length) pairs, then the entries (each padded to 4 bytes)"""
+    head = 8 * len(names)
+    out, table, off = b'', b'', head
+    for nme in names:
+        d = e[nme] + b'\0' * (-len(e[nme]) % 4)
+        table += struct.pack('>II', off, len(e[nme]))
+        out += d
+        off += len(d)
+    return table + out
+
+
+def game_block():
     fd = json.load(open(f'{A}/data/frame_data.json'))
     e = {}
     e['frame'] = planes(np.array(Image.open(f'{A}/img/frame_index.png')), 5)                      # 5 x 8000 (no shadow pixels)
@@ -87,17 +102,52 @@ def main():
     e['drop'] = words(dr['mR']) + words(dr['mL']) + b''.join(words(t) for t in dr['tR']) + b''.join(words(t) for t in dr['tL'])
     # enemy hole (DrawLoch): 11 frames of 48 x 7, 5 planes x 7 rows x 3 words
     e['hole'] = b''.join(cell_planes(h, 48, 7, 5) for h in json.load(open(f'{A}/data/enemy.json'))['hole'])
-    head = 8 * len(NAMES)
-    out, table, off = b'', b'', head
-    for nme in NAMES:
-        d = e[nme] + b'\0' * (-len(e[nme]) % 4)
-        table += struct.pack('>II', off, len(e[nme]))
-        out += d
-        off += len(d)
-    blob = table + out
-    os.makedirs(os.path.dirname(os.path.abspath(o.out)), exist_ok=True)
-    open(o.out, 'wb').write(blob)
-    print(f'{o.out}: {len(blob)} bytes, ' + ', '.join(f'{nme} {len(e[nme])}' for nme in NAMES))
+    return e
+
+
+def menu_block():
+    M = f'{ROOT}/port/assets/menu'
+    e = {'pic': planes(np.array(Image.open(f'{M}/img/menu_index.png')), 5),                        # 5 x 10240
+         'pal': words(json.load(open(f'{M}/data/palette.json')))}
+    cop = json.load(open(f'{M}/data/copper.json'))
+    e['copper'] = words([len(cop)]) + b''.join(
+        words([c['line'], c['reg'], c['color'], MENU_LABELS.index(c['label']) if c['label'] in MENU_LABELS else 255])
+        for c in cop)
+    e['font'] = open(f'{ROOT}/port/assets/common/bin/font.bin', 'rb').read()
+    return e
+
+
+def hisc_block():
+    H = f'{ROOT}/port/assets/hiscore'
+    d = json.load(open(f'{H}/data/hiscore_data.json'))
+    an = json.load(open(f'{H}/data/anim_tables.json'))
+    e = {'pic': planes(np.array(Image.open(f'{H}/img/hi_index.png')), 5),                           # 5 x 8000
+         'init': words(d['init']),
+         'events': words([len(d['events'])]) + b''.join(words([v['y'], v['reg'], v['val']]) for v in d['events']),
+         'mask': bytes(d['mask']),
+         'font': bytes(d['font']),
+         'bobs': open(f'{H}/bin/HiBobs_0-22.bin', 'rb').read()}
+    anim = b''
+    for k in ('seq1', 'seq2', 'seq3'):
+        anim += words([len(an[k])] + an[k])
+    for k in ('coord1', 'coord3'):
+        anim += words([len(an[k])] + [v for c in an[k] for v in (list(c) + [0, 0, 0])[:3]])
+    e['anim'] = anim
+    lst = b''.join(n.encode('ascii')[:8].ljust(8, b' ') + struct.pack('>i', sc) for n, sc in d['entries'])
+    return e, lst.ljust(1536, b'\0')
+
+
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument('--out-dir', required=True)
+    o = a.parse_args()
+    os.makedirs(o.out_dir, exist_ok=True)
+    he, hilist = hisc_block()
+    for fn, e, names in (('game.bin', game_block(), GAME), ('menu.bin', menu_block(), MENU), ('hisc.bin', he, HISC)):
+        blob = block(e, names)
+        open(f'{o.out_dir}/{fn}', 'wb').write(blob)
+        print(f'{fn}: {len(blob)} bytes, ' + ', '.join(f'{nme} {len(e[nme])}' for nme in names))
+    open(f'{o.out_dir}/hilist.bin', 'wb').write(hilist)
 
 
 if __name__ == '__main__':

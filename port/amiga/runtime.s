@@ -34,7 +34,7 @@ __divs: movem.l d2-d5,-(sp)
 .d:     movem.l (sp)+,d2-d5
         rts
 
-; ---- OS calls for the program start (before the machine is taken over); C names td_read, td_motor_off, forbid.
+; ---- OS calls (while the OS has the machine, see hw.c): td_read, td_write, td_motor_off, forbid, permit, gfx_open.
 ; int td_read(void *buf, long offset, long length): trackdisk CMD_READ (offset, length multiples of 512), returns io_Error.
         xdef    _td_read
         xdef    _td_motor_off
@@ -73,3 +73,49 @@ _forbid:
         jsr     -132(a6)                ; Forbid
         move.l  (sp)+,a6
         rts
+
+; void permit(void)
+        xdef    _permit
+_permit:
+        move.l  a6,-(sp)
+        move.l  _exec_base,a6
+        jsr     -138(a6)                ; Permit
+        move.l  (sp)+,a6
+        rts
+
+; int td_write(const void *buf, long offset, long length): CMD_WRITE, then CMD_UPDATE (the track buffer to disk);
+; returns io_Error (28 = write protected)
+        xdef    _td_write
+_td_write:
+        movem.l a2/a6,-(sp)
+        move.l  _exec_base,a6
+        move.l  _td_io,a1
+        move.w  #3,28(a1)               ; io_Command = CMD_WRITE
+        move.l  12(sp),40(a1)           ; io_Data
+        move.l  16(sp),44(a1)           ; io_Offset
+        move.l  20(sp),36(a1)           ; io_Length
+        jsr     -456(a6)                ; DoIO
+        move.l  _td_io,a1
+        moveq   #0,d0
+        move.b  31(a1),d0
+        bne.s   .done
+        move.w  #4,28(a1)               ; CMD_UPDATE
+        jsr     -456(a6)
+        move.l  _td_io,a1
+        moveq   #0,d0
+        move.b  31(a1),d0
+.done:  movem.l (sp)+,a2/a6
+        rts
+
+; void *gfx_open(void): OpenLibrary("graphics.library", 0) (for GfxBase->LOFlist, see hw.c)
+        xdef    _gfx_open
+_gfx_open:
+        move.l  a6,-(sp)
+        move.l  _exec_base,a6
+        lea     gfxname(pc),a1
+        moveq   #0,d0
+        jsr     -552(a6)                ; OpenLibrary
+        move.l  (sp)+,a6
+        rts
+gfxname: dc.b   'graphics.library',0
+        even
