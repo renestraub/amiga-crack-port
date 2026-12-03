@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 A = f'{ROOT}/port/assets/game'
 # entry order: keep in step with port/amiga/game/gamedata.h
 NAMES = ['frame', 'pics', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'stages', 'bahn',
-         'enemy', 'hiscore', 'bonus', 'icon']
+         'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'drop', 'hole']
 
 
 def planes(idx, n):
@@ -64,13 +64,29 @@ def main():
     e['paddle'] = b''.join(cell_planes(pd['col'][s], 48, 8, 5) + cell_planes(pd['mask'][s], 48, 8, 1) +
                            cell_planes(pd['shadow'][s], 48, 8, 1) for s in range(6))               # 6 x (240 + 48 + 48)
     e['font'] = open(f'{ROOT}/port/assets/common/bin/font.bin', 'rb').read()
-    e['stages'] = b''.join(open(f'{A}/stages/Stage_{L}.raw', 'rb').read() for L in 'ABCDEFGHIJKLMNO')
+    # stages: each different file once (H..O are copies of the same template), stage_map: stage A..O -> index
+    uniq, smap = [], []
+    for L in 'ABCDEFGHIJKLMNO':
+        d = open(f'{A}/stages/Stage_{L}.raw', 'rb').read()
+        if d not in uniq:
+            uniq.append(d)
+        smap.append(uniq.index(d))
+    e['stages'] = b''.join(uniq)
+    e['stage_map'] = bytes(smap)
     e['bahn'] = open(f'{A}/bin/Bahn.raw', 'rb').read()
     e['enemy'] = open(f'{A}/bin/enemy.bin', 'rb').read()
     e['hiscore'] = b''.join(struct.pack('>i', x[1]) for x in json.load(open(f'{A}/data/hiscore_default.json')))
     e['bonus'] = b''.join(words(r) for fr in json.load(open(f'{A}/data/bonus.json')) for r in fr)  # 11 x 13 x 2 words
     ic = json.load(open(f'{A}/data/icon.json'))
     e['icon'] = cell_planes(ic['col'], 16, 8, 5) + cell_planes(ic['mask'], 16, 8, 1)
+    # explosion (Explosion): 18 frames of 48 x 16: 5 colour planes + mask, 16 rows x 3 words each
+    e['expl'] = b''.join(cell_planes(f['col'], 48, 16, 5) + cell_planes(f['mask'], 48, 16, 1)
+                         for f in json.load(open(f'{A}/data/explosion.json')))
+    # drops (MakeBlitz): mask right (15 rows), mask left (14), texture right / left (5 planes x 47 rows), 16-bit words
+    dr = json.load(open(f'{A}/data/drop.json'))
+    e['drop'] = words(dr['mR']) + words(dr['mL']) + b''.join(words(t) for t in dr['tR']) + b''.join(words(t) for t in dr['tL'])
+    # enemy hole (DrawLoch): 11 frames of 48 x 7, 5 planes x 7 rows x 3 words
+    e['hole'] = b''.join(cell_planes(h, 48, 7, 5) for h in json.load(open(f'{A}/data/enemy.json'))['hole'])
     head = 8 * len(NAMES)
     out, table, off = b'', b'', head
     for nme in NAMES:

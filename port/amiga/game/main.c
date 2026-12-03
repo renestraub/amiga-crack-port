@@ -17,6 +17,9 @@
 
 #define REG(o) (*(volatile cg_u16 *)(0xdff000 + (o)))   /* custom chip register at byte offset o */
 #define CIAA_PRA (*(volatile cg_u8 *)0xbfe001)
+#define CIAA_SDR (*(volatile cg_u8 *)0xbfec01)   /* keyboard: serial data register */
+#define CIAA_ICR (*(volatile cg_u8 *)0xbfed01)   /* interrupt control (reading clears it); bit 3 = SDR full */
+#define CIAA_CRA (*(volatile cg_u8 *)0xbfee01)   /* control A; bit 6 = serial port output (keyboard handshake) */
 #define VPOSR 0x004
 #define VHPOSR 0x006
 #define JOY0DAT 0x00a
@@ -209,6 +212,7 @@ static void restore(int y0, int y1, int w0, int w1)
     const cg_u8 *s = pic() + (y0 - 6) * 26 + (w0 - 1) * 2;
     cg_u8 *d = SCREEN + y0 * 40 + w0 * 2;
     int p, nw = w1 - w0 + 1;
+    if (nw <= 0 || y1 <= y0) return;   /* nothing (BLTSIZE 0 would mean 64 words / 1024 rows) */
     for (p = 0; p < 5; p++, s += 26 * 194, d += PLANE) {
         bwait();
         REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
@@ -222,6 +226,7 @@ static void restore(int y0, int y1, int w0, int w1)
 static void clear6(int y0, int y1, int w0, int w1)
 {
     int nw = w1 - w0 + 1;
+    if (nw <= 0 || y1 <= y0) return;
 #ifdef PROFILE   /* the emulator of the tests has no blitter: clear with the CPU there */
     int y, w;
     for (y = y0; y < y1; y++) for (w = w0; w <= w1; w++) ((cg_u16 *)(SCREEN + 5 * PLANE + y * 40))[w] = 0;
@@ -389,68 +394,153 @@ static void paddle_restore(int x0)
     clear6(182, 190, w0, w1);
 }
 
-/* the paddle with the blitter (DrawSchlaeger): per colour plane a cookie cut D = A&B | ~A&C (A mask, B colour,
- * C/D screen), both shifted by x0 & 15; the shadow D = A|C on plane 6. The source rows are 3 words; a blit of 4 words
- * reads one word too many (modulo -2) and masks it with BLTALWM = 0. Clipped at x 208 by a narrower blit. */
-static void paddle_blit(int x0, int ps, int shadow)
+/* a 48 px wide object with the blitter (DrawSchlaeger, Explosion): per colour plane a cookie cut D = A&B | ~A&C
+ * (A mask, B colour, C/D screen), both shifted by x0 & 15; optionally a shadow D = A|C on plane 6, sh_dy lines lower.
+ * Source: `rows` rows of 3 words per plane (colour planes after each other, then the mask). A blit of 4 words reads
+ * one word too many (modulo -2) and masks it with BLTALWM = 0. Clipped at x 208 by a narrower blit whose last word
+ * is masked to the visible bits (else the shifter carries the clipped bits into the next row). x0 >= 32. */
+static void bob_blit(const cg_u8 *src, const cg_u8 *mask, const cg_u8 *shadow, int rows, int x0, int y, int sh_dy)
 {
-    const cg_u8 *pd = gd(GD_PADDLE) + ps * 336;   /* 5 colour planes, mask, shadow: 48 bytes each */
-    int s = x0 & 15, w0 = x0 >> 4, nw = 13 - w0, p;
+    int s = x0 & 15, w0 = x0 >> 4, nw = 13 - w0, p, pb = rows * 6;
     cg_u16 amod, lwm, sz;
-    cg_u8 *d = SCREEN + 179 * 40 + w0 * 2;
+    cg_u8 *d = SCREEN + y * 40 + w0 * 2;
+    if (nw <= 0) return;   /* wholly right of x 208 (end of the slide-out): BLTSIZE width 0 would mean 64 words */
     if (nw > 4) nw = 4;
     amod = (cg_u16)(nw == 4 ? -2 : 6 - 2 * nw);
-    /* nw == 4: the extra word is masked out. Narrower (clipped at x 208): mask the last word's rightmost s bits, which
-     * would be shifted beyond the clip edge; else the shifter carries them into the start of the next row */
     lwm = (cg_u16)(nw == 4 ? 0 : (0xffff << s) & 0xffff);
-    sz = (cg_u16)((8 << 6) | nw);
-    for (p = 0; p < 5; p++, d += PLANE) {
+    sz = (cg_u16)((rows << 6) | nw);
+    for (p = 0; p < 5; p++, d += PLANE, src += pb) {
         bwait();
         REG(BLTCON0) = (cg_u16)((s << 12) | 0x0fca); REG(BLTCON1) = (cg_u16)(s << 12);
         REG(BLTAFWM) = 0xffff; REG(BLTALWM) = lwm;
         REG(BLTAMOD) = amod; REG(BLTBMOD) = amod; REG(BLTCMOD) = (cg_u16)(40 - 2 * nw); REG(BLTDMOD) = (cg_u16)(40 - 2 * nw);
-        bptr(BLTAPTH, pd + 240); bptr(BLTBPTH, pd + p * 48); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
+        bptr(BLTAPTH, mask); bptr(BLTBPTH, src); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
         REG(BLTSIZE) = sz;
     }
     if (shadow) {
-        d = SCREEN + 5 * PLANE + 182 * 40 + w0 * 2;
+        d = SCREEN + 5 * PLANE + (y + sh_dy) * 40 + w0 * 2;
         bwait();
         REG(BLTCON0) = (cg_u16)((s << 12) | 0x0bfa); REG(BLTCON1) = 0;
         REG(BLTAFWM) = 0xffff; REG(BLTALWM) = lwm;
         REG(BLTAMOD) = amod; REG(BLTCMOD) = (cg_u16)(40 - 2 * nw); REG(BLTDMOD) = (cg_u16)(40 - 2 * nw);
-        bptr(BLTAPTH, pd + 288); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
+        bptr(BLTAPTH, shadow); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
         REG(BLTSIZE) = sz;
     }
 }
 
-/* CPU version: only for the slide-out through the left opening (x0 < 32, clipped on the left) */
+/* the paddle (DrawSchlaeger): size ps, at x0, y 179, shadow 3 lines lower */
+static void paddle_blit(int x0, int ps, int shadow)
+{
+    const cg_u8 *pd = gd(GD_PADDLE) + ps * 336;   /* 5 colour planes, mask, shadow: 48 bytes each */
+    bob_blit(pd, pd + 240, shadow ? pd + 288 : 0, 8, x0, 179, 3);
+}
+
+/* restore the picture under a 48 px object at x0 (rows y .. y+rows-1), clipped to x 32..207 */
+static void bob_restore(int x0, int y, int rows)
+{
+    int w0 = x0 >> 4, w1 = (x0 + 47) >> 4;
+    if (w0 < 2) w0 = 2;
+    if (w1 > 12) w1 = 12;
+    restore(y, y + rows, w0, w1);
+}
+
+/* CPU version: only for the slide-out through the left opening (x0 < 32, clipped on the left). Only the visible
+ * words (x 32.., at most 3): word k of the shifted row = (source word k-1 : source word k) >> s. Pointers, no
+ * array indexing (vbcc multiplies indices with 32-bit helpers: 158k cycles per frame before). */
+#define SW(q) (cg_u16)((((cg_u32)(k > 0 ? (q)[-1] : 0) << 16) | (k < 3 ? (q)[0] : 0)) >> s)
 static void paddle_cpu(int x0, int ps, int shadow)
 {
     const cg_u16 *pd = (const cg_u16 *)(gd(GD_PADDLE) + ps * 336);   /* 5 colour planes, mask, shadow: 7 x 24 words */
-    int s = x0 & 15, w0 = x0 >> 4, r, k, p;
+    int s = x0 & 15, w0 = x0 >> 4, k = 2 - w0, r, p;
     bwait();
-    for (r = 0; r < 8; r++) {
-        cg_u32 sh3[4], m4[4], c4[5][4];
-        cg_u32 a, b, c;
-        /* the 3 source words of a row, shifted right by s into 4 words */
-        a = pd[5 * 24 + r * 3]; b = pd[5 * 24 + r * 3 + 1]; c = pd[5 * 24 + r * 3 + 2];
-        m4[0] = a >> s; m4[1] = ((a << 16 | b) >> s) & 0xffff; m4[2] = ((b << 16 | c) >> s) & 0xffff; m4[3] = (c << 16 >> s) & 0xffff;
-        a = pd[6 * 24 + r * 3]; b = pd[6 * 24 + r * 3 + 1]; c = pd[6 * 24 + r * 3 + 2];
-        sh3[0] = a >> s; sh3[1] = ((a << 16 | b) >> s) & 0xffff; sh3[2] = ((b << 16 | c) >> s) & 0xffff; sh3[3] = (c << 16 >> s) & 0xffff;
-        for (p = 0; p < 5; p++) {
-            a = pd[p * 24 + r * 3]; b = pd[p * 24 + r * 3 + 1]; c = pd[p * 24 + r * 3 + 2];
-            c4[p][0] = a >> s; c4[p][1] = ((a << 16 | b) >> s) & 0xffff; c4[p][2] = ((b << 16 | c) >> s) & 0xffff; c4[p][3] = (c << 16 >> s) & 0xffff;
-        }
-        for (k = 0; k < 4; k++) {
-            int w = w0 + k;
-            if (w < 2 || w > 12) continue;   /* x 32..207 */
-            for (p = 0; p < 5; p++) {
-                cg_u16 *d = (cg_u16 *)(SCREEN + p * PLANE + (179 + r) * 40) + w;
-                *d = (cg_u16)((*d & ~m4[k]) | (c4[p][k] & m4[k]));
-            }
-            if (shadow) *((cg_u16 *)(SCREEN + 5 * PLANE + (182 + r) * 40) + w) |= (cg_u16)sh3[k];
+    for (; k < 4; k++) {
+        const cg_u16 *src = pd + k;
+        cg_u16 *row = (cg_u16 *)(SCREEN + 179 * 40) + w0 + k;
+        cg_u16 *srow = (cg_u16 *)(SCREEN + 5 * PLANE + 182 * 40) + w0 + k;
+        for (r = 0; r < 8; r++, src += 3, row += 20, srow += 20) {
+            const cg_u16 *q = src;
+            cg_u16 *d = row;
+            cg_u16 m = SW(src + 5 * 24);
+            if (m)
+                for (p = 0; p < 5; p++, q += 24, d += PLANE / 2) *d = (cg_u16)((*d & ~m) | (SW(q) & m));
+            if (shadow) *srow |= SW(src + 6 * 24);
         }
     }
+}
+#undef SW
+
+/* explosion (Explosion): frame k (0..17) of 48 x 16 at x0, y 170 */
+static int expl_on, expl_x0;
+
+static void expl_blit(int k, int x0)
+{
+    const cg_u8 *e = gd(GD_EXPL) + k * 576;   /* 5 colour planes + mask, 96 bytes each */
+    bob_blit(e, e + 480, 0, 16, x0, 170, 0);
+}
+
+/* the side drops (MakeBlitz, also blits there): every frame the texture window cur_d0 through the masks into
+ * planes 1-5, cookie cut with shift 8 (A mask, B texture, C/D screen).
+ * Right drop: mask rows at x 200 (word 12 + 8), 15 rows from y 175: 1 source word per row, blit 2 words (the extra
+ * word masked with BLTALWM = 0). Left drop: x 16 shifted by 8, i.e. only the mask's left half is seen (x 24..31),
+ * 14 rows from y 176: a 1-word blit into word 1 with the source masked to $ff00 (the cut-off half would be carried
+ * into the next row). Before that the shadow bits of byte 26 (x 208..215) in rows 175..190 are cleared ('cl'). */
+static void drop_blit(const cg_u16 *mask, const cg_u16 *tex, int rows, cg_u8 *d, int nw, cg_u16 fwm, cg_u16 lwm)
+{
+    int p;
+    cg_u16 smod = (cg_u16)(nw == 2 ? -2 : 0);
+    for (p = 0; p < 5; p++, d += PLANE, tex += 47) {
+        bwait();
+        REG(BLTCON0) = 0x8fca; REG(BLTCON1) = 0x8000;   /* A and B shifted by 8 */
+        REG(BLTAFWM) = fwm; REG(BLTALWM) = lwm;
+        REG(BLTAMOD) = smod; REG(BLTBMOD) = smod; REG(BLTCMOD) = (cg_u16)(40 - 2 * nw); REG(BLTDMOD) = (cg_u16)(40 - 2 * nw);
+        bptr(BLTAPTH, mask); bptr(BLTBPTH, tex); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
+        REG(BLTSIZE) = (cg_u16)((rows << 6) | nw);
+    }
+}
+
+static void draw_drops(void)
+{
+    const cg_u16 *dr = GDW(GD_DROP), *mR = dr, *mL = dr + 15, *tR = dr + 29, *tL = dr + 29 + 5 * 47;
+    int off = g.cur_d0, r;
+    cg_u8 *q;
+    bwait();
+    for (r = 175, q = SCREEN + 5 * PLANE + 175 * 40 + 26; r < 191; r++, q += 40) *q = 0;
+    drop_blit(mR, tR + off, 15, SCREEN + 175 * 40 + 24, 2, 0xffff, 0x0000);
+    drop_blit(mL, tL + off, 14, SCREEN + 176 * 40 + 2, 1, 0xff00, 0xff00);
+}
+
+/* the enemy hole in the top border (DrawLoch): frame k, 48 x 7 at x 96, y 0, planes 1-5 (stays on the screen) */
+static int hole_drawn = -1;
+
+static void draw_hole(void)
+{
+    const cg_u16 *h = GDW(GD_HOLE) + g.hole_frame * 105;   /* 5 planes x 7 rows x 3 words */
+    int p, r;
+    bwait();
+    for (p = 0; p < 5; p++)
+        for (r = 0; r < 7; r++) {
+            cg_u16 *d = (cg_u16 *)(SCREEN + p * PLANE + r * 40) + 6;
+            d[0] = *h++; d[1] = *h++; d[2] = *h++;
+        }
+    hole_drawn = g.hole_frame;
+}
+
+/* "GAME PAUSED" (Printtext: font bits OR-ed into all 5 planes = colour 31) at x 80, y 150 while paused */
+static int pause_drawn;
+
+static void draw_pause(int on)
+{
+    static const char T[] = "GAME PAUSED";
+    const cg_u8 *font = gd(GD_FONT);
+    int n, r, p;
+    if (!on) { restore(150, 160, 5, 10); pause_drawn = 0; return; }
+    bwait();
+    for (n = 0; n < 11; n++)
+        for (r = 0; r < 10; r++) {
+            cg_u8 b = font[(T[n] - 32) * 10 + r], *d = SCREEN + (150 + r) * 40 + 10 + n;
+            for (p = 0; p < 5; p++, d += PLANE) *d |= b;
+        }
+    pause_drawn = 1;
 }
 
 /* life icons (MakeLives): min(lives, 5) at x 192 - 16 n, y 192 */
@@ -489,11 +579,15 @@ static void draw_screen(void)
     restore(6, 200, 1, 13);   /* CopyPic: the picture at x 16..223, y 6..199 */
     draw_level_number();
     draw_bricks(1);
-    pad_on = pad2_on = 0;
+    pad_on = pad2_on = expl_on = 0;
     lives_drawn = -1;
+    hole_drawn = -1;
+    pause_drawn = 0;
     for (i = 0; i < 4; i++) { int k; hud_v[i] = -1; for (k = 0; k < 7; k++) hud_s[i][k] = 0; }
     scr_level = g.level_no; scr_pic = g.pic_no; scr_stage = g.stage;
 }
+
+static int show_time;   /* key T: time measurement on (red border while working, POINTS = raster lines) */
 
 static void draw_hud(cg_s32 lines)
 {
@@ -501,12 +595,12 @@ static void draw_hud(cg_s32 lines)
     cg_s32 v[4];
     int i;
     char s[7];
-    v[0] = lines; v[1] = g.score; v[2] = g.hi_score; v[3] = g.place;
+    v[0] = show_time ? 0x40000000 + lines : g.points; v[1] = g.score; v[2] = g.hi_score; v[3] = g.place;
     for (i = 0; i < 4; i++) {
         if (v[i] == hud_v[i]) continue;
         hud_v[i] = v[i];
         if (i == 3) { num(s, v[i], 2); font_digits(BASE[i], s, 2, hud_s[i]); }
-        else if (i == 0) { num(s, v[i], 7); font_digits(BASE[i], s, 7, hud_s[i]); }   /* debug: lines, not POINTS */
+        else if (i == 0 && show_time) { num(s, lines, 7); font_digits(BASE[i], s, 7, hud_s[i]); }   /* raster lines */
         else { num(s, v[i], 6); s[6] = '0'; font_digits(BASE[i], s, 7, hud_s[i]); }
     }
 }
@@ -518,10 +612,20 @@ static void update_display(cg_s32 lines)
     int sprites = show && g.phase != CG_LFADE;
     if (g.level_no != scr_level || g.pic_no != scr_pic || g.stage != scr_stage) draw_screen();
     else if (g.bricks_dirty) draw_bricks(0);
-    /* paddles: restore the old place, draw the new one */
+    /* restore the old places of paddles and explosion, then the things on the picture, then draw them anew */
     if (pad_on) paddle_restore(pad_x0);
     if (pad2_on) paddle_restore(pad2_x0);
-    pad_on = pad2_on = 0;
+    if (expl_on) bob_restore(expl_x0, 170, 16);
+    pad_on = pad2_on = expl_on = 0;
+    if (g.hole_frame >= 0 && g.hole_frame != hole_drawn) draw_hole();
+    draw_drops();
+    {   int paused = g.game_paused && g.phase == CG_PLAY;
+        if (paused != pause_drawn) draw_pause(paused); }
+    if (g.phase == CG_EXPLODE && g.exp_k < 18) {   /* Explosion: frame exp_k at the paddle's last place */
+        expl_x0 = 32 + g.exp_x;
+        expl_blit(g.exp_k, expl_x0);
+        expl_on = 1;
+    }
     if (show) {
         int sl = g.phase == CG_SLIDE, x0 = sl ? g.slide_x : 32 + g.pad_x, ps = sl ? 4 : g.size;
         if (x0 >= 32) paddle_blit(x0, ps, !sl); else paddle_cpu(x0, ps, !sl);
@@ -566,6 +670,49 @@ static void update_display(cg_s32 lines)
 /* ---------------------------------------------------------------- main */
 static int line(void) { return ((REG(VPOSR) & 1) << 8) | (REG(VHPOSR) >> 8); }
 
+/* keyboard without the OS (interrupts are off): a byte in the CIA-A serial register = one key event; acknowledge it
+ * by pulling KDAT low for at least 85 us (serial port as output). Returns the raw key code, bit 7 set = released;
+ * -1 = nothing. */
+static int read_key(void)
+{
+    cg_u8 c;
+    int l;
+    if (!(CIAA_ICR & 0x08)) return -1;
+    c = CIAA_SDR;
+    CIAA_CRA |= 0x40;
+    l = line();
+    for (;;) {   /* 3 raster lines = 192 us */
+        int d = line() - l;
+        if (d < 0) d += 313;
+        if (d >= 3) break;
+    }
+    CIAA_CRA &= 0xbf;
+    c = (cg_u8)~c;
+    return ((c >> 1) | (c << 7)) & 0xff;
+}
+
+/* raw key codes (Amiga keyboard positions) -> the game keys of the ports (crack-core flow.rs) */
+static void game_key(int k)
+{
+    switch (k) {
+    case 0x45: cg_key(&g, CG_KEY_QUIT); break;        /* Esc: end the game */
+    case 0x40: cg_key(&g, CG_KEY_PAUSE); break;       /* Space */
+    case 0x33: cg_key(&g, CG_KEY_CHEAT); break;       /* C */
+    case 0x32: cg_key(&g, CG_KEY_NEXTLEVEL); break;   /* X */
+    case 0x15: case 0x31: cg_key(&g, CG_KEY_PREVLEVEL); break;   /* Y / Z (QWERTZ) */
+    case 0x22: cg_key(&g, CG_KEY_LOSELIFE); break;    /* D */
+    case 0x12: cg_key(&g, CG_KEY_ENLARGE); break;     /* E */
+    case 0x36: cg_key(&g, CG_KEY_NORMAL); break;      /* N */
+    case 0x0a: cg_key(&g, CG_KEY_SIZE0); break;       /* 0 */
+    case 0x01: case 0x02: case 0x03: case 0x04: case 0x05: cg_key(&g, CG_KEY_SIZE0 + k); break;   /* 1..5 */
+    case 0x28: cg_key(&g, CG_KEY_DOOR); break;        /* L */
+    case 0x27: cg_key(&g, CG_KEY_ENEMY); break;       /* K */
+    case 0x21: cg_key(&g, CG_KEY_SOUND); break;       /* S */
+    case 0x13: cg_key(&g, CG_KEY_RESTART); break;     /* R */
+    case 0x14: show_time = !show_time; break;         /* T: time measurement (not in the original) */
+    }
+}
+
 static void halt(cg_u16 colour) { for (;;) REG(COLOR00) = colour; }
 
 int main(void)
@@ -589,7 +736,7 @@ int main(void)
     for (i = 0; i < GD_COUNT; i++) gdp[i] = DATA + ((const cg_u32 *)DATA)[2 * i];
     {   int r, c, k = 0;
         for (r = 0; r < 16; r++) for (c = 0; c < 11; c++, k++) { cell_r[k] = (cg_u8)r; cell_c[k] = (cg_u8)c; } }
-    for (i = 0; i < 15; i++) assets.stages[i] = gd(GD_STAGES) + i * 6144;
+    for (i = 0; i < 15; i++) assets.stages[i] = gd(GD_STAGES) + gd(GD_STAGE_MAP)[i] * 6144;
     assets.bahn = gd(GD_BAHN);
     assets.enemy = gd(GD_ENEMY);
     assets.hiscore = (const cg_s32 *)gd(GD_HISCORE);
@@ -606,8 +753,11 @@ int main(void)
     for (i = 0; i < PROFILE; i++) {   /* PROFILE frames, the paddle under the ball, launch at frame 10 */
         *(volatile cg_u32 *)0x100 = (cg_u32)i;   /* frame number for the profiler (cycles per frame) */
         *(volatile cg_u32 *)0x108 = (cg_u32)&g;  /* the game state, for tests (brick grid) */
-#ifdef PROFILE_LOSE   /* from this frame on the paddle stays at the left edge: game over, restart (tests) */
+#if defined(PROFILE_LOSE)   /* from this frame on the paddle stays at the left edge: game over, restart (tests) */
         cg_pointer(&g, (i < PROFILE_LOSE ? 2 * g.bx - 162 + 46 : 0) * CG_FIX);
+#elif defined(PROFILE_DOOR)   /* at this frame the door opens and the paddle goes left: slide-out (tests) */
+        if (i == PROFILE_DOOR) cg_key(&g, CG_KEY_DOOR);
+        cg_pointer(&g, (i < PROFILE_DOOR ? 2 * g.bx - 162 + 46 : 0) * CG_FIX);
 #else
         cg_pointer(&g, (2 * g.bx - 162 + 46) * CG_FIX);
 #endif
@@ -624,17 +774,19 @@ int main(void)
         while (line() == WORK_LINE) ;   /* a short frame must not run twice */
         while (line() != WORK_LINE) ;
         start = WORK_LINE;
-        REG(COLOR00) = 0xf00;   /* TIME: red while the frame's work runs */
+        if (show_time) REG(COLOR00) = 0xf00;   /* TIME: red while the frame's work runs */
+        {   int k = read_key(); if (k >= 0 && !(k & 0x80)) game_key(k); }
         x = REG(JOY0DAT) & 0xff;
         {   int dx = (x - oldx) & 0xff; if (dx >= 128) dx -= 256; oldx = x;
             if (dx) cg_pointer_rel(&g, dx * (CG_FIX / 2)); }   /* 2 mouse counts = 1 paddle pixel (MouseHandler) */
         b = !(CIAA_PRA & 0x40);
         if (b != btn) { cg_button(&g, b); btn = b; }
+        if (g.phase == CG_BLACK && g.quitting) cg_key(&g, CG_KEY_RESTART);   /* Esc: no menu yet, a new game */
         cg_step(&g);
         g.nsnd = 0;   /* no sound yet */
         update_display(shown);
         end = line();
-        REG(COLOR00) = st[0];
+        if (show_time) REG(COLOR00) = st[0];
         lines = end - start;
         if (lines < 0) lines += 313;
         if (lines > maxl) maxl = lines;

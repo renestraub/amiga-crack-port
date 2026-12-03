@@ -59,22 +59,28 @@ Runs at 50 Hz on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed b
 - Blitter: picture copies (screen build, empty brick cells, paddle background, life icons; `restore`), clearing the
   shadow plane (`clear6`), the paddle (cookie cut with shift as `DrawSchlaeger`, 5 colour planes + shadow D = A|C;
   4-word blit with BLTALWM = 0, clipped at x 208 by a narrower blit whose last word is masked to the visible bits so
-  the shifter carries nothing into the next row). CPU: brick tiles, HUD digits (only changed characters), level
-  number, life icons, shadows, the paddle while it slides out on the left. `bwait()` before every blit and before
-  the CPU draws into the screen.
+  the shifter carries nothing into the next row; nothing at all when wholly right of x 208, since a BLTSIZE width of
+  0 means 64 words), the explosion (same cookie cut, 48 x 16), the side drops (`MakeBlitz`, shift 8). CPU: brick
+  tiles, HUD digits (only changed characters), level number, life icons, shadows, enemy hole, GAME PAUSED, the paddle
+  while it slides out on the left (the blitter cannot clip on the left: the mask applies before the shift; only the
+  visible words, with pointers: array indexing made vbcc multiply and cost more than a frame). `bwait()` before
+  every blit and before the CPU draws into the screen.
 - Shadows: `ShadowAll` at a level start and whenever a brick appears in an empty cell (restart, new level with the
   same picture); for removed bricks one `Shadow` pass per changed row, as `DrawBlock` of game.s. Tested in Python on
   all levels of stages A-G: one pass per row equals `ShadowAll` for removed bricks (5,178 single, 2,884 multiple
   changes); for added bricks it does not (old shadow bits stay), hence `ShadowAll` there.
 - Sprites as in game.s: 0/1 balls, 2 enemy, 6 laser shot, 7 falling bonus (data copied each frame).
 - Input: mouse counter JOY0DAT (2 counts = 1 paddle pixel, `cg_pointer_rel`), left button CIA-A PRA bit 6.
-- Time measurement (like `IFD TIME`): the border is red while the frame's work runs; the POINTS field shows the
-  most raster lines one frame needed during the last second (debug, not the points).
-- Not yet: explosion, side drops, enemy hole, slide-out picture, texts (GAME PAUSED, game over), the coconut game
-  and its bonus screen, sound, keyboard, other screens (intros, menu, hall of fame). After a game over a new game
-  starts by itself (like the Rust core).
-- `port/amiga/test/profile_game.py [--frames N --slow [cycles] --lose F]`: the game built with `-DPROFILE=N` (no OS,
-  data preloaded, the mouse follows the ball, `--lose F`: from frame F the paddle stays left -> game over, restart)
+  Keyboard without the OS: CIA-A serial register (ICR bit 3), handshake KDAT low for 3 raster lines (CRA bit 6),
+  raw code = ~byte rotated right; keys as in the other ports: Esc, Space, C, X, Y/Z, D, E/N, 0-5, L, K, S, R.
+- Time measurement (like `IFD TIME`), key T: the border is red while the frame's work runs and the POINTS field
+  shows the most raster lines one frame needed during the last second. Off at the start (POINTS = the points).
+- Data block: stages H-O are copies of one template and are stored once (`stage_map`), 320.7 KB in all.
+- Not yet: the coconut game and its bonus screen, sound, other screens (intros, menu, hall of fame). After a game
+  over or Esc a new game starts by itself (no menu yet).
+- `port/amiga/test/profile_game.py [--frames N --slow [cycles] --lose F --door F]`: the game built with
+  `-DPROFILE=N` (no OS, data preloaded, the mouse follows the ball, `--lose F`: from frame F the paddle stays left ->
+  game over, restart; `--door F`: at frame F the door opens and the paddle goes left -> slide-out)
   runs in the 68000 emulator: cycles per function, the slowest frames, and with `--slow` the frames above a limit
   with their game phase and hot functions. The emulator has no blitter (blits do nothing, `clear6` uses the CPU in
   this build) and no DMA. The build writes the frame number, phase and the address of the game state to
@@ -84,7 +90,54 @@ Runs at 50 Hz on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed b
   display line; until the next picture starts there are about 50,000 cycles without bitplane DMA, so most frames
   finish there. Steps: paddle and backgrounds with the blitter, no hidden division in the register macro, palette
   only on changes, shadows per row, HUD per character, 16-bit core state, data addresses fetched once, the changed-
-  cell list instead of scanning 176 cells.
+  cell list instead of scanning 176 cells. 2026-12-03, with explosion, drops and hole: 48,100 on average in the
+  profile, of which about 8,800 is the CPU `clear6` of the test build, so about 39,000 on the real machine; the drops
+  first took 68,000 on the CPU, with the blitter 3,800. Left slide-out: at most 70,000 per frame (was 206,000).
+
+## Amiga: missing features (work list, 2026-12-03)
+Reference: the Rust core / HTML game (`compose()`, `render()`, sound events, `flow.rs`). The core already computes
+all of the game screen's logic; most items below are only display, sound or input on the Amiga side.
+
+Game screen, display (A1-A6 and I1 done and confirmed on vAmiga, 2026-12-03):
+- [x] A1 Paddle explosion after a lost life: 18 frames 48 x 16 at x = 32 + exp_x, y 170 (data: `explosion.json`,
+      cookie cut like the paddle), in the phase `CG_EXPLODE`.
+- [x] A2 Side drops (MakeBlitz): the two animated drops at the bottom left / right (`drop.json`, window `cur_d0`,
+      frozen while the door is open), and the cleared shadow byte column next to the right one.
+- [x] A3 Enemy hole in the top border: hole frame `hole_frame` (48 x 7 at x 96, y 0, `enemy.json` hole), stays.
+- [x] A4 "GAME PAUSED" text (colour 31, OR into all 5 planes at 80, 150) while paused; removed afterwards.
+- [x] A5 POINTS field: the real points again; the time measurement on key T.
+- [x] A6 Picture during level changes: check the order (fade out, new picture, fade in) against the HTML game;
+      the slide-out through the side openings (paddle leaves behind the frame).
+- [ ] A7 Coconut bonus screen ("ADDING BONUS TO YOUR SCORE", black, count, `CG_CCNBONUS`).
+
+Game screen, sound (Paula, data: SoundFX samples):
+- [ ] S1 Sound effects of the core's events: brick, wall, paddle, explosion (2 channels), bonus caught (Harve),
+      laser shot, enemy (SpritePlopp, periods 180 / 120), each cut after its frame count, a new one on the same
+      channel restarts it.
+- [ ] S2 Level end: Harve on all 4 channels (2 with offset 2000), score count sound after the coconut game (looping,
+      changing period).
+
+Input:
+- [x] I1 Keyboard (CIA-A serial port, raw key codes): Esc (end the game), Space (pause), and the test keys of the
+      ports (cheat C, X/Y levels, D, E/N, 0-5, L, K, S, R).
+- [ ] I2 Mouse: check the speed against the original (now 2 counts = 1 paddle pixel, as MouseHandler).
+
+Other screens and the flow (now: the game restarts by itself after a game over):
+- [ ] F1 Flow like `flow.rs`: intro 1 -> intro 2 -> menu -> game -> hall of fame -> menu; idle menu: demo and hall
+      of fame in turns; loading pauses.
+- [ ] F2 Intro 1 and intro 2: from the original sources (`intro1.S`, `intro2.S`, standalone) or as C ports of the
+      Rust screens; intro 2 music (original player).
+- [ ] F3 Main menu (stage selection, options, idle timer, menu music).
+- [ ] F4 Hall of fame: list, scrolling, new high score with Herby and the name entry; saving the list to disk
+      (trackdisk write, like SaveHiScore).
+- [ ] F5 Demo mode (the core has it: `CgOptions.demo`).
+- [ ] F6 Coconut game (the core hands over in `CG_COCONUT`): C port of `coconut.rs` or the original
+      (`amiga/source/coconut_game/`).
+
+Technical:
+- [ ] T1 Leaving the game cleanly is not needed (no return to the OS), but reading the disk again after the take-over
+      is (loading screens, saving the hall of fame): either keep the OS for loading phases or a trackloader.
+- [ ] T2 Memory: data block 350 KB of 438 KB; the other screens need their own data, so load per screen.
 
 ## Size and speed of the core (68000, vbcc -O=1)
 - Code of the core about 10.5 KB, state 2.3 KB.
