@@ -39,6 +39,11 @@ HW = {0xDFF01E: 'INTREQR', 0xDFF096: 'DMACON', 0xDFF09A: 'INTENA', 0xDFF09C: 'IN
       0xDFF0C4: 'AUD2LEN', 0xDFF0D0: 'AUD3LC', 0xDFF0D4: 'AUD3LEN', 0x6C: 'VEC_LEVEL3', 0x70: 'VEC_LEVEL4'}
 VARS = {0x18: 'volume', 0x1A: 'fading', 0x1C: 'old_level3', 0x20: 'old_level4'}
 TABLE_NAMES = {0x1B2F4: 'tab_curve', 0x1B3F4: 'tab_fall', 0x1B4F4: 'tab_rise', 0x1B5F4: 'tab_arp'}
+TABLE_DOC = {0x1B2F4: 'an irregular curve (env_curve; no instrument of these songs uses it)',
+             0x1B3F4: 'falling ramp 127 -> -128 (env_fall_*, fade-out modifier)',
+             0x1B4F4: 'rising ramp -127 -> 127 (fade-in envelopes)',
+             0x1B5F4: 'arpeggio steps 0, 78, 32, ... (arp_on; with depth 7: period +0 / +4 / +1); runs on into the\n'
+                      '; next 256 bytes, the end of the file'}
 
 # routines: offset -> (label, comment lines)
 ROUTINES = {
@@ -101,10 +106,12 @@ ROUTINES = {
     0x86C: ('audio_int_work', ['the Paula channel whose audio interrupt fired gets the loop part (CH_LOOP, CH_LOOPLEN)',
                                'of the channel in its CH_IRQ_SRC as its next sample; its interrupt off again']),
     0x95A: ('mods_off', ['instrument helper: modulators M0, M1, M3, M4 off, their values and depths 0']),
-    0x98C: ('arp_on', ['instrument helper: M4 (period) = arpeggio: tab_arp, looping, speed 400, depth 7']),
+    0x98C: ('arp_on', ['instrument helper: M4 (period) = tab_arp, looping, speed 400, depth 7: the period jumps by',
+                       '+0 / +4 / +1 (tab_arp * 7 / 128), 25 table entries per tick: a fast pitch shimmer']),
     0x9B0: ('env_fall_fast', ['instrument helper: M0 (volume) = one-shot falling envelope tab_fall, speed 200']),
     0x9D0: ('env_fall_slow', ['instrument helper: M0 (volume) = one-shot falling envelope tab_fall, speed 40']),
-    0x9F0: ('env_curve', ['instrument helper: M0 (volume) = one-shot envelope tab_curve, speed 150']),
+    0x9F0: ('env_curve', ['instrument helper: M0 (volume) = one-shot envelope tab_curve, speed 150 (no instrument',
+                          'of these songs uses it)']),
 }
 CTX_MOD = (0x750, 0x7C6)       # A0 = a modulator
 CTX_AUD = (0x7C6, 0x85E)       # A2 = Paula registers
@@ -393,6 +400,123 @@ class Gen:
         return [(a, b - a, f'\tincbin\t"amiga/data/Sound/Music",${a:X},${b - a:X}')
                 for a, b in zip(cuts, cuts[1:] + [END])]
 
+    # ---------------------------------------------------------------- instruments
+    def instr_docs(self):
+        """comment lines per instrument: run it in the 68000 emulator on a channel as chan_init left it (after init_a),
+        note the fields it writes and their values; from the patterns: songs, channels, uses, notes"""
+        R, ret = m.Register, 0x1FF00
+        mc = m.Machine(m.CPUType.M68000, 16384)
+        mem, cpu = mc.mem, mc.cpu
+        mem.w_block(BASE, self.d)
+        mem.w16(ret, 0x60FE)
+
+        def run(addr, a0=None):
+            mem.w32(0x1EFFC, ret)
+            cpu.w_reg(R.A7, 0x1EFFC)
+            if a0 is not None:
+                cpu.w_reg(R.A0, a0)
+            cpu.w_pc(addr)
+            while cpu.r_pc() != ret:
+                cpu.execute(1000)
+        run(BASE + 4)   # init_a: chan_init
+        ch = BASE + CH0
+        fresh = bytes(mem.r_block(ch, CH_SIZE))
+        use = self.instr_use()
+        docs = {}
+        for ins in sorted(self.instr):
+            mem.w_block(ch, fresh)
+            wr = set()
+
+            def tr(mode, width, addr, val):
+                if mode == 'W' and ch <= addr < ch + CH_SIZE:
+                    wr.add(addr - ch)
+            mem.set_trace_func(tr)
+            mem.set_trace_mode(True)
+            run(BASE + ins, ch)
+            mem.set_trace_mode(False)
+            c = bytes(mem.r_block(ch, CH_SIZE))
+            docs[ins] = self.instr_text(ins, c, wr, use.get(ins))
+        return docs
+
+    def instr_use(self):
+        """per instrument: songs and channels, how often it is set, the notes it plays (from the pattern lists)"""
+        use = {}
+        for song, starts in (('A', (0x1760, 0x17E4, 0x1878, 0x1934)), ('B', (0x176C, 0x17F0, 0x1888, 0x1940))):
+            for chn, o in enumerate(starts):
+                cur = None
+                while True:
+                    p = self.L(o) - BASE
+                    o += 4
+                    if p in (PAT_END, -BASE):
+                        break
+                    q = p
+                    while True:
+                        c = self.W(q)
+                        if c == 0:
+                            break
+                        if c == 4:
+                            cur = self.L(q + 2) - BASE
+                            u = use.setdefault(cur, {'songs': set(), 'n': 0, 'notes': set(), 'seq': False})
+                            u['songs'].add(f'{song}{chn}')
+                            u['n'] += 1
+                        elif c in (1, 2) and cur is not None:
+                            use[cur]['seq'] = True
+                        elif c & 0xFF80 and cur is not None:
+                            use[cur]['notes'].add(c)
+                        q += {1: 8, 2: 8, 3: 4, 4: 6, 5: 4}.get(c, 2)
+        return use
+
+    def instr_text(self, ins, c, wr, u):
+        w = lambda f: struct.unpack('>h', c[f:f + 2])[0]
+        lng = lambda f: struct.unpack('>I', c[f:f + 4])[0] - BASE
+        out = []
+        if 0x68 in wr:
+            smp, ln, lp, lpl = lng(0x68), w(0x70), lng(0x72), w(0x76)
+            if smp == SILENCE:
+                out.append('rest: the silent sample')
+            else:
+                t = f'sample {self.labels.get(smp, hex(smp))} ({2 * ln} bytes)'
+                t += ', then silence (one-shot)' if lp == SILENCE else                     f', then loops {self.labels.get(lp, hex(lp))} ({2 * lpl} bytes)'
+                out.append(t + (', tied (no tick of silence before it)' if c[0x79] else ''))
+        else:
+            out.append('modifier: keeps the current sample' + ('' if 0x0 in wr and 0x50 in wr else ''))
+        if 0x48 in wr:
+            out.append(f'volume level {w(0x48)} (M3 base)')
+        mods = []
+        for k in range(5):
+            f = 0x14 * k
+            if c[f]:
+                tab = TABLE_NAMES.get(lng(f + 4) + 0, f'${lng(f + 4):X}')
+                sp, dp = w(f + 8), w(f + 0xA)
+                if k == 0:
+                    t0 = struct.unpack('b', self.d[lng(f + 4):lng(f + 4) + 1])[0]
+                    t1 = struct.unpack('b', self.d[lng(f + 4) + 255:lng(f + 4) + 256])[0]
+                    v = w(0x48)
+                    vol = lambda t: v + int(t * dp / 128)
+                    mods.append(f'envelope {tab} ({"one-shot" if c[f + 1] else "looping"}, {-(-4096 // sp)} ticks): '
+                                f'volume {vol(t0)} -> {vol(t1)}')
+                elif k == 4 and tab == 'tab_arp':
+                    mods.append('pitch shimmer (arp_on)')
+                else:
+                    mods.append(f'M{k} {tab} speed {sp} depth {dp}')
+        if mods:
+            out.append(', '.join(mods))
+        elif 0x0 in wr:
+            out.append('no envelope')
+        if 0x0 not in wr and 0x68 in wr:
+            out.append('the other modulators stay as the last instrument left them (no mods_off)')
+        if u:
+            notes = sorted(u['notes'])
+            t = f'used {u["n"]}x in {", ".join(sorted(u["songs"]))} (song + channel)'
+            if notes:
+                t += '; notes ' + (f'{notes[0]}..{notes[-1]}' if len(notes) > 2 else ', '.join(map(str, notes)))
+            if u['seq']:
+                t += '; also with the note sequence'
+            out.append(t)
+        else:
+            out.append('used only in an unreferenced pattern')
+        return out
+
     # ---------------------------------------------------------------- the source
     def lines(self):
         S = [(None, '; the entries')]
@@ -427,6 +551,7 @@ class Gen:
 
     def source(self):
         self.make_labels()
+        idoc = self.instr_docs()
         out = [DOC, '\tifnd\tMUSIC', 'MUSIC\tequ\t$20000', '\tendif', '']
         out += EQUATES + [''] + MACROS + ['', '\torg\tMUSIC', 'music:']
         for item in self.lines():
@@ -440,8 +565,13 @@ class Gen:
             if off in ROUTINES:
                 out.append('')
                 out += [f'; {c}' for c in ROUTINES[off][1]]
+            if off in idoc:
+                out.append('')
+                out += [f'; {c}' for c in idoc[off]]
             if off == TABLES:
                 out.append('\n; modulator tables (256 signed bytes each, read by the CPU)')
+            if off in TABLE_DOC:
+                out.append(f'; {TABLE_DOC[off]}')
             if off in self.labels and not CH0 <= off < CH0 + 4 * CH_SIZE:
                 out.append(f'{self.labels[off]}:')
             if t.startswith(('\tdc.w', '\tincbin', '\tp_')):

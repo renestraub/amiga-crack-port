@@ -218,9 +218,16 @@ René (intros 2026-12-04).
   its fade-out), a debug trap for unknown pattern commands (an endless loop counting the word at $180).
 - Song use: intro 2 song A from counter 466 (it would end after 649 ticks), song B from counter 1051; menu and hall
   of fame song B. Samples: 8.7 KB song A only, 72.8 KB song B only, 23.5 KB both (including the longest, $3BAE,
-  19.7 KB, perhaps the Tarzan yell: song A twice, song B at its start and every few minutes; not confirmed by ear).
-- Open: comments for the 20 instruments, the shape of `tab_curve`, a C implementation (check it against the
-  original register write by register write in the 68000 emulator, like the relocation).
+  19.7 KB, played by instr_B06 / instr_B46 with a 2 s fade-in and looped almost whole: rather a sustained sound
+  than the Tarzan yell; not confirmed by ear).
+- Instruments (2026-12-05): the generator runs every instrument routine in the 68000 emulator on a channel as
+  chan_init left it and writes a comment from the fields it sets (sample, then silence or loop, tied, volume level,
+  envelope with its volume range and length, pitch shimmer) and from the patterns (songs and channels, uses,
+  notes). 16 instruments, instr_A10 = rest (the silent sample), instr_AC0 / instr_AF4 = modifiers (no sample: a
+  fade-in / fade-out of the current one), instr_A92 sets no mods_off (the other modulators keep running).
+  `arp_on` is a fast pitch shimmer (period +0 / +4 / +1), not a chord; `env_curve` and `tab_curve` are not used.
+- Open: a C implementation (check it against the original register write by register write in the 68000
+  emulator, like the relocation).
 
 ### Coconut game (`coconut.c`, logic of `coconut.rs`, 2026-12-04)
 - Display as copperlCCN: 320 x 256, 5 planes of 10880 bytes (256 rows + 16 rows for bobs below the bottom),

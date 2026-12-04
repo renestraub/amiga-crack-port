@@ -785,7 +785,8 @@ mods_off:
 	clr.w	(M4+MOD_DEPTH,A0)                                ; $0986
 	rts                                                    ; $098A
 
-; instrument helper: M4 (period) = arpeggio: tab_arp, looping, speed 400, depth 7
+; instrument helper: M4 (period) = tab_arp, looping, speed 400, depth 7: the period jumps by
+; +0 / +4 / +1 (tab_arp * 7 / 128), 25 table entries per tick: a fast pitch shimmer
 arp_on:
 	move.b	#$1,(M4+MOD_ON,A0)                              ; $098C
 	clr.b	(M4+MOD_ONCE,A0)                                 ; $0992
@@ -813,7 +814,8 @@ env_fall_slow:
 	move.w	#$28,(MOD_SPEED,A0)                             ; $09E8
 	rts                                                    ; $09EE
 
-; instrument helper: M0 (volume) = one-shot envelope tab_curve, speed 150
+; instrument helper: M0 (volume) = one-shot envelope tab_curve, speed 150 (no instrument
+; of these songs uses it)
 env_curve:
 	move.b	#$1,(MOD_ON,A0)                                 ; $09F0
 	move.b	#$1,(MOD_ONCE,A0)                               ; $09F6
@@ -821,6 +823,11 @@ env_curve:
 	clr.w	(MOD_PHASE,A0)                                   ; $0A04
 	move.w	#$96,(MOD_SPEED,A0)                             ; $0A08
 	rts                                                    ; $0A0E
+
+; rest: the silent sample
+; volume level 0 (M3 base)
+; no envelope
+; used 49x in A0, A1, A2, A3, B0, B1, B2, B3 (song + channel); notes 856
 instr_A10:
 	bsr.w	mods_off                                         ; $0A10
 	move.l	#silence,(CH_SAMPLE,A0)                         ; $0A14
@@ -830,6 +837,11 @@ instr_A10:
 	clr.w	(M3+MOD_BASE,A0)                                 ; $0A30
 	move.b	#$1,(CH_TIE,A0)                                 ; $0A34
 	rts                                                    ; $0A3A
+
+; sample smp_02F34 (3194 bytes), then loops smp_02F80 (3118 bytes), tied (no tick of silence before it)
+; volume level 20 (M3 base)
+; envelope tab_rise (one-shot, 41 ticks): volume 0 -> 40, pitch shimmer (arp_on)
+; used 2x in A0, A1 (song + channel); notes 180
 instr_A3C:
 	bsr.w	instr_A60                                        ; $0A3C
 	bsr.w	env_fall_fast                                    ; $0A40
@@ -838,6 +850,11 @@ instr_A3C:
 	move.w	#$15,(MOD_DEPTH,A0)                             ; $0A52
 	move.w	#$64,(MOD_SPEED,A0)                             ; $0A58
 	rts                                                    ; $0A5E
+
+; sample smp_02F34 (3194 bytes), then loops smp_02F80 (3118 bytes), tied (no tick of silence before it)
+; volume level 40 (M3 base)
+; pitch shimmer (arp_on)
+; used 4x in A0, A1 (song + channel); notes 180, 202
 instr_A60:
 	bsr.w	mods_off                                         ; $0A60
 	move.l	#smp_02F34,(CH_SAMPLE,A0)                       ; $0A64
@@ -848,6 +865,12 @@ instr_A60:
 	move.b	#$1,(CH_TIE,A0)                                 ; $0A86
 	bsr.w	arp_on                                           ; $0A8C
 	rts                                                    ; $0A90
+
+; sample smp_019B4 (5504 bytes), then silence (one-shot), tied (no tick of silence before it)
+; volume level 54 (M3 base)
+; pitch shimmer (arp_on)
+; the other modulators stay as the last instrument left them (no mods_off)
+; used 4x in A0, A1 (song + channel); notes 180, 202
 instr_A92:
 	move.l	#smp_019B4,(CH_SAMPLE,A0)                       ; $0A92
 	move.l	#silence,(CH_LOOP,A0)                           ; $0A9A
@@ -857,6 +880,11 @@ instr_A92:
 	move.b	#$1,(CH_TIE,A0)                                 ; $0AB4
 	bsr.w	arp_on                                           ; $0ABA
 	rts                                                    ; $0ABE
+
+; modifier: keeps the current sample
+; volume level 15 (M3 base)
+; envelope tab_rise (one-shot, 103 ticks): volume 0 -> 30
+; used 1x in B0 (song + channel); notes 164
 instr_AC0:
 	bsr.w	env_fall_slow                                    ; $0AC0
 	move.l	#tab_rise,(MOD_TABLE,A0)                        ; $0AC4
@@ -868,11 +896,21 @@ instr_AC0:
 	move.w	#$36,(M3+MOD_BASE,A0)                           ; $0AE6
 	move.w	#$a,(MOD_DEPTH,A0)                              ; $0AEC
 	rts                                                    ; $0AF2
+
+; modifier: keeps the current sample
+; volume level 15 (M3 base)
+; envelope tab_fall (one-shot, 103 ticks): volume 30 -> 0
+; used 4x in A3, B0, B1, B3 (song + channel); notes 164..428
 instr_AF4:
 	bsr.w	env_fall_slow                                    ; $0AF4
 	move.w	#$f,(M3+MOD_BASE,A0)                            ; $0AF8
 	move.w	#$10,(MOD_DEPTH,A0)                             ; $0AFE
 	rts                                                    ; $0B04
+
+; sample smp_03BAE (19686 bytes), then loops smp_03BBE (19670 bytes), tied (no tick of silence before it)
+; volume level 20 (M3 base)
+; envelope tab_rise (one-shot, 103 ticks): volume 0 -> 40
+; used 4x in A3, B3 (song + channel); notes 180
 instr_B06:
 	bsr.w	mods_off                                         ; $0B06
 	move.l	#smp_03BAE,(CH_SAMPLE,A0)                       ; $0B0A
@@ -885,11 +923,21 @@ instr_B06:
 	move.w	#$15,(MOD_DEPTH,A0)                             ; $0B38
 	move.b	#$1,(CH_TIE,A0)                                 ; $0B3E
 	rts                                                    ; $0B44
+
+; sample smp_03BAE (19686 bytes), then loops smp_03BBE (19670 bytes), tied (no tick of silence before it)
+; volume level 32 (M3 base)
+; envelope tab_rise (one-shot, 103 ticks): volume 0 -> 64
+; used 1x in B3 (song + channel); notes 180
 instr_B46:
 	bsr.w	instr_B06                                        ; $0B46
 	move.w	#$20,(M3+MOD_BASE,A0)                           ; $0B4A
 	move.w	#$21,(MOD_DEPTH,A0)                             ; $0B50
 	rts                                                    ; $0B56
+
+; sample smp_197D1 (6946 bytes), then loops smp_14668 (27788 bytes)
+; volume level 40 (M3 base)
+; no envelope
+; used 10x in B0 (song + channel); notes 164
 instr_B58:
 	bsr.w	mods_off                                         ; $0B58
 	move.l	#smp_197D1,(CH_SAMPLE,A0)                       ; $0B5C
@@ -899,6 +947,11 @@ instr_B58:
 	move.b	#$0,(CH_TIE,A0)                                 ; $0B78
 	move.w	#$28,(M3+MOD_BASE,A0)                           ; $0B7E
 	rts                                                    ; $0B84
+
+; sample smp_11C94 (10626 bytes), then loops smp_11CEE (10536 bytes)
+; volume level 64 (M3 base)
+; no envelope
+; used 6x in B0, B1 (song + channel); notes 214
 instr_B86:
 	bsr.w	mods_off                                         ; $0B86
 	move.l	#smp_11C94,(CH_SAMPLE,A0)                       ; $0B8A
@@ -908,6 +961,11 @@ instr_B86:
 	move.w	#$40,(M3+MOD_BASE,A0)                           ; $0BA6
 	clr.b	(CH_TIE,A0)                                      ; $0BAC
 	rts                                                    ; $0BB0
+
+; sample smp_0FCFE (8086 bytes), then silence (one-shot)
+; volume level 64 (M3 base)
+; no envelope
+; used 66x in B0, B1, B2, B3 (song + channel); notes 160..190
 instr_BB2:
 	bsr.w	mods_off                                         ; $0BB2
 	move.l	#smp_0FCFE,(CH_SAMPLE,A0)                       ; $0BB6
@@ -917,6 +975,11 @@ instr_BB2:
 	move.w	#$40,(M3+MOD_BASE,A0)                           ; $0BD2
 	clr.b	(CH_TIE,A0)                                      ; $0BD8
 	rts                                                    ; $0BDC
+
+; sample smp_0D036 (11464 bytes), then silence (one-shot)
+; volume level 64 (M3 base)
+; no envelope
+; used 34x in B0, B1, B2, B3 (song + channel); notes 180
 instr_BDE:
 	bsr.w	mods_off                                         ; $0BDE
 	move.l	#smp_0D036,(CH_SAMPLE,A0)                       ; $0BE2
@@ -926,6 +989,11 @@ instr_BDE:
 	move.w	#$40,(M3+MOD_BASE,A0)                           ; $0BFE
 	clr.b	(CH_TIE,A0)                                      ; $0C04
 	rts                                                    ; $0C08
+
+; sample smp_08892 (3794 bytes), then silence (one-shot)
+; volume level 64 (M3 base)
+; no envelope
+; used 43x in A0, A1, B2 (song + channel); notes 160..360
 instr_C0A:
 	bsr.w	mods_off                                         ; $0C0A
 	move.l	#smp_08892,(CH_SAMPLE,A0)                       ; $0C0E
@@ -935,10 +1003,20 @@ instr_C0A:
 	move.w	#$40,(M3+MOD_BASE,A0)                           ; $0C2A
 	clr.b	(CH_TIE,A0)                                      ; $0C30
 	rts                                                    ; $0C34
+
+; sample smp_08892 (3794 bytes), then silence (one-shot)
+; volume level 35 (M3 base)
+; no envelope
+; used 32x in B2, B3 (song + channel); notes 142..360
 instr_C36:
 	bsr.w	instr_C0A                                        ; $0C36
 	move.w	#$23,(M3+MOD_BASE,A0)                           ; $0C3A
 	rts                                                    ; $0C40
+
+; sample smp_0C85E (2008 bytes), then loops smp_0C88E (1960 bytes)
+; volume level 44 (M3 base)
+; envelope tab_fall (one-shot, 21 ticks): volume 63 -> 25
+; used 40x in B3 (song + channel); notes 180..269
 instr_C42:
 	bsr.w	mods_off                                         ; $0C42
 	move.l	#smp_0C85E,(CH_SAMPLE,A0)                       ; $0C46
@@ -950,6 +1028,11 @@ instr_C42:
 	move.w	#$2c,(M3+MOD_BASE,A0)                           ; $0C6A
 	move.w	#$14,(MOD_DEPTH,A0)                             ; $0C70
 	rts                                                    ; $0C76
+
+; sample smp_0BF76 (2280 bytes), then loops smp_0BFAA (2228 bytes)
+; volume level 44 (M3 base)
+; envelope tab_fall (one-shot, 21 ticks): volume 63 -> 25
+; used 28x in B3 (song + channel); notes 214, 285
 instr_C78:
 	bsr.w	mods_off                                         ; $0C78
 	move.l	#smp_0BF76,(CH_SAMPLE,A0)                       ; $0C7C
@@ -961,6 +1044,11 @@ instr_C78:
 	move.w	#$2c,(M3+MOD_BASE,A0)                           ; $0CA0
 	move.w	#$14,(MOD_DEPTH,A0)                             ; $0CA6
 	rts                                                    ; $0CAC
+
+; sample smp_0B300 (3190 bytes), then loops smp_0BDF6 (384 bytes)
+; volume level 25 (M3 base)
+; envelope tab_fall (one-shot, 103 ticks): volume 34 -> 16
+; used 22x in B0, B1 (song + channel); notes 320..720
 instr_CAE:
 	bsr.w	L0CBA                                            ; $0CAE
 	move.w	#$19,(M3+MOD_BASE,A0)                           ; $0CB2
@@ -976,11 +1064,21 @@ L0CBA:
 	move.w	#$f,(M3+MOD_BASE,A0)                            ; $0CE2
 	move.w	#$a,(MOD_DEPTH,A0)                              ; $0CE8
 	rts                                                    ; $0CEE
+
+; sample smp_0B300 (3190 bytes), then loops smp_0BDF6 (384 bytes)
+; volume level 20 (M3 base)
+; envelope tab_fall (one-shot, 103 ticks): volume 34 -> 6
+; used 12x in B1, B3 (song + channel); notes 214..538
 instr_CF0:
 	bsr.w	L0CBA                                            ; $0CF0
 	move.w	#$14,(M3+MOD_BASE,A0)                           ; $0CF4
 	move.w	#$f,(MOD_DEPTH,A0)                              ; $0CFA
 	rts                                                    ; $0D00
+
+; sample smp_0A1A2 (4446 bytes), then loops smp_0A1FC (4356 bytes)
+; volume level 20 (M3 base)
+; envelope tab_fall (one-shot, 21 ticks): volume 34 -> 6
+; used 10x in B0, B3 (song + channel); notes 214..320; also with the note sequence
 instr_D02:
 	bsr.w	mods_off                                         ; $0D02
 	move.l	#smp_0A1A2,(CH_SAMPLE,A0)                       ; $0D06
@@ -992,6 +1090,11 @@ instr_D02:
 	move.w	#$14,(M3+MOD_BASE,A0)                           ; $0D2A
 	move.w	#$f,(MOD_DEPTH,A0)                              ; $0D30
 	rts                                                    ; $0D36
+
+; sample smp_09764 (2622 bytes), then loops smp_09812 (2448 bytes)
+; volume level 30 (M3 base)
+; envelope tab_fall (one-shot, 21 ticks): volume 54 -> 6
+; used 12x in B2, B3 (song + channel); notes 214..480
 instr_D38:
 	bsr.w	mods_off                                         ; $0D38
 	move.l	#smp_09764,(CH_SAMPLE,A0)                       ; $0D3C
@@ -1997,11 +2100,16 @@ smp_197D1:
 	incbin	"amiga/data/Sound/Music",$197D1,$1B23
 
 ; modulator tables (256 signed bytes each, read by the CPU)
+; an irregular curve (env_curve; no instrument of these songs uses it)
 tab_curve:
 	incbin	"amiga/data/Sound/Music",$1B2F4,$100
+; falling ramp 127 -> -128 (env_fall_*, fade-out modifier)
 tab_fall:
 	incbin	"amiga/data/Sound/Music",$1B3F4,$100
+; rising ramp -127 -> 127 (fade-in envelopes)
 tab_rise:
 	incbin	"amiga/data/Sound/Music",$1B4F4,$100
+; arpeggio steps 0, 78, 32, ... (arp_on; with depth 7: period +0 / +4 / +1); runs on into the
+; next 256 bytes, the end of the file
 tab_arp:
 	incbin	"amiga/data/Sound/Music",$1B5F4,$20C
