@@ -120,7 +120,10 @@ René (intros 2026-12-04).
   most lines, word overrun frames, long frames, long sum (313 lines = one PAL frame). Read them in the emulator's
   memory view after the intros; the BSS must end below $7BF00 (`amiga.sh` checks). Measured on vAmiga 2026-12-04:
   intro 1 at most 262 lines, no overruns; intro 2 before the changes below on average 368 lines (overran about
-  every second frame).
+  every second frame, worst 1903 lines). After the scroller / stone blits (vAmiga, 2026-12-04): intro 1 332 frames,
+  0 overruns, average 248, at most 262 lines; intro 2 3443 frames (about 69 s, including the song B init at counter
+  1051), 0 overruns, average 119, at most 294 lines (19 lines = 6 % to spare in the worst frame). The 1903-line spike
+  is gone (it came with the overruns, not from the song B init alone). Kept for later checks: 24 bytes at $7BF00.
 
 ### Intro 1 (`intro1.c`, logic of `intro1.rs`)
 - Display as the copper list on the shipped ADF (the 1995 source has DIW $3881..$16c1 / DDFSTOP $dc, which cuts the
