@@ -8,7 +8,12 @@
  * under the bob, the sign (PrintName), the new list row (the sign copied into it), Herby's eye.
  *
  * Modes: browse (menu Space: Esc closes, mouse up / down scrolls), attract (idle menu: any key or button, or
- * 750 frames), new score (Herby walks in, the name is typed into the sign, he jumps away, the list stays). */
+ * 750 frames), new score (Herby walks in, the name is typed into the sign, he jumps away, the list stays).
+ * Music as on the shipped disk (René commented it out in the source later, tired of it): song B of the intro 2
+ * player from the end of ShowScore (all modes), ticked every frame (HiscoreInt); at the end (FMenu2) the master
+ * volume falls by 2 per frame to 0 while the screen stays, then the cleanup.
+ * Memory: the player $20000..$3B800, the block $3BC00 (HDATA), the screen, the text page, the copper list and the
+ * working list after it (up to $72AB0). */
 #include "hw.h"
 #include "gamedata.h"
 
@@ -16,8 +21,9 @@
 #define TH 1700
 #define HS 60                      /* screen row: 64 px margin + 320 + 96 px margin */
 #define HPL 12000                  /* screen plane */
-#define HSCR ((cg_u8 *)0x49000)    /* after the hall of fame block ($2a000 + 124,656) */
-#define TEXT ((cg_u8 *)0x58000)    /* up to $61218 */
+#define HDATA ((cg_u8 *)0x3bc00)   /* the block, above the music player (up to $5A2F0) */
+#define HSCR ((cg_u8 *)0x5a400)    /* after the block, 5 x 12000 */
+#define TEXT ((cg_u8 *)0x69000)    /* up to $72118 */
 #define HWORK 245
 #define ATTRACT_FRAMES 750
 
@@ -26,7 +32,7 @@ static cg_u8 *base;                /* the picture (40-byte rows); PrintName writ
 static const cg_u8 *font, *mask, *bobs;
 static cg_u8 *t = TEXT;
 #define HCOP_N 400                 /* 67 setup moves, 44 colour events, up to 44 waits, end: 312 words */
-#define hcop ((cg_u16 *)0x62000)   /* after the text page */
+#define hcop ((cg_u16 *)0x72200)   /* after the text page */
 
 /* animation tables (HD_ANIM) */
 static const cg_s16 *seqs[3], *coords[2];
@@ -54,7 +60,7 @@ static int fixed_scroll;           /* -1 = none */
 static cg_u32 frame, rnd;
 static cg_s32 score;
 static char buf[8];
-#define entries ((HiEntry *)0x62400)   /* the working list (100 entries) */
+#define entries ((HiEntry *)0x72600)   /* the working list (100 entries, up to $72AB0) */
 static HiEntry *defaults;
 static struct { int x, y, frame, delay, cnt, idx, seq, coord, cidx, rate, rcnt, dx, dy, df, drawn; } b;
 
@@ -399,8 +405,10 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     const cg_s16 *a;
     int i, k, p, lmb, rmb;
     cg_u16 oldy;
-    music_gone();   /* its block covers the music player */
-    if (load_block(DATA, HISC_DISK, hd, HD_COUNT)) halt(0xf00);
+    if (load_block(HDATA, HISC_DISK, hd, HD_COUNT)) halt(0xf00);
+#ifndef HITEST   /* (the emulator test has no music player) */
+    music_load();
+#endif
     base = (cg_u8 *)hd[HD_PIC]; font = hd[HD_FONT]; mask = hd[HD_MASK]; bobs = hd[HD_BOBS];
     a = (const cg_s16 *)hd[HD_ANIM];
     for (k = 0; k < 3; k++) { seqn[k] = *a++; seqs[k] = a; a += seqn[k]; }
@@ -428,12 +436,18 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     hi_copper();
     wait_line(HWORK);
     set_copper(hcop);
+#ifndef HITEST
+    music_start(MUSIC_SONG_B);
+#endif
     oldy = REG(JOY0DAT) >> 8;
     lmb = mouse_left(); rmb = mouse_right();
     while (!result) {
         int l, r, dy;
         cg_u16 y;
         wait_line(HWORK);
+#ifndef HITEST
+        music_call(MUSIC_TICK);
+#endif
         while ((k = read_key()) >= 0) if (!(k & 0x80)) hi_key(k);
         y = REG(JOY0DAT) >> 8;   /* vertical mouse counter: 1 count = 1 imgX (3 rows) */
         dy = (cg_s8)(cg_u8)(y - oldy);
@@ -450,6 +464,15 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
         if (frame >= HITEST) break;
 #endif
     }
+#ifndef HITEST
+    {   int v;   /* FadeSound: volume - 2 per frame until negative, then the cleanup */
+        for (v = 0x80 - 2; v >= 0; v -= 2) {
+            wait_line(HWORK);
+            *(volatile cg_u16 *)(MUSIC + 0x18) = (cg_u16)v;
+            music_call(MUSIC_TICK);
+        }
+        music_stop(); }
+#endif
     for (i = 0; i < 100; i++) list[i] = defaults[i];
     *cheat_out = cheat;
     return saved;
