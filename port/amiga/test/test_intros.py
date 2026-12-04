@@ -64,10 +64,10 @@ def main():
         cpu.execute(1 if fine else 100)
         steps += 1
         pc = cpu.r_pc()
-        if loaded == 0 and pc == i2:   # the music with its relocation table (patched by music_load)
+        if loaded == 0 and pc == i2:   # the music (player.s assembled for MUSIC)
             mem.w_block(MUSIC, open(f'{ROOT}/build/work/amiga/music.bin', 'rb').read())
             loaded = 1
-        elif loaded == 1 and pc == lb:   # the block only now: it covers the end of the relocation table
+        elif loaded == 1 and pc == lb:   # the block when it is loaded (as the program does)
             mem.w_block(I2, open(f'{ROOT}/build/work/amiga/intro2.bin', 'rb').read())
             loaded = 2
             print('intro 2: data preloaded')

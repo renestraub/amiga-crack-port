@@ -10,7 +10,7 @@ writes game.bin (game screen), menu.bin (main menu), hisc.bin (hall of fame), in
 (coconut game), hilist.bin (the
 default hall of fame list, 128 x 12 bytes like the original Hiscore file: 8 name characters, score / 10 as a 32-bit
 word), each block also LZ-packed as *.pk (lzpack.py; music.pk = the original music player with its songs, Music.raw,
-unpacked to $20000), stage0..N.pk (the different stage files, packed; the game loads the chosen one), pic0..7.pk
+assembled from port/amiga/music/player.s for MUSIC_ADDR), stage0..N.pk (the different stage files, packed; the game loads the chosen one), pic0..7.pk
 (the background pictures, read at a level start), the disk
 layout disk.h (disk offsets for the C code) and disk.txt (FILE@OFFSET for make_adf.py).
 """
@@ -281,16 +281,16 @@ def ccn_block():
             'pal': words(t['palette']), 'hupf': words(t['hupf']), 'anim': words(t['anim']), 'move': words(t['move'])}
 
 
+MUSIC_ADDR = 0x24000   # where intro 2, the menu and the hall of fame keep the music player (disk.h, hw.h MUSIC)
+
+
 def music_file(out_dir):
-    """the original player with its songs (absolute code for $20000) and its relocation table (music_reloc.py: count,
-    offsets of the long words to patch; computed once and kept in out_dir, it takes a few seconds); also written
-    as music.bin for the emulator tests"""
-    src, tool, tab = f'{ROOT}/amiga/data/Sound/Music', f'{ROOT}/port/tools/amiga/music_reloc.py', f'{out_dir}/music_reloc.bin'
-    if not os.path.exists(tab) or os.path.getmtime(tab) < max(os.path.getmtime(src), os.path.getmtime(tool)):
-        subprocess.run([sys.executable, tool, '--out', tab], check=True)
-    d = open(src, 'rb').read() + open(tab, 'rb').read()
-    open(f'{out_dir}/music.bin', 'wb').write(d)
-    return d
+    """the music player with its songs (port/amiga/music/player.s, the reconstructed source of the original file)
+    assembled for MUSIC_ADDR; also written as music.bin for the emulator tests"""
+    out = f'{out_dir}/music.bin'
+    subprocess.run([f'{ROOT}/.tools/src/vasm/vasmm68k_mot', '-quiet', '-m68000', '-no-opt', '-Fbin',
+                    f'-DMUSIC=${MUSIC_ADDR:X}', '-o', out, 'port/amiga/music/player.s'], check=True, cwd=ROOT)
+    return open(out, 'rb').read()
 
 
 def main():
@@ -310,14 +310,15 @@ def main():
         open(f'{o.out_dir}/{fn}.bin', 'wb').write(blob)
         files.append((fn, blob))
         print(f'{fn}.bin: {len(blob)} bytes, ' + ', '.join(f'{nme} {len(e[nme])}' for nme in names))
-    files.append(('music', music_file(o.out_dir)))   # player + songs (Music.raw) + relocation table
+    files.append(('music', music_file(o.out_dir)))   # player + songs (player.s for MUSIC_ADDR)
     for k, d in enumerate(stage_files()[0]):
         files.append((f'stage{k}', d))
     for k, d in enumerate(pic_files()):
         files.append((f'pic{k}', d))
         open(f'{o.out_dir}/pic{k}.bin', 'wb').write(d)   # unpacked, for the emulator tests
     # disk layout: program from $400 (below $F000), the list at $F000, the packed blocks from $10000
-    off, lay, hdr = 0x10000, [f'{o.out_dir}/hilist.bin@0xf000'], ['#define HILIST_DISK 0xf000']
+    off, lay, hdr = 0x10000, [f'{o.out_dir}/hilist.bin@0xf000'], ['#define HILIST_DISK 0xf000',
+                                                                   f'#define MUSIC_ADDR {MUSIC_ADDR:#x}   /* the music player */']
     stage_disk, pic_disk = [], []
     for fn, blob in files:
         pk = packed_file(blob)

@@ -19,7 +19,7 @@
 
 static const cg_u8 *md[MD_COUNT];
 #define MCOP_N 520
-#define MDATA ((cg_u8 *)0x40000)    /* above the music player and its relocation table */
+#define MDATA ((cg_u8 *)0x40000)    /* above the music player */
 #define mcop ((cg_u16 *)0x4d000)   /* after the menu block ($40000 + 52,548) */
 static cg_u16 *slot[11][4];      /* copper value words per label (much..much5, stagecol, mouse, Joystick, CCNon, CCNoff) */
 static int nslot[11];

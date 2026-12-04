@@ -13,7 +13,7 @@
  * player from the end of ShowScore (all modes), ticked every frame (HiscoreInt); at the end (FMenu2) the master
  * volume falls by 2 per frame to 0 while the screen stays, then the cleanup.
  * Memory: the player $24000..$3F800, the block $3FC00 (HDATA), the screen, the text page, the copper list and the
- * working list after it (up to $76AB0). The music is loaded first (its relocation table lies where the block goes). */
+ * working list after it (up to $76AB0). */
 #include "hw.h"
 #include "gamedata.h"
 
@@ -407,7 +407,7 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     cg_u16 oldy;
     disk_keep(1);
 #ifndef HITEST   /* (the emulator test has no music player) */
-    music_load();   /* first: its relocation table lies where the block goes */
+    music_load();
 #endif
     if (load_block(HDATA, HISC_DISK, hd, HD_COUNT)) halt(0xf00);
     disk_keep(0);

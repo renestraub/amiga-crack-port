@@ -25,7 +25,7 @@
 
 static const cg_u8 *d2[I2_COUNT];
 #define COP2_N 300
-#define cop2 ((cg_u16 *)0x3f800)   /* after the music ($24000..$3f800; its relocation table lay here) */
+#define cop2 ((cg_u16 *)0x3f800)   /* after the music ($24000..$3f800) */
 static cg_u16 *col_slot[32], *grad_slot[9], *bpl_slot[5], *c0_slot, *c29_slot[13], *c31_slot;
 #define spr_vine ((cg_u16 *)0x3fa80)   /* 2 + 2 x 120 + 2 words */
 #define sbuf ((cg_u8 *)0x5e800)     /* scroller: 160 x 20, 5 planes of 20-byte rows, after the block */

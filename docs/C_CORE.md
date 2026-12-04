@@ -192,13 +192,35 @@ René (intros 2026-12-04).
 - Check: the original at $20000 and a copy relocated to $60000 in the 68000 emulator (machine68k, one after the
   other; it has one 68000), 12,902 calls: every memory access inside the file (including the instruction fetches)
   and every custom chip write the same, addresses relative to the load address. Negative test: each entry left out
-  once must give a difference (result: see below).
-- The table follows the music file on the disk (count, 32-bit offsets; `make_gamedata.py` runs the tool when the
-  table is missing or older than the music or the tool and writes `music.bin` for the tests). `music_load` adds the
-  shift (MUSIC - $20000) to the long words after each load. The table lies where the screen's block goes, so the
-  music is loaded first (the hall of fame now loads it before its block).
+  once must give a difference (still running at the commit of 2026-12-04; result to be added).
 - MUSIC is $24000: every screen's memory starts at $24000 (game screen, coconut pages, the player), so the code may
-  grow to $24000: 19 KB free instead of 2.8 KB.
+  grow to $24000: 19 KB free instead of 2.8 KB. (First the table followed the music file on the disk and
+  `music_load` patched the player after loading; now the player is assembled from source, see below.)
+
+### Music player source (`port/amiga/music/player.s`, 2026-12-04)
+- Reconstructed from the file by `port/tools/amiga/music_source.py` with the relocation table: code disassembled,
+  every address inside the file a label (the 323 table entries and the branch targets), structure fields and
+  hardware registers as equates, patterns as macros (one command per line, notes with names), samples as `incbin`
+  of the original file cut at every referenced start or loop, the modulator tables at the end. Assembled at $20000
+  it is the original file byte for byte; at $24000 the original relocated (plus the 2 instrument pointers of the
+  two unreferenced patterns, which the player never reads and the table therefore lacks). `make_gamedata.py`
+  assembles it with vasm for `MUSIC_ADDR` ($24000, written to `disk.h`; hw.h `MUSIC`); `music_load` only loads it.
+- Documented in the source (header and per routine), the basis for a C implementation: 4 channels (CH_SIZE $A4)
+  with 5 chained modulators each (MOD_SIZE $14; a modulator steps through a 256-byte table, value = table * depth /
+  128, written to its target every tick; volume chain M3 -> M0 -> CH_VOL, period chain M4 (arpeggio) -> M1
+  (vibrato) -> CH_PER), patterns of word commands (end, note sequence, route, instrument, wait, note = Paula
+  period), pattern lists per channel (song B starts inside song A's lists after its end pattern), 20 instrument
+  routines (68000 code called by the patterns: sample, loop, volume level, modulators) with 5 helpers, one note
+  sequence. A tick: patterns, note sequences, modulators, Paula. A new sample: a tick with DMA off, then sample +
+  length with the channel's audio interrupt on; the interrupt gives Paula the loop part. The modulation is
+  software (volume and period per tick), no Paula hardware modulation.
+- Also in the file: the original stand-alone demo (entry +$00, with its own vertical blank interrupt; entry +$10 is
+  its fade-out), a debug trap for unknown pattern commands (an endless loop counting the word at $180).
+- Song use: intro 2 song A from counter 466 (it would end after 649 ticks), song B from counter 1051; menu and hall
+  of fame song B. Samples: 8.7 KB song A only, 72.8 KB song B only, 23.5 KB both (including the longest, $3BAE,
+  19.7 KB, perhaps the Tarzan yell: song A twice, song B at its start and every few minutes; not confirmed by ear).
+- Open: comments for the 20 instruments, the shape of `tab_curve`, a C implementation (check it against the
+  original register write by register write in the 68000 emulator, like the relocation).
 
 ### Coconut game (`coconut.c`, logic of `coconut.rs`, 2026-12-04)
 - Display as copperlCCN: 320 x 256, 5 planes of 10880 bytes (256 rows + 16 rows for bobs below the bottom),

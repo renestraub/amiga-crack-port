@@ -219,11 +219,8 @@ static cg_u32 music_vec70;   /* the OS's level 4 vector (the player's init hooks
 
 void music_load(void)
 {
-    const cg_u32 *t = (const cg_u32 *)(MUSIC + MUSIC_LEN);   /* count, offsets of the long words to patch */
-    cg_u32 n, d = (cg_u32)MUSIC - 0x20000;
     if (music_res) return;
     if (load_packed(MUSIC, MUSIC_DISK)) halt(0xf00);
-    for (n = *t++; n; n--) *(cg_u32 *)(MUSIC + *t++) += d;   /* (a test build preloads the unpatched file) */
     music_res = 1;
 }
 
