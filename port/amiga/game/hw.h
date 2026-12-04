@@ -77,8 +77,13 @@ typedef struct { char name[8]; cg_s32 score; } HiEntry;
 /* shared helpers (hw.c) */
 void bwait(void);                       /* wait until the blitter is idle */
 int line(void);                         /* current raster line */
-void wait_line(int y);
-int wait_frame(int y);   /* wait_line, returns the frames since the last call (>1 after an overrun) */                  /* wait for raster line y (never twice in one frame) */
+void wait_line(int y);                  /* wait for raster line y (never twice in one frame) */
+int wait_frame(int y);                  /* wait_line, returns the frames since the last call (>1 after an overrun) */
+/* time measurement of the intros (read them in the emulator's memory view): per frame the raster lines from the
+ * return of wait_frame to the end of the work (313 = one PAL frame) */
+typedef struct { cg_u16 max, over; cg_u32 frames, sum; } Timing;   /* most lines, overrun frames, frames, sum */
+#define TIMING ((Timing *)0x7bf00)      /* [0] intro 1 at $7BF00, [1] intro 2 at $7BF0C */
+void timing_end(Timing *t, int n);      /* after the frame's work (blitter idle); n = wait_frame's result */
 int read_key(void);                     /* raw key code, bit 7 = released; -1 = nothing */
 int mouse_left(void);
 int mouse_right(void);

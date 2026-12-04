@@ -280,10 +280,11 @@ void intro1_run(void)
     set_copper(cop1);
     lmb = mouse_left();
     clicked = 0;
+    TIMING[0].max = TIMING[0].over = 0; TIMING[0].frames = TIMING[0].sum = 0;
     wait_frame(WORK);
     while (phase != DONE) {
-        int l, n, key = 0;
-        n = wait_frame(WORK);   /* frames since the last pass (2 when the drawing overran one) */
+        int l, n, n0, key = 0;
+        n = n0 = wait_frame(WORK);   /* frames since the last pass (2 when the drawing overran one) */
         bwait();
         i1_show();                 /* the page drawn last frame becomes visible with the next frame */
         i1_set_star();
@@ -295,6 +296,7 @@ void intro1_run(void)
         i1_step(l || clicked);
         while (--n > 0 && phase != DONE) i1_step(l);   /* catch up: the same speed as the original */
         i1_draw_page();
+        if (phase == MAIN) timing_end(&TIMING[0], n0);   /* the animation (Herby and the logo move) */
 #ifdef PROFILE   /* emulator tests: the state per frame */
         *(volatile cg_u32 *)0x100 += 1; *(volatile cg_u32 *)0x104 = (cg_u32)phase; *(volatile cg_u32 *)0x108 = (cg_u32)cnt;
 #endif

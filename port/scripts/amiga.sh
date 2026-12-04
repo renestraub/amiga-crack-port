@@ -56,9 +56,9 @@ for f in main hw game menu hiscore intro1 intro2; do
     objs+=("$W/$f.o")
 done
 link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/runtime.o"
-printf 'code + data: $12000 .. $%X (limit $20000), BSS: $78000 .. $%X (limit $7C000)\n' $dend $bend
+printf 'code + data: $12000 .. $%X (limit $20000), BSS: $78000 .. $%X (limit $7BF00)\n' $dend $bend
 (( dend <= 0x20000 )) || { echo "code + data reach the music player at \$20000" >&2; exit 1; }
-(( bend <= 0x7c000 )) || { echo "BSS beyond \$7C000" >&2; exit 1; }
+(( bend <= 0x7bf00 )) || { echo "BSS beyond \$7BF00 (time measurement of the intros)" >&2; exit 1; }
 # the blocks must fit their memory (addresses: hw.h and the screen files)
 fits() { (( $1 + $(wc -c < "$W/$2") <= $3 )) || { echo "$2 does not fit below \$$(printf %X $3)" >&2; exit 1; }; }
 fits 0x2c000 game.bin 0x70000

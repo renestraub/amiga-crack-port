@@ -67,6 +67,20 @@ int wait_frame(int y)
     return n ? n : 1;
 }
 
+void timing_end(Timing *t, int n)
+{
+#ifndef PROFILE
+    cg_u32 d;
+    bwait();
+    d = (tod() - tod_last) & 0xffffff;
+    if (d > 0xffff) d = 0xffff;
+    if (d > t->max) t->max = (cg_u16)d;
+    if (n > 1) t->over++;
+    t->frames++;
+    t->sum += d;
+#endif
+}
+
 /* keyboard without the OS (interrupts are off): a byte in the CIA-A serial register = one key event; acknowledge it
  * by pulling KDAT low for at least 85 us (serial port as output). Returns the raw key code, bit 7 set = released;
  * -1 = nothing. */

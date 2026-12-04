@@ -93,7 +93,7 @@ René (intros 2026-12-04).
   the new name). To keep a list, export the disk in vAmiga (drive menu, Export disk) to another file name;
   `port/scripts/amiga.sh` rewrites `crack.adf` with the default list.
 - Memory (inside the $11000..$7C000 the bootblock reserves): code + data $12000..about $1D800 (limit $20000, where
-  intro 2 needs the music player); BSS $78000..about $7A700 (`link.ld`, limit $7C000). Screen buffers and copper
+  intro 2 needs the music player); BSS $78000..about $7A700 (`link.ld`, limit $7BF00: the time measurement lies above). Screen buffers and copper
   lists lie at fixed addresses per screen:
   - game: screen (6 planes x 8000) $20000, block $2C000 (GDATA), the unpacked current picture $70000 (PICBUF);
   - menu: block $2A000 (its picture is the screen), copper list $38000;
@@ -110,6 +110,12 @@ René (intros 2026-12-04).
   which also returns the frames since the last call (CIA-B TOD counts the lines, also while the blitter holds the
   bus): when the drawing overran a frame, the logic steps twice, so the speed (and the intro 2 music tempo) stays
   right. With an exact line wait alone, one overrun cost a whole frame and intro 1 ran at 25 Hz.
+- Time measurement of the intros (`timing_end`, hw.c): in the main phase, per frame the raster lines from the
+  return of `wait_frame` to the end of the work (blitter idle), at $7BF00 (intro 1) and $7BF0C (intro 2): word
+  most lines, word overrun frames, long frames, long sum (313 lines = one PAL frame). Read them in the emulator's
+  memory view after the intros; the BSS must end below $7BF00 (`amiga.sh` checks). Measured on vAmiga 2026-12-04:
+  intro 1 at most 262 lines, no overruns; intro 2 before the changes below on average 368 lines (overran about
+  every second frame).
 
 ### Intro 1 (`intro1.c`, logic of `intro1.rs`)
 - Display as the copper list on the shipped ADF (the 1995 source has DIW $3881..$16c1 / DDFSTOP $dc, which cuts the
@@ -133,6 +139,14 @@ René (intros 2026-12-04).
 - Phases boot / reveal / main / fade. Three Herbies (64 x 72 cookie-cut bobs, the fourth from counter 800), the
   stone writing (rows copied into the picture and into each page), the vine (sprite 4), the scroller from counter
   900 in a 160 x 20 buffer through the oval mask. Fade at counter 10420 or on a left click.
+- Speed (the scroller stuttered): the scroll is the original's blitter scroll (per plane A = buffer + 2 shifted by
+  13 -> D = buffer, 3 px left; the bits carried into row 0 are hidden by the mask), only the new letter is
+  written by the CPU. A stone row, a reveal row and a fade row are one blit each for all 5 planes (the planes as
+  the blit's rows, the plane stride as modulo). The copper colours are written only when the phase changes, the
+  vine sprite rows once (only its end marker moves), and the blit loops set the constant registers once per bob.
+  CPU time per frame in the 68000 emulator profile: 72,000 -> 25,500 cycles on average (music about 5,000).
+- At the fade the scroller window (rows 62..81, words 9..17 = x 80..223) is restored from the picture in both
+  pages; restoring only words 9..13 left the right part of the scroller, 3 px apart in the two pages, flickering.
 - Music: the original player (`amiga/data/Sound/Music`, absolute code at $20000, loaded packed): +4 init song A,
   +8 song B (at counter 1051), +$c tick (50 Hz from counter 466), +$14 cleanup, word +$18 master volume (faded
   with the picture). The init hooks the level 4 vector $70; the program saves and restores it and switches the

@@ -101,12 +101,17 @@ static void i2_restore_seg(cg_u8 *pg, int r0, int r1, int c0, int c1)
     if (r1 > PROWS) r1 = PROWS;
     nw = c1 - c0 + 1;
     if (nw <= 0 || r1 <= r0) return;
-    for (p = 0; p < 5; p++) {
+    {   const cg_u8 *s = d2[I2_BG] + r0 * BG_W + 2 * (c0 - 4);
+        cg_u8 *d = pg + r0 * PW + 2 * c0;
+        cg_u16 size = (cg_u16)(((r1 - r0) << 6) | nw);
         bwait();
         REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
         REG(BLTAMOD) = (cg_u16)(BG_W - 2 * nw); REG(BLTDMOD) = (cg_u16)(PW - 2 * nw);
-        bptr(BLTAPTH, d2[I2_BG] + p * BG_PL + r0 * BG_W + 2 * (c0 - 4)); bptr(BLTDPTH, pg + p * PPL + r0 * PW + 2 * c0);
-        REG(BLTSIZE) = (cg_u16)(((r1 - r0) << 6) | nw);
+        for (p = 0; p < 5; p++, s += BG_PL, d += PPL) {   /* the other registers stay */
+            if (p) bwait();
+            bptr(BLTAPTH, s); bptr(BLTDPTH, d);
+            REG(BLTSIZE) = size;
+        }
     }
 }
 
@@ -138,53 +143,45 @@ static void i2_draw_bob(cg_u8 *pg, int x, int y, int img)
     i2_bob_pos(x, y, &r, &c);
     h = i2_bob_rows(r);
     if (h <= 0) return;
-    for (p = 0; p < 5; p++) {
-        cg_u8 *d = pg + p * PPL + r * PW + 2 * c;
+    {   cg_u8 *d = pg + r * PW + 2 * c;
+        const cg_u8 *mk = fb + 2880;   /* the mask after the 5 planes */
+        cg_u16 size = (cg_u16)((h << 6) | 4);
         bwait();
         REG(BLTCON0) = (cg_u16)((s << 12) | 0x0fca); REG(BLTCON1) = (cg_u16)(s << 12);
         REG(BLTAFWM) = 0xffff; REG(BLTALWM) = (cg_u16)((0xffff << s) & 0xffff);
         REG(BLTAMOD) = 0; REG(BLTBMOD) = 0; REG(BLTCMOD) = PW - 8; REG(BLTDMOD) = PW - 8;
-        bptr(BLTAPTH, fb + 2880); bptr(BLTBPTH, fb + p * 576); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
-        REG(BLTSIZE) = (cg_u16)((h << 6) | 4);
+        for (p = 0; p < 5; p++, fb += 576, d += PPL) {
+            if (p) bwait();
+            bptr(BLTAPTH, mk); bptr(BLTBPTH, fb); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
+            REG(BLTSIZE) = size;
+        }
     }
+}
+
+/* one row of n words in all 5 planes with one blit: the planes are the blit's 5 rows (plane strides as modulo) */
+static void i2_copy5(const cg_u8 *s, int sstride, cg_u8 *d, int dstride, int n)
+{
+    bwait();
+    REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
+    REG(BLTAMOD) = (cg_u16)(sstride - 2 * n); REG(BLTDMOD) = (cg_u16)(dstride - 2 * n);
+    bptr(BLTAPTH, s); bptr(BLTDPTH, d);
+    REG(BLTSIZE) = (cg_u16)((5 << 6) | n);
 }
 
 /* one picture row (r) from the picture into a page: visible bytes 8..47 */
-static void i2_copy_row(cg_u8 *pg, int r)
-{
-    int p, i;
-    for (p = 0; p < 5; p++) {
-        const cg_u16 *s = (const cg_u16 *)(d2[I2_BG] + p * BG_PL + r * BG_W);
-        cg_u16 *d = (cg_u16 *)(pg + p * PPL + r * PW + 8);
-        for (i = 0; i < 20; i++) d[i] = s[i];
-    }
-}
+static void i2_copy_row(cg_u8 *pg, int r) { i2_copy5(d2[I2_BG] + r * BG_W, BG_PL, pg + r * PW + 8, PPL, 20); }
 
-static void i2_clear_row(cg_u8 *pg, int r)
-{
-    int p, i;
-    for (p = 0; p < 5; p++) { cg_u16 *d = (cg_u16 *)(pg + p * PPL + r * PW + 8); for (i = 0; i < 20; i++) d[i] = 0; }
-}
+static void i2_clear_row(cg_u8 *pg, int r) { blit_clear(pg + r * PW + 8, 5, 20, PPL - 40); }
 
 /* stone row a (CopyListe) into the picture: x 80..223 = bytes 10..27 */
 static void i2_stone_to_bg(int a)
 {
-    int p, i;
-    for (p = 0; p < 5; p++) {
-        const cg_u8 *s = d2[I2_STONE] + p * (18 * 36) + a * 18;
-        cg_u8 *d = (cg_u8 *)d2[I2_BG] + p * BG_PL + (123 + a) * BG_W + 10;
-        for (i = 0; i < 18; i++) d[i] = s[i];
-    }
+    i2_copy5(d2[I2_STONE] + a * 18, 18 * 36, (cg_u8 *)d2[I2_BG] + (123 + a) * BG_W + 10, BG_PL, 9);
 }
 
 static void i2_stone_to_page(cg_u8 *pg, int a)
 {
-    int p, i;
-    for (p = 0; p < 5; p++) {
-        const cg_u8 *s = d2[I2_BG] + p * BG_PL + (123 + a) * BG_W + 10;
-        cg_u8 *d = pg + p * PPL + (123 + a) * PW + 18;
-        for (i = 0; i < 18; i++) d[i] = s[i];
-    }
+    i2_copy5(d2[I2_BG] + (123 + a) * BG_W + 10, BG_PL, pg + (123 + a) * PW + 18, PPL, 9);
 }
 
 /* CopyScroll: the scroller buffer through the mask into rows 62..81 at x 95 (A mask, B text, both shifted by 15;
@@ -192,13 +189,14 @@ static void i2_stone_to_page(cg_u8 *pg, int a)
 static void i2_draw_scroll(cg_u8 *pg)
 {
     int p;
-    for (p = 0; p < 5; p++) {
-        cg_u8 *d = pg + p * PPL + 62 * PW + 8 + 10;
-        bwait();
-        REG(BLTCON0) = 0xffca; REG(BLTCON1) = 0xf000;
-        REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0x8000;
-        REG(BLTAMOD) = 0; REG(BLTBMOD) = 2; REG(BLTCMOD) = PW - 18; REG(BLTDMOD) = PW - 18;
-        bptr(BLTAPTH, d2[I2_MASK]); bptr(BLTBPTH, sbuf + p * 400); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
+    cg_u8 *d = pg + 62 * PW + 8 + 10, *b = sbuf;
+    bwait();
+    REG(BLTCON0) = 0xffca; REG(BLTCON1) = 0xf000;
+    REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0x8000;
+    REG(BLTAMOD) = 0; REG(BLTBMOD) = 2; REG(BLTCMOD) = PW - 18; REG(BLTDMOD) = PW - 18;
+    for (p = 0; p < 5; p++, d += PPL, b += 400) {
+        if (p) bwait();
+        bptr(BLTAPTH, d2[I2_MASK]); bptr(BLTBPTH, b); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
         REG(BLTSIZE) = (20 << 6) | 9;
     }
 }
@@ -209,7 +207,7 @@ static void i2_draw_page(void)
     int k;
     for (k = 0; k < 3; k++) if (drawn[back][k].on) { i2_restore_bob(pg, drawn[back][k].x, drawn[back][k].y); drawn[back][k].on = 0; }
     if (scroll_on[back]) {   /* the scroller window back to the picture (the bobs may have moved out of it) */
-        i2_restore_seg(pg, 62, 82, 9, 13);
+        i2_restore_seg(pg, 62, 82, 9, 17);
         scroll_on[back] = 0;
     }
     bwait();
@@ -227,23 +225,31 @@ static void i2_draw_page(void)
 static void i2_print_tick(void)
 {
     const cg_s16 *t = (const cg_s16 *)d2[I2_SCROLL] + 1;
-    int p, r, i;
+    int p, r;
     if (timer > 0) { timer--; return; }
-    for (p = 0; p < 5; p++)   /* 3 px to the left: bits 0..143 := 3..146, bits 0..12 := plane 0 set, 144..159 stay */
-        for (r = 0; r < 20; r++) {
-            cg_u16 *w = (cg_u16 *)(sbuf + p * 400 + r * 20);
-            cg_u16 last = w[9];
-            for (i = 0; i < 9; i++) w[i] = (cg_u16)((w[i] << 3) | (w[i + 1] >> 13));
-            w[9] = last;
-            w[0] = p == 0 ? (cg_u16)(w[0] | 0xfff8) : (cg_u16)(w[0] & 0x0007);
-        }
+    /* scroll: 3 px to the left as the original (A = words 1..9 shifted right by 13 -> D = words 0..8; word 9 stays,
+       plane 0 set = the background shifted in; the bits shifted into the left of row 0 come from the last blit,
+       hidden by the mask) */
+    bwait();
+    REG(BLTCON0) = 0xd9f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
+    REG(BLTAMOD) = 2; REG(BLTDMOD) = 2;
+    for (p = 0; p < 5; p++) {
+        if (p) bwait();
+        bptr(BLTAPTH, sbuf + p * 400 + 2); bptr(BLTDPTH, sbuf + p * 400);
+        REG(BLTSIZE) = (20 << 6) | 9;
+    }
     if (++tcnt <= 1) return;
     tcnt = 0;
     if (t[tp] == 0) tp = 0;
     if (t[tp] == -1) { timer = t[tp + 1]; tp += 2; return; }
+    bwait();   /* the letter goes in after the scroll blit */
     {   const cg_u8 *g = d2[I2_FONT] + (t[tp] - 32) * 10;
+        cg_u8 *d = sbuf + 5 * 20 + 16;   /* row 5, x 128 */
         tp++;
-        for (r = 0; r < 10; r++) for (p = 0; p < 5; p++) sbuf[p * 400 + (5 + r) * 20 + 16] |= g[r]; }   /* x 128 */
+        for (r = 0; r < 10; r++, d += 20) {
+            cg_u8 v = g[r];
+            d[0] |= v; d[400] |= v; d[800] |= v; d[1200] |= v; d[1600] |= v;
+        } }
 }
 
 /* ---------------------------------------------------------------- logic (intro2.rs) */
@@ -303,7 +309,7 @@ static void i2_step(void)
             int k;
             for (k = 0; k < 2; k++) {
                 for (i = 0; i < 3; i++) if (drawn[k][i].on) { i2_restore_bob(page[k], drawn[k][i].x, drawn[k][i].y); drawn[k][i].on = 0; }
-                if (scroll_on[k]) { i2_restore_seg(page[k], 62, 82, 9, 13); scroll_on[k] = 0; }
+                if (scroll_on[k]) { i2_restore_seg(page[k], 62, 82, 9, 17); scroll_on[k] = 0; }
             }
         }
         break;
@@ -362,28 +368,34 @@ static void i2_build_copper(void)
 
 static const cg_u16 EV29[13] = {0x00f, 0x00e, 0x00d, 0x00c, 0x00b, 0x00a, 0x009, 0x008, 0x007, 0x006, 0x005, 0x004, 0x003};
 
+static int col_state, vine_end;   /* colours in the copper list (-1 = none yet); the vine's end row (-1 = none) */
+
 static void i2_show(void)
 {
     const cg_u16 *pal = (const cg_u16 *)d2[I2_PAL];
-    int i, black = phase == BOOT || phase == DONE;
+    int i, black = phase == BOOT || phase == DONE, st = black | (phase == BOOT) << 1;
     cg_u32 a;
-    for (i = 0; i < 32; i++) *col_slot[i] = black ? 0 : pal[i];
-    *c0_slot = black ? 0 : 0x222;
-    *c31_slot = black ? 0 : 0x950;
-    for (i = 0; i < 13; i++) *c29_slot[i] = black ? 0 : EV29[i];
-    for (i = 0; i < 9; i++) *grad_slot[i] = phase == BOOT ? 0 : GRAD[i];
-    for (i = 0; i < 5; i++) {
-        a = (cg_u32)(page[back] + i * PPL + 8);
-        bpl_slot[i][0] = (cg_u16)(a >> 16); bpl_slot[i][2] = (cg_u16)a;
+    if (st != col_state) {   /* the colours change only with the phase */
+        col_state = st;
+        for (i = 0; i < 32; i++) *col_slot[i] = black ? 0 : pal[i];
+        *c0_slot = black ? 0 : 0x222;
+        *c31_slot = black ? 0 : 0x950;
+        for (i = 0; i < 13; i++) *c29_slot[i] = black ? 0 : EV29[i];
+        for (i = 0; i < 9; i++) *grad_slot[i] = phase == BOOT ? 0 : GRAD[i];
     }
+    a = (cg_u32)(page[back] + 8);
+    for (i = 0; i < 5; i++, a += PPL) { bpl_slot[i][0] = (cg_u16)(a >> 16); bpl_slot[i][2] = (cg_u16)a; }
     /* the vine (Liane): VSTART 40, HSTART d0 / 2 (bit 0 into H0), VSTOP min(y + 59, 160); rows $2800 / $3000 */
     if (vine_on && !black && (phase == MAIN || phase == FADE)) {
         spr_vine[0] = (cg_u16)((40 << 8) | ((vine_d0 >> 1) & 255));
         spr_vine[1] = (cg_u16)(((vine_stop & 255) << 8) | (vine_d0 & 1));
-        for (i = 0; i < 120; i++) { spr_vine[2 + 2 * i] = 0x2800; spr_vine[3 + 2 * i] = 0x3000; }
         i = vine_stop - 40;
         if (i < 0) i = 0;
-        spr_vine[2 + 2 * i] = 0; spr_vine[3 + 2 * i] = 0;   /* the end */
+        if (i != vine_end) {   /* the rows are $2800 / $3000 (filled at the start); move the end marker */
+            if (vine_end >= 0) { spr_vine[2 + 2 * vine_end] = 0x2800; spr_vine[3 + 2 * vine_end] = 0x3000; }
+            spr_vine[2 + 2 * i] = 0; spr_vine[3 + 2 * i] = 0;
+            vine_end = i;
+        }
     } else { spr_vine[0] = 0; spr_vine[1] = 0; }
 }
 
@@ -402,6 +414,7 @@ void intro2_run(void)
         page_stone[k] = 0; scroll_on[k] = 0;
     }
     for (i = 0; i < 120; i++) { spr_vine[2 + 2 * i] = 0x2800; spr_vine[3 + 2 * i] = 0x3000; }
+    vine_end = -1; col_state = -1;
     for (i = 0; i < 5 * 400; i++) sbuf[i] = 0;
     for (i = 0; i < 400; i++) sbuf[i] = 0xff;   /* InitSource: plane 0 all ones */
     nlist = 3;
@@ -418,10 +431,11 @@ void intro2_run(void)
     set_copper(cop2);
     lmb = mouse_left();
     cleaned = 0;
+    TIMING[1].max = TIMING[1].over = 0; TIMING[1].frames = TIMING[1].sum = 0;
     wait_frame(WORK);
     while (phase != DONE) {
-        int l, n;
-        n = wait_frame(WORK);   /* frames since the last pass (2 when the drawing overran one) */
+        int l, n, n0;
+        n = n0 = wait_frame(WORK);   /* frames since the last pass (2 when the drawing overran one) */
         bwait();
         i2_show();
         back ^= 1;
@@ -435,10 +449,11 @@ void intro2_run(void)
             cleaned = 1;
             for (k = 0; k < 2; k++) {
                 for (i = 0; i < 3; i++) if (drawn[k][i].on) { i2_restore_bob(page[k], drawn[k][i].x, drawn[k][i].y); drawn[k][i].on = 0; }
-                if (scroll_on[k]) { i2_restore_seg(page[k], 62, 82, 9, 13); scroll_on[k] = 0; }
+                if (scroll_on[k]) { i2_restore_seg(page[k], 62, 82, 9, 17); scroll_on[k] = 0; }
             }
         }
         i2_draw_page();
+        if (phase == MAIN) timing_end(&TIMING[1], n0);
 #ifdef PROFILE   /* emulator tests: the state per frame */
         *(volatile cg_u32 *)0x100 += 1; *(volatile cg_u32 *)0x104 = (cg_u32)(16 + phase); *(volatile cg_u32 *)0x108 = (cg_u32)counter;
 #endif
