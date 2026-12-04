@@ -146,65 +146,333 @@ old_level3:
 old_level4:
 	dc.w	$0002,$085E
 
-; channel 0 (CH_SIZE bytes: 5 modulators, then the CH_ fields; set at run time)
+; channel 0 (CH_SIZE bytes: 5 modulators, then the CH_ fields). The values are set at run time;
+; these are left over in the original file (pointers among them stay numbers: the player sets
+; them before it reads them, e.g. MOD_TABLE $0003B4F4 = tab_rise at $20000)
 ch0:
-	dc.w	$0001,$0000,$0003,$B4F4,$0028,$0000,$0028,$0000
-	dc.w	$0002,$0088,$0001,$0000,$0000,$0000,$0000,$0000
-	dc.w	$00A4,$0000,$0002,$008A,$0000,$0000,$0000,$0000
-	dc.w	$0000,$0000,$0000,$0000,$0002,$00A6,$0000,$0000
-	dc.w	$0000,$0000,$0000,$0000,$0028,$0000,$0002,$0030
-	dc.w	$0000,$0DB0,$0003,$B5F4,$0190,$0000,$00A4,$0000
-	dc.w	$0002,$0044,$0028,$00A4,$0003,$97D1
-	dc.l	smp_197D1                                         ; $0090
-	dc.w	$0D91,$0003,$4668,$3646,$0000,$0000,$00DF,$F000
-	dc.w	$0000,$0000,$0000,$0000,$0000,$0000,$0000,$0000
-	dc.w	$0000,$0002,$176C,$0002,$1774,$0002,$0E8A,$0162
-	dc.w	$0002,$0024
+; M0: volume envelope -> CH_VOL
+	dc.b	$00                   ; MOD_ON
+	dc.b	$01                   ; MOD_ONCE
+	dc.w	$0000                 ; MOD_PHASE
+	dc.l	$0003B4F4             ; MOD_TABLE
+	dc.w	$0028                 ; MOD_SPEED
+	dc.w	$0000                 ; MOD_DEPTH
+	dc.w	$0028                 ; MOD_BASE
+	dc.w	$0000                 ; MOD_VALUE
+	dc.l	$00020088             ; MOD_TARGET
+; M1: vibrato -> CH_PER
+	dc.b	$00                   ; M1+MOD_ON
+	dc.b	$01                   ; M1+MOD_ONCE
+	dc.w	$0000                 ; M1+MOD_PHASE
+	dc.l	$00000000             ; M1+MOD_TABLE
+	dc.w	$0000                 ; M1+MOD_SPEED
+	dc.w	$0000                 ; M1+MOD_DEPTH
+	dc.w	$00A4                 ; M1+MOD_BASE
+	dc.w	$0000                 ; M1+MOD_VALUE
+	dc.l	$0002008A             ; M1+MOD_TARGET
+; M2: -> CH_M2_OUT (unused)
+	dc.b	$00                   ; M2+MOD_ON
+	dc.b	$00                   ; M2+MOD_ONCE
+	dc.w	$0000                 ; M2+MOD_PHASE
+	dc.l	$00000000             ; M2+MOD_TABLE
+	dc.w	$0000                 ; M2+MOD_SPEED
+	dc.w	$0000                 ; M2+MOD_DEPTH
+	dc.w	$0000                 ; M2+MOD_BASE
+	dc.w	$0000                 ; M2+MOD_VALUE
+	dc.l	$000200A6             ; M2+MOD_TARGET
+; M3: volume level (base) -> M0 base
+	dc.b	$00                   ; M3+MOD_ON
+	dc.b	$00                   ; M3+MOD_ONCE
+	dc.w	$0000                 ; M3+MOD_PHASE
+	dc.l	$00000000             ; M3+MOD_TABLE
+	dc.w	$0000                 ; M3+MOD_SPEED
+	dc.w	$0000                 ; M3+MOD_DEPTH
+	dc.w	$0028                 ; M3+MOD_BASE
+	dc.w	$0000                 ; M3+MOD_VALUE
+	dc.l	$00020030             ; M3+MOD_TARGET
+; M4: note period (base), pitch shimmer -> M1 base
+	dc.b	$00                   ; M4+MOD_ON
+	dc.b	$00                   ; M4+MOD_ONCE
+	dc.w	$0DB0                 ; M4+MOD_PHASE
+	dc.l	$0003B5F4             ; M4+MOD_TABLE
+	dc.w	$0190                 ; M4+MOD_SPEED
+	dc.w	$0000                 ; M4+MOD_DEPTH
+	dc.w	$00A4                 ; M4+MOD_BASE
+	dc.w	$0000                 ; M4+MOD_VALUE
+	dc.l	$00020044             ; M4+MOD_TARGET
+; the channel fields
+	dc.w	$0028                 ; CH_VOL
+	dc.w	$00A4                 ; CH_PER
+	dc.l	$000397D1             ; CH_SAMPLE
+	dc.l	smp_197D1             ; CH_SAMPLE_OLD
+	dc.w	$0D91                 ; CH_LEN
+	dc.l	$00034668             ; CH_LOOP
+	dc.w	$3646                 ; CH_LOOPLEN
+	dc.b	$00                   ; CH_TRIG
+	dc.b	$00                   ; CH_TIE
+	dc.b	$00                   ; CH_TIE_OLD
+	dc.b	$00                   ; (unused)
+	dc.l	$00DFF000             ; CH_PAULA
+	dc.b	$00                   ; CH_HW
+	dc.b	$00                   ; (unused)
+	dc.w	$0000                 ; CH_M2_OUT
+	dc.b	$00                   ; CH_SEQ
+	dc.b	$00                   ; CH_SEQ_TRIG
+	dc.l	$00000000             ; CH_SEQ_START
+	dc.w	$0000                 ; CH_SEQ_MUL
+	dc.l	$00000000             ; CH_SEQ_POS
+	dc.w	$0000                 ; CH_SEQ_WAIT
+	dc.l	$0002176C             ; CH_LIST
+	dc.l	$00021774             ; CH_LIST_POS
+	dc.l	$00020E8A             ; CH_PAT_POS
+	dc.w	$0162                 ; CH_WAIT
+	dc.l	$00020024             ; CH_IRQ_SRC
 
-; channel 1 (CH_SIZE bytes: 5 modulators, then the CH_ fields; set at run time)
+; channel 1 (CH_SIZE bytes: 5 modulators, then the CH_ fields). The values are set at run time;
+; these are left over in the original file (pointers among them stay numbers: the player sets
+; them before it reads them, e.g. MOD_TABLE $0003B4F4 = tab_rise at $20000)
 ch1:
-	dc.w	$0101,$0258,$0003,$B3F4,$0028,$000A,$0019,$0007
-	dc.w	$0002,$012C,$0001,$0000,$0000,$0000,$0000,$0000
-	dc.w	$021A,$0000,$0002,$012E,$0000,$0000,$0000,$0000
-	dc.w	$0000,$0000,$0000,$0000,$0002,$014A,$0000,$0000
-	dc.w	$0000,$0000,$0000,$0000,$0019,$0000,$0002,$00D4
-	dc.w	$0000,$0900,$0003,$B5F4,$0190,$0000,$021A,$0000
-	dc.w	$0002,$00E8,$0020,$021A,$0002,$B300
-	dc.l	smp_0B300                                         ; $0134
-	dc.w	$063B,$0002,$BDF6,$00C0,$0000,$0000,$00DF,$F010
-	dc.w	$0100,$0000,$0000,$0000,$0000,$0000,$0000,$0000
-	dc.w	$0000,$0002,$17F0,$0002,$1800,$0002,$11AA,$0001
-	dc.w	$0002,$00C8
+; M0: volume envelope -> CH_VOL
+	dc.b	$01                   ; MOD_ON
+	dc.b	$01                   ; MOD_ONCE
+	dc.w	$0258                 ; MOD_PHASE
+	dc.l	$0003B3F4             ; MOD_TABLE
+	dc.w	$0028                 ; MOD_SPEED
+	dc.w	$000A                 ; MOD_DEPTH
+	dc.w	$0019                 ; MOD_BASE
+	dc.w	$0007                 ; MOD_VALUE
+	dc.l	$0002012C             ; MOD_TARGET
+; M1: vibrato -> CH_PER
+	dc.b	$00                   ; M1+MOD_ON
+	dc.b	$01                   ; M1+MOD_ONCE
+	dc.w	$0000                 ; M1+MOD_PHASE
+	dc.l	$00000000             ; M1+MOD_TABLE
+	dc.w	$0000                 ; M1+MOD_SPEED
+	dc.w	$0000                 ; M1+MOD_DEPTH
+	dc.w	$021A                 ; M1+MOD_BASE
+	dc.w	$0000                 ; M1+MOD_VALUE
+	dc.l	$0002012E             ; M1+MOD_TARGET
+; M2: -> CH_M2_OUT (unused)
+	dc.b	$00                   ; M2+MOD_ON
+	dc.b	$00                   ; M2+MOD_ONCE
+	dc.w	$0000                 ; M2+MOD_PHASE
+	dc.l	$00000000             ; M2+MOD_TABLE
+	dc.w	$0000                 ; M2+MOD_SPEED
+	dc.w	$0000                 ; M2+MOD_DEPTH
+	dc.w	$0000                 ; M2+MOD_BASE
+	dc.w	$0000                 ; M2+MOD_VALUE
+	dc.l	$0002014A             ; M2+MOD_TARGET
+; M3: volume level (base) -> M0 base
+	dc.b	$00                   ; M3+MOD_ON
+	dc.b	$00                   ; M3+MOD_ONCE
+	dc.w	$0000                 ; M3+MOD_PHASE
+	dc.l	$00000000             ; M3+MOD_TABLE
+	dc.w	$0000                 ; M3+MOD_SPEED
+	dc.w	$0000                 ; M3+MOD_DEPTH
+	dc.w	$0019                 ; M3+MOD_BASE
+	dc.w	$0000                 ; M3+MOD_VALUE
+	dc.l	$000200D4             ; M3+MOD_TARGET
+; M4: note period (base), pitch shimmer -> M1 base
+	dc.b	$00                   ; M4+MOD_ON
+	dc.b	$00                   ; M4+MOD_ONCE
+	dc.w	$0900                 ; M4+MOD_PHASE
+	dc.l	$0003B5F4             ; M4+MOD_TABLE
+	dc.w	$0190                 ; M4+MOD_SPEED
+	dc.w	$0000                 ; M4+MOD_DEPTH
+	dc.w	$021A                 ; M4+MOD_BASE
+	dc.w	$0000                 ; M4+MOD_VALUE
+	dc.l	$000200E8             ; M4+MOD_TARGET
+; the channel fields
+	dc.w	$0020                 ; CH_VOL
+	dc.w	$021A                 ; CH_PER
+	dc.l	$0002B300             ; CH_SAMPLE
+	dc.l	smp_0B300             ; CH_SAMPLE_OLD
+	dc.w	$063B                 ; CH_LEN
+	dc.l	$0002BDF6             ; CH_LOOP
+	dc.w	$00C0                 ; CH_LOOPLEN
+	dc.b	$00                   ; CH_TRIG
+	dc.b	$00                   ; CH_TIE
+	dc.b	$00                   ; CH_TIE_OLD
+	dc.b	$00                   ; (unused)
+	dc.l	$00DFF010             ; CH_PAULA
+	dc.b	$01                   ; CH_HW
+	dc.b	$00                   ; (unused)
+	dc.w	$0000                 ; CH_M2_OUT
+	dc.b	$00                   ; CH_SEQ
+	dc.b	$00                   ; CH_SEQ_TRIG
+	dc.l	$00000000             ; CH_SEQ_START
+	dc.w	$0000                 ; CH_SEQ_MUL
+	dc.l	$00000000             ; CH_SEQ_POS
+	dc.w	$0000                 ; CH_SEQ_WAIT
+	dc.l	$000217F0             ; CH_LIST
+	dc.l	$00021800             ; CH_LIST_POS
+	dc.l	$000211AA             ; CH_PAT_POS
+	dc.w	$0001                 ; CH_WAIT
+	dc.l	$000200C8             ; CH_IRQ_SRC
 
-; channel 2 (CH_SIZE bytes: 5 modulators, then the CH_ fields; set at run time)
+; channel 2 (CH_SIZE bytes: 5 modulators, then the CH_ fields). The values are set at run time;
+; these are left over in the original file (pointers among them stay numbers: the player sets
+; them before it reads them, e.g. MOD_TABLE $0003B4F4 = tab_rise at $20000)
 ch2:
-	dc.w	$0001,$0000,$0000,$0000,$0000,$0000,$0040,$0000
-	dc.w	$0002,$01D0,$0001,$0000,$0000,$0000,$0000,$0000
-	dc.w	$0153,$0000,$0002,$01D2,$0000,$0000,$0000,$0000
-	dc.w	$0000,$0000,$0000,$0000,$0002,$01EE,$0000,$0000
-	dc.w	$0000,$0000,$0000,$0000,$0040,$0000,$0002,$0178
-	dc.w	$0000,$0000,$0000,$0000,$0000,$0000,$0153,$0000
-	dc.w	$0002,$018C,$0040,$0153,$0002,$8892
-	dc.l	smp_08892                                         ; $01D8
-	dc.w	$0769,$0002,$02B8,$0010,$0000,$0000,$00DF,$F020
-	dc.w	$0200,$0000,$0000,$0000,$0000,$0000,$0000,$0000
-	dc.w	$0000,$0002,$1888,$0002,$1898,$0002,$0FCA,$0001
-	dc.w	$0002,$016C
+; M0: volume envelope -> CH_VOL
+	dc.b	$00                   ; MOD_ON
+	dc.b	$01                   ; MOD_ONCE
+	dc.w	$0000                 ; MOD_PHASE
+	dc.l	$00000000             ; MOD_TABLE
+	dc.w	$0000                 ; MOD_SPEED
+	dc.w	$0000                 ; MOD_DEPTH
+	dc.w	$0040                 ; MOD_BASE
+	dc.w	$0000                 ; MOD_VALUE
+	dc.l	$000201D0             ; MOD_TARGET
+; M1: vibrato -> CH_PER
+	dc.b	$00                   ; M1+MOD_ON
+	dc.b	$01                   ; M1+MOD_ONCE
+	dc.w	$0000                 ; M1+MOD_PHASE
+	dc.l	$00000000             ; M1+MOD_TABLE
+	dc.w	$0000                 ; M1+MOD_SPEED
+	dc.w	$0000                 ; M1+MOD_DEPTH
+	dc.w	$0153                 ; M1+MOD_BASE
+	dc.w	$0000                 ; M1+MOD_VALUE
+	dc.l	$000201D2             ; M1+MOD_TARGET
+; M2: -> CH_M2_OUT (unused)
+	dc.b	$00                   ; M2+MOD_ON
+	dc.b	$00                   ; M2+MOD_ONCE
+	dc.w	$0000                 ; M2+MOD_PHASE
+	dc.l	$00000000             ; M2+MOD_TABLE
+	dc.w	$0000                 ; M2+MOD_SPEED
+	dc.w	$0000                 ; M2+MOD_DEPTH
+	dc.w	$0000                 ; M2+MOD_BASE
+	dc.w	$0000                 ; M2+MOD_VALUE
+	dc.l	$000201EE             ; M2+MOD_TARGET
+; M3: volume level (base) -> M0 base
+	dc.b	$00                   ; M3+MOD_ON
+	dc.b	$00                   ; M3+MOD_ONCE
+	dc.w	$0000                 ; M3+MOD_PHASE
+	dc.l	$00000000             ; M3+MOD_TABLE
+	dc.w	$0000                 ; M3+MOD_SPEED
+	dc.w	$0000                 ; M3+MOD_DEPTH
+	dc.w	$0040                 ; M3+MOD_BASE
+	dc.w	$0000                 ; M3+MOD_VALUE
+	dc.l	$00020178             ; M3+MOD_TARGET
+; M4: note period (base), pitch shimmer -> M1 base
+	dc.b	$00                   ; M4+MOD_ON
+	dc.b	$00                   ; M4+MOD_ONCE
+	dc.w	$0000                 ; M4+MOD_PHASE
+	dc.l	$00000000             ; M4+MOD_TABLE
+	dc.w	$0000                 ; M4+MOD_SPEED
+	dc.w	$0000                 ; M4+MOD_DEPTH
+	dc.w	$0153                 ; M4+MOD_BASE
+	dc.w	$0000                 ; M4+MOD_VALUE
+	dc.l	$0002018C             ; M4+MOD_TARGET
+; the channel fields
+	dc.w	$0040                 ; CH_VOL
+	dc.w	$0153                 ; CH_PER
+	dc.l	$00028892             ; CH_SAMPLE
+	dc.l	smp_08892             ; CH_SAMPLE_OLD
+	dc.w	$0769                 ; CH_LEN
+	dc.l	$000202B8             ; CH_LOOP
+	dc.w	$0010                 ; CH_LOOPLEN
+	dc.b	$00                   ; CH_TRIG
+	dc.b	$00                   ; CH_TIE
+	dc.b	$00                   ; CH_TIE_OLD
+	dc.b	$00                   ; (unused)
+	dc.l	$00DFF020             ; CH_PAULA
+	dc.b	$02                   ; CH_HW
+	dc.b	$00                   ; (unused)
+	dc.w	$0000                 ; CH_M2_OUT
+	dc.b	$00                   ; CH_SEQ
+	dc.b	$00                   ; CH_SEQ_TRIG
+	dc.l	$00000000             ; CH_SEQ_START
+	dc.w	$0000                 ; CH_SEQ_MUL
+	dc.l	$00000000             ; CH_SEQ_POS
+	dc.w	$0000                 ; CH_SEQ_WAIT
+	dc.l	$00021888             ; CH_LIST
+	dc.l	$00021898             ; CH_LIST_POS
+	dc.l	$00020FCA             ; CH_PAT_POS
+	dc.w	$0001                 ; CH_WAIT
+	dc.l	$0002016C             ; CH_IRQ_SRC
 
-; channel 3 (CH_SIZE bytes: 5 modulators, then the CH_ fields; set at run time)
+; channel 3 (CH_SIZE bytes: 5 modulators, then the CH_ fields). The values are set at run time;
+; these are left over in the original file (pointers among them stay numbers: the player sets
+; them before it reads them, e.g. MOD_TABLE $0003B4F4 = tab_rise at $20000)
 ch3:
-	dc.w	$0101,$1018,$0003,$B4F4,$0028,$0015,$0014,$0014
-	dc.w	$0002,$0274,$0001,$0000,$0000,$0000,$0000,$0000
-	dc.w	$00B4,$0000,$0002,$0276,$0000,$0000,$0000,$0000
-	dc.w	$0000,$0000,$0000,$0000,$0002,$0292,$0000,$0000
-	dc.w	$0000,$0000,$0000,$0000,$0014,$0000,$0002,$021C
-	dc.w	$0000,$0000,$0000,$0000,$0000,$0000,$00B4,$0000
-	dc.w	$0002,$0230,$0028,$00B4,$0002,$3BAE
-	dc.l	smp_03BAE                                         ; $027C
-	dc.w	$2673,$0002,$3BBE,$266B,$0001,$0100,$00DF,$F030
-	dc.w	$0300,$0000,$0000,$0000,$0000,$0000,$0000,$0000
-	dc.w	$0000,$0002,$1940,$0002,$1948,$0002,$0F00,$0161
-	dc.w	$0002,$0210
+; M0: volume envelope -> CH_VOL
+	dc.b	$01                   ; MOD_ON
+	dc.b	$01                   ; MOD_ONCE
+	dc.w	$1018                 ; MOD_PHASE
+	dc.l	$0003B4F4             ; MOD_TABLE
+	dc.w	$0028                 ; MOD_SPEED
+	dc.w	$0015                 ; MOD_DEPTH
+	dc.w	$0014                 ; MOD_BASE
+	dc.w	$0014                 ; MOD_VALUE
+	dc.l	$00020274             ; MOD_TARGET
+; M1: vibrato -> CH_PER
+	dc.b	$00                   ; M1+MOD_ON
+	dc.b	$01                   ; M1+MOD_ONCE
+	dc.w	$0000                 ; M1+MOD_PHASE
+	dc.l	$00000000             ; M1+MOD_TABLE
+	dc.w	$0000                 ; M1+MOD_SPEED
+	dc.w	$0000                 ; M1+MOD_DEPTH
+	dc.w	$00B4                 ; M1+MOD_BASE
+	dc.w	$0000                 ; M1+MOD_VALUE
+	dc.l	$00020276             ; M1+MOD_TARGET
+; M2: -> CH_M2_OUT (unused)
+	dc.b	$00                   ; M2+MOD_ON
+	dc.b	$00                   ; M2+MOD_ONCE
+	dc.w	$0000                 ; M2+MOD_PHASE
+	dc.l	$00000000             ; M2+MOD_TABLE
+	dc.w	$0000                 ; M2+MOD_SPEED
+	dc.w	$0000                 ; M2+MOD_DEPTH
+	dc.w	$0000                 ; M2+MOD_BASE
+	dc.w	$0000                 ; M2+MOD_VALUE
+	dc.l	$00020292             ; M2+MOD_TARGET
+; M3: volume level (base) -> M0 base
+	dc.b	$00                   ; M3+MOD_ON
+	dc.b	$00                   ; M3+MOD_ONCE
+	dc.w	$0000                 ; M3+MOD_PHASE
+	dc.l	$00000000             ; M3+MOD_TABLE
+	dc.w	$0000                 ; M3+MOD_SPEED
+	dc.w	$0000                 ; M3+MOD_DEPTH
+	dc.w	$0014                 ; M3+MOD_BASE
+	dc.w	$0000                 ; M3+MOD_VALUE
+	dc.l	$0002021C             ; M3+MOD_TARGET
+; M4: note period (base), pitch shimmer -> M1 base
+	dc.b	$00                   ; M4+MOD_ON
+	dc.b	$00                   ; M4+MOD_ONCE
+	dc.w	$0000                 ; M4+MOD_PHASE
+	dc.l	$00000000             ; M4+MOD_TABLE
+	dc.w	$0000                 ; M4+MOD_SPEED
+	dc.w	$0000                 ; M4+MOD_DEPTH
+	dc.w	$00B4                 ; M4+MOD_BASE
+	dc.w	$0000                 ; M4+MOD_VALUE
+	dc.l	$00020230             ; M4+MOD_TARGET
+; the channel fields
+	dc.w	$0028                 ; CH_VOL
+	dc.w	$00B4                 ; CH_PER
+	dc.l	$00023BAE             ; CH_SAMPLE
+	dc.l	smp_03BAE             ; CH_SAMPLE_OLD
+	dc.w	$2673                 ; CH_LEN
+	dc.l	$00023BBE             ; CH_LOOP
+	dc.w	$266B                 ; CH_LOOPLEN
+	dc.b	$00                   ; CH_TRIG
+	dc.b	$01                   ; CH_TIE
+	dc.b	$01                   ; CH_TIE_OLD
+	dc.b	$00                   ; (unused)
+	dc.l	$00DFF030             ; CH_PAULA
+	dc.b	$03                   ; CH_HW
+	dc.b	$00                   ; (unused)
+	dc.w	$0000                 ; CH_M2_OUT
+	dc.b	$00                   ; CH_SEQ
+	dc.b	$00                   ; CH_SEQ_TRIG
+	dc.l	$00000000             ; CH_SEQ_START
+	dc.w	$0000                 ; CH_SEQ_MUL
+	dc.l	$00000000             ; CH_SEQ_POS
+	dc.w	$0000                 ; CH_SEQ_WAIT
+	dc.l	$00021940             ; CH_LIST
+	dc.l	$00021948             ; CH_LIST_POS
+	dc.l	$00020F00             ; CH_PAT_POS
+	dc.w	$0161                 ; CH_WAIT
+	dc.l	$00020210             ; CH_IRQ_SRC
 	dc.w	$0000,$0000
 
 ; the silent sample (16 words): the loop part of one-shot instruments
@@ -353,7 +621,7 @@ L042A:
 	clr.w	(M4+MOD_VALUE,A0)                                ; $0452
 	clr.w	(M2+MOD_BASE,A0)                                 ; $0456
 	clr.w	(M3+MOD_BASE,A0)                                 ; $045A
-	move.w	#$190,(M4+MOD_BASE,A0)                          ; $045E
+	move.w	#400,(M4+MOD_BASE,A0)                           ; $045E
 	move.b	#$1,(MOD_ONCE,A0)                               ; $0464
 	move.b	#$1,(M1+MOD_ONCE,A0)                            ; $046A
 	clr.b	(M2+MOD_ONCE,A0)                                 ; $0470
@@ -592,7 +860,7 @@ L06F6:
 L070A:
 	move.w	(A1)+,D4                                        ; $070A
 	mulu.w	(CH_SEQ_MUL,A0),D4                              ; $070C
-	divu.w	#$1ac,D4                                        ; $0710
+	divu.w	#428,D4                                         ; $0710
 	move.w	D4,(M4+MOD_BASE,A0)                             ; $0714
 	move.w	(A1)+,(CH_SEQ_WAIT,A0)                          ; $0718
 	move.l	A1,(CH_SEQ_POS,A0)                              ; $071C
@@ -648,7 +916,7 @@ L079C:
 	move.b	(0,A2,D3.l),D2                                  ; $07A8
 	ext.w	D2                                               ; $07AC
 	muls.w	(MOD_DEPTH,A0),D2                               ; $07AE
-	divs.w	#$80,D2                                         ; $07B2
+	divs.w	#128,D2                                         ; $07B2
 	move.w	D2,(MOD_VALUE,A0)                               ; $07B6
 	move.w	(MOD_SPEED,A0),D2                               ; $07BA
 	add.w	D2,(MOD_PHASE,A0)                                ; $07BE
@@ -695,7 +963,7 @@ L0834:
 	move.w	D2,DMACON.l                                     ; $083A
 	move.w	(CH_VOL,A0),D4                                  ; $0840
 	mulu.w	volume.l,D4                                     ; $0844
-	divu.w	#$80,D4                                         ; $084A
+	divu.w	#128,D4                                         ; $084A
 	move.w	D4,(AUD_VOL,A2)                                 ; $084E
 	move.w	(CH_PER,A0),(AUD_PER,A2)                        ; $0852
 L0858:
@@ -792,8 +1060,8 @@ arp_on:
 	clr.b	(M4+MOD_ONCE,A0)                                 ; $0992
 	move.l	#tab_arp,(M4+MOD_TABLE,A0)                      ; $0996
 	clr.w	(M4+MOD_PHASE,A0)                                ; $099E
-	move.w	#$7,(M4+MOD_DEPTH,A0)                           ; $09A2
-	move.w	#$190,(M4+MOD_SPEED,A0)                         ; $09A8
+	move.w	#7,(M4+MOD_DEPTH,A0)                            ; $09A2
+	move.w	#400,(M4+MOD_SPEED,A0)                          ; $09A8
 	rts                                                    ; $09AE
 
 ; instrument helper: M0 (volume) = one-shot falling envelope tab_fall, speed 200
@@ -802,7 +1070,7 @@ env_fall_fast:
 	move.b	#$1,(MOD_ONCE,A0)                               ; $09B6
 	move.l	#tab_fall,(MOD_TABLE,A0)                        ; $09BC
 	clr.w	(MOD_PHASE,A0)                                   ; $09C4
-	move.w	#$c8,(MOD_SPEED,A0)                             ; $09C8
+	move.w	#200,(MOD_SPEED,A0)                             ; $09C8
 	rts                                                    ; $09CE
 
 ; instrument helper: M0 (volume) = one-shot falling envelope tab_fall, speed 40
@@ -811,7 +1079,7 @@ env_fall_slow:
 	move.b	#$1,(MOD_ONCE,A0)                               ; $09D6
 	move.l	#tab_fall,(MOD_TABLE,A0)                        ; $09DC
 	clr.w	(MOD_PHASE,A0)                                   ; $09E4
-	move.w	#$28,(MOD_SPEED,A0)                             ; $09E8
+	move.w	#40,(MOD_SPEED,A0)                              ; $09E8
 	rts                                                    ; $09EE
 
 ; instrument helper: M0 (volume) = one-shot envelope tab_curve, speed 150 (no instrument
@@ -819,9 +1087,9 @@ env_fall_slow:
 env_curve:
 	move.b	#$1,(MOD_ON,A0)                                 ; $09F0
 	move.b	#$1,(MOD_ONCE,A0)                               ; $09F6
-	move.l	#$3b2f4,(MOD_TABLE,A0)                          ; $09FC
+	move.l	#tab_curve,(MOD_TABLE,A0)                       ; $09FC
 	clr.w	(MOD_PHASE,A0)                                   ; $0A04
-	move.w	#$96,(MOD_SPEED,A0)                             ; $0A08
+	move.w	#150,(MOD_SPEED,A0)                             ; $0A08
 	rts                                                    ; $0A0E
 
 ; rest: the silent sample
@@ -832,8 +1100,8 @@ instr_A10:
 	bsr.w	mods_off                                         ; $0A10
 	move.l	#silence,(CH_SAMPLE,A0)                         ; $0A14
 	move.l	#silence,(CH_LOOP,A0)                           ; $0A1C
-	move.w	#$10,(CH_LEN,A0)                                ; $0A24
-	move.w	#$10,(CH_LOOPLEN,A0)                            ; $0A2A
+	move.w	#16,(CH_LEN,A0)                                 ; $0A24
+	move.w	#16,(CH_LOOPLEN,A0)                             ; $0A2A
 	clr.w	(M3+MOD_BASE,A0)                                 ; $0A30
 	move.b	#$1,(CH_TIE,A0)                                 ; $0A34
 	rts                                                    ; $0A3A
@@ -846,9 +1114,9 @@ instr_A3C:
 	bsr.w	instr_A60                                        ; $0A3C
 	bsr.w	env_fall_fast                                    ; $0A40
 	move.l	#tab_rise,(MOD_TABLE,A0)                        ; $0A44
-	move.w	#$14,(M3+MOD_BASE,A0)                           ; $0A4C
-	move.w	#$15,(MOD_DEPTH,A0)                             ; $0A52
-	move.w	#$64,(MOD_SPEED,A0)                             ; $0A58
+	move.w	#20,(M3+MOD_BASE,A0)                            ; $0A4C
+	move.w	#21,(MOD_DEPTH,A0)                              ; $0A52
+	move.w	#100,(MOD_SPEED,A0)                             ; $0A58
 	rts                                                    ; $0A5E
 
 ; sample smp_02F34 (3194 bytes), then loops smp_02F80 (3118 bytes), tied (no tick of silence before it)
@@ -859,9 +1127,9 @@ instr_A60:
 	bsr.w	mods_off                                         ; $0A60
 	move.l	#smp_02F34,(CH_SAMPLE,A0)                       ; $0A64
 	move.l	#smp_02F80,(CH_LOOP,A0)                         ; $0A6C
-	move.w	#$63d,(CH_LEN,A0)                               ; $0A74
-	move.w	#$617,(CH_LOOPLEN,A0)                           ; $0A7A
-	move.w	#$28,(M3+MOD_BASE,A0)                           ; $0A80
+	move.w	#1597,(CH_LEN,A0)                               ; $0A74
+	move.w	#1559,(CH_LOOPLEN,A0)                           ; $0A7A
+	move.w	#40,(M3+MOD_BASE,A0)                            ; $0A80
 	move.b	#$1,(CH_TIE,A0)                                 ; $0A86
 	bsr.w	arp_on                                           ; $0A8C
 	rts                                                    ; $0A90
@@ -874,9 +1142,9 @@ instr_A60:
 instr_A92:
 	move.l	#smp_019B4,(CH_SAMPLE,A0)                       ; $0A92
 	move.l	#silence,(CH_LOOP,A0)                           ; $0A9A
-	move.w	#$ac0,(CH_LEN,A0)                               ; $0AA2
-	move.w	#$10,(CH_LOOPLEN,A0)                            ; $0AA8
-	move.w	#$36,(M3+MOD_BASE,A0)                           ; $0AAE
+	move.w	#2752,(CH_LEN,A0)                               ; $0AA2
+	move.w	#16,(CH_LOOPLEN,A0)                             ; $0AA8
+	move.w	#54,(M3+MOD_BASE,A0)                            ; $0AAE
 	move.b	#$1,(CH_TIE,A0)                                 ; $0AB4
 	bsr.w	arp_on                                           ; $0ABA
 	rts                                                    ; $0ABE
@@ -888,13 +1156,16 @@ instr_A92:
 instr_AC0:
 	bsr.w	env_fall_slow                                    ; $0AC0
 	move.l	#tab_rise,(MOD_TABLE,A0)                        ; $0AC4
-	move.w	#$f,(M3+MOD_BASE,A0)                            ; $0ACC
-	move.w	#$10,(MOD_DEPTH,A0)                             ; $0AD2
+	move.w	#15,(M3+MOD_BASE,A0)                            ; $0ACC
+	move.w	#16,(MOD_DEPTH,A0)                              ; $0AD2
 	rts                                                    ; $0AD8
+
+; not called by any pattern (an unused instrument: fade-in, volume level 54)
+instr_ADA_unused:
 	bsr.w	env_fall_fast                                    ; $0ADA
-	move.l	#$3b4f4,(MOD_TABLE,A0)                          ; $0ADE
-	move.w	#$36,(M3+MOD_BASE,A0)                           ; $0AE6
-	move.w	#$a,(MOD_DEPTH,A0)                              ; $0AEC
+	move.l	#tab_rise,(MOD_TABLE,A0)                        ; $0ADE
+	move.w	#54,(M3+MOD_BASE,A0)                            ; $0AE6
+	move.w	#10,(MOD_DEPTH,A0)                              ; $0AEC
 	rts                                                    ; $0AF2
 
 ; modifier: keeps the current sample
@@ -903,8 +1174,8 @@ instr_AC0:
 ; used 4x in A3, B0, B1, B3 (song + channel); notes 164..428
 instr_AF4:
 	bsr.w	env_fall_slow                                    ; $0AF4
-	move.w	#$f,(M3+MOD_BASE,A0)                            ; $0AF8
-	move.w	#$10,(MOD_DEPTH,A0)                             ; $0AFE
+	move.w	#15,(M3+MOD_BASE,A0)                            ; $0AF8
+	move.w	#16,(MOD_DEPTH,A0)                              ; $0AFE
 	rts                                                    ; $0B04
 
 ; sample smp_03BAE (19686 bytes), then loops smp_03BBE (19670 bytes), tied (no tick of silence before it)
@@ -915,12 +1186,12 @@ instr_B06:
 	bsr.w	mods_off                                         ; $0B06
 	move.l	#smp_03BAE,(CH_SAMPLE,A0)                       ; $0B0A
 	move.l	#smp_03BBE,(CH_LOOP,A0)                         ; $0B12
-	move.w	#$2673,(CH_LEN,A0)                              ; $0B1A
-	move.w	#$266b,(CH_LOOPLEN,A0)                          ; $0B20
+	move.w	#9843,(CH_LEN,A0)                               ; $0B1A
+	move.w	#9835,(CH_LOOPLEN,A0)                           ; $0B20
 	bsr.w	env_fall_slow                                    ; $0B26
 	move.l	#tab_rise,(MOD_TABLE,A0)                        ; $0B2A
-	move.w	#$14,(M3+MOD_BASE,A0)                           ; $0B32
-	move.w	#$15,(MOD_DEPTH,A0)                             ; $0B38
+	move.w	#20,(M3+MOD_BASE,A0)                            ; $0B32
+	move.w	#21,(MOD_DEPTH,A0)                              ; $0B38
 	move.b	#$1,(CH_TIE,A0)                                 ; $0B3E
 	rts                                                    ; $0B44
 
@@ -930,8 +1201,8 @@ instr_B06:
 ; used 1x in B3 (song + channel); notes 180
 instr_B46:
 	bsr.w	instr_B06                                        ; $0B46
-	move.w	#$20,(M3+MOD_BASE,A0)                           ; $0B4A
-	move.w	#$21,(MOD_DEPTH,A0)                             ; $0B50
+	move.w	#32,(M3+MOD_BASE,A0)                            ; $0B4A
+	move.w	#33,(MOD_DEPTH,A0)                              ; $0B50
 	rts                                                    ; $0B56
 
 ; sample smp_197D1 (6946 bytes), then loops smp_14668 (27788 bytes)
@@ -942,10 +1213,10 @@ instr_B58:
 	bsr.w	mods_off                                         ; $0B58
 	move.l	#smp_197D1,(CH_SAMPLE,A0)                       ; $0B5C
 	move.l	#smp_14668,(CH_LOOP,A0)                         ; $0B64
-	move.w	#$d91,(CH_LEN,A0)                               ; $0B6C
-	move.w	#$3646,(CH_LOOPLEN,A0)                          ; $0B72
+	move.w	#3473,(CH_LEN,A0)                               ; $0B6C
+	move.w	#13894,(CH_LOOPLEN,A0)                          ; $0B72
 	move.b	#$0,(CH_TIE,A0)                                 ; $0B78
-	move.w	#$28,(M3+MOD_BASE,A0)                           ; $0B7E
+	move.w	#40,(M3+MOD_BASE,A0)                            ; $0B7E
 	rts                                                    ; $0B84
 
 ; sample smp_11C94 (10626 bytes), then loops smp_11CEE (10536 bytes)
@@ -956,9 +1227,9 @@ instr_B86:
 	bsr.w	mods_off                                         ; $0B86
 	move.l	#smp_11C94,(CH_SAMPLE,A0)                       ; $0B8A
 	move.l	#smp_11CEE,(CH_LOOP,A0)                         ; $0B92
-	move.w	#$14c1,(CH_LEN,A0)                              ; $0B9A
-	move.w	#$1494,(CH_LOOPLEN,A0)                          ; $0BA0
-	move.w	#$40,(M3+MOD_BASE,A0)                           ; $0BA6
+	move.w	#5313,(CH_LEN,A0)                               ; $0B9A
+	move.w	#5268,(CH_LOOPLEN,A0)                           ; $0BA0
+	move.w	#64,(M3+MOD_BASE,A0)                            ; $0BA6
 	clr.b	(CH_TIE,A0)                                      ; $0BAC
 	rts                                                    ; $0BB0
 
@@ -970,9 +1241,9 @@ instr_BB2:
 	bsr.w	mods_off                                         ; $0BB2
 	move.l	#smp_0FCFE,(CH_SAMPLE,A0)                       ; $0BB6
 	move.l	#silence,(CH_LOOP,A0)                           ; $0BBE
-	move.w	#$fcb,(CH_LEN,A0)                               ; $0BC6
-	move.w	#$10,(CH_LOOPLEN,A0)                            ; $0BCC
-	move.w	#$40,(M3+MOD_BASE,A0)                           ; $0BD2
+	move.w	#4043,(CH_LEN,A0)                               ; $0BC6
+	move.w	#16,(CH_LOOPLEN,A0)                             ; $0BCC
+	move.w	#64,(M3+MOD_BASE,A0)                            ; $0BD2
 	clr.b	(CH_TIE,A0)                                      ; $0BD8
 	rts                                                    ; $0BDC
 
@@ -984,9 +1255,9 @@ instr_BDE:
 	bsr.w	mods_off                                         ; $0BDE
 	move.l	#smp_0D036,(CH_SAMPLE,A0)                       ; $0BE2
 	move.l	#silence,(CH_LOOP,A0)                           ; $0BEA
-	move.w	#$1664,(CH_LEN,A0)                              ; $0BF2
-	move.w	#$10,(CH_LOOPLEN,A0)                            ; $0BF8
-	move.w	#$40,(M3+MOD_BASE,A0)                           ; $0BFE
+	move.w	#5732,(CH_LEN,A0)                               ; $0BF2
+	move.w	#16,(CH_LOOPLEN,A0)                             ; $0BF8
+	move.w	#64,(M3+MOD_BASE,A0)                            ; $0BFE
 	clr.b	(CH_TIE,A0)                                      ; $0C04
 	rts                                                    ; $0C08
 
@@ -998,9 +1269,9 @@ instr_C0A:
 	bsr.w	mods_off                                         ; $0C0A
 	move.l	#smp_08892,(CH_SAMPLE,A0)                       ; $0C0E
 	move.l	#silence,(CH_LOOP,A0)                           ; $0C16
-	move.w	#$769,(CH_LEN,A0)                               ; $0C1E
-	move.w	#$10,(CH_LOOPLEN,A0)                            ; $0C24
-	move.w	#$40,(M3+MOD_BASE,A0)                           ; $0C2A
+	move.w	#1897,(CH_LEN,A0)                               ; $0C1E
+	move.w	#16,(CH_LOOPLEN,A0)                             ; $0C24
+	move.w	#64,(M3+MOD_BASE,A0)                            ; $0C2A
 	clr.b	(CH_TIE,A0)                                      ; $0C30
 	rts                                                    ; $0C34
 
@@ -1010,7 +1281,7 @@ instr_C0A:
 ; used 32x in B2, B3 (song + channel); notes 142..360
 instr_C36:
 	bsr.w	instr_C0A                                        ; $0C36
-	move.w	#$23,(M3+MOD_BASE,A0)                           ; $0C3A
+	move.w	#35,(M3+MOD_BASE,A0)                            ; $0C3A
 	rts                                                    ; $0C40
 
 ; sample smp_0C85E (2008 bytes), then loops smp_0C88E (1960 bytes)
@@ -1021,12 +1292,12 @@ instr_C42:
 	bsr.w	mods_off                                         ; $0C42
 	move.l	#smp_0C85E,(CH_SAMPLE,A0)                       ; $0C46
 	move.l	#smp_0C88E,(CH_LOOP,A0)                         ; $0C4E
-	move.w	#$3ec,(CH_LEN,A0)                               ; $0C56
-	move.w	#$3d4,(CH_LOOPLEN,A0)                           ; $0C5C
+	move.w	#1004,(CH_LEN,A0)                               ; $0C56
+	move.w	#980,(CH_LOOPLEN,A0)                            ; $0C5C
 	clr.b	(CH_TIE,A0)                                      ; $0C62
 	bsr.w	env_fall_fast                                    ; $0C66
-	move.w	#$2c,(M3+MOD_BASE,A0)                           ; $0C6A
-	move.w	#$14,(MOD_DEPTH,A0)                             ; $0C70
+	move.w	#44,(M3+MOD_BASE,A0)                            ; $0C6A
+	move.w	#20,(MOD_DEPTH,A0)                              ; $0C70
 	rts                                                    ; $0C76
 
 ; sample smp_0BF76 (2280 bytes), then loops smp_0BFAA (2228 bytes)
@@ -1037,12 +1308,12 @@ instr_C78:
 	bsr.w	mods_off                                         ; $0C78
 	move.l	#smp_0BF76,(CH_SAMPLE,A0)                       ; $0C7C
 	move.l	#smp_0BFAA,(CH_LOOP,A0)                         ; $0C84
-	move.w	#$474,(CH_LEN,A0)                               ; $0C8C
-	move.w	#$45a,(CH_LOOPLEN,A0)                           ; $0C92
+	move.w	#1140,(CH_LEN,A0)                               ; $0C8C
+	move.w	#1114,(CH_LOOPLEN,A0)                           ; $0C92
 	clr.b	(CH_TIE,A0)                                      ; $0C98
 	bsr.w	env_fall_fast                                    ; $0C9C
-	move.w	#$2c,(M3+MOD_BASE,A0)                           ; $0CA0
-	move.w	#$14,(MOD_DEPTH,A0)                             ; $0CA6
+	move.w	#44,(M3+MOD_BASE,A0)                            ; $0CA0
+	move.w	#20,(MOD_DEPTH,A0)                              ; $0CA6
 	rts                                                    ; $0CAC
 
 ; sample smp_0B300 (3190 bytes), then loops smp_0BDF6 (384 bytes)
@@ -1051,18 +1322,18 @@ instr_C78:
 ; used 22x in B0, B1 (song + channel); notes 320..720
 instr_CAE:
 	bsr.w	L0CBA                                            ; $0CAE
-	move.w	#$19,(M3+MOD_BASE,A0)                           ; $0CB2
+	move.w	#25,(M3+MOD_BASE,A0)                            ; $0CB2
 	rts                                                    ; $0CB8
 L0CBA:
 	bsr.w	mods_off                                         ; $0CBA
 	move.l	#smp_0B300,(CH_SAMPLE,A0)                       ; $0CBE
 	move.l	#smp_0BDF6,(CH_LOOP,A0)                         ; $0CC6
-	move.w	#$63b,(CH_LEN,A0)                               ; $0CCE
-	move.w	#$c0,(CH_LOOPLEN,A0)                            ; $0CD4
+	move.w	#1595,(CH_LEN,A0)                               ; $0CCE
+	move.w	#192,(CH_LOOPLEN,A0)                            ; $0CD4
 	clr.b	(CH_TIE,A0)                                      ; $0CDA
 	bsr.w	env_fall_slow                                    ; $0CDE
-	move.w	#$f,(M3+MOD_BASE,A0)                            ; $0CE2
-	move.w	#$a,(MOD_DEPTH,A0)                              ; $0CE8
+	move.w	#15,(M3+MOD_BASE,A0)                            ; $0CE2
+	move.w	#10,(MOD_DEPTH,A0)                              ; $0CE8
 	rts                                                    ; $0CEE
 
 ; sample smp_0B300 (3190 bytes), then loops smp_0BDF6 (384 bytes)
@@ -1071,8 +1342,8 @@ L0CBA:
 ; used 12x in B1, B3 (song + channel); notes 214..538
 instr_CF0:
 	bsr.w	L0CBA                                            ; $0CF0
-	move.w	#$14,(M3+MOD_BASE,A0)                           ; $0CF4
-	move.w	#$f,(MOD_DEPTH,A0)                              ; $0CFA
+	move.w	#20,(M3+MOD_BASE,A0)                            ; $0CF4
+	move.w	#15,(MOD_DEPTH,A0)                              ; $0CFA
 	rts                                                    ; $0D00
 
 ; sample smp_0A1A2 (4446 bytes), then loops smp_0A1FC (4356 bytes)
@@ -1083,12 +1354,12 @@ instr_D02:
 	bsr.w	mods_off                                         ; $0D02
 	move.l	#smp_0A1A2,(CH_SAMPLE,A0)                       ; $0D06
 	move.l	#smp_0A1FC,(CH_LOOP,A0)                         ; $0D0E
-	move.w	#$8af,(CH_LEN,A0)                               ; $0D16
-	move.w	#$882,(CH_LOOPLEN,A0)                           ; $0D1C
+	move.w	#2223,(CH_LEN,A0)                               ; $0D16
+	move.w	#2178,(CH_LOOPLEN,A0)                           ; $0D1C
 	clr.b	(CH_TIE,A0)                                      ; $0D22
 	bsr.w	env_fall_fast                                    ; $0D26
-	move.w	#$14,(M3+MOD_BASE,A0)                           ; $0D2A
-	move.w	#$f,(MOD_DEPTH,A0)                              ; $0D30
+	move.w	#20,(M3+MOD_BASE,A0)                            ; $0D2A
+	move.w	#15,(MOD_DEPTH,A0)                              ; $0D30
 	rts                                                    ; $0D36
 
 ; sample smp_09764 (2622 bytes), then loops smp_09812 (2448 bytes)
@@ -1099,12 +1370,12 @@ instr_D38:
 	bsr.w	mods_off                                         ; $0D38
 	move.l	#smp_09764,(CH_SAMPLE,A0)                       ; $0D3C
 	move.l	#smp_09812,(CH_LOOP,A0)                         ; $0D44
-	move.w	#$51f,(CH_LEN,A0)                               ; $0D4C
-	move.w	#$4c8,(CH_LOOPLEN,A0)                           ; $0D52
+	move.w	#1311,(CH_LEN,A0)                               ; $0D4C
+	move.w	#1224,(CH_LOOPLEN,A0)                           ; $0D52
 	clr.b	(CH_TIE,A0)                                      ; $0D58
 	bsr.w	env_fall_fast                                    ; $0D5C
-	move.w	#$1e,(M3+MOD_BASE,A0)                           ; $0D60
-	move.w	#$19,(MOD_DEPTH,A0)                             ; $0D66
+	move.w	#30,(M3+MOD_BASE,A0)                            ; $0D60
+	move.w	#25,(MOD_DEPTH,A0)                              ; $0D66
 	rts                                                    ; $0D6C
 
 ; ------------------------------------------------------------------------------------------------------ patterns

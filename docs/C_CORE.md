@@ -197,13 +197,16 @@ René (intros 2026-12-04).
   grow to $24000: 19 KB free instead of 2.8 KB. (First the table followed the music file on the disk and
   `music_load` patched the player after loading; now the player is assembled from source, see below.)
 
-### Music player source (`port/amiga/music/player.s`, 2026-12-04)
+### Music player source (`port/amiga/music/player.s`, 2026-12-04, confirmed on vAmiga 2026-12-05)
 - Reconstructed from the file by `port/tools/amiga/music_source.py` with the relocation table: code disassembled,
   every address inside the file a label (the 323 table entries and the branch targets), structure fields and
   hardware registers as equates, patterns as macros (one command per line, notes with names), samples as `incbin`
   of the original file cut at every referenced start or loop, the modulator tables at the end. Assembled at $20000
-  it is the original file byte for byte; at $24000 the original relocated (plus the 2 instrument pointers of the
-  two unreferenced patterns, which the player never reads and the table therefore lacks). `make_gamedata.py`
+  it is the original file byte for byte; at $24000 the original relocated, plus 4 pointers the player never reads
+  and the table therefore lacks: the instrument pointers of the two unreferenced patterns ($D7E, $F04), the table
+  pointer of `env_curve` ($9FE, no instrument calls it) and of an unused instrument after `instr_AC0` ($AE0,
+  `instr_ADA_unused`: a fade-in at volume level 54). The generator finds them statically (pattern commands, absolute
+  operands of the instrument code) and writes them as labels. `make_gamedata.py`
   assembles it with vasm for `MUSIC_ADDR` ($24000, written to `disk.h`; hw.h `MUSIC`); `music_load` only loads it.
 - Documented in the source (header and per routine), the basis for a C implementation: 4 channels (CH_SIZE $A4)
   with 5 chained modulators each (MOD_SIZE $14; a modulator steps through a 256-byte table, value = table * depth /
@@ -226,6 +229,8 @@ René (intros 2026-12-04).
   notes). 16 instruments, instr_A10 = rest (the silent sample), instr_AC0 / instr_AF4 = modifiers (no sample: a
   fade-in / fade-out of the current one), instr_A92 sets no mods_off (the other modulators keep running).
   `arp_on` is a fast pitch shimmer (period +0 / +4 / +1), not a chord; `env_curve` and `tab_curve` are not used.
+  Amounts (levels, depths, speeds, lengths, divisors) are written in decimal, masks and flags in hex; the channel
+  structures field by field (their values are left over in the file; only CH_SAMPLE_OLD is read before written).
 - Open: a C implementation (check it against the original register write by register write in the 68000
   emulator, like the relocation).
 

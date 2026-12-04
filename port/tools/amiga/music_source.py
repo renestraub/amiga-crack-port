@@ -197,9 +197,32 @@ def note_name(p):
     return best[1] + ('' if best[0] <= 2 else f' (~{p})')
 
 
+def code_operands(d, start, end):
+    """offsets of the absolute long operands of the code from start to end that point into the file"""
+    mc = m.Machine(m.CPUType.M68000, 1024)
+    mc.mem.w_block(BASE, d)
+    out, pc = set(), BASE + start
+    while pc < BASE + end:
+        n, t = mc.cpu.disassemble(pc)
+        for v in re.findall(r'\$([0-9a-f]{5,6})\b', t):
+            a = int(v, 16)
+            if BASE <= a < BASE + len(d):
+                for i in range(2, n - 3, 2):
+                    if struct.unpack('>I', d[pc - BASE + i:pc - BASE + i + 4])[0] == a:
+                        out.add(pc - BASE + i)
+        pc += n
+    return out
+
+
+def extra_pointers(d, reloc):
+    """pointers the player never reads, so the relocation table lacks them: in the two unreferenced patterns, and
+    absolute operands of instrument code that never runs (env_curve, the unused instrument at $ADA)"""
+    return (pattern_pointers(d) | code_operands(d, HELPERS, PATTERNS)) - reloc
+
+
 class Gen:
     def __init__(self, d, reloc):
-        self.d, self.reloc = d, reloc
+        self.d, self.reloc = d, reloc | extra_pointers(d, reloc)
         self.W = lambda o: struct.unpack('>H', d[o:o + 2])[0]
         self.L = lambda o: struct.unpack('>I', d[o:o + 4])[0]
         self.instr, self.seqs, self.pats = set(), set(), set()
@@ -280,6 +303,13 @@ class Gen:
                 L.setdefault(v, f'smp_{v:05X}')
         for o in self.branch_targets():
             L.setdefault(o, f'L{o:04X}')
+        self.unused = set()
+        prev = None
+        for off, n, t in self.code(HELPERS, PATTERNS, raw=True):
+            if prev == 'rts' and off not in L:
+                L[off] = f'instr_{off:03X}_unused'
+                self.unused.add(off)
+            prev = t.split()[0]
         for v in (self.L(i) - BASE for i in self.reloc):
             if v not in L and not (CH0 <= v < CH0 + 4 * CH_SIZE) and v not in VARS:
                 L[v] = f'L{v:04X}'
@@ -324,7 +354,21 @@ class Gen:
             args = re.sub(r'\((A\d),(D\d\.[wl])\)', r'(0,\1,\2)', args)
             args = re.sub(r'\((-?\$[0-9a-f]+),(A[02])\)',
                           lambda mm: f'({self.disp(off, mm.group(1), mm.group(2))},{mm.group(2)})', args)
+            args = self.decimal(op, args)
         return f'\t{op}\t{args}' if args else f'\t{op}'
+
+    AMOUNTS = ('MOD_SPEED', 'MOD_DEPTH', 'MOD_BASE', 'CH_LEN', 'CH_LOOPLEN', 'CH_VOL', 'CH_PER', 'CH_SEQ_MUL',
+               'CH_WAIT')
+
+    def decimal(self, op, args):
+        """amounts in decimal: an immediate stored into an amount field, the divisors and factors of the arithmetic;
+        bit masks, flags and addresses stay hex"""
+        m_ = re.fullmatch(r'#\$([0-9a-f]+),\((\S+),A0\)', args)
+        if op.startswith('move') and m_ and m_.group(2).split('+')[-1] in self.AMOUNTS:
+            return f'#{int(m_.group(1), 16)},({m_.group(2)},A0)'
+        if op.startswith(('divu', 'divs', 'mulu', 'muls')):
+            return re.sub(r'#\$([0-9a-f]+)', lambda mm: f'#{int(mm.group(1), 16)}', args)
+        return args
 
     def disp(self, off, s, reg):
         if s.startswith('-'):
@@ -360,6 +404,41 @@ class Gen:
             if len(buf) == per:
                 flush()
         flush()
+        return out
+
+    def channel(self, k):
+        """channel k field by field (the initial contents are left over from the original; set at run time)"""
+        mod_fields = [(0x0, 1, 'MOD_ON'), (0x1, 1, 'MOD_ONCE'), (0x2, 2, 'MOD_PHASE'), (0x4, 4, 'MOD_TABLE'),
+                      (0x8, 2, 'MOD_SPEED'), (0xA, 2, 'MOD_DEPTH'), (0xC, 2, 'MOD_BASE'), (0xE, 2, 'MOD_VALUE'),
+                      (0x10, 4, 'MOD_TARGET')]
+        mod_doc = ['volume envelope -> CH_VOL', 'vibrato -> CH_PER', '-> CH_M2_OUT (unused)',
+                   'volume level (base) -> M0 base', 'note period (base), pitch shimmer -> M1 base']
+        fields = [(0x14 * i + f, n, (f'M{i}+{nm}' if i else nm), mod_doc[i] if f == 0 else None)
+                  for i in range(5) for f, n, nm in mod_fields]
+        sizes = {'CH_VOL': 2, 'CH_PER': 2, 'CH_SAMPLE': 4, 'CH_SAMPLE_OLD': 4, 'CH_LEN': 2, 'CH_LOOP': 4,
+                 'CH_LOOPLEN': 2, 'CH_TRIG': 1, 'CH_TIE': 1, 'CH_TIE_OLD': 1, 'CH_PAULA': 4, 'CH_HW': 1,
+                 'CH_M2_OUT': 2, 'CH_SEQ': 1, 'CH_SEQ_TRIG': 1, 'CH_SEQ_START': 4, 'CH_SEQ_MUL': 2, 'CH_SEQ_POS': 4,
+                 'CH_SEQ_WAIT': 2, 'CH_LIST': 4, 'CH_LIST_POS': 4, 'CH_PAT_POS': 4, 'CH_WAIT': 2, 'CH_IRQ_SRC': 4}
+        fields += [(f, sizes[nm], nm, None) for f, nm in sorted(CHF.items())]
+        fields += [(0x7B, 1, '(unused)', None), (0x81, 1, '(unused)', None)]
+        fields.sort()
+        base, out, pos = CH0 + k * CH_SIZE, [], 0
+        for f, n, nm, head in fields:
+            assert f == pos, (k, hex(f), hex(pos))
+            o = base + f
+            for r in self.reloc:   # a pointer of the table must be a whole long field
+                assert not (o <= r < o + n and (r != o or n != 4)), (hex(r), nm)
+            if head:
+                out.append((None, f'; M{f // 0x14}: {head}'))
+            if f == 0x64:
+                out.append((None, '; M: the channel fields'))
+            if o in self.reloc:
+                val = self.rel(self.L(o))
+            else:
+                val = '$' + self.d[o:o + n].hex().upper()
+            out.append((o, n, f'\tdc.{"bwl"[n // 2]}\t{val:<22}; {nm}'))
+            pos = f + n
+        assert pos == CH_SIZE
         return out
 
     def pattern(self, o):
@@ -524,9 +603,11 @@ class Gen:
         S.append((None, '; variables'))
         S += self.words(0x18, CH0, 4)
         for k in range(4):
-            S.append((None, f'; channel {k} (CH_SIZE bytes: 5 modulators, then the CH_ fields; set at run time)'))
+            S.append((None, f'; channel {k} (CH_SIZE bytes: 5 modulators, then the CH_ fields). The values are set at run time;\n'
+                            f'; these are left over in the original file (pointers among them stay numbers: the player sets\n'
+                            f'; them before it reads them, e.g. MOD_TABLE $0003B4F4 = tab_rise at $20000)'))
             S.append((CH0 + k * CH_SIZE, 0, f'ch{k}:'))
-            S += self.words(CH0 + k * CH_SIZE, CH0 + (k + 1) * CH_SIZE)
+            S += self.channel(k)
         S += self.words(CH0 + 4 * CH_SIZE, SILENCE)
         S.append((None, '; the silent sample (16 words): the loop part of one-shot instruments'))
         S += self.words(SILENCE, CODE)
@@ -556,7 +637,7 @@ class Gen:
         out += EQUATES + [''] + MACROS + ['', '\torg\tMUSIC', 'music:']
         for item in self.lines():
             if item[0] is None:
-                out.append('\n' + item[1])
+                out.append(('' if item[1].startswith('; M') else '\n') + item[1].replace('; M: ', '; '))
                 continue
             off, n, t = item
             if n == 0:
@@ -568,13 +649,16 @@ class Gen:
             if off in idoc:
                 out.append('')
                 out += [f'; {c}' for c in idoc[off]]
+            if off in self.unused:
+                out.append('')
+                out.append('; not called by any pattern (an unused instrument: fade-in, volume level 54)')
             if off == TABLES:
                 out.append('\n; modulator tables (256 signed bytes each, read by the CPU)')
             if off in TABLE_DOC:
                 out.append(f'; {TABLE_DOC[off]}')
             if off in self.labels and not CH0 <= off < CH0 + 4 * CH_SIZE:
                 out.append(f'{self.labels[off]}:')
-            if t.startswith(('\tdc.w', '\tincbin', '\tp_')):
+            if t.startswith(('\tdc.w', '\tincbin', '\tp_')) or CH0 <= off < CH0 + 4 * CH_SIZE:
                 out.append(t)
             else:
                 out.append(f'{t:<56}; ${off:04X}')
@@ -607,8 +691,8 @@ def pattern_pointers(d):
 
 
 def check(src_path, d, reloc):
-    extra = pattern_pointers(d) - reloc
-    print(f'{len(extra)} pattern pointers outside the relocation table (unreferenced patterns): '
+    extra = extra_pointers(d, reloc)
+    print(f'{len(extra)} pointers outside the relocation table (never read by the player): '
           + ', '.join(f'${x:X}' for x in sorted(extra)))
     for music in (BASE, 0x24000):
         got = assemble(src_path, music)
