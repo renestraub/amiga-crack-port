@@ -41,6 +41,32 @@ void wait_line(int y)
     while (line() != y) ;
 }
 
+/* CIA-B TOD counts the lines (HSYNC), also while the blitter holds the bus */
+static cg_u32 tod(void)
+{
+    cg_u32 h = CIAB_TODHI, m = CIAB_TODMID, l = CIAB_TODLO;   /* reading HI latches until LO is read */
+    return (h << 16) | (m << 8) | l;
+}
+
+/* wait_line, returns the frames since the last call: 1, or more when the work since then overran line y (the
+ * caller steps its logic that many times, so the speed stays right; first call after a pause: 1) */
+static cg_u32 tod_last;
+int wait_frame(int y)
+{
+    cg_u32 t, d;
+    int n = 0;
+    wait_line(y);
+#ifdef PROFILE
+    return 1;
+#endif
+    t = tod();
+    d = (t - tod_last) & 0xffffff;
+    tod_last = t;
+    if (d > 4 * 313) return 1;
+    for (d += 156; d >= 313; d -= 313) n++;   /* PAL: 313 lines */
+    return n ? n : 1;
+}
+
 /* keyboard without the OS (interrupts are off): a byte in the CIA-A serial register = one key event; acknowledge it
  * by pulling KDAT low for at least 85 us (serial port as output). Returns the raw key code, bit 7 set = released;
  * -1 = nothing. */
@@ -108,14 +134,14 @@ void sys_init(void)
     for (i = 0; i < 8; i++) {
         p = cmove(p, SPR0PTH + 4 * i, (cg_u16)((cg_u32)spr_null >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)(cg_u32)spr_null);
     }
-    COP_END(p, cop_black);
+    COP_END(p, cop_black, 40);
 }
 
 void sys_takeover(void)
 {
     forbid();
     REG(INTENA) = 0x7fff; REG(INTREQ) = 0x7fff; REG(DMACON) = 0x7fff;   /* the machine is ours */
-    REG(DMACON) = 0x8240;   /* blitter DMA on at once (else bwait never ends) */
+    REG(DMACON) = 0x8640;   /* blitter DMA on at once (else bwait never ends), blitter nasty as the originals */
     taken = 1;
 }
 
@@ -155,22 +181,49 @@ int disk_write(const void *buf, long offset, long length)
     return err;
 }
 
+/* LZ unpacking: lz_unpack in runtime.s (format: port/tools/amiga/lzpack.py) */
+
+static cg_u32 lzhead[128];   /* the first disk block of a packed file: unpacked size, packed size, need */
+
+/* a packed file to dst: the header first, then all of it to the top of the memory, unpacked in place (the packer
+ * checked that the output never overtakes the input when the packed data lies at least `need` above dst) */
+static int read_packed(cg_u8 *dst, long offset, cg_u32 *usize)
+{
+    cg_u32 total;
+    cg_u8 *src;
+    int err;
+    sys_release();
+    err = td_read(lzhead, offset, 512);
+    total = (12 + lzhead[1] + 511) & ~511u;
+    src = (cg_u8 *)(LOAD_TOP - total);
+    if (!err && (dst + lzhead[0] > (cg_u8 *)LOAD_TOP || (cg_u32)(src - dst) < lzhead[2])) err = 98;   /* does not fit */
+    if (!err) err = td_read(src, offset, (long)total);
+    td_motor_off();
+    sys_takeover();
+    if (!err) {
+#ifndef PROFILE
+        lz_unpack(src + 12, dst, dst + lzhead[0]);
+#endif
+        *usize = lzhead[0];
+    }
+    return err;
+}
+
+int load_packed(cg_u8 *dst, long offset)
+{
+    cg_u32 n;
+    return read_packed(dst, offset, &n);
+}
+
 int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n)
 {
     const cg_u32 *t = (const cg_u32 *)dst;
-    cg_u32 total = 0;
-    int i, err;
-    sys_release();
-    err = td_read(dst, offset, 512);
+    cg_u32 size;
+    int i, err = read_packed(dst, offset, &size);
+#ifdef PROFILE   /* the tests preload the unpacked block */
+    err = 0;
+#endif
     if (!err && t[0] != (cg_u32)(8 * n)) err = 99;   /* table of another layout: the disk does not fit the program */
-    if (!err) {
-        for (i = 0; i < n; i++) if (t[2 * i] + t[2 * i + 1] > total) total = t[2 * i] + t[2 * i + 1];
-        total = (total + 511) & ~511u;
-        if ((cg_u32)dst + total > DATA_END) err = 98;
-        else if (total > 512) err = td_read(dst + 512, offset + 512, (long)(total - 512));
-    }
-    td_motor_off();
-    sys_takeover();
     if (!err) for (i = 0; i < n; i++) tbl[i] = dst + t[2 * i];
     return err;
 }

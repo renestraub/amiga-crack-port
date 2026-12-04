@@ -107,6 +107,15 @@ _td_write:
 .done:  movem.l (sp)+,a2/a6
         rts
 
+; void music_call(long addr): jsr to the original music player (intro 2), which may change any register
+        xdef    _music_call
+_music_call:
+        movem.l d2-d7/a2-a6,-(sp)
+        move.l  48(sp),a0               ; 11 saved registers + the return address
+        jsr     (a0)
+        movem.l (sp)+,d2-d7/a2-a6
+        rts
+
 ; void *gfx_open(void): OpenLibrary("graphics.library", 0) (for GfxBase->LOFlist, see hw.c)
         xdef    _gfx_open
 _gfx_open:
@@ -119,3 +128,56 @@ _gfx_open:
         rts
 gfxname: dc.b   'graphics.library',0
         even
+
+; void lz_unpack(const cg_u8 *s, cg_u8 *d, const cg_u8 *end): the packing of port/tools/amiga/lzpack.py
+; (token: literal count << 4 | match length - 4, 15 = more bytes follow; literals; offset big-endian; ...).
+; The byte loops use dbf with the high word counted separately (sub.l #$10000), so any length works.
+        xdef    _lz_unpack
+_lz_unpack:
+        movem.l d2/a2-a3,-(sp)
+        move.l  16(sp),a0               ; s (3 saved registers + the return address)
+        move.l  20(sp),a1               ; d
+        move.l  24(sp),a2               ; end
+.tok:   moveq   #0,d0
+        move.b  (a0)+,d0                ; token
+        move.l  d0,d1
+        lsr.l   #4,d1                   ; literal count
+        cmp.w   #15,d1
+        bne.s   .lit
+.lx:    moveq   #0,d2
+        move.b  (a0)+,d2
+        add.l   d2,d1
+        cmp.b   #255,d2
+        beq.s   .lx
+.lit:   tst.l   d1
+        beq.s   .ld
+        subq.l  #1,d1
+.lc:    move.b  (a0)+,(a1)+
+        dbf     d1,.lc
+        sub.l   #$10000,d1
+        bpl.s   .lc
+.ld:    cmp.l   a2,a1
+        bhs.s   .done
+        moveq   #0,d2                   ; offset
+        move.b  (a0)+,d2
+        lsl.w   #8,d2
+        move.b  (a0)+,d2
+        move.l  a1,a3
+        sub.l   d2,a3
+        and.w   #15,d0
+        move.l  d0,d1                   ; match length - 4
+        cmp.w   #15,d0
+        bne.s   .mc
+.mx:    moveq   #0,d2
+        move.b  (a0)+,d2
+        add.l   d2,d1
+        cmp.b   #255,d2
+        beq.s   .mx
+.mc:    addq.l  #3,d1                   ; length - 1
+.mcl:   move.b  (a3)+,(a1)+
+        dbf     d1,.mcl
+        sub.l   #$10000,d1
+        bpl.s   .mcl
+        bra.s   .tok
+.done:  movem.l (sp)+,d2/a2-a3
+        rts

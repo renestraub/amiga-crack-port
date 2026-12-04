@@ -6,10 +6,12 @@ pairs (offsets from the start of the block; entry order = enums in port/amiga/ga
 each aligned to 4 bytes. Bitplane data: 40 bytes per row (320 px) or 26 bytes (the 208 px pictures), plane after plane.
 
     make_gamedata.py --out-dir build/work/amiga
-writes game.bin (game screen), menu.bin (main menu), hisc.bin (hall of fame) and hilist.bin (the default hall of fame
-list, 128 x 12 bytes like the original Hiscore file: 8 name characters, score / 10 as a 32-bit word).
+writes game.bin (game screen), menu.bin (main menu), hisc.bin (hall of fame), intro1.bin, intro2.bin, hilist.bin (the
+default hall of fame list, 128 x 12 bytes like the original Hiscore file: 8 name characters, score / 10 as a 32-bit
+word), each block also LZ-packed as *.pk (lzpack.py; music.pk = the original music player with its songs, Music.raw,
+unpacked to $20000), the disk layout disk.h (disk offsets for the C code) and disk.txt (FILE@OFFSET for make_adf.py).
 """
-import argparse, json, os, struct
+import argparse, json, os, re, struct, sys
 import numpy as np
 from PIL import Image
 
@@ -18,6 +20,8 @@ A = f'{ROOT}/port/assets/game'
 # entry order: keep in step with port/amiga/game/gamedata.h
 GAME = ['frame', 'pics', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'stages', 'bahn',
         'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'drop', 'hole']
+INTRO1 = ['page', 'herby', 'logo', 'text', 'tables']
+INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim']
 MENU = ['pic', 'pal', 'copper', 'font']
 HISC = ['pic', 'init', 'events', 'mask', 'font', 'bobs', 'anim']
 MENU_LABELS = ['much', 'much1', 'much2', 'much3', 'much4', 'much5', 'stagecol', 'mouse', 'Joystick', 'CCNon', 'CCNoff',
@@ -55,8 +59,15 @@ def game_block():
     fd = json.load(open(f'{A}/data/frame_data.json'))
     e = {}
     e['frame'] = planes(np.array(Image.open(f'{A}/img/frame_index.png')), 5)                      # 5 x 8000 (no shadow pixels)
-    e['pics'] = b''.join(planes(np.array(Image.open(f'{A}/img/BackPic1-8_index.png'))[194 * k:194 * (k + 1)], 5)
-                         for k in range(8))                                                         # 8 x 5 x 26 x 194
+    # the 8 background pictures (5 x 26 x 194 each), packed one by one (lzpack.py): 8 offsets (from the start of the
+    # entry), then the packed pictures; the game unpacks the current one at a level start
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from lzpack import pack
+    pk = [pack(planes(np.array(Image.open(f'{A}/img/BackPic1-8_index.png'))[194 * k:194 * (k + 1)], 5)) for k in range(8)]
+    offs, o = [], 32
+    for q in pk:
+        offs.append(o); o += (len(q) + 1) & ~1
+    e['pics'] = b''.join(struct.pack('>I', x) for x in offs) + b''.join(q + b'\0' * (len(q) & 1) for q in pk)
     e['pic_pal'] = b''.join(words(p) for p in json.load(open(f'{A}/data/backpic_palettes.json')))  # 8 x 32 colours
     e['init'] = words(fd['init'])
     # copper events of the game screen (Rust render): line (0 = first display line), register, kind, value
@@ -137,17 +148,106 @@ def hisc_block():
     return e, lst.ljust(1536, b'\0')
 
 
+def topaz_bitmap(text, wbytes, x0, top):
+    """the copyright line of the intros: hires 1-plane bitmap of wbytes x 20 rows, Topaz-8 glyphs (read from the
+    screenshots, FONT of port/web/intro1/index.html) at hires x0, glyph rows from row top"""
+    html = open(f'{ROOT}/port/web/intro1/index.html', encoding='utf-8').read()
+    font = json.loads(re.search(r'^const FONT = (\{.*\});', html, re.M).group(1))
+    bm = np.zeros((20, wbytes * 8), dtype=np.uint8)
+    for i, ch in enumerate(text):
+        for r, bits in enumerate(font[ch]):
+            for c in range(8):
+                if (bits >> (7 - c)) & 1:
+                    bm[top + r, x0 + 8 * i + c] = 1
+    return np.packbits(bm, axis=1).tobytes()
+
+
+def sheet(path, fw, nf):
+    """RGBA index sheet (index in R, alpha = mask) of nf frames fw px wide -> per frame 5 planes + mask"""
+    im = np.array(Image.open(path).convert('RGBA'))
+    out = b''
+    for f in range(nf):
+        fr = im[:, f * fw:(f + 1) * fw]
+        out += planes(fr[:, :, 0], 5) + planes((fr[:, :, 3] > 127).astype(np.uint8), 1)
+    return out
+
+
+def used_area(path, fw, nf, cols, rows):
+    """intro1.c blits only part of the bob frames (BLIT): every frame's mask must lie in columns < cols, rows rows"""
+    m = np.array(Image.open(path).convert('RGBA'))[:, :, 3] > 127
+    for f in range(nf):
+        fr = m[:, f * fw:(f + 1) * fw]
+        c, r = np.where(fr.any(0))[0], np.where(fr.any(1))[0]
+        assert c.max() < cols and r.min() >= rows[0] and r.max() <= rows[1], (path, f, c.max(), r.min(), r.max())
+
+
+def intro1_block():
+    I = f'{ROOT}/port/assets/intro1'
+    used_area(f'{I}/img/herby_sheet.png', 96, 16, 64, (9, 61))   # BLIT[0]: 4 words + shift, rows 9..61
+    used_area(f'{I}/img/logo.png', 176, 1, 144, (4, 45))         # BLIT[1]: 9 words + shift, rows 4..45
+    t = json.load(open(f'{I}/data/tables.json'))
+    e = {'page': planes(np.array(Image.open(f'{I}/img/page.png').convert('RGB'))[:, :, 0], 5),      # 5 x 64 x 230
+         'herby': sheet(f'{I}/img/herby_sheet.png', 96, 16),                                      # 16 x 6 x 72 x 12
+         'logo': sheet(f'{I}/img/logo.png', 176, 1),                                              # 6 x 50 x 22
+         # Text() at Move(421, 10): glyph rows 4..11 (disk version text, as the HTML / Rust ports)
+         'text': topaz_bitmap('\u00a9 1988 by LINEL Switzerland', 100, 421, 4)}
+    tb = b''.join(words(r) for r in t['o1']) + b''.join(words(r) for r in t['c5'])
+    tb += words([len(t['stars'])]) + b''.join(words(r) for r in t['stars'])
+    tb += b''.join(words(r) for r in t['stern'])                                                 # 8 x 25 words
+    assert len(t['o1']) == 15 and len(t['c5']) == 10 and all(len(r) == 25 for r in t['stern']) and len(t['stern']) == 8
+    e['tables'] = tb
+    return e
+
+
+def intro2_block():
+    I = f'{ROOT}/port/assets/intro2'
+    t = json.load(open(f'{I}/data/tables.json'))
+    e = {'bg': planes(np.array(Image.open(f'{I}/img/background.png').convert('RGB'))[:, :, 0], 5),  # 5 x 40 x 230
+         'stone': planes(np.array(Image.open(f'{I}/img/stone.png').convert('RGB'))[:, :, 0], 5),   # 5 x 18 x 36
+         'bobs': sheet(f'{I}/img/herby_sheet.png', 64, 25),                                      # 25 x 6 x 72 x 8
+         'text': topaz_bitmap('   \u00a9 1988-95 by Ren\u00e9 Straub', 80, 420, 3),           # Move(420, 10)
+         'pal': words([(r // 17) << 8 | (g // 17) << 4 | (b // 17) for r, g, b in t['pal']]),
+         'mask': bytes(t['mask']), 'font': bytes(t['font']), 'scroll': words([len(t['text'])] + t['text'])}
+    an = b''
+    for k in ('1', '2', '3'):
+        an += words([len(t['seq'][k])] + t['seq'][k])
+    for k in ('1', '2', '3', '4'):
+        an += words([len(t['mov'][k])] + t['mov'][k])
+    e['anim'] = an
+    return e
+
+
 def main():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from lzpack import packed_file
     a = argparse.ArgumentParser()
     a.add_argument('--out-dir', required=True)
     o = a.parse_args()
     os.makedirs(o.out_dir, exist_ok=True)
     he, hilist = hisc_block()
-    for fn, e, names in (('game.bin', game_block(), GAME), ('menu.bin', menu_block(), MENU), ('hisc.bin', he, HISC)):
-        blob = block(e, names)
-        open(f'{o.out_dir}/{fn}', 'wb').write(blob)
-        print(f'{fn}: {len(blob)} bytes, ' + ', '.join(f'{nme} {len(e[nme])}' for nme in names))
     open(f'{o.out_dir}/hilist.bin', 'wb').write(hilist)
+    files = []
+    for fn, e, names in (('game', game_block(), GAME), ('menu', menu_block(), MENU), ('hisc', he, HISC),
+                         ('intro1', intro1_block(), INTRO1), ('intro2', intro2_block(), INTRO2)):
+        blob = block(e, names)
+        open(f'{o.out_dir}/{fn}.bin', 'wb').write(blob)
+        files.append((fn, blob))
+        print(f'{fn}.bin: {len(blob)} bytes, ' + ', '.join(f'{nme} {len(e[nme])}' for nme in names))
+    files.append(('music', open(f'{ROOT}/amiga/data/Sound/Music', 'rb').read()))   # player + songs (Music.raw)
+    # disk layout: program from $400 (below $F000), the list at $F000, the packed blocks from $10000
+    off, lay, hdr = 0x10000, [f'{o.out_dir}/hilist.bin@0xf000'], ['#define HILIST_DISK 0xf000']
+    for fn, blob in files:
+        pk = packed_file(blob)
+        open(f'{o.out_dir}/{fn}.pk', 'wb').write(pk)
+        lay.append(f'{o.out_dir}/{fn}.pk@{off:#x}')
+        hdr.append(f'#define {fn.upper()}_DISK {off:#x}   /* {len(blob)} bytes, packed {len(pk)} */')
+        print(f'{fn}.pk: {len(pk)} bytes at disk offset ${off:X}')
+        off = (off + len(pk) + 511) & ~511
+    assert off <= 80 * 2 * 11 * 512, f'the disk is full: ${off:X}'
+    print(f'disk used up to ${off:X} of $DC000')
+    open(f'{o.out_dir}/disk.h', 'w').write('/* generated by port/tools/amiga/make_gamedata.py: disk offsets of the blocks */\n'
+                                            + '\n'.join(hdr) + '\n')
+    open(f'{o.out_dir}/disk.txt', 'w').write('\n'.join(lay) + '\n')
 
 
 if __name__ == '__main__':

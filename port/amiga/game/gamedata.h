@@ -6,7 +6,7 @@
 
 enum {
     GD_FRAME,    /* 5 planes x 8000: the game screen without picture (320 x 200) */
-    GD_PICS,     /* 8 pictures x 5 planes x 26 x 194 (208 x 194) */
+    GD_PICS,     /* 8 offsets, then the 8 pictures (5 planes x 26 x 194, 208 x 194), each LZ-packed */
     GD_PIC_PAL,  /* 8 x 32 colours */
     GD_INIT,     /* 32 colours: base palette of the game screen */
     GD_EVENTS,   /* count, then (line, register, kind, value) words: copper colour changes */
@@ -26,6 +26,28 @@ enum {
     GD_DROP,     /* drop masks right (15 words) and left (14), textures right and left (5 planes x 47 words) */
     GD_HOLE,     /* 11 enemy hole frames x 5 planes x 7 rows x 3 words */
     GD_COUNT
+};
+
+enum {           /* intro 1 block */
+    I1_PAGE,     /* 5 planes x 64 x 230: the page with the L (512 x 230) */
+    I1_HERBY,    /* 16 frames x (5 planes + mask) x 72 rows x 6 words */
+    I1_LOGO,     /* (5 planes + mask) x 50 rows x 11 words */
+    I1_TEXT,     /* 100 x 20 bytes: hires bitmap of the copyright line */
+    I1_TABLES,   /* o1 (15 x 8 colours), c5 (10 x 3), stars (n, n x (frame, x, y)), stern (8 x 25 words) */
+    I1_COUNT
+};
+
+enum {           /* intro 2 block */
+    I2_BG,       /* 5 planes x 40 x 230: the background */
+    I2_STONE,    /* 5 planes x 18 x 36: the CRACK stone writing */
+    I2_BOBS,     /* 25 frames x (5 planes + mask) x 72 rows x 4 words */
+    I2_TEXT,     /* 80 x 20 bytes: hires bitmap of the copyright line */
+    I2_PAL,      /* 32 colours */
+    I2_MASK,     /* 18 x 20 bytes: the oval scroller mask */
+    I2_FONT,     /* 8 x 10 font */
+    I2_SCROLL,   /* n, the scroller text (characters, -1 n = pause, 0 = end) */
+    I2_ANIM,     /* n, AnimSeq of bobs 1..3; n, move list of bobs 1..4 */
+    I2_COUNT
 };
 
 enum {           /* menu block */

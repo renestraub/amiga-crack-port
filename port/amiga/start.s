@@ -9,7 +9,7 @@
         section CODE,code
 start:  move.l  a1,_td_io
         move.l  a6,_exec_base
-        lea     __edata,a0              ; vlink rawbin1 default script: BSS starts at the end of the data
+        lea     __bss,a0                ; port/amiga/link.ld: the BSS at $78000
         move.l  #__bsslen,d0            ; and has this length
         beq.s   .run
 .clr:   clr.b   (a0)+

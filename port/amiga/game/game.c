@@ -62,7 +62,7 @@ static void build_copper(void)
         else if (x[2] == 3 && x[3] < 25) twslot[x[3]] = p + 1;
         p = cmove(p, COLOR00 + 2 * x[1], 0);
     }
-    COP_END(p, cop);
+    COP_END(p, cop, 600);
     for (i = 0; i < 9; i++) if (!c1slot[i]) c1slot[i] = &dummy_slot;
     for (i = 0; i < 23; i++) if (!c2slot[i]) c2slot[i] = &dummy_slot;
     for (i = 0; i < 25; i++) if (!twslot[i]) twslot[i] = &dummy_slot;
@@ -125,7 +125,16 @@ static void update_colours(void)
 }
 
 /* ---------------------------------------------------------------- bitplanes */
-static const cg_u8 *pic(void) { return gd(GD_PICS) + (g.pic_no - 1) * (5 * 26 * 194); }   /* 5 planes x 26 x 194 */
+/* the current background picture (5 planes x 26 x 194), unpacked at a level start after the block */
+#define PICBUF ((cg_u8 *)0x70000)
+#define PICSIZE (5 * 26 * 194)
+static const cg_u8 *pic(void) { return PICBUF; }
+
+static void unpack_pic(void)
+{
+    const cg_u32 *o = (const cg_u32 *)gd(GD_PICS);
+    lz_unpack(gd(GD_PICS) + o[(g.pic_no - 1) & 7], PICBUF, PICBUF + PICSIZE);
+}
 
 /* restore planes 0..4 from the picture (blitter copy A -> D): rows y0..y1-1, words w0..w1 of a 320 px row
  * (the picture lies at x 16, y 6: screen word w = picture word w-1) */
@@ -495,6 +504,7 @@ static void draw_screen(void)
     const cg_u32 *f = (const cg_u32 *)gd(GD_FRAME);
     cg_u32 *d = (cg_u32 *)SCREEN;
     int i;
+    if (g.pic_no != scr_pic) unpack_pic();
     bwait();
     for (i = 0; i < 5 * PLANE / 4; i++) d[i] = f[i];
     for (; i < 6 * PLANE / 4; i++) d[i] = 0;
@@ -644,7 +654,7 @@ void game_profile(void)
 {
     CgOptions o;
     int i;
-    for (i = 0; i < GD_COUNT; i++) gdp[i] = DATA + ((const cg_u32 *)DATA)[2 * i];
+    for (i = 0; i < GD_COUNT; i++) gdp[i] = GDATA + ((const cg_u32 *)GDATA)[2 * i];
     o.stage = 'A'; o.level = 1; o.pic = 1; o.cheat = 0; o.demo = 0; o.coconut = 0; o.lgame = 0; o.seed = 0x12345678u;
     game_init(&o, 0);
     for (i = 0; i < PROFILE; i++) {
@@ -671,7 +681,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
 {
     cg_s32 lines = 0, maxl = 0, shown = 0, nframes = 0;
     int oldx, btn, btn2, res, finished;
-    if (load_block(DATA, GAME_DISK, gdp, GD_COUNT)) halt(0xf00);
+    if (load_block(GDATA, GAME_DISK, gdp, GD_COUNT)) halt(0xf00);
     game_init(o, hiscores);
     wait_line(WORK_LINE);
     set_copper(cop);

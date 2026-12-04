@@ -15,7 +15,8 @@
 #define IDLE_FRAMES 4800
 
 static const cg_u8 *md[MD_COUNT];
-static cg_u16 mcop[520];
+#define MCOP_N 520
+#define mcop ((cg_u16 *)0x38000)   /* after the menu block ($2a000 + 52,548) */
 static cg_u16 *slot[11][4];      /* copper value words per label (much..much5, stagecol, mouse, Joystick, CCNon, CCNoff) */
 static int nslot[11];
 static cg_u16 spr_letter[2 + 2 * 14 + 2];
@@ -49,7 +50,7 @@ static void menu_copper(cg_u8 *pic)
         if (lb < 11 && nslot[lb] < 4) slot[lb][nslot[lb]++] = p + 1;
         p = cmove(p, COLOR00 + 2 * (e[1] & 31), lb == 11 ? pal[13] : e[2]);
     }
-    COP_END(p, mcop);
+    COP_END(p, mcop, MCOP_N);
 }
 
 static void menu_label(int lb, int on)

@@ -25,16 +25,16 @@ def build(frames):
         o = f'{W}/{os.path.basename(src)[:-2]}.o'
         run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
         objs.append(o)
-    for src in ['main', 'hw', 'game', 'menu', 'hiscore']:
+    for src in ['main', 'hw', 'game', 'menu', 'hiscore', 'intro1', 'intro2']:
         base = f'{W}/{src}'
         run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-DPROFILE=1', f'-DHITEST={frames}',
-             '-Iport/core', '-Iport/amiga/game', f'port/amiga/game/{src}.c', f'-o={base}.s'])
+             '-Iport/core', '-Iport/amiga/game', '-Ibuild/work/amiga', f'port/amiga/game/{src}.c', f'-o={base}.s'])
         run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
         objs.insert(1, f'{base}.o')
     run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-Iport/core', 'port/core/cg_game.c', f'-o={W}/cg_game.s'])
     run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{W}/cg_game.o', f'{W}/cg_game.s'])
     objs.insert(1, f'{W}/cg_game.o')
-    run([f'{T}/vlink/vlink', '-brawbin1', '-Ttext', hex(LOAD), '-o', f'{W}/hitest.bin'] + objs)
+    run([f'{T}/vlink/vlink', '-brawbin1', '-T', 'port/amiga/link.ld', '-o', f'{W}/hitest.bin'] + objs)
 
 
 def main():

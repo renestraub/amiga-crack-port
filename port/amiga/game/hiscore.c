@@ -25,7 +25,8 @@ static const cg_u8 *hd[HD_COUNT];
 static cg_u8 *base;                /* the picture (40-byte rows); PrintName writes into its plane 3 */
 static const cg_u8 *font, *mask, *bobs;
 static cg_u8 *t = TEXT;
-static cg_u16 hcop[400];   /* 67 setup moves, 44 colour events, up to 44 waits, end: 312 words */
+#define HCOP_N 400                 /* 67 setup moves, 44 colour events, up to 44 waits, end: 312 words */
+#define hcop ((cg_u16 *)0x62000)   /* after the text page */
 
 /* animation tables (HD_ANIM) */
 static const cg_s16 *seqs[3], *coords[2];
@@ -53,7 +54,7 @@ static int fixed_scroll;           /* -1 = none */
 static cg_u32 frame, rnd;
 static cg_s32 score;
 static char buf[8];
-static HiEntry entries[100];
+#define entries ((HiEntry *)0x62400)   /* the working list (100 entries) */
 static HiEntry *defaults;
 static struct { int x, y, frame, delay, cnt, idx, seq, coord, cidx, rate, rcnt, dx, dy, df, drawn; } b;
 
@@ -390,7 +391,7 @@ static void hi_copper(void)
         if (x[0] != last) { p[0] = (cg_u16)(((0x2c + x[0]) << 8) | 0x07); p[1] = 0xfffe; p += 2; last = x[0]; }
         p = cmove(p, COLOR00 + 2 * (x[1] & 31), x[2]);
     }
-    COP_END(p, hcop);
+    COP_END(p, hcop, HCOP_N);
 }
 
 int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)

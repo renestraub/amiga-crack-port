@@ -27,36 +27,45 @@ asm68() {
 cc68() {
     local base
     base=$(basename "$1" .c)
-    "$VBCC" -quiet -c99 -cpu=68000 -O=1 -Iport/core -Iport/amiga/game "$1" -o="$W/$base.s"
+    "$VBCC" -quiet -c99 -cpu=68000 -O=1 -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
     asm68 "$W/$base.s"
 }
 
 asm68 port/amiga/start.s
 asm68 port/amiga/runtime.s
 cc68 port/amiga/test/colours.c
-"$VLINK" -brawbin1 -Ttext 0x12000 -o "$W/colours.bin" "$W/start.o" "$W/colours.o"
+# link with port/amiga/link.ld (code + data at $12000, BSS at $78000); rawbin1 pads up to the BSS: cut at the data end
+link() {   # link <name> <objects...>: $W/<name>.bin, $W/<name>.map; sets dend / bend (ends of data and BSS)
+    local n=$1; shift
+    "$VLINK" -brawbin1 -T port/amiga/link.ld -M -o "$W/$n.full" "$@" > "$W/$n.map"
+    local dat bss
+    dat=$(sed -n 's/^ *\([0-9a-f]*\) \.data  (size \([0-9a-f]*\),.*/\1 \2/p' "$W/$n.map" | head -1)
+    bss=$(sed -n 's/^ *\([0-9a-f]*\) \.bss  (size \([0-9a-f]*\),.*/\1 \2/p' "$W/$n.map" | head -1)
+    dend=$(( 16#${dat% *} + 16#${dat#* } )); bend=$(( 16#${bss% *} + 16#${bss#* } ))
+    head -c $(( dend - 0x12000 )) "$W/$n.full" > "$W/$n.bin"
+}
+link colours "$W/start.o" "$W/colours.o"
 python3 port/tools/amiga/make_adf.py --program "$W/colours.bin" --out build/amiga/colours.adf
 
+# data blocks first: the C code includes the disk layout they produce (disk.h)
+"$PY" port/tools/amiga/make_gamedata.py --out-dir "$W"
 cc68 port/core/cg_game.c
 objs=()
-for f in main hw game menu hiscore; do
+for f in main hw game menu hiscore intro1 intro2; do
     cc68 "port/amiga/game/$f.c"
     objs+=("$W/$f.o")
 done
-"$VLINK" -brawbin1 -Ttext 0x12000 -M -o "$W/crack.bin" "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/runtime.o" > "$W/crack.map"
-bss=$(sed -n 's/^ *\([0-9a-f]*\) \.bss  (size \([0-9a-f]*\),.*/\1 \2/p' "$W/crack.map" | head -1)
-end=""
-[[ -n $bss ]] && end=$(printf '%x' $(( 16#${bss% *} + 16#${bss#* } )))
-if [[ -z $end ]] || (( 16#$end > 16#1e000 )); then
-    echo "program + BSS end at \$${end:-?}, beyond \$1E000 (screen)" >&2
-    exit 1
-fi
-echo "program + BSS: \$12000 .. \$$end"
-# data blocks; disk offsets and memory: port/amiga/game/hw.h (the hall of fame block must end below its screen at $49000)
-"$PY" port/tools/amiga/make_gamedata.py --out-dir "$W"
-hs=$(wc -c < "$W/hisc.bin"); ms=$(wc -c < "$W/menu.bin"); gs=$(wc -c < "$W/game.bin")
-(( 0x2a000 + hs <= 0x49000 )) || { echo "hisc.bin too large ($hs bytes)" >&2; exit 1; }
-(( 0x2a000 + gs <= 0x7c000 && gs <= 0x60000 )) || { echo "game.bin too large ($gs bytes)" >&2; exit 1; }
-(( ms <= 0x10000 )) || { echo "menu.bin too large ($ms bytes)" >&2; exit 1; }
-python3 port/tools/amiga/make_adf.py --program "$W/crack.bin" --out build/amiga/crack.adf \
-    --blob "$W/hilist.bin@0xf000" --blob "$W/game.bin@0x10000" --blob "$W/menu.bin@0x70000" --blob "$W/hisc.bin@0x80000"
+link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/runtime.o"
+printf 'code + data: $12000 .. $%X (limit $20000), BSS: $78000 .. $%X (limit $7C000)\n' $dend $bend
+(( dend <= 0x20000 )) || { echo "code + data reach the music player at \$20000" >&2; exit 1; }
+(( bend <= 0x7c000 )) || { echo "BSS beyond \$7C000" >&2; exit 1; }
+# the blocks must fit their memory (addresses: hw.h and the screen files)
+fits() { (( $1 + $(wc -c < "$W/$2") <= $3 )) || { echo "$2 does not fit below \$$(printf %X $3)" >&2; exit 1; }; }
+fits 0x2c000 game.bin 0x70000
+fits 0x2a000 menu.bin 0x38000
+fits 0x2a000 hisc.bin 0x49000
+fits 0x2a000 intro1.bin 0x53000
+fits 0x3bc80 intro2.bin 0x5e800
+blobs=()
+while read -r b; do blobs+=(--blob "$b"); done < "$W/disk.txt"
+python3 port/tools/amiga/make_adf.py --program "$W/crack.bin" --out build/amiga/crack.adf "${blobs[@]}"

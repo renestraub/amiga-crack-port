@@ -1,11 +1,12 @@
 /* New Amiga version, prototype (branch c-core): start and screen flow (like port/rust/crack-core/src/flow.rs).
  *
  * The bootblock loads this program to $12000. It reads the hall of fame list from disk (LoadHiScore), takes over the
- * machine and runs the screens: menu -> game (or demo) -> hall of fame (only when the score makes the list) -> menu.
+ * machine and runs the screens: intro 1 -> intro 2 -> menu -> game (or demo) -> hall of fame (only when the score
+ * makes the list) -> menu.
  * An idle menu shows the demo and the hall of fame in turns. Each screen loads its data block from disk when it
  * starts (the OS gets the machine back for the transfer, the screen is black meanwhile), as the original loaded its
  * parts from floppy. A new name in the hall of fame is written back to the disk (SaveHiScore).
- * Not yet: intros, coconut game (the menu's coconut switch has no effect), sound. */
+ * Not yet: coconut game (the menu's coconut switch has no effect), sound effects in the game. */
 #include "hw.h"
 
 enum { S_MENU, S_GAME, S_DEMO, S_HISC };
@@ -19,7 +20,11 @@ extern void game_profile(void);
 
 int main(void)
 {
-#if defined(HITEST)   /* emulator test of the name entry: the list preloaded at $7c000 */
+#if defined(INTROTEST)   /* emulator test of the intros (port/amiga/test/test_intros.py): the data preloaded */
+    intro1_run();
+    intro2_run();
+    return 0;
+#elif defined(HITEST)   /* emulator test of the name entry: the list preloaded at $7c000 */
     int ch;
     {   int i; for (i = 0; i < 128; i++) hilist[i] = ((HiEntry *)0x7c000)[i]; }
     hiscore_run(HI_NEW, hilist[98].score * 10, hilist, &ch);
@@ -35,6 +40,8 @@ int main(void)
     cg_u32 games = 0;
     sys_init();
     if (disk_read(hilist, HILIST_DISK, HILIST_BYTES)) halt(0xf00);   /* LoadHiScore (then the machine is ours) */
+    intro1_run();
+    intro2_run();
     mo.stage = 'A'; mo.joy2 = 1; mo.ccn = 1; mo.idle_demo = 1;
     for (;;) {
         switch (next) {
