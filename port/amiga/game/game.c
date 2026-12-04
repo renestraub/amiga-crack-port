@@ -127,16 +127,18 @@ static void update_colours(void)
 }
 
 /* ---------------------------------------------------------------- bitplanes */
-/* the current background picture (5 planes x 26 x 194), unpacked at a level start after the block */
-#define PICBUF ((cg_u8 *)0x6e000)       /* the block (with the samples) ends below (amiga.sh checks) */
+/* the current background picture (5 planes x 26 x 194), read from disk at a level start (LoadBackPic) */
+#define PICBUF ((cg_u8 *)0x6e000)       /* up to $74284; a packed file is read above it, below $78000 */
 #define PICSIZE (5 * 26 * 194)
-#define STAGEBUF ((cg_u8 *)0x74400)     /* the chosen stage file (32 levels x 190 bytes), loaded at the start */
+#define STAGEBUF ((cg_u8 *)0x6c400)     /* the chosen stage file (6144 bytes), below PICBUF; the block ends below */
 static const cg_u8 *pic(void) { return PICBUF; }
 
-static void unpack_pic(void)
+static cg_u16 cop_bonus[80];   /* the coconut bonus screen (66 words) */
+static void load_pic(void)
 {
-    const cg_u32 *o = (const cg_u32 *)gd(GD_PICS);
-    lz_unpack(gd(GD_PICS) + o[(g.pic_no - 1) & 7], PICBUF, PICBUF + PICSIZE);
+    static const long pic_disk[] = PIC_DISK;
+    if (load_packed(PICBUF, pic_disk[(g.pic_no - 1) & 7])) halt(0xf00);
+    set_copper(bonus_on ? cop_bonus : cop);   /* the disk access showed the black copper list */
 }
 
 /* restore planes 0..4 from the picture (blitter copy A -> D): rows y0..y1-1, words w0..w1 of a 320 px row
@@ -506,7 +508,7 @@ static void draw_screen(void)
 {
     cg_u32 *d = (cg_u32 *)(SCREEN + 5 * PLANE);
     int i;
-    if (g.pic_no != scr_pic) unpack_pic();
+    if (g.pic_no != scr_pic) load_pic();
     bwait();
     lz_unpack(gd(GD_FRAME), SCREEN, SCREEN + 5 * PLANE);   /* the frame into planes 1..5 */
     for (i = 0; i < PLANE / 4; i++) d[i] = 0;              /* plane 6 (shadows) */
@@ -767,7 +769,6 @@ static void game_load(int stage)
 #define BONUS_BAND ((cg_u8 *)0x76000)   /* 35 rows x 40 bytes, free in the game (after STAGEBUF) */
 #define BONUS_Y 73
 #define BONUS_ROWS 35
-static cg_u16 cop_bonus[80];   /* 66 words */
 static cg_u16 *bonus_slot;              /* BPLCON0 value at the band: 1 plane or none */
 static char bonus_s[7];
 
@@ -824,11 +825,13 @@ static void game_coconut(void)
     int nuts;
     snd_off();
     nuts = coconut_run(g.seed ^ 0x2545f491u);
+    disk_keep(1);   /* block, stage, picture: one motor spin-up */
     game_load((int)g.stage);
     reset_display();
     build_copper();
     cg_coconut_done(&g, nuts);
-    update_display(0);
+    update_display(0);   /* draw_screen reads the picture */
+    disk_keep(0);
     wait_line(WORK_LINE);
     set_copper(cop);
 }
@@ -837,9 +840,11 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
 {
     cg_s32 lines = 0, maxl = 0, shown = 0, nframes = 0;
     int oldx, btn, btn2, res, finished;
+    disk_keep(1);   /* block, stage, picture (game_init): one motor spin-up */
     {   unsigned st = (unsigned char)(o->stage - 'A');
         game_load(st > 14 ? 14 : (int)st); }
     game_init(o, hiscores);
+    disk_keep(0);
     wait_line(WORK_LINE);
     set_copper(cop);
     oldx = REG(JOY0DAT) & 0xff;

@@ -405,10 +405,12 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     const cg_s16 *a;
     int i, k, p, lmb, rmb;
     cg_u16 oldy;
+    disk_keep(1);
     if (load_block(HDATA, HISC_DISK, hd, HD_COUNT)) halt(0xf00);
 #ifndef HITEST   /* (the emulator test has no music player) */
     music_load();
 #endif
+    disk_keep(0);
     base = (cg_u8 *)hd[HD_PIC]; font = hd[HD_FONT]; mask = hd[HD_MASK]; bobs = hd[HD_BOBS];
     a = (const cg_s16 *)hd[HD_ANIM];
     for (k = 0; k < 3; k++) { seqn[k] = *a++; seqs[k] = a; a += seqn[k]; }

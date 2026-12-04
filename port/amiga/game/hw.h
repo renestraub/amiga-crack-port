@@ -107,6 +107,9 @@ int disk_read(void *buf, long offset, long length);
 int disk_write(const void *buf, long offset, long length);
 int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n);
 int load_packed(cg_u8 *dst, long offset);   /* a packed file without table (the music) */
+/* disk_keep(1): the reads that follow leave the drive motor on (trackdisk.device switches it on for a read and waits
+ * for the spin-up, but never switches it off by itself); disk_keep(0): the motor off (TD_MOTOR) */
+void disk_keep(int on);
 void lz_unpack(const cg_u8 *s, cg_u8 *d, const cg_u8 *end);   /* lzpack.py format */
 void music_call(long addr);              /* jsr to the music player, keeping the C registers */
 /* the music player with its songs at $20000 (intro 2, menu): music_load reads it from disk unless it is still there;

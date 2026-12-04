@@ -83,7 +83,10 @@ René (intros 2026-12-04).
   321 KB. For every disk transfer the machine goes back to the OS
   (`sys_release`: black copper list, also as `GfxBase->LOFlist` because the graphics vertical blank interrupt
   reloads the copper from there; the OS's DMA and interrupts; `Permit`), trackdisk reads or writes, the motor goes
-  off, and the machine is taken over again (`sys_takeover`: `Forbid`, interrupts and DMA off, blitter DMA on with
+  off (trackdisk.device switches it on for a read and waits for the spin-up, but never switches it off itself:
+  `TD_MOTOR`; between reads that belong together `disk_keep(1)` leaves it on, `disk_keep(0)` switches it off: game
+  start / after the coconut game block + stage + picture, menu, hall of fame and intro 2 music + block), and the
+  machine is taken over again (`sys_takeover`: `Forbid`, interrupts and DMA off, blitter DMA on with
   blitter nasty mode, as all original parts set it; without it the CPU's blitter-wait polling slowed intro 2 with
   three Herbies below 50 Hz).
 - Hall of fame list: 128 x 12 bytes at disk offset $F000 (format of the original `Hiscore` file: 8 name
@@ -96,19 +99,22 @@ René (intros 2026-12-04).
 - Memory (inside the $11000..$7C000 the bootblock reserves): code + data $12000..about $1D800 (limit $20000, where
   intro 2 needs the music player); BSS $78000..about $7A700 (`link.ld`, limit $7BF00: the time measurement lies above). Screen buffers and copper
   lists lie at fixed addresses per screen:
-  - game: screen (6 planes x 8000) $20000, block $2C000..$6D60C (GDATA, with the samples), the unpacked current
-    picture $6E000 (PICBUF, `amiga.sh` checks that the block ends below), the chosen stage file $74400 (STAGEBUF);
+  - game: screen (6 planes x 8000) $20000, block $2C000..$496B4 (GDATA, with the samples), the chosen stage file
+    $6C400 (STAGEBUF, `amiga.sh` checks that the block ends below), the current picture $6E000..$74284 (PICBUF);
+    a packed file is read just below $78000 before it is unpacked, so nothing that must survive a load lies there
+    (the bonus screen band $76000 is built after the loads);
   - menu: music player $20000..$3B800, block $3C000 (its picture is the screen), copper list $49000;
   - hall of fame: music player $20000..$3B800, block $3BC00..$5A2F0, screen $5A400 (5 planes x 200 rows x 60
     bytes), text page $69000 (22 x 1700 bytes), copper list $72200, working list $72600..$72AB0;
   - intro 1: block $2A000, two pages $53000 (5 x 64 x 232 each), copper list $77400, star sprite $77620;
   - intro 2: music player $20000..$3B800, copper list $3B800, vine sprite $3BA80, block $3BC80..$5E718, scroller
     buffer $5E800, two pages $5F000..$77A00;
-  - coconut game (inside the game: it overwrites the game's screen, block, picture and stage; the game loads its
-    block and stage again afterwards): two pages $20000 / $2D500 (5 x 10880 each), block $3AA00..$69798.
-  Disk (`disk.txt`, generated): program from $400, list $F000, game $10000, menu $46000, hall of fame $4EC00,
-  intro 1 $57A00, intro 2 $5BA00, coconut game $6B400, music $7B200, the 8 stage files from $91E00; used up to
-  $97800 of $DC000.
+  - coconut game (inside the game: it overwrites the game's screen, block, picture and stage; the game reads its
+    block, the stage and the picture again afterwards): two pages $20000 / $2D500 (5 x 10880 each), block
+    $3AA00..$69798.
+  Disk (`disk.txt`, generated): program from $400, list $F000, game $10000, menu $24A00, hall of fame $2D600,
+  intro 1 $36400, intro 2 $3A400, coconut game $49E00, music $59C00, the 8 stage files from $70800, the 8 pictures
+  from $76200; used up to $9AA00 of $DC000.
 - Copper lists are built at run time; `COP_END(p, list, n)` stops with a magenta screen if one is longer than its
   space (the hall of fame list once overwrote Herby's animation pointers).
 - Frame pacing: the screens wait for a raster line below the display (`wait_line`). The intros use `wait_frame`,
@@ -238,11 +244,15 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   raw code = ~byte rotated right; keys as in the other ports: Esc, Space, C, X, Y/Z, D, E/N, 0-5, L, K, S, R.
 - Time measurement (like `IFD TIME`), key T: the border is red while the frame's work runs and the POINTS field
   shows the most raster lines one frame needed during the last second. Off at the start (POINTS = the points).
-- Data block (267.8 KB, 221 KB packed): the frame is LZ-packed inside the block and unpacked into the screen at a
-  level start; the samples of `SoundFX` (66 KB, without NussFangen) are in the block. The stages are not: the 8
-  different stage files (H-O are copies of one template, `stage_map`) are packed files of their own on the disk
-  (`STAGE_DISK` in `disk.h`), and the game loads the chosen one at the start (2026-12-04, to make room for the
-  samples).
+- Data block (120.5 KB, 84 KB packed): the frame is LZ-packed inside the block and unpacked into the screen at a
+  level start; the samples of `SoundFX` (66 KB, without NussFangen) are in the block. The stages and pictures are
+  not: the 8 different stage files (H-O are copies of one template, `stage_map`) are packed files of their own on
+  the disk (`STAGE_DISK` in `disk.h`), the game loads the chosen one at the start; the 8 background pictures are
+  packed files too (`PIC_DISK`, 14-21 KB each, 25,220 bytes unpacked), the current one is read at a level start
+  with a new picture (`load_pic` in `draw_screen`, as LoadBackPic in game.s; the screen is black then; afterwards
+  the game's or the bonus screen's copper list is set again, the disk access showed the black one). 2026-12-04:
+  first the stages (room for the samples), then the pictures (the reload after the coconut game: 10 s -> 8 s, a
+  level change 1-2 s on vAmiga).
 - Sound (`snd_frame`, after `cg_step`), as `SoundOn*` / `Soundi` of game.s: an effect switches its channel off, sets
   sample, length and period and switches it on again (a new one restarts the channel); one frame later the 2-word
   silence `Leer` is set as the next loop (Paula would repeat the sample; game.s does the same at the level end);
@@ -324,8 +334,7 @@ Other screens and the flow (F1-F5 done and confirmed on vAmiga, 2026-12-03 / 04)
 Technical:
 - [x] T1 Disk access after the take-over: the OS gets the machine back for each transfer (`hw.c`).
 - [x] T2 Memory: one data block per screen, loaded when the screen starts. All blocks LZ-packed on disk
-      (2026-12-04); the game keeps its 8 pictures packed in memory and unpacks the current one at a level start
-      (`unpack_pic`, while the screen is black).
+      (2026-12-04); the game's pictures and stages are separate packed files, read when needed.
 - [ ] T3 Inspect the memory use (2026-12-04: about 29 KB of $11000..$7C000 free in the game, about 18 KB in intro 2;
       largest free piece under 10 KB). Candidates: intro 2 Herby frames (86 KB, 25 x 64 x 72 with mask: trim to the
       used area as intro 1 does), the music file (112 KB, both songs), the game's 8 packed pictures (147 KB) and
@@ -352,8 +361,22 @@ Technical:
 - The 16-bit state (see Layout) and the changed-cell list came later; both comparisons still identical (2026-12-02).
 
 ## Next (to decide)
-1. The rest of the Amiga version: mouse speed (I2), memory (T3), the reload after the coconut game (10 s). Proposal
-   for the reload: the 8 pictures as separate packed files on the disk, the current one read at each level change
-   (as LoadBackPic in game.s); the game block shrinks by 147 KB, the reload to about 3-4 s.
+1. The rest of the Amiga version: mouse speed (I2), memory (T3), the reload after the coconut game.
+   Reload after the coconut game (René on vAmiga, 2026-12-04): 10 s with the pictures in the game block; 8 s with
+   the pictures as separate files (level change 1-2 s); 6 s with the motor on between the reads (`disk_keep`). Estimates per step: game block 84 KB packed about 3 s (at most about 27 KB/s from the disk),
+   stage about 0.5 s, picture about 1 s, motor spin-up about 0.5-1 s per read (now once), unpacking about 0.5 s.
+   Options for later:
+   - Reload only the samples: the samples first in the game block and a packed file of their own (about 50 KB);
+     the coconut game covers only the game screen + the samples ($20000..$3C1CA: its two pages) and the memory
+     above the block ($496B4..$78000: its block, also PICBUF / STAGEBUF). Afterwards only the samples, the stage
+     and the picture are read (about 70 KB instead of 105 KB, about 1-1.5 s less). Tight: the coconut block must
+     shrink by about 3 KB (background without the 16 spare rows: the restore then needs its own plane stride) and it
+     needs a loader that reads the packed file into the free page area (no room above the block to unpack in place).
+   - The coconut game single-buffered (one page, drawn in the vertical blank before the beam reaches Herby): 54 KB
+     less; flicker risk, the original is double-buffered.
+   - Restore the coconut bobs from saved backgrounds as DrawBobs2 does (about 12 KB) instead of the background copy
+     (54 KB): the background loaded straight into a page and copied into the other.
+   - Disk layout: the game block, stage files and pictures next to each other (fewer seeks; small gain).
+   - An own MFM track loader instead of trackdisk.device (full tracks, no OS hand-over): the fastest, much work.
 2. Switching the desktop / iOS apps (and maybe the web version as WebAssembly) to the C core, with a software
    renderer for the display model; the pixel comparison against the Rust core decides.

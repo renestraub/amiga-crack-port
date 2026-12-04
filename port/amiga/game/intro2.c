@@ -402,8 +402,10 @@ static void i2_show(void)
 void intro2_run(void)
 {
     int i, k, lmb;
+    disk_keep(1);
     music_load();
     if (load_block(I2DATA, INTRO2_DISK, d2, I2_COUNT)) halt(0xf00);
+    disk_keep(0);
     page[0] = PAGE0; page[1] = PAGE1;
     for (k = 0; k < 2; k++) {
         for (i = 0; i < 5; i++) {

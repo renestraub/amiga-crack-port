@@ -116,8 +116,10 @@ int menu_run(MenuOpt *o, int *idle)
     cg_u8 *pic;
     cg_u16 suber, oldm;
     int lmb, rmb, i;
+    disk_keep(1);
     music_load();
     if (load_block(MDATA, MENU_DISK, md, MD_COUNT)) halt(0xf00);
+    disk_keep(0);
     pic = (cg_u8 *)md[MD_PIC];
     mouse_pos = 0; joy2 = o->joy2; ccn = o->ccn; stage = o->stage; menu_cnt = 0; ended = 0; wipe = -1;
     toggle_lock = 0; stage_active = 0; verz = 5; stage_timer = 0; choice = M_EDIT; was_idle = 0;

@@ -56,7 +56,8 @@ def main():
     mem, cpu, R = mc.mem, mc.cpu, m.Register
     mem.w_block(LOAD, open(f'{W}/game.bin', 'rb').read())
     mem.w_block(DATA, open(f'{ROOT}/build/work/amiga/game.bin', 'rb').read())
-    mem.w_block(0x74400, open(f'{ROOT}/port/assets/game/stages/Stage_A.raw', 'rb').read())   # STAGEBUF (game.c)
+    mem.w_block(0x6C400, open(f'{ROOT}/port/assets/game/stages/Stage_A.raw', 'rb').read())   # STAGEBUF (game.c)
+    mem.w_block(0x6E000, open(f'{ROOT}/build/work/amiga/pic0.bin', 'rb').read())   # PICBUF: picture 1 (no disk)
     mem.w8(0xBFE001, 0x40)   # CIA-A PRA: left mouse button not pressed
     mem.w16(RET, 0x60FE)
     mem.w32(STACK, RET)

@@ -175,12 +175,30 @@ static void sys_release(void)
     taken = 0;
 }
 
+static int keep_motor, motor_on;   /* disk_keep: the motor stays on between reads; it is on now */
+
+static void motor_after(void)   /* after a transfer (the OS has the machine) */
+{
+    if (keep_motor) motor_on = 1;
+    else td_motor_off();
+}
+
+void disk_keep(int on)
+{
+    keep_motor = on;
+    if (on || !motor_on) return;
+    motor_on = 0;
+    sys_release();
+    td_motor_off();
+    sys_takeover();
+}
+
 int disk_read(void *buf, long offset, long length)
 {
     int err;
     sys_release();
     err = td_read(buf, offset, length);
-    td_motor_off();
+    motor_after();
     sys_takeover();
     return err;
 }
@@ -190,7 +208,7 @@ int disk_write(const void *buf, long offset, long length)
     int err;
     sys_release();
     err = td_write(buf, offset, length);
-    td_motor_off();
+    motor_after();
     sys_takeover();
     return err;
 }
@@ -242,7 +260,7 @@ static int read_packed(cg_u8 *dst, long offset, cg_u32 *usize)
     src = (cg_u8 *)(LOAD_TOP - total);
     if (!err && (dst + lzhead[0] > (cg_u8 *)LOAD_TOP || (cg_u32)(src - dst) < lzhead[2])) err = 98;   /* does not fit */
     if (!err) err = td_read(src, offset, (long)total);
-    td_motor_off();
+    motor_after();
     sys_takeover();
     if (!err) {
 #ifndef PROFILE

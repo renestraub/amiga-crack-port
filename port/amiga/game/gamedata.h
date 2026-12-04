@@ -6,7 +6,6 @@
 
 enum {
     GD_FRAME,    /* LZ-packed 5 planes x 8000: the game screen without picture (320 x 200) */
-    GD_PICS,     /* 8 offsets, then the 8 pictures (5 planes x 26 x 194, 208 x 194), each LZ-packed */
     GD_PIC_PAL,  /* 8 x 32 colours */
     GD_INIT,     /* 32 colours: base palette of the game screen */
     GD_EVENTS,   /* count, then (line, register, kind, value) words: copper colour changes */
