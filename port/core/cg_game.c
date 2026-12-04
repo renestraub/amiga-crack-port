@@ -325,7 +325,7 @@ static void clear_bonus(CgGame *g)
     if (g->revers) { g->revers = 0; set_raw(g, home(g)); }
     g->twoball = 0; g->smash = 0; g->hold = 0; g->ext = -1; g->door = 0; g->laser = 0; g->autop = 0;
 }
-static void cfall(CgGame *g) { g->fh = 0; g->fall = 0; g->score += 10; sfx(g, CG_SND_FANFARE, 35, 2); }
+static void cfall(CgGame *g) { g->fh = 0; g->fall = 0; g->score += 10; sfx_period(g, CG_SND_FANFARE, 35, 2, 170); }   /* SoundOn7 */
 static void start_two(CgGame *g)
 {
     g->twoball = 1; g->b2x = g->bx; g->b2y = g->by; g->b2dx = -g->bdx; g->b2dy = SHAKE[rnd(g) & 7][1];

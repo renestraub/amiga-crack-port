@@ -126,8 +126,9 @@ static void update_colours(void)
 
 /* ---------------------------------------------------------------- bitplanes */
 /* the current background picture (5 planes x 26 x 194), unpacked at a level start after the block */
-#define PICBUF ((cg_u8 *)0x70000)
+#define PICBUF ((cg_u8 *)0x6e000)       /* the block (with the samples) ends below (amiga.sh checks) */
 #define PICSIZE (5 * 26 * 194)
+#define STAGEBUF ((cg_u8 *)0x74400)     /* the chosen stage file (32 levels x 190 bytes), loaded at the start */
 static const cg_u8 *pic(void) { return PICBUF; }
 
 static void unpack_pic(void)
@@ -501,13 +502,12 @@ static char hud_s[4][7];   /* characters on the screen per HUD field (0 = unknow
 
 static void draw_screen(void)
 {
-    const cg_u32 *f = (const cg_u32 *)gd(GD_FRAME);
-    cg_u32 *d = (cg_u32 *)SCREEN;
+    cg_u32 *d = (cg_u32 *)(SCREEN + 5 * PLANE);
     int i;
     if (g.pic_no != scr_pic) unpack_pic();
     bwait();
-    for (i = 0; i < 5 * PLANE / 4; i++) d[i] = f[i];
-    for (; i < 6 * PLANE / 4; i++) d[i] = 0;
+    lz_unpack(gd(GD_FRAME), SCREEN, SCREEN + 5 * PLANE);   /* the frame into planes 1..5 */
+    for (i = 0; i < PLANE / 4; i++) d[i] = 0;              /* plane 6 (shadows) */
     restore(6, 200, 1, 13);   /* CopyPic: the picture at x 16..223, y 6..199 */
     draw_level_number();
     draw_bricks(1);
@@ -599,6 +599,74 @@ static void update_display(cg_s32 lines)
     update_colours();
 }
 
+/* ---------------------------------------------------------------- sound (Paula: SoundOn*, Soundi of game.s) */
+/* The core's sound events as the original plays them: the channel is switched off, gets the sample and the period
+ * and is switched on again (a new effect on a channel restarts it); Paula would loop the sample, so one frame later
+ * the 2-word silence Leer is set as the next loop (as game.s at the level end). The counter (SoundcNT1-4) switches
+ * the channel off after `frames` frames. The score sound loops with a changing period until period 0. */
+#define AUD(c, r) (AUD0LCH + 16 * (c) + (r))
+static const cg_u16 SMP[8][2] = {   /* per CG_SND_*: byte offset in GD_SOUND (SoundFX), length in words */
+    {0, 2382},       /* BallStein */
+    {4764, 1166},    /* BallHolz */
+    {7096, 2512},    /* BallStock */
+    {12120, 3926},   /* StockZerfall */
+    {39016, 13489},  /* Harve */
+    {19972, 3992},   /* Schuss */
+    {36390, 1313},   /* ScoreSound */
+    {27956, 4217}};  /* SpritePlopp */
+static cg_u16 snd_leer[2];                  /* Leer (chip RAM: all of it) */
+static cg_s16 snd_cnt[4];                   /* frames until the channel is switched off; -1 = not counted */
+static cg_u8 snd_loop[4], snd_after[4];     /* the channel loops the score sound; Leer is still to be set */
+static cg_u16 snd_vol = 60;                 /* vol1: all four channels, every frame (Check_key) */
+
+static void snd_off(void)
+{
+    int c;
+    REG(DMACON) = 0x000f;
+    REG(ADKCON) = 0x00ff;   /* no modulation */
+    snd_leer[0] = snd_leer[1] = 0;
+    for (c = 0; c < 4; c++) { REG(AUD(c, 8)) = 0; snd_cnt[c] = -1; snd_loop[c] = 0; snd_after[c] = 0; }
+}
+
+static void snd_start(int c, const cg_u8 *a, int len, int per)
+{
+    REG(DMACON) = (cg_u16)(1 << c);
+    bptr(AUD(c, 0), a);
+    REG(AUD(c, 4)) = (cg_u16)len;
+    REG(AUD(c, 6)) = (cg_u16)per;
+    REG(DMACON) = (cg_u16)(0x8000 | 1 << c);
+}
+
+/* once per frame after cg_step */
+static void snd_frame(void)
+{
+    CgSound ev[CG_MAXSND];
+    int i, c, n;
+    for (c = 0; c < 4; c++) {
+        if (snd_after[c]) { snd_after[c] = 0; bptr(AUD(c, 0), snd_leer); REG(AUD(c, 4)) = 2; }
+        if (snd_cnt[c] == 0) { REG(DMACON) = (cg_u16)(1 << c); snd_cnt[c] = -1; }   /* Soundi */
+        else if (snd_cnt[c] > 0) snd_cnt[c]--;
+        REG(AUD(c, 8)) = snd_vol;
+    }
+    n = (int)cg_take_sounds(&g, ev, CG_MAXSND);
+    for (i = 0; i < n; i++) {
+        const CgSound *s = &ev[i];
+        const cg_u8 *a = gd(GD_SOUND) + SMP[s->snd][0] + s->offset;
+        int len = SMP[s->snd][1] - (int)(s->offset >> 1);
+        c = s->chan & 3;
+        if (s->looped >= 0) {   /* ScoreSound (CountIt) */
+            if (s->looped == 0) { REG(DMACON) = (cg_u16)(1 << c); snd_loop[c] = 0; }
+            else if (snd_loop[c]) REG(AUD(c, 6)) = (cg_u16)s->looped;
+            else { snd_start(c, a, len, s->looped); snd_loop[c] = 1; snd_after[c] = 0; snd_cnt[c] = -1; }
+            continue;
+        }
+        snd_start(c, a, len, s->period);
+        snd_loop[c] = 0;
+        snd_after[c] = 1;
+        snd_cnt[c] = s->frames ? s->frames : -1;
+    }
+}
+
 /* ---------------------------------------------------------------- the game loop */
 /* raw key codes (Amiga keyboard positions) -> the game keys of the ports (crack-core flow.rs) */
 static void game_key(int k)
@@ -619,6 +687,8 @@ static void game_key(int k)
     case 0x21: cg_key(&g, CG_KEY_SOUND); break;       /* S */
     case 0x13: cg_key(&g, CG_KEY_RESTART); break;     /* R */
     case 0x14: show_time = !show_time; break;         /* T: time measurement (not in the original) */
+    case 0x4e: if (snd_vol <= 63) snd_vol++; break;   /* cursor right / left: volume (vol1, 0..64) */
+    case 0x4f: if (snd_vol > 0) snd_vol--; break;
     }
 }
 
@@ -638,11 +708,12 @@ static void game_init(const CgOptions *o, const cg_s32 *hiscores)
     int i;
     {   int r, c, k = 0;
         for (r = 0; r < 16; r++) for (c = 0; c < 11; c++, k++) { cell_r[k] = (cg_u8)r; cell_c[k] = (cg_u8)c; } }
-    for (i = 0; i < 15; i++) assets.stages[i] = gd(GD_STAGES) + gd(GD_STAGE_MAP)[i] * 6144;
+    for (i = 0; i < 15; i++) assets.stages[i] = STAGEBUF;   /* only the chosen stage is loaded */
     assets.bahn = gd(GD_BAHN);
     assets.enemy = gd(GD_ENEMY);
     assets.hiscore = hiscores ? hiscores : (const cg_s32 *)gd(GD_HISCORE);
     cg_init(&g, &assets, o);
+    snd_off();
     reset_display();
     build_copper();
     draw_screen();
@@ -670,7 +741,7 @@ void game_profile(void)
 #endif
         cg_button(&g, i >= 10 && i < 12);
         cg_step(&g);
-        g.nsnd = 0;
+        snd_frame();
         *(volatile cg_u32 *)0x104 = (cg_u32)g.phase;
         update_display(0);
     }
@@ -682,6 +753,9 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
     cg_s32 lines = 0, maxl = 0, shown = 0, nframes = 0;
     int oldx, btn, btn2, res, finished;
     if (load_block(GDATA, GAME_DISK, gdp, GD_COUNT)) halt(0xf00);
+    {   static const long stage_disk[] = STAGE_DISK;
+        unsigned st = (unsigned char)(o->stage - 'A');
+        if (load_packed(STAGEBUF, stage_disk[gd(GD_STAGE_MAP)[st > 14 ? 14 : st]])) halt(0xf00); }
     game_init(o, hiscores);
     wait_line(WORK_LINE);
     set_copper(cop);
@@ -702,7 +776,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         if (g.demo && b2 && !btn2) { cg_button(&g, 1); cg_button(&g, 0); }   /* demo: any mouse button ends it */
         btn2 = b2;
         cg_step(&g);
-        g.nsnd = 0;   /* no sound yet */
+        snd_frame();
         res = cg_result(&g, score, &finished, hi_level);
         if (res != CG_END_NONE) break;
         update_display(shown);
@@ -713,5 +787,6 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         if (lines > maxl) maxl = lines;
         if (++nframes == 50) { shown = maxl; maxl = 0; nframes = 0; }
     }
+    snd_off();
     return res;
 }

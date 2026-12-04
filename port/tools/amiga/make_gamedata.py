@@ -9,7 +9,8 @@ each aligned to 4 bytes. Bitplane data: 40 bytes per row (320 px) or 26 bytes (t
 writes game.bin (game screen), menu.bin (main menu), hisc.bin (hall of fame), intro1.bin, intro2.bin, hilist.bin (the
 default hall of fame list, 128 x 12 bytes like the original Hiscore file: 8 name characters, score / 10 as a 32-bit
 word), each block also LZ-packed as *.pk (lzpack.py; music.pk = the original music player with its songs, Music.raw,
-unpacked to $20000), the disk layout disk.h (disk offsets for the C code) and disk.txt (FILE@OFFSET for make_adf.py).
+unpacked to $20000), stage0..N.pk (the different stage files, packed; the game loads the chosen one), the disk
+layout disk.h (disk offsets for the C code) and disk.txt (FILE@OFFSET for make_adf.py).
 """
 import argparse, json, os, re, struct, sys
 import numpy as np
@@ -18,7 +19,7 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 A = f'{ROOT}/port/assets/game'
 # entry order: keep in step with port/amiga/game/gamedata.h
-GAME = ['frame', 'pics', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'stages', 'bahn',
+GAME = ['frame', 'pics', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'sound', 'bahn',
         'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'drop', 'hole']
 INTRO1 = ['page', 'herby', 'logo', 'text', 'tables']
 INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim']
@@ -55,14 +56,34 @@ def block(e, names):
     return table + out
 
 
+# the original sample file (SoundFX, loaded to BallStein in game.s): samples in the order of the ds.b there; the game
+# needs all but NussFangen (the last 1590 bytes, coconut game)
+SOUNDFX = ['BallStein', 4764, 'BallHolz', 2332, 'BallStock', 5024, 'StockZerfall', 7852, 'Schuss', 7984,
+           'SpritePlopp', 8434, 'ScoreSound', 2626, 'Harve', 26978, 'NussFangen', 1590]
+
+
+def stage_files():
+    """the different stage files (H..O are copies of one template) and the map stage A..O -> file"""
+    uniq, smap = [], []
+    for L in 'ABCDEFGHIJKLMNO':
+        d = open(f'{A}/stages/Stage_{L}.raw', 'rb').read()
+        if d not in uniq:
+            uniq.append(d)
+        smap.append(uniq.index(d))
+    return uniq, smap
+
+
 def game_block():
     fd = json.load(open(f'{A}/data/frame_data.json'))
     e = {}
-    e['frame'] = planes(np.array(Image.open(f'{A}/img/frame_index.png')), 5)                      # 5 x 8000 (no shadow pixels)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from lzpack import pack, unpack
+    # the frame (5 x 8000, no shadow pixels), packed: unpacked into the screen at a level start
+    fr = planes(np.array(Image.open(f'{A}/img/frame_index.png')), 5)
+    e['frame'] = pack(fr)
+    assert unpack(e['frame'], len(fr))[0] == fr
     # the 8 background pictures (5 x 26 x 194 each), packed one by one (lzpack.py): 8 offsets (from the start of the
     # entry), then the packed pictures; the game unpacks the current one at a level start
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from lzpack import pack
     pk = [pack(planes(np.array(Image.open(f'{A}/img/BackPic1-8_index.png'))[194 * k:194 * (k + 1)], 5)) for k in range(8)]
     offs, o = [], 32
     for q in pk:
@@ -90,15 +111,13 @@ def game_block():
     e['paddle'] = b''.join(cell_planes(pd['col'][s], 48, 8, 5) + cell_planes(pd['mask'][s], 48, 8, 1) +
                            cell_planes(pd['shadow'][s], 48, 8, 1) for s in range(6))               # 6 x (240 + 48 + 48)
     e['font'] = open(f'{ROOT}/port/assets/common/bin/font.bin', 'rb').read()
-    # stages: each different file once (H..O are copies of the same template), stage_map: stage A..O -> index
-    uniq, smap = [], []
-    for L in 'ABCDEFGHIJKLMNO':
-        d = open(f'{A}/stages/Stage_{L}.raw', 'rb').read()
-        if d not in uniq:
-            uniq.append(d)
-        smap.append(uniq.index(d))
-    e['stages'] = b''.join(uniq)
-    e['stage_map'] = bytes(smap)
+    # the samples (SoundFX without NussFangen); the stages are separate files on the disk, stage_map: stage A..O ->
+    # stage file
+    sfx = open(f'{ROOT}/amiga/data/Sound/SoundFX', 'rb').read()
+    n = sum(SOUNDFX[1::2]) - SOUNDFX[-1]
+    assert len(sfx) >= n and n % 2 == 0
+    e['sound'] = sfx[:n]
+    e['stage_map'] = bytes(stage_files()[1])
     e['bahn'] = open(f'{A}/bin/Bahn.raw', 'rb').read()
     e['enemy'] = open(f'{A}/bin/enemy.bin', 'rb').read()
     e['hiscore'] = b''.join(struct.pack('>i', x[1]) for x in json.load(open(f'{A}/data/hiscore_default.json')))
@@ -234,16 +253,24 @@ def main():
         files.append((fn, blob))
         print(f'{fn}.bin: {len(blob)} bytes, ' + ', '.join(f'{nme} {len(e[nme])}' for nme in names))
     files.append(('music', open(f'{ROOT}/amiga/data/Sound/Music', 'rb').read()))   # player + songs (Music.raw)
+    for k, d in enumerate(stage_files()[0]):
+        files.append((f'stage{k}', d))
     # disk layout: program from $400 (below $F000), the list at $F000, the packed blocks from $10000
     off, lay, hdr = 0x10000, [f'{o.out_dir}/hilist.bin@0xf000'], ['#define HILIST_DISK 0xf000']
+    stage_disk = []
     for fn, blob in files:
         pk = packed_file(blob)
         open(f'{o.out_dir}/{fn}.pk', 'wb').write(pk)
         lay.append(f'{o.out_dir}/{fn}.pk@{off:#x}')
-        hdr.append(f'#define {fn.upper()}_DISK {off:#x}   /* {len(blob)} bytes, packed {len(pk)} */')
-        print(f'{fn}.pk: {len(pk)} bytes at disk offset ${off:X}')
+        if fn.startswith('stage'):
+            stage_disk.append(off)
+        else:
+            hdr.append(f'#define {fn.upper()}_DISK {off:#x}   /* {len(blob)} bytes, packed {len(pk)} */')
+            print(f'{fn}.pk: {len(pk)} bytes at disk offset ${off:X}')
         off = (off + len(pk) + 511) & ~511
     assert off <= 80 * 2 * 11 * 512, f'the disk is full: ${off:X}'
+    hdr.append(f'#define STAGE_DISK {{{", ".join(f"{x:#x}" for x in stage_disk)}}}   /* the stage files (GD_STAGE_MAP) */')
+    print(f'{len(stage_disk)} stage files from disk offset ${stage_disk[0]:X}')
     print(f'disk used up to ${off:X} of $DC000')
     open(f'{o.out_dir}/disk.h', 'w').write('/* generated by port/tools/amiga/make_gamedata.py: disk offsets of the blocks */\n'
                                             + '\n'.join(hdr) + '\n')

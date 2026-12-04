@@ -74,7 +74,7 @@ René (intros 2026-12-04).
   4800 frames (96 s): the demo (from HiStufe, the best level reached) and the hall of fame (attract, 750 frames) in
   turns. Menu N (not in the original): the name entry with the score of list place 99 (test, as the hit area of the
   other ports). The name AMIGA 88 turns cheat mode on. Not yet: coconut game (the menu switch has no effect, the
-  game runs with `coconut = 0`), sound (except the intro 2 music).
+  game runs with `coconut = 0`), the menu music.
 - Loading per screen, as the original loaded its parts from floppy: each screen loads its block when it starts
   (`load_block`). All blocks are LZ-packed on disk: the packed file is read to the top of the free memory
   (`LOAD_TOP` $78000 minus its size) and unpacked in place downwards into the destination (`lz_unpack`, 68000
@@ -95,15 +95,16 @@ René (intros 2026-12-04).
 - Memory (inside the $11000..$7C000 the bootblock reserves): code + data $12000..about $1D800 (limit $20000, where
   intro 2 needs the music player); BSS $78000..about $7A700 (`link.ld`, limit $7BF00: the time measurement lies above). Screen buffers and copper
   lists lie at fixed addresses per screen:
-  - game: screen (6 planes x 8000) $20000, block $2C000 (GDATA), the unpacked current picture $70000 (PICBUF);
+  - game: screen (6 planes x 8000) $20000, block $2C000..$6D60C (GDATA, with the samples), the unpacked current
+    picture $6E000 (PICBUF, `amiga.sh` checks that the block ends below), the chosen stage file $74400 (STAGEBUF);
   - menu: block $2A000 (its picture is the screen), copper list $38000;
   - hall of fame: block $2A000..$486F0, screen $49000 (5 planes x 200 rows x 60 bytes), text page $58000
     (22 x 1700 bytes), copper list $62000, working list $62400;
   - intro 1: block $2A000, two pages $53000 (5 x 64 x 232 each), copper list $77400, star sprite $77620;
   - intro 2: music player $20000..$3B800, copper list $3B800, vine sprite $3BA80, block $3BC80..$5E718, scroller
     buffer $5E800, two pages $5F000..$77A00.
-  Disk (`disk.txt`, generated): program from $400, list $F000, game $10000, menu $3D200, hall of fame $45E00,
-  intro 1 $4EC00, intro 2 $52C00, music $62600; used up to $79200 of $DC000.
+  Disk (`disk.txt`, generated): program from $400, list $F000, game $10000, menu $46000, hall of fame $4EC00,
+  intro 1 $57A00, intro 2 $5BA00, music $6B400, the 8 stage files from $82000; used up to $87A00 of $DC000.
 - Copper lists are built at run time; `COP_END(p, list, n)` stops with a magenta screen if one is longer than its
   space (the hall of fame list once overwrote Herby's animation pointers).
 - Frame pacing: the screens wait for a raster line below the display (`wait_line`). The intros use `wait_frame`,
@@ -199,7 +200,19 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   raw code = ~byte rotated right; keys as in the other ports: Esc, Space, C, X, Y/Z, D, E/N, 0-5, L, K, S, R.
 - Time measurement (like `IFD TIME`), key T: the border is red while the frame's work runs and the POINTS field
   shows the most raster lines one frame needed during the last second. Off at the start (POINTS = the points).
-- Data block: stages H-O are copies of one template and are stored once (`stage_map`), 320.7 KB in all.
+- Data block (267.8 KB, 221 KB packed): the frame is LZ-packed inside the block and unpacked into the screen at a
+  level start; the samples of `SoundFX` (66 KB, without NussFangen) are in the block. The stages are not: the 8
+  different stage files (H-O are copies of one template, `stage_map`) are packed files of their own on the disk
+  (`STAGE_DISK` in `disk.h`), and the game loads the chosen one at the start (2026-12-04, to make room for the
+  samples).
+- Sound (`snd_frame`, after `cg_step`), as `SoundOn*` / `Soundi` of game.s: an effect switches its channel off, sets
+  sample, length and period and switches it on again (a new one restarts the channel); one frame later the 2-word
+  silence `Leer` is set as the next loop (Paula would repeat the sample; game.s does the same at the level end);
+  a counter per channel (SoundcNT1-4) switches it off after the effect's frames. Level end: Harve on all 4
+  channels (0 and 3 from byte 2000), runs to its end. Score count: ScoreSound loops on channels 0 and 1 (from byte
+  500) with the changing period until period 0. Volume `vol1` = 60 on all channels every frame, cursor right / left
+  change it (0..64) as in the original. Cost: about 1,800 CPU cycles per frame. The core plays the caught falling
+  bonus (SoundOn7) with period 170 as the original (the Rust and HTML ports still use 180, see TODO.md).
 - `port/amiga/test/profile_game.py [--frames N --slow [cycles] --lose F --door F]`: the game built with
   `-DPROFILE=N` (no OS, data preloaded, the mouse follows the ball, `--lose F`: from frame F the paddle stays left ->
   game over, restart; `--door F`: at frame F the door opens and the paddle goes left -> slide-out)
@@ -240,12 +253,12 @@ Game screen, display (A1-A6 and I1 done and confirmed on vAmiga, 2026-12-03):
       the slide-out through the side openings (paddle leaves behind the frame).
 - [ ] A7 Coconut bonus screen ("ADDING BONUS TO YOUR SCORE", black, count, `CG_CCNBONUS`).
 
-Game screen, sound (Paula, data: SoundFX samples):
-- [ ] S1 Sound effects of the core's events: brick, wall, paddle, explosion (2 channels), bonus caught (Harve),
+Game screen, sound (S1, S2 done and confirmed on vAmiga, 2026-12-04):
+- [x] S1 Sound effects of the core's events: brick, wall, paddle, explosion (2 channels), bonus caught (Harve),
       laser shot, enemy (SpritePlopp, periods 180 / 120), each cut after its frame count, a new one on the same
       channel restarts it.
-- [ ] S2 Level end: Harve on all 4 channels (2 with offset 2000), score count sound after the coconut game (looping,
-      changing period).
+- [x] S2 Level end: Harve on all 4 channels (2 with offset 2000), score count sound after the coconut game (looping,
+      changing period; heard only once A7 / F6 exist).
 
 Input:
 - [x] I1 Keyboard (CIA-A serial port, raw key codes): Esc (end the game), Space (pause), and the test keys of the
@@ -290,7 +303,6 @@ Technical:
 - The 16-bit state (see Layout) and the changed-cell list came later; both comparisons still identical (2026-12-02).
 
 ## Next (to decide)
-1. The rest of the Amiga version: sound with Paula (S1, S2), coconut bonus screen and coconut game (A7, F6), mouse
-   speed (I2).
+1. The rest of the Amiga version: coconut bonus screen and coconut game (A7, F6), mouse speed (I2), menu music.
 2. Switching the desktop / iOS apps (and maybe the web version as WebAssembly) to the C core, with a software
    renderer for the display model; the pixel comparison against the Rust core decides.

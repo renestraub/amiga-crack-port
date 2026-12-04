@@ -51,6 +51,7 @@
 #define DMACON 0x096
 #define INTENA 0x09a
 #define INTREQ 0x09c
+#define ADKCON 0x09e
 #define BPL1PTH 0x0e0
 #define BPLCON0 0x100
 #define BPLCON1 0x102
@@ -60,6 +61,7 @@
 #define SPR0PTH 0x120
 #define COLOR00 0x180
 #define COLOR01 0x182
+#define AUD0LCH 0x0a0                    /* audio channel c: + 16 * c; LEN +4, PER +6, VOL +8 */
 
 #define bptr(reg, a) (*(volatile cg_u32 *)(0xdff000 + (reg)) = (cg_u32)(a))   /* BLTxPTH/L in one long write */
 
