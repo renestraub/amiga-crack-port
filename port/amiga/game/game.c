@@ -16,6 +16,7 @@
 #define WORK_LINE 245                    /* first line after the display window ($2c + 200) */
 
 static CgGame g;
+static int bonus_on;                     /* the coconut bonus screen is shown (its own copper list) */
 static CgAssets assets;
 
 static const cg_u8 *gdp[GD_COUNT];   /* address of every data entry, filled once at start (no call per access) */
@@ -93,7 +94,7 @@ static cg_s32 pal_key[8] = {-1};   /* inputs of the static palette (see update_c
 static void update_colours(void)
 {
     const cg_u16 *e = GDW(GD_EVENTS);
-    int black = g.phase == CG_BLACK || g.phase == CG_COCONUT || g.phase == CG_CCNBONUS;   /* the bonus screen: A7 */
+    int black = g.phase == CG_BLACK || g.phase == CG_COCONUT || g.phase == CG_CCNBONUS;   /* (bonus: own copper list) */
     int i, fading = black || g.phase == CG_FADE || g.phase == CG_LFADE || g.phase == CG_HELL;
     int f = black ? 16 : g.fade_n;
     cg_s32 key[8];
@@ -715,6 +716,7 @@ static void game_init(const CgOptions *o, const cg_s32 *hiscores)
     assets.hiscore = hiscores ? hiscores : (const cg_s32 *)gd(GD_HISCORE);
     cg_init(&g, &assets, o);
     snd_off();
+    bonus_on = 0;
     reset_display();
     build_copper();
     draw_screen();
@@ -756,6 +758,63 @@ static void game_load(int stage)
     music_gone();   /* the screen covers the music player */
     if (load_block(GDATA, GAME_DISK, gdp, GD_COUNT)) halt(0xf00);
     if (load_packed(STAGEBUF, stage_disk[gd(GD_STAGE_MAP)[stage]])) halt(0xf00);
+}
+
+/* ---------------------------------------------------------------- the coconut bonus screen (after CCNut in game.s)
+ * Black, "ADDING BONUS TO YOUR SCORE" at (56, 73) and the score at (136, 98) as 7 digits ('0', 5 digits, '0': the
+ * shown units), colour $ff0 (copperl5 with CopCol5+6); the score is printed before each +5 step. After the count
+ * (ENDCCNCNT) the bitplanes are off: black for 30 frames. Here: one plane only for the band of the two lines. */
+#define BONUS_BAND ((cg_u8 *)0x76000)   /* 35 rows x 40 bytes, free in the game (after STAGEBUF) */
+#define BONUS_Y 73
+#define BONUS_ROWS 35
+static cg_u16 cop_bonus[80];   /* 66 words */
+static cg_u16 *bonus_slot;              /* BPLCON0 value at the band: 1 plane or none */
+static char bonus_s[7];
+
+static void bonus_text(int row, int byte, const char *s, int n, char *old)   /* font bytes into the band */
+{
+    const cg_u8 *font = gd(GD_FONT);
+    int k, r;
+    for (k = 0; k < n; k++) {
+        const cg_u8 *gl;
+        cg_u8 *d;
+        if (old && old[k] == s[k]) continue;
+        if (old) old[k] = s[k];
+        gl = font + (s[k] - 32) * 10;
+        d = BONUS_BAND + row * 40 + byte + k;
+        for (r = 0; r < 10; r++, d += 40) *d = gl[r];
+    }
+}
+
+static void bonus_frame(void)
+{
+    char s[7];
+    if (g.phase != CG_CCNBONUS) { bonus_on = 0; set_copper(cop); return; }   /* the next level */
+    if (!bonus_on) {
+        cg_u16 *p = cop_bonus;
+        int i;
+        for (i = 0; i < BONUS_ROWS * 40; i++) BONUS_BAND[i] = 0;
+        bonus_text(0, 7, "ADDING BONUS TO YOUR SCORE", 26, 0);
+        for (i = 0; i < 7; i++) bonus_s[i] = 0;
+        for (i = 0; i < 8; i++) {
+            p = cmove(p, SPR0PTH + 4 * i, (cg_u16)((cg_u32)spr_null >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)(cg_u32)spr_null);
+        }
+        p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
+        p = cmove(p, BPLCON1, 0); p = cmove(p, BPLCON2, 0); p = cmove(p, BPL1MOD, 0);
+        p = cmove(p, COLOR00, 0); p = cmove(p, COLOR01, 0xff0); p = cmove(p, BPLCON0, 0x0200);
+        p = cmove(p, BPL1PTH, (cg_u16)((cg_u32)BONUS_BAND >> 16)); p = cmove(p, BPL1PTH + 2, (cg_u16)(cg_u32)BONUS_BAND);
+        p[0] = (cg_u16)(((0x2c + BONUS_Y) << 8) | 0x07); p[1] = 0xfffe; p += 2;
+        bonus_slot = p + 1; p = cmove(p, BPLCON0, 0x1200);
+        p[0] = (cg_u16)(((0x2c + BONUS_Y + BONUS_ROWS) << 8) | 0x07); p[1] = 0xfffe; p += 2;
+        p = cmove(p, BPLCON0, 0x0200);
+        COP_END(p, cop_bonus, 80);
+        set_copper(cop_bonus);
+        bonus_on = 1;
+    }
+    *bonus_slot = (g.ccn_left > 0 || g.ccn_wait == 0) ? 0x1200 : 0x0200;   /* ENDCCNCNT: black */
+    s[0] = '0'; s[6] = '0';
+    num(s + 1, g.ccn_shown, 5);
+    bonus_text(25, 17, s, 7, bonus_s);
 }
 
 /* CCNut: the coconut game overwrites the screen, the block, the picture and the stage; then everything is loaded and
@@ -808,6 +867,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
             if (b != btn) { cg_button(&g, b); btn = b; }
             continue;
         }
+        if (g.phase == CG_CCNBONUS || bonus_on) bonus_frame();
         res = cg_result(&g, score, &finished, hi_level);
         if (res != CG_END_NONE) break;
         update_display(shown);

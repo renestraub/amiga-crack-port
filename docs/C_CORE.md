@@ -74,8 +74,8 @@ René (intros 2026-12-04).
   4800 frames (96 s): the demo (from HiStufe, the best level reached) and the hall of fame (attract, 750 frames) in
   turns. Menu N (not in the original): the name entry with the score of list place 99 (test, as the hit area of the
   other ports). The name AMIGA 88 turns cheat mode on. The coconut game: every 3rd level change when the menu's
-  coconut switch is on (never in the demo); menu C (not in the original) starts it on its own. Not yet: the coconut
-  bonus screen (A7, black while the bonus is counted).
+  coconut switch is on (never in the demo), then the bonus screen; menu C (not in the original) starts it on its
+  own.
 - Loading per screen, as the original loaded its parts from floppy: each screen loads its block when it starts
   (`load_block`). All blocks are LZ-packed on disk: the packed file is read to the top of the free memory
   (`LOAD_TOP` $78000 minus its size) and unpacked in place downwards into the destination (`lz_unpack`, 68000
@@ -169,7 +169,13 @@ René (intros 2026-12-04).
   snake 7 x 80 x 28, coconut 32 x 16 (each 5 planes + mask), digit strip, palette, HupfTab2, AnimSeq22, MovePrg22.
 - Input: mouse direction per frame, left button = jump; cursor left / right, cursor up or Space = jump; Esc ends it
   (0 coconuts) and P pauses (both not in the original, no pause text). Afterwards the game reloads its data
-  (black pause), `cg_coconut_done`, then the bonus count (black until A7) and the next level with the same picture.
+  (black pause), `cg_coconut_done`, then the bonus screen and the next level with the same picture. The reload
+  takes about 10 s on vAmiga (221 KB packed from disk, 268 KB unpacked): see the Next list.
+- Bonus screen (A7, `bonus_frame` in game.c, 2026-12-04, confirmed on vAmiga) as after CCNut in game.s: black,
+  "ADDING BONUS TO YOUR SCORE" at (56, 73) and the score at (136, 98) as '0' + 5 digits + '0', colour $ff0
+  (copperl5, CopCol5+6); one step per frame (+5, score sound); then ENDCCNCNT: bitplanes off, 30 black frames.
+  Its own copper list with one plane only for the 35-row band of the two lines ($76000, free in the game). No
+  coconuts: straight to the next level.
 
 ### Menu (`menu.c`, logic of `menu.rs`)
 - 320 x 256, 5 planes, the picture of the block shown directly; the copper bars of `copper.json` with value slots
@@ -286,7 +292,7 @@ Game screen, display (A1-A6 and I1 done and confirmed on vAmiga, 2026-12-03):
 - [x] A5 POINTS field: the real points again; the time measurement on key T.
 - [x] A6 Picture during level changes: check the order (fade out, new picture, fade in) against the HTML game;
       the slide-out through the side openings (paddle leaves behind the frame).
-- [ ] A7 Coconut bonus screen ("ADDING BONUS TO YOUR SCORE", black, count, `CG_CCNBONUS`).
+- [x] A7 Coconut bonus screen ("ADDING BONUS TO YOUR SCORE", black, count, `CG_CCNBONUS`; 2026-12-04).
 
 Game screen, sound (S1, S2 done and confirmed on vAmiga, 2026-12-04):
 - [x] S1 Sound effects of the core's events: brick, wall, paddle, explosion (2 channels), bonus caught (Harve),
@@ -343,6 +349,8 @@ Technical:
 - The 16-bit state (see Layout) and the changed-cell list came later; both comparisons still identical (2026-12-02).
 
 ## Next (to decide)
-1. The rest of the Amiga version: coconut bonus screen (A7), mouse speed (I2), memory (T3).
+1. The rest of the Amiga version: mouse speed (I2), memory (T3), the reload after the coconut game (10 s). Proposal
+   for the reload: the 8 pictures as separate packed files on the disk, the current one read at each level change
+   (as LoadBackPic in game.s); the game block shrinks by 147 KB, the reload to about 3-4 s.
 2. Switching the desktop / iOS apps (and maybe the web version as WebAssembly) to the C core, with a software
    renderer for the display model; the pixel comparison against the Rust core decides.
