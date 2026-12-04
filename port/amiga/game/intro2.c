@@ -87,7 +87,7 @@ static void i2_anim_bob(Bob *b)
 /* ---------------------------------------------------------------- drawing */
 static cg_u8 *page[2];
 static int back;
-static struct { int on, x, y; } drawn[2][3];
+static struct { int on, x, y, img; } drawn[2][3];
 static int stone_rows[36], nstone, page_stone[2];   /* stone rows in the picture, and how many each page has */
 static int scroll_on[2];
 static int cleaned;                               /* bobs and scroller removed for the fade */
@@ -124,33 +124,46 @@ static void i2_bob_pos(int x, int y, int *r, int *c)
     while (w >= 24) { w -= 24; (*r)++; }
     *c = w;
 }
-static int i2_bob_rows(int r) { int h = PROWS - 1 - r; return h > 72 ? 72 : h; }
+static int i2_bob_rows(int r, int n) { int h = PROWS - 1 - r; return h > n ? n : h; }
 
-static void i2_restore_bob(cg_u8 *pg, int x, int y)
+/* Herby's frames are stored as their used box only (make_gamedata.py trimmed_sheet): 25 x 84 KB -> 48 KB */
+typedef struct { cg_u16 c0, nw, r0, nr; cg_u32 off; } BobBox;   /* first word, words, first row, rows; data offset */
+#define BOXES ((const BobBox *)d2[I2_BOBS])
+#define BOBDATA (d2[I2_BOBS] + 25 * sizeof(BobBox))
+
+/* the box of frame img at (x, y): page row r, word column c of its first word, h rows (clipped) */
+static int i2_box_pos(const BobBox *bx, int x, int y, int *r, int *c)
 {
-    int r, c, h;
-    i2_bob_pos(x, y, &r, &c);
-    h = i2_bob_rows(r);
-    if (h <= 0) return;
-    if (c + 3 <= 23) i2_restore_seg(pg, r, r + h, c, c + 3);
-    else { i2_restore_seg(pg, r, r + h, c, 23); i2_restore_seg(pg, r + 1, r + 1 + h, 0, c + 3 - 24); }
+    i2_bob_pos(x + 16 * bx->c0, y + bx->r0, r, c);
+    return i2_bob_rows(*r, bx->nr);
 }
 
+static void i2_restore_bob(cg_u8 *pg, int x, int y, int img)   /* the box + the word of the shift */
+{
+    const BobBox *bx = &BOXES[img];
+    int r, c, h = i2_box_pos(bx, x, y, &r, &c), e = c + bx->nw;
+    if (h <= 0) return;
+    if (e <= 23) i2_restore_seg(pg, r, r + h, c, e);
+    else { i2_restore_seg(pg, r, r + h, c, 23); i2_restore_seg(pg, r + 1, r + 1 + h, 0, e - 24); }
+}
+
+/* cookie cut of the box, one word wider for the shift: A / B modulo -2 (the extra word reads the next row's first
+ * word), BLTALWM 0 (the mask of that word cleared); the frames end 16 px before the frame width (checked by the
+ * generator), so nothing is shifted beyond 64 px, as with the full frames */
 static void i2_draw_bob(cg_u8 *pg, int x, int y, int img)
 {
-    const cg_u8 *fb = d2[I2_BOBS] + img * 3456;
-    int p, s = x & 15, r, c, h;
-    i2_bob_pos(x, y, &r, &c);
-    h = i2_bob_rows(r);
+    const BobBox *bx = &BOXES[img];
+    int p, s = x & 15, r, c, h = i2_box_pos(bx, x, y, &r, &c), nw = bx->nw, pl = 2 * nw * bx->nr;
     if (h <= 0) return;
     {   cg_u8 *d = pg + r * PW + 2 * c;
-        const cg_u8 *mk = fb + 2880;   /* the mask after the 5 planes */
-        cg_u16 size = (cg_u16)((h << 6) | 4);
+        const cg_u8 *fb = BOBDATA + bx->off, *mk = fb + 5 * pl;   /* the mask after the 5 planes */
+        cg_u16 size = (cg_u16)((h << 6) | (nw + 1));
         bwait();
         REG(BLTCON0) = (cg_u16)((s << 12) | 0x0fca); REG(BLTCON1) = (cg_u16)(s << 12);
-        REG(BLTAFWM) = 0xffff; REG(BLTALWM) = (cg_u16)((0xffff << s) & 0xffff);
-        REG(BLTAMOD) = 0; REG(BLTBMOD) = 0; REG(BLTCMOD) = PW - 8; REG(BLTDMOD) = PW - 8;
-        for (p = 0; p < 5; p++, fb += 576, d += PPL) {
+        REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0;
+        REG(BLTAMOD) = 0xfffe; REG(BLTBMOD) = 0xfffe;
+        REG(BLTCMOD) = (cg_u16)(PW - 2 * (nw + 1)); REG(BLTDMOD) = (cg_u16)(PW - 2 * (nw + 1));
+        for (p = 0; p < 5; p++, fb += pl, d += PPL) {
             if (p) bwait();
             bptr(BLTAPTH, mk); bptr(BLTBPTH, fb); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
             REG(BLTSIZE) = size;
@@ -205,7 +218,7 @@ static void i2_draw_page(void)
 {
     cg_u8 *pg = page[back];
     int k;
-    for (k = 0; k < 3; k++) if (drawn[back][k].on) { i2_restore_bob(pg, drawn[back][k].x, drawn[back][k].y); drawn[back][k].on = 0; }
+    for (k = 0; k < 3; k++) if (drawn[back][k].on) { i2_restore_bob(pg, drawn[back][k].x, drawn[back][k].y, drawn[back][k].img); drawn[back][k].on = 0; }
     if (scroll_on[back]) {   /* the scroller window back to the picture (the bobs may have moved out of it) */
         i2_restore_seg(pg, 62, 82, 9, 17);
         scroll_on[back] = 0;
@@ -216,7 +229,7 @@ static void i2_draw_page(void)
     for (k = 0; k < nsnap; k++) {
         if (snap[k].img < 0) continue;
         i2_draw_bob(pg, snap[k].x, snap[k].y, snap[k].img);
-        drawn[back][k].on = 1; drawn[back][k].x = snap[k].x; drawn[back][k].y = snap[k].y;
+        drawn[back][k].on = 1; drawn[back][k].x = snap[k].x; drawn[back][k].y = snap[k].y; drawn[back][k].img = snap[k].img;
     }
     if (counter >= 900) { i2_draw_scroll(pg); scroll_on[back] = 1; }
 }
@@ -308,7 +321,7 @@ static void i2_step(void)
         if (phase == FADE) {   /* the frozen picture: the picture without bobs and scroller (as intro2.rs) */
             int k;
             for (k = 0; k < 2; k++) {
-                for (i = 0; i < 3; i++) if (drawn[k][i].on) { i2_restore_bob(page[k], drawn[k][i].x, drawn[k][i].y); drawn[k][i].on = 0; }
+                for (i = 0; i < 3; i++) if (drawn[k][i].on) { i2_restore_bob(page[k], drawn[k][i].x, drawn[k][i].y, drawn[k][i].img); drawn[k][i].on = 0; }
                 if (scroll_on[k]) { i2_restore_seg(page[k], 62, 82, 9, 17); scroll_on[k] = 0; }
             }
         }
@@ -448,7 +461,7 @@ void intro2_run(void)
         if (phase == FADE && !cleaned) {   /* the fade: the picture without bobs and scroller */
             cleaned = 1;
             for (k = 0; k < 2; k++) {
-                for (i = 0; i < 3; i++) if (drawn[k][i].on) { i2_restore_bob(page[k], drawn[k][i].x, drawn[k][i].y); drawn[k][i].on = 0; }
+                for (i = 0; i < 3; i++) if (drawn[k][i].on) { i2_restore_bob(page[k], drawn[k][i].x, drawn[k][i].y, drawn[k][i].img); drawn[k][i].on = 0; }
                 if (scroll_on[k]) { i2_restore_seg(page[k], 62, 82, 9, 17); scroll_on[k] = 0; }
             }
         }

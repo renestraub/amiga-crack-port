@@ -39,7 +39,7 @@ enum {           /* intro 1 block */
 enum {           /* intro 2 block */
     I2_BG,       /* 5 planes x 40 x 230: the background */
     I2_STONE,    /* 5 planes x 18 x 36: the CRACK stone writing */
-    I2_BOBS,     /* 25 frames x (5 planes + mask) x 72 rows x 4 words */
+    I2_BOBS,     /* 25 x (first word, words, first row, rows; offset), then per frame 5 planes + mask of its box */
     I2_TEXT,     /* 80 x 20 bytes: hires bitmap of the copyright line */
     I2_PAL,      /* 32 colours */
     I2_MASK,     /* 18 x 20 bytes: the oval scroller mask */

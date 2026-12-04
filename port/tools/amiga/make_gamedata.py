@@ -194,6 +194,24 @@ def sheet(path, fw, nf):
     return out
 
 
+def trimmed_sheet(path, fw, nf):
+    """like sheet, but each frame only as its used box (the mask's words and rows): first a table of nf x (first word,
+    words, first row, rows: 16 bit; offset of the frame data after the table: 32 bit), then per frame 5 planes + mask
+    of words x rows. intro2.c blits words + 1 (the shift) with A / B modulo -2 and BLTALWM 0."""
+    im = np.array(Image.open(path).convert('RGBA'))
+    tab, data = b'', b''
+    for f in range(nf):
+        fr = im[:, f * fw:(f + 1) * fw]
+        m = fr[:, :, 3] > 127
+        cols, rows = np.where(m.any(0))[0], np.where(m.any(1))[0]
+        assert cols.max() <= fw - 16, (path, f, cols.max())   # the shift (up to 15) stays inside the frame width
+        c0, c1, r0, r1 = cols.min() // 16, cols.max() // 16, rows.min(), rows.max()
+        box = fr[r0:r1 + 1, 16 * c0:16 * (c1 + 1)]
+        tab += struct.pack('>HHHHI', c0, c1 - c0 + 1, r0, r1 - r0 + 1, len(data))
+        data += planes(box[:, :, 0], 5) + planes((box[:, :, 3] > 127).astype(np.uint8), 1)
+    return tab + data
+
+
 def used_area(path, fw, nf, cols, rows):
     """intro1.c blits only part of the bob frames (BLIT): every frame's mask must lie in columns < cols, rows rows"""
     m = np.array(Image.open(path).convert('RGBA'))[:, :, 3] > 127
@@ -226,7 +244,7 @@ def intro2_block():
     t = json.load(open(f'{I}/data/tables.json'))
     e = {'bg': planes(np.array(Image.open(f'{I}/img/background.png').convert('RGB'))[:, :, 0], 5),  # 5 x 40 x 230
          'stone': planes(np.array(Image.open(f'{I}/img/stone.png').convert('RGB'))[:, :, 0], 5),   # 5 x 18 x 36
-         'bobs': sheet(f'{I}/img/herby_sheet.png', 64, 25),                                      # 25 x 6 x 72 x 8
+         'bobs': trimmed_sheet(f'{I}/img/herby_sheet.png', 64, 25),
          'text': topaz_bitmap('   \u00a9 1988-95 by Ren\u00e9 Straub', 80, 420, 3),           # Move(420, 10)
          'pal': words([(r // 17) << 8 | (g // 17) << 4 | (b // 17) for r, g, b in t['pal']]),
          'mask': bytes(t['mask']), 'font': bytes(t['font']), 'scroll': words([len(t['text'])] + t['text'])}

@@ -107,7 +107,7 @@ René (intros 2026-12-04).
   - hall of fame: music player $20000..$3B800, block $3BC00..$5A2F0, screen $5A400 (5 planes x 200 rows x 60
     bytes), text page $69000 (22 x 1700 bytes), copper list $72200, working list $72600..$72AB0;
   - intro 1: block $2A000, two pages $53000 (5 x 64 x 232 each), copper list $77400, star sprite $77620;
-  - intro 2: music player $20000..$3B800, copper list $3B800, vine sprite $3BA80, block $3BC80..$5E718, scroller
+  - intro 2: music player $20000..$3B800, copper list $3B800, vine sprite $3BA80, block $3BC80..$55500, scroller
     buffer $5E800, two pages $5F000..$77A00;
   - coconut game (inside the game: it overwrites the game's screen, block, picture and stage; the game reads its
     block, the stage and the picture again afterwards): two pages $20000 / $2D500 (5 x 10880 each), block
@@ -153,6 +153,17 @@ René (intros 2026-12-04).
 - Phases boot / reveal / main / fade. Three Herbies (64 x 72 cookie-cut bobs, the fourth from counter 800), the
   stone writing (rows copied into the picture and into each page), the vine (sprite 4), the scroller from counter
   900 in a 160 x 20 buffer through the oval mask. Fade at counter 10420 or on a left click.
+- Memory (about 310 KB of the 352 KB screen area): music 110 KB, block 105 KB (background 45 KB, Herby 49.5 KB,
+  rest 10 KB), two pages 2 x 49 KB, scroller buffer, copper list, vine sprite. Two pages = double buffering (one
+  shown, one drawn, swapped every frame); the background picture is the restore source for the bobs and the
+  scroller window and the source of the reveal; the stone writing is copied into it as it appears, so it is the
+  scene without the bobs.
+- Herby frames trimmed (2026-12-04, confirmed on vAmiga): each frame stored as its used box only (the mask's words
+  and rows; walking about 3 words x 50 rows of the 4 x 72), table per frame (first word, words, first row, rows,
+  data offset; `trimmed_sheet` in make_gamedata.py): 86.4 KB -> 49.5 KB. Drawn one word wider than the box for
+  the shift (A / B modulo -2, BLTALWM 0); the generator checks that every frame ends 16 px before the frame width,
+  so nothing is shifted beyond 64 px as with the full frames. Each page restores the box (+ the shift word) of
+  what it drew last, every Herby on his own (one surrounding box would often be larger: the Herbies walk apart).
 - Speed (the scroller stuttered): the scroll is the original's blitter scroll (per plane A = buffer + 2 shifted by
   13 -> D = buffer, 3 px left; the bits carried into row 0 are hidden by the mask), only the new letter is
   written by the CPU. A stone row, a reveal row and a fade row are one blit each for all 5 planes (the planes as
@@ -317,7 +328,7 @@ Game screen, sound (S1, S2 done and confirmed on vAmiga, 2026-12-04):
 Input:
 - [x] I1 Keyboard (CIA-A serial port, raw key codes): Esc (end the game), Space (pause), and the test keys of the
       ports (cheat C, X/Y levels, D, E/N, 0-5, L, K, S, R).
-- [ ] I2 Mouse: check the speed against the original (now 2 counts = 1 paddle pixel, as MouseHandler).
+- [x] I2 Mouse: 2 counts = 1 paddle pixel, as MouseHandler; the speed feels right on vAmiga (René, 2026-12-04).
 
 Other screens and the flow (F1-F5 done and confirmed on vAmiga, 2026-12-03 / 04):
 - [x] F1 Flow like `flow.rs`: intro 1 -> intro 2 -> menu -> game -> hall of fame -> menu; idle menu: demo and hall
@@ -336,10 +347,11 @@ Technical:
 - [x] T2 Memory: one data block per screen, loaded when the screen starts. All blocks LZ-packed on disk
       (2026-12-04); the game's pictures and stages are separate packed files, read when needed.
 - [ ] T3 Inspect the memory use (2026-12-04: about 29 KB of $11000..$7C000 free in the game, about 18 KB in intro 2;
-      largest free piece under 10 KB). Candidates: intro 2 Herby frames (86 KB, 25 x 64 x 72 with mask: trim to the
-      used area as intro 1 does), the music file (112 KB, both songs), the game's 8 packed pictures (147 KB) and
-      samples (66 KB). Also check what uses $11000..$12000 (bootblock, stack?). Code + data end at $1EE4C (limit
-      $20000, 4.5 KB left after the coconut game).
+      largest free piece under 10 KB). Done: the game's pictures as separate files (the game has about 150 KB free,
+      139 KB of it at $496B4..$6C400), the intro 2 Herby frames trimmed (86 KB -> 49.5 KB; intro 2 has about 39 KB
+      free, mostly $55500..$5E800). Open: code space (code + data end at $1F4CC, limit $20000: 2.8 KB left; ideas:
+      tables into the data blocks, code loaded per screen, 16-bit variables); what uses $11000..$12000 (bootblock,
+      stack?).
 
 ## Size and speed of the core (68000, vbcc -O=1)
 - Code of the core about 10.5 KB, state 2.3 KB.
@@ -361,7 +373,7 @@ Technical:
 - The 16-bit state (see Layout) and the changed-cell list came later; both comparisons still identical (2026-12-02).
 
 ## Next (to decide)
-1. The rest of the Amiga version: mouse speed (I2), memory (T3), the reload after the coconut game.
+1. The rest of the Amiga version: memory (T3), the reload after the coconut game.
    Reload after the coconut game (René on vAmiga, 2026-12-04): 10 s with the pictures in the game block; 8 s with
    the pictures as separate files (level change 1-2 s); 6 s with the motor on between the reads (`disk_keep`). Estimates per step: game block 84 KB packed about 3 s (at most about 27 KB/s from the disk),
    stage about 0.5 s, picture about 1 s, motor spin-up about 0.5-1 s per read (now once), unpacking about 0.5 s.
