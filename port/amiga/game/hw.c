@@ -195,6 +195,36 @@ int disk_write(const void *buf, long offset, long length)
     return err;
 }
 
+/* ---------------------------------------------------------------- the music player (intro 2, menu) */
+static int music_res;        /* the player with its songs lies at $20000 */
+static cg_u32 music_vec70;   /* the OS's level 4 vector (the player's init hooks it, its cleanup leaves its own) */
+
+void music_load(void)
+{
+    if (music_res) return;
+    if (load_packed(MUSIC, MUSIC_DISK)) halt(0xf00);
+    music_res = 1;
+}
+
+void music_gone(void) { music_res = 0; }
+
+void music_start(long init)
+{
+    int c;
+    for (c = 0; c < 4; c++) REG(0xa8 + 16 * c) = 0;
+    music_vec70 = *(volatile cg_u32 *)0x70;
+    music_call(init);   /* sets the master volume (+$18) to $80 */
+}
+
+void music_stop(void)
+{
+    int c;
+    music_call(0x20014);   /* cleanup: audio interrupts off */
+    REG(DMACON) = 0x000f;  /* audio DMA off (the cleanup leaves it on) */
+    for (c = 0; c < 4; c++) REG(0xa8 + 16 * c) = 0;
+    *(volatile cg_u32 *)0x70 = music_vec70;
+}
+
 /* LZ unpacking: lz_unpack in runtime.s (format: port/tools/amiga/lzpack.py) */
 
 static cg_u32 lzhead[128];   /* the first disk block of a packed file: unpacked size, packed size, need */

@@ -329,6 +329,7 @@ static void cc_copy_bg(cg_u8 *pg)   /* the whole background into a page */
 int coconut_run(cg_u32 seed)
 {
     int back = 0, lmb, oldx, k;
+    music_gone();   /* the pages cover the music player */
     if (load_block(CDATA, CCN_DISK, cd, CD_COUNT)) halt(0xf00);
     cpage[0] = CPAGE0; cpage[1] = CPAGE1;
     cc_init(seed);

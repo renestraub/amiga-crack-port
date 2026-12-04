@@ -62,7 +62,7 @@ printf 'code + data: $12000 .. $%X (limit $20000), BSS: $78000 .. $%X (limit $7B
 # the blocks must fit their memory (addresses: hw.h and the screen files)
 fits() { (( $1 + $(wc -c < "$W/$2") <= $3 )) || { echo "$2 does not fit below \$$(printf %X $3)" >&2; exit 1; }; }
 fits 0x2c000 game.bin 0x6e000   # PICBUF (game.c)
-fits 0x2a000 menu.bin 0x38000
+fits 0x3c000 menu.bin 0x49000   # above the music player
 fits 0x2a000 hisc.bin 0x49000
 fits 0x2a000 intro1.bin 0x53000
 fits 0x3bc80 intro2.bin 0x5e800

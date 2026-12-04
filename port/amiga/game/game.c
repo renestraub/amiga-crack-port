@@ -753,6 +753,7 @@ void game_profile(void)
 static void game_load(int stage)
 {
     static const long stage_disk[] = STAGE_DISK;
+    music_gone();   /* the screen covers the music player */
     if (load_block(GDATA, GAME_DISK, gdp, GD_COUNT)) halt(0xf00);
     if (load_packed(STAGEBUF, stage_disk[gd(GD_STAGE_MAP)[stage]])) halt(0xf00);
 }

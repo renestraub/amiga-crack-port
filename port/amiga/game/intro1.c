@@ -248,6 +248,7 @@ static void i1_step(int btn)
 void intro1_run(void)
 {
     int i, k, lmb, clicked;
+    music_gone();
     if (load_block(DATA, INTRO1_DISK, d1, I1_COUNT)) halt(0xf00);
     page[0] = PAGE0; page[1] = PAGE1;
     for (k = 0; k < 2; k++) {   /* both pages: the picture (the 2 spare rows cleared) */

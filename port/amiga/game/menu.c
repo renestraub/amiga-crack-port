@@ -4,7 +4,10 @@
  * (8 zones of 32 counts, zone 7 = 6), left / right button choose; on the STAGE item the buttons count the letter
  * down / up (faster while held). Keys: Space = hall of fame (original), cursor up / down, Return = choose (not in
  * the original), N = name entry test with the lowest score that makes the list (not in the original). After 4800 frames (96 s) without input: demo and hall of fame in turns (MenuCnt, FromMenu).
- * Leaving: DelScrLine wipe (4 lines per frame), then the choice is returned. */
+ * Leaving: DelScrLine wipe (4 lines per frame), then the choice is returned.
+ * Music as on the shipped disk (the 1995 source has it commented out): LoadSound (the player is read again unless it
+ * is still at $20000), song B (jsr $20008), the player ticked every frame (also during the wipe), cleanup at the end.
+ * Memory: the player $20000..$3B800, the menu block $3C000 (MDATA), its copper list after it. */
 #include "hw.h"
 #include "gamedata.h"
 
@@ -16,7 +19,8 @@
 
 static const cg_u8 *md[MD_COUNT];
 #define MCOP_N 520
-#define mcop ((cg_u16 *)0x38000)   /* after the menu block ($2a000 + 52,548) */
+#define MDATA ((cg_u8 *)0x3c000)    /* above the music player */
+#define mcop ((cg_u16 *)0x49000)   /* after the menu block ($3c000 + 52,548) */
 static cg_u16 *slot[11][4];      /* copper value words per label (much..much5, stagecol, mouse, Joystick, CCNon, CCNoff) */
 static int nslot[11];
 static cg_u16 spr_letter[2 + 2 * 14 + 2];
@@ -112,7 +116,8 @@ int menu_run(MenuOpt *o, int *idle)
     cg_u8 *pic;
     cg_u16 suber, oldm;
     int lmb, rmb, i;
-    if (load_block(DATA, MENU_DISK, md, MD_COUNT)) halt(0xf00);
+    music_load();
+    if (load_block(MDATA, MENU_DISK, md, MD_COUNT)) halt(0xf00);
     pic = (cg_u8 *)md[MD_PIC];
     mouse_pos = 0; joy2 = o->joy2; ccn = o->ccn; stage = o->stage; menu_cnt = 0; ended = 0; wipe = -1;
     toggle_lock = 0; stage_active = 0; verz = 5; stage_timer = 0; choice = M_EDIT; was_idle = 0;
@@ -124,10 +129,12 @@ int menu_run(MenuOpt *o, int *idle)
     lmb = mouse_left(); rmb = mouse_right();   /* a button still held from the last screen does not count */
     wait_line(MWORK);
     set_copper(mcop);
+    music_start(MUSIC_SONG_B);
     for (;;) {
         int k, l, r;
         cg_u16 j;
         wait_line(MWORK);
+        music_call(MUSIC_TICK);
         /* input */
         while ((k = read_key()) >= 0) {
             if (k & 0x80) continue;
@@ -170,6 +177,7 @@ int menu_run(MenuOpt *o, int *idle)
         menu_label(7, !joy2); menu_label(8, joy2); menu_label(9, ccn); menu_label(10, !ccn);
         set_letter(stage, 1);
     }
+    music_stop();
     o->stage = (char)stage; o->joy2 = (cg_u8)joy2; o->ccn = (cg_u8)ccn;
     *idle = was_idle;
     return choice;

@@ -75,7 +75,7 @@ René (intros 2026-12-04).
   turns. Menu N (not in the original): the name entry with the score of list place 99 (test, as the hit area of the
   other ports). The name AMIGA 88 turns cheat mode on. The coconut game: every 3rd level change when the menu's
   coconut switch is on (never in the demo); menu C (not in the original) starts it on its own. Not yet: the coconut
-  bonus screen (A7, black while the bonus is counted), the menu music.
+  bonus screen (A7, black while the bonus is counted), the hall of fame music.
 - Loading per screen, as the original loaded its parts from floppy: each screen loads its block when it starts
   (`load_block`). All blocks are LZ-packed on disk: the packed file is read to the top of the free memory
   (`LOAD_TOP` $78000 minus its size) and unpacked in place downwards into the destination (`lz_unpack`, 68000
@@ -98,7 +98,7 @@ René (intros 2026-12-04).
   lists lie at fixed addresses per screen:
   - game: screen (6 planes x 8000) $20000, block $2C000..$6D60C (GDATA, with the samples), the unpacked current
     picture $6E000 (PICBUF, `amiga.sh` checks that the block ends below), the chosen stage file $74400 (STAGEBUF);
-  - menu: block $2A000 (its picture is the screen), copper list $38000;
+  - menu: music player $20000..$3B800, block $3C000 (its picture is the screen), copper list $49000;
   - hall of fame: block $2A000..$486F0, screen $49000 (5 planes x 200 rows x 60 bytes), text page $58000
     (22 x 1700 bytes), copper list $62000, working list $62400;
   - intro 1: block $2A000, two pages $53000 (5 x 64 x 232 each), copper list $77400, star sprite $77620;
@@ -179,6 +179,14 @@ René (intros 2026-12-04).
   zone 7 = 6); left / right button choose (edges; a button held from the last screen does not count); on STAGE they
   count the letter down / up, faster while held (`updown`). Keys: Space hall of fame, cursor up / down, Return,
   N name entry test. Leaving: DelScrLine wipe, 4 lines per frame.
+- Music (2026-12-04, confirmed on vAmiga) as on the shipped disk; the 1995 source has it commented out (`;; jsr
+  $20008` in Menu, `; jsr $2000c` in MenuInt). The shipped Game_code: clear the volumes, LoadSound (reads Music
+  unless it is there, checksum), song B (`jsr $20008`), the player ticked in a vertical blank interrupt, cleanup
+  (`jsr $20014`) when the menu ends. The port ticks it once per frame, also during the wipe. The player is read
+  again (`music_load`) when a game, the hall of fame or the coconut game has used its memory (`music_gone`).
+  Shared with intro 2: `music_start` / `music_stop` in hw.c (volumes, the OS's level 4 vector).
+- The shipped hall of fame plays song B as well (DoHiScore init, HiscoreInt tick, FMenu2: volume -2 per frame,
+  then cleanup); not ported yet (its block and screen cover the player's memory).
 
 ### Hall of fame (`hiscore.c`, logic of `hiscore.rs`)
 - Screen rows of 60 bytes: 64 px invisible margin left and 96 px right, so Herby (64 x 72 bob, cookie cut over
@@ -294,7 +302,7 @@ Other screens and the flow (F1-F5 done and confirmed on vAmiga, 2026-12-03 / 04)
       of fame in turns; loading pauses (2026-12-04).
 - [x] F2 Intro 1 and intro 2 as C ports of the Rust screens with the original display setup; intro 2 music with
       the original player (2026-12-04, confirmed on vAmiga).
-- [x] F3 Main menu (stage selection, options, idle timer). Menu music: with S1/S2.
+- [x] F3 Main menu (stage selection, options, idle timer), menu music (2026-12-04).
 - [x] F4 Hall of fame: list, scrolling, new high score with Herby and the name entry; saving the list to disk
       (trackdisk write, like SaveHiScore).
 - [x] F5 Demo mode (the core has it: `CgOptions.demo`).
@@ -332,6 +340,6 @@ Technical:
 - The 16-bit state (see Layout) and the changed-cell list came later; both comparisons still identical (2026-12-02).
 
 ## Next (to decide)
-1. The rest of the Amiga version: coconut bonus screen (A7), mouse speed (I2), menu music, memory (T3).
+1. The rest of the Amiga version: coconut bonus screen (A7), mouse speed (I2), hall of fame music, memory (T3).
 2. Switching the desktop / iOS apps (and maybe the web version as WebAssembly) to the C core, with a software
    renderer for the display model; the pixel comparison against the Rust core decides.

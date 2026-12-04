@@ -399,6 +399,7 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     const cg_s16 *a;
     int i, k, p, lmb, rmb;
     cg_u16 oldy;
+    music_gone();   /* its block covers the music player */
     if (load_block(DATA, HISC_DISK, hd, HD_COUNT)) halt(0xf00);
     base = (cg_u8 *)hd[HD_PIC]; font = hd[HD_FONT]; mask = hd[HD_MASK]; bobs = hd[HD_BOBS];
     a = (const cg_s16 *)hd[HD_ANIM];
