@@ -73,8 +73,9 @@ René (intros 2026-12-04).
   score makes the list (DoHiScore; cheat mode: never) -> menu. Menu Space: the hall of fame to browse. Menu idle for
   4800 frames (96 s): the demo (from HiStufe, the best level reached) and the hall of fame (attract, 750 frames) in
   turns. Menu N (not in the original): the name entry with the score of list place 99 (test, as the hit area of the
-  other ports). The name AMIGA 88 turns cheat mode on. Not yet: coconut game (the menu switch has no effect, the
-  game runs with `coconut = 0`), the menu music.
+  other ports). The name AMIGA 88 turns cheat mode on. The coconut game: every 3rd level change when the menu's
+  coconut switch is on (never in the demo); menu C (not in the original) starts it on its own. Not yet: the coconut
+  bonus screen (A7, black while the bonus is counted), the menu music.
 - Loading per screen, as the original loaded its parts from floppy: each screen loads its block when it starts
   (`load_block`). All blocks are LZ-packed on disk: the packed file is read to the top of the free memory
   (`LOAD_TOP` $78000 minus its size) and unpacked in place downwards into the destination (`lz_unpack`, 68000
@@ -102,9 +103,12 @@ René (intros 2026-12-04).
     (22 x 1700 bytes), copper list $62000, working list $62400;
   - intro 1: block $2A000, two pages $53000 (5 x 64 x 232 each), copper list $77400, star sprite $77620;
   - intro 2: music player $20000..$3B800, copper list $3B800, vine sprite $3BA80, block $3BC80..$5E718, scroller
-    buffer $5E800, two pages $5F000..$77A00.
+    buffer $5E800, two pages $5F000..$77A00;
+  - coconut game (inside the game: it overwrites the game's screen, block, picture and stage; the game loads its
+    block and stage again afterwards): two pages $20000 / $2D500 (5 x 10880 each), block $3AA00..$69798.
   Disk (`disk.txt`, generated): program from $400, list $F000, game $10000, menu $46000, hall of fame $4EC00,
-  intro 1 $57A00, intro 2 $5BA00, music $6B400, the 8 stage files from $82000; used up to $87A00 of $DC000.
+  intro 1 $57A00, intro 2 $5BA00, coconut game $6B400, music $7B200, the 8 stage files from $91E00; used up to
+  $97800 of $DC000.
 - Copper lists are built at run time; `COP_END(p, list, n)` stops with a magenta screen if one is longer than its
   space (the hall of fame list once overwrote Herby's animation pointers).
 - Frame pacing: the screens wait for a raster line below the display (`wait_line`). The intros use `wait_frame`,
@@ -152,6 +156,20 @@ René (intros 2026-12-04).
   +8 song B (at counter 1051), +$c tick (50 Hz from counter 466), +$14 cleanup, word +$18 master volume (faded
   with the picture). The init hooks the level 4 vector $70; the program saves and restores it and switches the
   audio DMA and volumes off at the end (the cleanup only disables the interrupts).
+
+### Coconut game (`coconut.c`, logic of `coconut.rs`, 2026-12-04)
+- Display as copperlCCN: 320 x 256, 5 planes of 10880 bytes (256 rows + 16 rows for bobs below the bottom),
+  DIW $2881..$28c1, DDF $38..$d0; colours 28..31 cycle (waterfall). Sprites 2/3 (colour 21) = the time as a
+  scrolling digit strip at x 11 / 23, sprites 4/5 (colour 25) = the coconut counter at x 211 / 223, y 8. As in the
+  original copper list colours 21 / 25 are $fff and 27 $00c from line $10, 21 / 25 = $666 / $ddd from line $40
+  (the Rust and HTML ports draw the digits in the palette colours, see TODO.md).
+- Bobs as DrawBobs2: blitter cookie cut, A = mask, B = image, both shifted by x & 15, no extra word. Double-buffered;
+  each page restores its bob areas from the background (the original saved the background under each bob).
+- Block `ccn.bin` (192 KB, 65 KB packed): background in the page layout (the restore source), Herby 26 x 112 x 57,
+  snake 7 x 80 x 28, coconut 32 x 16 (each 5 planes + mask), digit strip, palette, HupfTab2, AnimSeq22, MovePrg22.
+- Input: mouse direction per frame, left button = jump; cursor left / right, cursor up or Space = jump; Esc ends it
+  (0 coconuts) and P pauses (both not in the original, no pause text). Afterwards the game reloads its data
+  (black pause), `cg_coconut_done`, then the bonus count (black until A7) and the next level with the same picture.
 
 ### Menu (`menu.c`, logic of `menu.rs`)
 - 320 x 256, 5 planes, the picture of the block shown directly; the copper bars of `copper.json` with value slots
@@ -228,6 +246,12 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   preloaded, the music and intro 2's block when the program enters `intro2_run`) in the emulator: phases and
   counters, a left click at intro 2 counter N, then the music volume after the fade and vector $70. Checks the
   logic and that nothing hangs.
+- `port/amiga/test/test_coconut.py [--seed N --every N --no-rust]`: the coconut game (built with `-DPROFILE
+  -DCCNTEST`, block preloaded) with the scripted input of the Rust headless example (`--screen coconut`); the
+  coconut counts are compared with the Rust coconut game. Result 2026-12-04, seed 7: 12 coconuts, the same counts at
+  all 17 checkpoints, end after 1623 frames as in Rust. The input handshake: the program posts a request number at
+  $120 and waits for the same number at $114 (input bytes at $124); vbcc folds a wait loop on a byte the program has
+  just written into an endless loop, even with `volatile`.
 - Speed (CPU cycles per frame, without DMA): first version 345,000 on average (the game ran about 5 times too slow
   on vAmiga); now 34,200 on average, slowest frame 69,900, 99 % below 52,800. The work starts after the last
   display line; until the next picture starts there are about 50,000 cycles without bitplane DMA, so most frames
@@ -274,8 +298,8 @@ Other screens and the flow (F1-F5 done and confirmed on vAmiga, 2026-12-03 / 04)
 - [x] F4 Hall of fame: list, scrolling, new high score with Herby and the name entry; saving the list to disk
       (trackdisk write, like SaveHiScore).
 - [x] F5 Demo mode (the core has it: `CgOptions.demo`).
-- [ ] F6 Coconut game (the core hands over in `CG_COCONUT`): C port of `coconut.rs` or the original
-      (`amiga/source/coconut_game/`).
+- [x] F6 Coconut game (the core hands over in `CG_COCONUT`): C port of `coconut.rs` with the original display
+      (`coconut.c`, 2026-12-04, confirmed on vAmiga); reuses the game's memory, the game reloads its data.
 
 Technical:
 - [x] T1 Disk access after the take-over: the OS gets the machine back for each transfer (`hw.c`).
@@ -285,7 +309,8 @@ Technical:
 - [ ] T3 Inspect the memory use (2026-12-04: about 29 KB of $11000..$7C000 free in the game, about 18 KB in intro 2;
       largest free piece under 10 KB). Candidates: intro 2 Herby frames (86 KB, 25 x 64 x 72 with mask: trim to the
       used area as intro 1 does), the music file (112 KB, both songs), the game's 8 packed pictures (147 KB) and
-      samples (66 KB). Also check what uses $11000..$12000 (bootblock, stack?). Needed before the coconut game (F6).
+      samples (66 KB). Also check what uses $11000..$12000 (bootblock, stack?). Code + data end at $1EE4C (limit
+      $20000, 4.5 KB left after the coconut game).
 
 ## Size and speed of the core (68000, vbcc -O=1)
 - Code of the core about 10.5 KB, state 2.3 KB.
@@ -307,6 +332,6 @@ Technical:
 - The 16-bit state (see Layout) and the changed-cell list came later; both comparisons still identical (2026-12-02).
 
 ## Next (to decide)
-1. The rest of the Amiga version: coconut bonus screen and coconut game (A7, F6), mouse speed (I2), menu music.
+1. The rest of the Amiga version: coconut bonus screen (A7), mouse speed (I2), menu music, memory (T3).
 2. Switching the desktop / iOS apps (and maybe the web version as WebAssembly) to the C core, with a software
    renderer for the display model; the pixel comparison against the Rust core decides.

@@ -51,7 +51,7 @@ python3 port/tools/amiga/make_adf.py --program "$W/colours.bin" --out build/amig
 "$PY" port/tools/amiga/make_gamedata.py --out-dir "$W"
 cc68 port/core/cg_game.c
 objs=()
-for f in main hw game menu hiscore intro1 intro2; do
+for f in main hw game menu hiscore intro1 intro2 coconut; do
     cc68 "port/amiga/game/$f.c"
     objs+=("$W/$f.o")
 done
@@ -66,6 +66,7 @@ fits 0x2a000 menu.bin 0x38000
 fits 0x2a000 hisc.bin 0x49000
 fits 0x2a000 intro1.bin 0x53000
 fits 0x3bc80 intro2.bin 0x5e800
+fits 0x3aa00 ccn.bin 0x78000   # the game loads its block and stage again afterwards
 blobs=()
 while read -r b; do blobs+=(--blob "$b"); done < "$W/disk.txt"
 python3 port/tools/amiga/make_adf.py --program "$W/crack.bin" --out build/amiga/crack.adf "${blobs[@]}"

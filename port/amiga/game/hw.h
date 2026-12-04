@@ -112,7 +112,7 @@ void blit_clear(cg_u8 *d, int rows, int words, int mod);   /* D := 0 */
 
 /* the screens (each returns when it ends) */
 typedef struct { char stage; cg_u8 joy2, ccn, idle_demo; } MenuOpt;
-enum { M_EDIT, M_ONE, M_TWO, M_BATTLE, M_HISC, M_DEMO, M_HITEST };   /* M_HITEST: key N, name entry test */
+enum { M_EDIT, M_ONE, M_TWO, M_BATTLE, M_HISC, M_DEMO, M_HITEST, M_COCONUT };   /* key N: name entry test, C: coconut */
 int menu_run(MenuOpt *o, int *idle);
 enum { HI_BROWSE, HI_ATTRACT, HI_NEW };
 /* list: the hall of fame (100 entries used); returns 1 when a name was entered (list changed, to be saved);
@@ -121,6 +121,8 @@ int hiscore_run(int mode, cg_s32 shown, HiEntry *list, int *cheat);
 int hiscore_qualifies(const HiEntry *list, cg_s32 shown);
 /* the game (or the demo): returns CG_END_*; score (shown units) and the level reached for the demo (HiStufe) */
 int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *hi_level);
+/* the coconut game (reuses the game's screen and block memory): returns the coconuts caught (Esc: 0) */
+int coconut_run(cg_u32 seed);
 void intro1_run(void);
 void intro2_run(void);
 

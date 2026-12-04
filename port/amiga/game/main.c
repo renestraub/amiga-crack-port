@@ -6,7 +6,8 @@
  * An idle menu shows the demo and the hall of fame in turns. Each screen loads its data block from disk when it
  * starts (the OS gets the machine back for the transfer, the screen is black meanwhile), as the original loaded its
  * parts from floppy. A new name in the hall of fame is written back to the disk (SaveHiScore).
- * Not yet: coconut game (the menu's coconut switch has no effect), sound effects in the game. */
+ * The coconut game runs every 3rd level change when the menu's coconut switch is on (game.c), menu key C starts it
+ * on its own (not in the original). */
 #include "hw.h"
 
 enum { S_MENU, S_GAME, S_DEMO, S_HISC };
@@ -28,6 +29,9 @@ int main(void)
     int ch;
     {   int i; for (i = 0; i < 128; i++) hilist[i] = ((HiEntry *)0x7c000)[i]; }
     hiscore_run(HI_NEW, hilist[98].score * 10, hilist, &ch);
+    return 0;
+#elif defined(CCNTEST)   /* emulator test of the coconut game (port/amiga/test/test_coconut.py) */
+    *(volatile cg_u32 *)0x108 = (cg_u32)coconut_run(*(volatile cg_u32 *)0x11c);
     return 0;
 #elif defined(PROFILE)
     game_profile();
@@ -52,6 +56,7 @@ int main(void)
             else if (c == M_DEMO) next = S_DEMO;
             else if (c == M_HISC) { next = S_HISC; hmode = idle ? HI_ATTRACT : HI_BROWSE; }
             else if (c == M_HITEST) { next = S_HISC; hmode = HI_NEW; score = hilist[98].score * 10; }   /* place 99 */
+            else if (c == M_COCONUT) { coconut_run(0x9e3779b9u ^ ((cg_u32)REG(VHPOSR) << 16) ^ REG(VPOSR) ^ ++games); next = S_MENU; }
             else next = S_MENU;   /* EDIT: not ported */
             break;
         }
@@ -59,7 +64,7 @@ int main(void)
         case S_DEMO: {
             int demo = next == S_DEMO, r;
             o.stage = mo.stage; o.level = demo ? hi_level : 1; o.pic = 1; o.cheat = (cg_u8)(demo ? 0 : cheat);
-            o.demo = (cg_u8)demo; o.coconut = 0; o.lgame = 0;
+            o.demo = (cg_u8)demo; o.coconut = (cg_u8)(demo ? 0 : mo.ccn); o.lgame = 0;   /* the demo: never */
             o.seed = 0x12345678u ^ ((cg_u32)REG(VHPOSR) << 16) ^ REG(VPOSR) ^ (++games * 0x9e3779b9u);
             for (i = 0; i < 100; i++) hiscores[i] = hilist[i].score;
             r = game_run(&o, hiscores, &score, &hl);

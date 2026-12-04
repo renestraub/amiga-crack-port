@@ -25,7 +25,7 @@ def build(frames):
         o = f'{W}/{os.path.basename(src)[:-2]}.o'
         run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
         objs.append(o)
-    for src in ['main', 'hw', 'game', 'menu', 'hiscore', 'intro1', 'intro2']:
+    for src in ['main', 'hw', 'game', 'menu', 'hiscore', 'intro1', 'intro2', 'coconut']:
         base = f'{W}/{src}'
         run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-DPROFILE=1', f'-DHITEST={frames}',
              '-Iport/core', '-Iport/amiga/game', '-Ibuild/work/amiga', f'port/amiga/game/{src}.c', f'-o={base}.s'])

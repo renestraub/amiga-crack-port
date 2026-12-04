@@ -93,8 +93,9 @@ static cg_s32 pal_key[8] = {-1};   /* inputs of the static palette (see update_c
 static void update_colours(void)
 {
     const cg_u16 *e = GDW(GD_EVENTS);
-    int i, fading = g.phase == CG_FADE || g.phase == CG_BLACK || g.phase == CG_LFADE || g.phase == CG_HELL;
-    int f = g.phase == CG_BLACK ? 16 : g.fade_n;
+    int black = g.phase == CG_BLACK || g.phase == CG_COCONUT || g.phase == CG_CCNBONUS;   /* the bonus screen: A7 */
+    int i, fading = black || g.phase == CG_FADE || g.phase == CG_LFADE || g.phase == CG_HELL;
+    int f = black ? 16 : g.fade_n;
     cg_s32 key[8];
     key[0] = g.pic_no; key[1] = g.level_no; key[2] = g.stage; key[3] = g.en_col_on; key[4] = g.en_c1; key[5] = g.en_c2;
     key[6] = fading; key[7] = fading ? f : 0;
@@ -748,14 +749,36 @@ void game_profile(void)
 }
 #endif
 
+/* the game block and the chosen stage file from disk (at the start and after the coconut game) */
+static void game_load(int stage)
+{
+    static const long stage_disk[] = STAGE_DISK;
+    if (load_block(GDATA, GAME_DISK, gdp, GD_COUNT)) halt(0xf00);
+    if (load_packed(STAGEBUF, stage_disk[gd(GD_STAGE_MAP)[stage]])) halt(0xf00);
+}
+
+/* CCNut: the coconut game overwrites the screen, the block, the picture and the stage; then everything is loaded and
+ * drawn again (as game.s reloads its data after the coconut game) */
+static void game_coconut(void)
+{
+    int nuts;
+    snd_off();
+    nuts = coconut_run(g.seed ^ 0x2545f491u);
+    game_load((int)g.stage);
+    reset_display();
+    build_copper();
+    cg_coconut_done(&g, nuts);
+    update_display(0);
+    wait_line(WORK_LINE);
+    set_copper(cop);
+}
+
 int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *hi_level)
 {
     cg_s32 lines = 0, maxl = 0, shown = 0, nframes = 0;
     int oldx, btn, btn2, res, finished;
-    if (load_block(GDATA, GAME_DISK, gdp, GD_COUNT)) halt(0xf00);
-    {   static const long stage_disk[] = STAGE_DISK;
-        unsigned st = (unsigned char)(o->stage - 'A');
-        if (load_packed(STAGEBUF, stage_disk[gd(GD_STAGE_MAP)[st > 14 ? 14 : st]])) halt(0xf00); }
+    {   unsigned st = (unsigned char)(o->stage - 'A');
+        game_load(st > 14 ? 14 : (int)st); }
     game_init(o, hiscores);
     wait_line(WORK_LINE);
     set_copper(cop);
@@ -777,6 +800,13 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         btn2 = b2;
         cg_step(&g);
         snd_frame();
+        if (g.phase == CG_COCONUT) {   /* every 3rd level change with the coconut switch on */
+            game_coconut();
+            oldx = REG(JOY0DAT) & 0xff;
+            b = mouse_left();
+            if (b != btn) { cg_button(&g, b); btn = b; }
+            continue;
+        }
         res = cg_result(&g, score, &finished, hi_level);
         if (res != CG_END_NONE) break;
         update_display(shown);

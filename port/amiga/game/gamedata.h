@@ -50,6 +50,19 @@ enum {           /* intro 2 block */
     I2_COUNT
 };
 
+enum {           /* coconut game block (coconut.c) */
+    CD_BG,       /* 5 planes x 10880 (320 x 256 + 16 empty rows): the background, layout of the pages */
+    CD_HERBY,    /* 26 frames x (5 planes + mask) x 57 rows x 7 words */
+    CD_WORM,     /* 7 frames x (5 planes + mask) x 28 rows x 5 words */
+    CD_NUT,      /* (5 planes + mask) x 16 rows x 2 words */
+    CD_DIGITS,   /* 256 lines x 1 word: the digit strip of the sprites (digit d = lines 16 + 16 d ..) */
+    CD_PAL,      /* 32 colours (ColorMap2) */
+    CD_HUPF,     /* HupfTab2: (dx, y) pairs, -1 */
+    CD_ANIM,     /* AnimSeq22, -1 */
+    CD_MOVE,     /* MovePrg22: (frames, direction bits) pairs, -1 */
+    CD_COUNT
+};
+
 enum {           /* menu block */
     MD_PIC,      /* 5 planes x 10240: the menu picture (320 x 256), shown directly */
     MD_PAL,      /* 32 colours */

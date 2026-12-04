@@ -137,6 +137,7 @@ int menu_run(MenuOpt *o, int *idle)
             else if (k == 0x4d) suber = (cg_u16)(suber - 0x2000);   /* cursor down */
             else if (k == 0x44 || k == 0x43) menu_press();               /* Return / Enter */
             else if (k == 0x36) menu_report(M_HITEST, 0);                /* N: name entry test (not in the original) */
+            else if (k == 0x33) menu_report(M_COCONUT, 0);               /* C: the coconut game (not in the original) */
         }
         j = REG(JOY0DAT);
         if (j != oldm) { menu_cnt = 0; oldm = j; }

@@ -6,7 +6,8 @@ pairs (offsets from the start of the block; entry order = enums in port/amiga/ga
 each aligned to 4 bytes. Bitplane data: 40 bytes per row (320 px) or 26 bytes (the 208 px pictures), plane after plane.
 
     make_gamedata.py --out-dir build/work/amiga
-writes game.bin (game screen), menu.bin (main menu), hisc.bin (hall of fame), intro1.bin, intro2.bin, hilist.bin (the
+writes game.bin (game screen), menu.bin (main menu), hisc.bin (hall of fame), intro1.bin, intro2.bin, ccn.bin
+(coconut game), hilist.bin (the
 default hall of fame list, 128 x 12 bytes like the original Hiscore file: 8 name characters, score / 10 as a 32-bit
 word), each block also LZ-packed as *.pk (lzpack.py; music.pk = the original music player with its songs, Music.raw,
 unpacked to $20000), stage0..N.pk (the different stage files, packed; the game loads the chosen one), the disk
@@ -23,6 +24,7 @@ GAME = ['frame', 'pics', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash',
         'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'drop', 'hole']
 INTRO1 = ['page', 'herby', 'logo', 'text', 'tables']
 INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim']
+CCN = ['bg', 'herby', 'worm', 'nut', 'digits', 'pal', 'hupf', 'anim', 'move']
 MENU = ['pic', 'pal', 'copper', 'font']
 HISC = ['pic', 'init', 'events', 'mask', 'font', 'bobs', 'anim']
 MENU_LABELS = ['much', 'much1', 'much2', 'much3', 'much4', 'much5', 'stagecol', 'mouse', 'Joystick', 'CCNon', 'CCNoff',
@@ -236,6 +238,30 @@ def intro2_block():
     return e
 
 
+def ccn_block():
+    """the coconut game (port/assets/coconut, coconut.c): index images, 255 = transparent"""
+    C = f'{ROOT}/port/assets/coconut'
+    def bobs(name, w, h):   # frames stacked vertically -> per frame 5 planes + mask, w / 16 words x h rows
+        a = np.array(Image.open(f'{C}/img/{name}_index.png'))
+        out = b''
+        for f in range(a.shape[0] // h):
+            fr = a[f * h:(f + 1) * h]
+            out += planes(np.where(fr == 255, 0, fr), 5) + planes((fr != 255).astype(np.uint8), 1)
+        return out
+    bg = np.array(Image.open(f'{C}/img/background_index.png'))
+    assert bg.shape == (256, 320)
+    pl = planes(bg, 5)
+    t = json.load(open(f'{C}/data/tables.json'))
+    # background with the page layout of coconut.c: 5 planes of 10880 bytes (256 rows + 16 empty rows for the bobs
+    # below the bottom), the restore source of the bobs
+    return {'bg': b''.join(pl[p * 10240:(p + 1) * 10240] + bytes(640) for p in range(5)),
+            'herby': bobs('herbie', 112, 57),    # 26 frames, 7 words
+            'worm': bobs('worm', 80, 28),        # 7 frames, 5 words
+            'nut': bobs('nut', 32, 16)[:384],    # the coconut (image 34 = nothing drawn)
+            'digits': open(f'{C}/bin/digits.bin', 'rb').read(),
+            'pal': words(t['palette']), 'hupf': words(t['hupf']), 'anim': words(t['anim']), 'move': words(t['move'])}
+
+
 def main():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from lzpack import packed_file
@@ -247,7 +273,8 @@ def main():
     open(f'{o.out_dir}/hilist.bin', 'wb').write(hilist)
     files = []
     for fn, e, names in (('game', game_block(), GAME), ('menu', menu_block(), MENU), ('hisc', he, HISC),
-                         ('intro1', intro1_block(), INTRO1), ('intro2', intro2_block(), INTRO2)):
+                         ('intro1', intro1_block(), INTRO1), ('intro2', intro2_block(), INTRO2),
+                         ('ccn', ccn_block(), CCN)):
         blob = block(e, names)
         open(f'{o.out_dir}/{fn}.bin', 'wb').write(blob)
         files.append((fn, blob))
