@@ -282,6 +282,10 @@ Technical:
 - [x] T2 Memory: one data block per screen, loaded when the screen starts. All blocks LZ-packed on disk
       (2026-12-04); the game keeps its 8 pictures packed in memory and unpacks the current one at a level start
       (`unpack_pic`, while the screen is black).
+- [ ] T3 Inspect the memory use (2026-12-04: about 29 KB of $11000..$7C000 free in the game, about 18 KB in intro 2;
+      largest free piece under 10 KB). Candidates: intro 2 Herby frames (86 KB, 25 x 64 x 72 with mask: trim to the
+      used area as intro 1 does), the music file (112 KB, both songs), the game's 8 packed pictures (147 KB) and
+      samples (66 KB). Also check what uses $11000..$12000 (bootblock, stack?). Needed before the coconut game (F6).
 
 ## Size and speed of the core (68000, vbcc -O=1)
 - Code of the core about 10.5 KB, state 2.3 KB.
