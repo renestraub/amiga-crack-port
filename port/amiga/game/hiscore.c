@@ -12,8 +12,8 @@
  * Music as on the shipped disk (René commented it out in the source later, tired of it): song B of the intro 2
  * player from the end of ShowScore (all modes), ticked every frame (HiscoreInt); at the end (FMenu2) the master
  * volume falls by 2 per frame to 0 while the screen stays, then the cleanup.
- * Memory: the player $20000..$3B800, the block $3BC00 (HDATA), the screen, the text page, the copper list and the
- * working list after it (up to $72AB0). */
+ * Memory: the player $24000..$3F800, the block $3FC00 (HDATA), the screen, the text page, the copper list and the
+ * working list after it (up to $76AB0). The music is loaded first (its relocation table lies where the block goes). */
 #include "hw.h"
 #include "gamedata.h"
 
@@ -21,9 +21,9 @@
 #define TH 1700
 #define HS 60                      /* screen row: 64 px margin + 320 + 96 px margin */
 #define HPL 12000                  /* screen plane */
-#define HDATA ((cg_u8 *)0x3bc00)   /* the block, above the music player (up to $5A2F0) */
-#define HSCR ((cg_u8 *)0x5a400)    /* after the block, 5 x 12000 */
-#define TEXT ((cg_u8 *)0x69000)    /* up to $72118 */
+#define HDATA ((cg_u8 *)0x3fc00)   /* the block, above the music player (up to $5E2F0) */
+#define HSCR ((cg_u8 *)0x5e400)    /* after the block, 5 x 12000 */
+#define TEXT ((cg_u8 *)0x6d000)    /* up to $76118 */
 #define HWORK 245
 #define ATTRACT_FRAMES 750
 
@@ -32,7 +32,7 @@ static cg_u8 *base;                /* the picture (40-byte rows); PrintName writ
 static const cg_u8 *font, *mask, *bobs;
 static cg_u8 *t = TEXT;
 #define HCOP_N 400                 /* 67 setup moves, 44 colour events, up to 44 waits, end: 312 words */
-#define hcop ((cg_u16 *)0x72200)   /* after the text page */
+#define hcop ((cg_u16 *)0x76200)   /* after the text page */
 
 /* animation tables (HD_ANIM) */
 static const cg_s16 *seqs[3], *coords[2];
@@ -60,7 +60,7 @@ static int fixed_scroll;           /* -1 = none */
 static cg_u32 frame, rnd;
 static cg_s32 score;
 static char buf[8];
-#define entries ((HiEntry *)0x72600)   /* the working list (100 entries, up to $72AB0) */
+#define entries ((HiEntry *)0x76600)   /* the working list (100 entries, up to $76AB0) */
 static HiEntry *defaults;
 static struct { int x, y, frame, delay, cnt, idx, seq, coord, cidx, rate, rcnt, dx, dy, df, drawn; } b;
 
@@ -406,10 +406,10 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     int i, k, p, lmb, rmb;
     cg_u16 oldy;
     disk_keep(1);
-    if (load_block(HDATA, HISC_DISK, hd, HD_COUNT)) halt(0xf00);
 #ifndef HITEST   /* (the emulator test has no music player) */
-    music_load();
+    music_load();   /* first: its relocation table lies where the block goes */
 #endif
+    if (load_block(HDATA, HISC_DISK, hd, HD_COUNT)) halt(0xf00);
     disk_keep(0);
     base = (cg_u8 *)hd[HD_PIC]; font = hd[HD_FONT]; mask = hd[HD_MASK]; bobs = hd[HD_BOBS];
     a = (const cg_s16 *)hd[HD_ANIM];

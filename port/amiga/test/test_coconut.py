@@ -12,7 +12,7 @@ import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 W, T = f'{ROOT}/build/work/amiga/ccntest', f'{ROOT}/.tools/src'
-LOAD, STACK, RET, CDATA = 0x12000, 0x11F00, 0x11F80, 0x3AA00
+LOAD, STACK, RET, CDATA = 0x12000, 0x11F00, 0x11F80, 0x3EA00
 LAST = 1640   # 1583 frames + the 40 frame hold + a little
 
 

@@ -7,7 +7,7 @@
  * Leaving: DelScrLine wipe (4 lines per frame), then the choice is returned.
  * Music as on the shipped disk (the 1995 source has it commented out): LoadSound (the player is read again unless it
  * is still at $20000), song B (jsr $20008), the player ticked every frame (also during the wipe), cleanup at the end.
- * Memory: the player $20000..$3B800, the menu block $3C000 (MDATA), its copper list after it. */
+ * Memory: the player $24000..$3F800, the menu block $40000 (MDATA), its copper list after it. */
 #include "hw.h"
 #include "gamedata.h"
 
@@ -19,8 +19,8 @@
 
 static const cg_u8 *md[MD_COUNT];
 #define MCOP_N 520
-#define MDATA ((cg_u8 *)0x3c000)    /* above the music player */
-#define mcop ((cg_u16 *)0x49000)   /* after the menu block ($3c000 + 52,548) */
+#define MDATA ((cg_u8 *)0x40000)    /* above the music player and its relocation table */
+#define mcop ((cg_u16 *)0x4d000)   /* after the menu block ($40000 + 52,548) */
 static cg_u16 *slot[11][4];      /* copper value words per label (much..much5, stagecol, mouse, Joystick, CCNon, CCNoff) */
 static int nslot[11];
 static cg_u16 spr_letter[2 + 2 * 14 + 2];

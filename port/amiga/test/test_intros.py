@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run intro 1 and intro 2 (port/amiga/game/intro1.c, intro2.c) in the machine68k 68000 emulator: built with
--DPROFILE -DINTROTEST (no OS, no blitter, no raster beam), the data preloaded (intro 1 at the start, the music and
-intro 2 when the program enters intro2_run). Prints the phases and counters; a left click ends intro 2 at --click.
+-DPROFILE -DINTROTEST (no OS, no blitter, no raster beam), the data preloaded (intro 1 at the start, the music when the program
+enters intro2_run, intro 2's block at its load_block). Prints the phases and counters; a left click ends intro 2 at --click.
 Checks the logic and that nothing hangs (no picture).
 
     .tools/venv/bin/python port/amiga/test/test_intros.py --click 1300
@@ -12,7 +12,7 @@ import machine68k as m
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 W, T = f'{ROOT}/build/work/amiga/introtest', f'{ROOT}/.tools/src'
 LOAD, STACK, RET = 0x12000, 0x11F00, 0x11F80
-I1, MUSIC, I2 = 0x2A000, 0x20000, 0x3BC80
+I1, MUSIC, I2 = 0x2A000, 0x24000, 0x3FC80
 P1 = ['fade', 'main', 'presents', 'delay', 'wait', 'fadeout', 'done']
 P2 = ['boot', 'reveal', 'main', 'fade', 'done']
 
@@ -57,17 +57,19 @@ def main():
     mem.w32(STACK, RET)
     cpu.w_reg(R.A7, STACK)
     cpu.w_pc(LOAD)
-    i2, last, halt, steps = syms['_intro2_run'], -1, syms['_halt'], 0
-    loaded = False
+    i2, lb, last, halt, steps = syms['_intro2_run'], syms['_load_block'], -1, syms['_halt'], 0
+    loaded = 0   # 1: the music preloaded, 2: intro 2's block too
     while cpu.r_pc() != RET:
-        fine = not loaded and mem.r32(0x104) >= 5   # intro 1 fades out: one instruction at a time (catch intro2_run)
+        fine = loaded < 2 and mem.r32(0x104) >= 5   # intro 1 fades out: one instruction at a time (catch intro2_run)
         cpu.execute(1 if fine else 100)
         steps += 1
         pc = cpu.r_pc()
-        if not loaded and pc == i2:
-            mem.w_block(MUSIC, open(f'{ROOT}/amiga/data/Sound/Music', 'rb').read())
+        if loaded == 0 and pc == i2:   # the music with its relocation table (patched by music_load)
+            mem.w_block(MUSIC, open(f'{ROOT}/build/work/amiga/music.bin', 'rb').read())
+            loaded = 1
+        elif loaded == 1 and pc == lb:   # the block only now: it covers the end of the relocation table
             mem.w_block(I2, open(f'{ROOT}/build/work/amiga/intro2.bin', 'rb').read())
-            loaded = True
+            loaded = 2
             print('intro 2: data preloaded')
         if halt <= pc < halt + 16:
             print(f'halt() reached, colour ${mem.r16(0xDFF180):03X}')

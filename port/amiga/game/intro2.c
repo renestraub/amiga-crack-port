@@ -17,7 +17,7 @@
 #define PPL (PW * PROWS)
 #define BG_W 40                     /* the picture in the block: 40-byte rows, 230 rows */
 #define BG_PL (BG_W * 230)
-#define I2DATA ((cg_u8 *)0x3bc80)   /* the block (141,976 bytes) up to $5e718 */
+#define I2DATA ((cg_u8 *)0x3fc80)   /* the block (105,040 bytes) up to $59550 */
 #define PAGE0 ((cg_u8 *)0x5f000)    /* two pages up to $77a00 */
 #define PAGE1 ((cg_u8 *)(0x5f000 + 5 * PPL))
 #define WORK 285                    /* after the copyright line (DIW ends at line 276) */
@@ -25,9 +25,9 @@
 
 static const cg_u8 *d2[I2_COUNT];
 #define COP2_N 300
-#define cop2 ((cg_u16 *)0x3b800)   /* after the music ($20000..$3b800) */
+#define cop2 ((cg_u16 *)0x3f800)   /* after the music ($24000..$3f800; its relocation table lay here) */
 static cg_u16 *col_slot[32], *grad_slot[9], *bpl_slot[5], *c0_slot, *c29_slot[13], *c31_slot;
-#define spr_vine ((cg_u16 *)0x3ba80)   /* 2 + 2 x 120 + 2 words */
+#define spr_vine ((cg_u16 *)0x3fa80)   /* 2 + 2 x 120 + 2 words */
 #define sbuf ((cg_u8 *)0x5e800)     /* scroller: 160 x 20, 5 planes of 20-byte rows, after the block */
 static const cg_u8 S_ORDER[36] = {1, 34, 2, 33, 4, 31, 6, 29, 8, 27, 10, 25, 12, 23, 14, 21, 16, 19, 18, 17, 20, 15, 22,
                                   13, 24, 11, 26, 9, 28, 7, 30, 5, 32, 3, 34, 1};

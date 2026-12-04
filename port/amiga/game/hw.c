@@ -213,14 +213,17 @@ int disk_write(const void *buf, long offset, long length)
     return err;
 }
 
-/* ---------------------------------------------------------------- the music player (intro 2, menu) */
-static int music_res;        /* the player with its songs lies at $20000 */
+/* ---------------------------------------------------------------- the music player (intro 2, menu, hall of fame) */
+static int music_res;        /* the player with its songs lies at MUSIC */
 static cg_u32 music_vec70;   /* the OS's level 4 vector (the player's init hooks it, its cleanup leaves its own) */
 
 void music_load(void)
 {
+    const cg_u32 *t = (const cg_u32 *)(MUSIC + MUSIC_LEN);   /* count, offsets of the long words to patch */
+    cg_u32 n, d = (cg_u32)MUSIC - 0x20000;
     if (music_res) return;
     if (load_packed(MUSIC, MUSIC_DISK)) halt(0xf00);
+    for (n = *t++; n; n--) *(cg_u32 *)(MUSIC + *t++) += d;   /* (a test build preloads the unpatched file) */
     music_res = 1;
 }
 
@@ -237,7 +240,7 @@ void music_start(long init)
 void music_stop(void)
 {
     int c;
-    music_call(0x20014);   /* cleanup: audio interrupts off */
+    music_call(MUSIC_CLEANUP);   /* audio interrupts off */
     REG(DMACON) = 0x000f;  /* audio DMA off (the cleanup leaves it on) */
     for (c = 0; c < 4; c++) REG(0xa8 + 16 * c) = 0;
     *(volatile cg_u32 *)0x70 = music_vec70;

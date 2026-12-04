@@ -14,7 +14,7 @@ unpacked to $20000), stage0..N.pk (the different stage files, packed; the game l
 (the background pictures, read at a level start), the disk
 layout disk.h (disk offsets for the C code) and disk.txt (FILE@OFFSET for make_adf.py).
 """
-import argparse, json, os, re, struct, sys
+import argparse, json, os, re, struct, subprocess, sys
 import numpy as np
 from PIL import Image
 
@@ -281,6 +281,18 @@ def ccn_block():
             'pal': words(t['palette']), 'hupf': words(t['hupf']), 'anim': words(t['anim']), 'move': words(t['move'])}
 
 
+def music_file(out_dir):
+    """the original player with its songs (absolute code for $20000) and its relocation table (music_reloc.py: count,
+    offsets of the long words to patch; computed once and kept in out_dir, it takes a few seconds); also written
+    as music.bin for the emulator tests"""
+    src, tool, tab = f'{ROOT}/amiga/data/Sound/Music', f'{ROOT}/port/tools/amiga/music_reloc.py', f'{out_dir}/music_reloc.bin'
+    if not os.path.exists(tab) or os.path.getmtime(tab) < max(os.path.getmtime(src), os.path.getmtime(tool)):
+        subprocess.run([sys.executable, tool, '--out', tab], check=True)
+    d = open(src, 'rb').read() + open(tab, 'rb').read()
+    open(f'{out_dir}/music.bin', 'wb').write(d)
+    return d
+
+
 def main():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from lzpack import packed_file
@@ -298,7 +310,7 @@ def main():
         open(f'{o.out_dir}/{fn}.bin', 'wb').write(blob)
         files.append((fn, blob))
         print(f'{fn}.bin: {len(blob)} bytes, ' + ', '.join(f'{nme} {len(e[nme])}' for nme in names))
-    files.append(('music', open(f'{ROOT}/amiga/data/Sound/Music', 'rb').read()))   # player + songs (Music.raw)
+    files.append(('music', music_file(o.out_dir)))   # player + songs (Music.raw) + relocation table
     for k, d in enumerate(stage_files()[0]):
         files.append((f'stage{k}', d))
     for k, d in enumerate(pic_files()):

@@ -19,9 +19,9 @@
 
 #define CPL 10880                    /* plane stride */
 #define CPAGE_BYTES (5 * CPL)
-#define CPAGE0 ((cg_u8 *)0x20000)
-#define CPAGE1 ((cg_u8 *)0x2d500)
-#define CDATA ((cg_u8 *)0x3aa00)     /* the block (ccn.bin), up to about $6A000 */
+#define CPAGE0 ((cg_u8 *)0x24000)
+#define CPAGE1 ((cg_u8 *)0x31500)
+#define CDATA ((cg_u8 *)0x3ea00)     /* the block (ccn.bin), up to $6D798 */
 #define CWORK 298                    /* after the display (DIW ends at line 296) */
 #define TIMEOUT 1583                 /* Timer: StopCnt */
 #define END_WAIT 40                  /* the last picture stays */

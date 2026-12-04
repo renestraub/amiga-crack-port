@@ -56,17 +56,17 @@ for f in main hw game menu hiscore intro1 intro2 coconut; do
     objs+=("$W/$f.o")
 done
 link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/runtime.o"
-printf 'code + data: $12000 .. $%X (limit $20000), BSS: $78000 .. $%X (limit $7BF00)\n' $dend $bend
-(( dend <= 0x20000 )) || { echo "code + data reach the music player at \$20000" >&2; exit 1; }
+printf 'code + data: $12000 .. $%X (limit $24000), BSS: $78000 .. $%X (limit $7BF00)\n' $dend $bend
+(( dend <= 0x24000 )) || { echo "code + data reach the screens' memory at \$24000" >&2; exit 1; }
 (( bend <= 0x7bf00 )) || { echo "BSS beyond \$7BF00 (time measurement of the intros)" >&2; exit 1; }
 # the blocks must fit their memory (addresses: hw.h and the screen files)
 fits() { (( $1 + $(wc -c < "$W/$2") <= $3 )) || { echo "$2 does not fit below \$$(printf %X $3)" >&2; exit 1; }; }
-fits 0x2c000 game.bin 0x6c400   # STAGEBUF (game.c)
-fits 0x3c000 menu.bin 0x49000   # above the music player
-fits 0x3bc00 hisc.bin 0x5a400   # above the music player
+fits 0x30000 game.bin 0x6c400   # STAGEBUF (game.c)
+fits 0x40000 menu.bin 0x4d000   # above the music player
+fits 0x3fc00 hisc.bin 0x5e400   # above the music player
 fits 0x2a000 intro1.bin 0x53000
-fits 0x3bc80 intro2.bin 0x5e800
-fits 0x3aa00 ccn.bin 0x78000   # the game loads its block and stage again afterwards
+fits 0x3fc80 intro2.bin 0x5e800
+fits 0x3ea00 ccn.bin 0x78000   # the game loads its block and stage again afterwards
 blobs=()
 while read -r b; do blobs+=(--blob "$b"); done < "$W/disk.txt"
 python3 port/tools/amiga/make_adf.py --program "$W/crack.bin" --out build/amiga/crack.adf "${blobs[@]}"

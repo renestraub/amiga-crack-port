@@ -96,22 +96,23 @@ René (intros 2026-12-04).
   2026-12-03: `build/amiga/crack.adf` still had the default list after a name entry; a reboot inside vAmiga shows
   the new name). To keep a list, export the disk in vAmiga (drive menu, Export disk) to another file name;
   `port/scripts/amiga.sh` rewrites `crack.adf` with the default list.
-- Memory (inside the $11000..$7C000 the bootblock reserves): code + data $12000..about $1D800 (limit $20000, where
-  intro 2 needs the music player); BSS $78000..about $7A700 (`link.ld`, limit $7BF00: the time measurement lies above). Screen buffers and copper
+- Memory (inside the $11000..$7C000 the bootblock reserves): code + data $12000..about $1F500 (limit $24000, where
+  the screens' memory starts; until 2026-12-04 $20000, the fixed address of the music player); BSS $78000..about $7A700 (`link.ld`, limit $7BF00: the time measurement lies above). Screen buffers and copper
   lists lie at fixed addresses per screen:
-  - game: screen (6 planes x 8000) $20000, block $2C000..$496B4 (GDATA, with the samples), the chosen stage file
+  - game: screen (6 planes x 8000) $24000, block $30000..$4D6B4 (GDATA, with the samples), the chosen stage file
     $6C400 (STAGEBUF, `amiga.sh` checks that the block ends below), the current picture $6E000..$74284 (PICBUF);
     a packed file is read just below $78000 before it is unpacked, so nothing that must survive a load lies there
     (the bonus screen band $76000 is built after the loads);
-  - menu: music player $20000..$3B800, block $3C000 (its picture is the screen), copper list $49000;
-  - hall of fame: music player $20000..$3B800, block $3BC00..$5A2F0, screen $5A400 (5 planes x 200 rows x 60
-    bytes), text page $69000 (22 x 1700 bytes), copper list $72200, working list $72600..$72AB0;
+  - menu: music player $24000..$3F800 (its relocation table after it while it is patched), block $40000 (its
+    picture is the screen), copper list $4D000;
+  - hall of fame: music player $24000..$3F800, block $3FC00..$5E2F0, screen $5E400 (5 planes x 200 rows x 60
+    bytes), text page $6D000 (22 x 1700 bytes), copper list $76200, working list $76600..$76AB0;
   - intro 1: block $2A000, two pages $53000 (5 x 64 x 232 each), copper list $77400, star sprite $77620;
-  - intro 2: music player $20000..$3B800, copper list $3B800, vine sprite $3BA80, block $3BC80..$55500, scroller
+  - intro 2: music player $24000..$3F800, copper list $3F800, vine sprite $3FA80, block $3FC80..$59550, scroller
     buffer $5E800, two pages $5F000..$77A00;
   - coconut game (inside the game: it overwrites the game's screen, block, picture and stage; the game reads its
-    block, the stage and the picture again afterwards): two pages $20000 / $2D500 (5 x 10880 each), block
-    $3AA00..$69798.
+    block, the stage and the picture again afterwards): two pages $24000 / $31500 (5 x 10880 each), block
+    $3EA00..$6D798.
   Disk (`disk.txt`, generated): program from $400, list $F000, game $10000, menu $24A00, hall of fame $2D600,
   intro 1 $36400, intro 2 $3A400, coconut game $49E00, music $59C00, the 8 stage files from $70800, the 8 pictures
   from $76200; used up to $9AA00 of $DC000.
@@ -172,10 +173,32 @@ René (intros 2026-12-04).
   CPU time per frame in the 68000 emulator profile: 72,000 -> 25,500 cycles on average (music about 5,000).
 - At the fade the scroller window (rows 62..81, words 9..17 = x 80..223) is restored from the picture in both
   pages; restoring only words 9..13 left the right part of the scroller, 3 px apart in the two pages, flickering.
-- Music: the original player (`amiga/data/Sound/Music`, absolute code at $20000, loaded packed): +4 init song A,
+- Music: the original player (`amiga/data/Sound/Music`, absolute code for $20000, loaded packed and relocated to
+  $24000, see "Music player relocation"): +4 init song A,
   +8 song B (at counter 1051), +$c tick (50 Hz from counter 466), +$14 cleanup, word +$18 master volume (faded
   with the picture). The init hooks the level 4 vector $70; the program saves and restores it and switches the
   audio DMA and volumes off at the end (the cleanup only disables the interrupts).
+
+### Music player relocation (`port/tools/amiga/music_reloc.py`, 2026-12-04, confirmed on vAmiga)
+- The player with its songs (112 KB) is absolute code for $20000. Layout: entry branches $0..$17, variables
+  $18..$2D7, code $2D8..$933, patterns $934..$175F, lists of pattern pointers from $1760, samples from $19B4. Song A
+  ends after 649 ticks (every channel on the end pattern $934, wait 65535 ticks); song B repeats its patterns for a
+  long time (its lists advance about every 160,000 ticks).
+- Relocation table (323 long words): the absolute long operands of the code that point into the file (42, linear
+  disassembly), and the long words of the data that the player reads as pointers into the file before it writes
+  there itself (281, collected while song A plays to its end and song B 12,000 ticks: its last new pointer comes at
+  tick 9,729, none in the next 790,000). A scan by value is wrong: two pattern words can look like a pointer, and
+  patching one made the copy hang.
+- Check: the original at $20000 and a copy relocated to $60000 in the 68000 emulator (machine68k, one after the
+  other; it has one 68000), 12,902 calls: every memory access inside the file (including the instruction fetches)
+  and every custom chip write the same, addresses relative to the load address. Negative test: each entry left out
+  once must give a difference (result: see below).
+- The table follows the music file on the disk (count, 32-bit offsets; `make_gamedata.py` runs the tool when the
+  table is missing or older than the music or the tool and writes `music.bin` for the tests). `music_load` adds the
+  shift (MUSIC - $20000) to the long words after each load. The table lies where the screen's block goes, so the
+  music is loaded first (the hall of fame now loads it before its block).
+- MUSIC is $24000: every screen's memory starts at $24000 (game screen, coconut pages, the player), so the code may
+  grow to $24000: 19 KB free instead of 2.8 KB.
 
 ### Coconut game (`coconut.c`, logic of `coconut.rs`, 2026-12-04)
 - Display as copperlCCN: 320 x 256, 5 planes of 10880 bytes (256 rows + 16 rows for bobs below the bottom),
@@ -284,9 +307,12 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   position, frame and the phase. Checks the logic (no blitter in the emulator). In test builds `wait_line` returns at
   once, the keyboard handshake does not wait and the CIA flag is cleared by the program.
 - `port/amiga/test/test_intros.py [--click N]`: both intros (built with `-DPROFILE -DINTROTEST`; intro 1's block
-  preloaded, the music and intro 2's block when the program enters `intro2_run`) in the emulator: phases and
-  counters, a left click at intro 2 counter N, then the music volume after the fade and vector $70. Checks the
-  logic and that nothing hangs.
+  preloaded, the music with its relocation table when the program enters `intro2_run` (`music_load` patches it, so
+  the relocated player runs), intro 2's block at its `load_block`: it covers the end of the table) in the emulator:
+  phases and counters, a left click at intro 2 counter N, then the music volume after the fade and vector $70.
+  Checks the logic and that nothing hangs.
+- `port/tools/amiga/music_reloc.py [--out FILE]`: the music player's relocation table and its check (see "Music
+  player relocation"), about 5 s.
 - `port/amiga/test/test_coconut.py [--seed N --every N --no-rust]`: the coconut game (built with `-DPROFILE
   -DCCNTEST`, block preloaded) with the scripted input of the Rust headless example (`--screen coconut`); the
   coconut counts are compared with the Rust coconut game. Result 2026-12-04, seed 7: 12 coconuts, the same counts at
@@ -349,9 +375,9 @@ Technical:
 - [ ] T3 Inspect the memory use (2026-12-04: about 29 KB of $11000..$7C000 free in the game, about 18 KB in intro 2;
       largest free piece under 10 KB). Done: the game's pictures as separate files (the game has about 150 KB free,
       139 KB of it at $496B4..$6C400), the intro 2 Herby frames trimmed (86 KB -> 49.5 KB; intro 2 has about 39 KB
-      free, mostly $55500..$5E800). Open: code space (code + data end at $1F4CC, limit $20000: 2.8 KB left; ideas:
-      tables into the data blocks, code loaded per screen, 16-bit variables); what uses $11000..$12000 (bootblock,
-      stack?).
+      free, mostly $59550..$5E800), the music player relocated to $24000 and the code limit raised to $24000 (code +
+      data end at $1F4FC: 19 KB free). Open: what uses $11000..$12000 (bootblock, stack?); if code space gets short
+      again: tables into the data blocks, code loaded per screen, 16-bit variables.
 
 ## Size and speed of the core (68000, vbcc -O=1)
 - Code of the core about 10.5 KB, state 2.3 KB.

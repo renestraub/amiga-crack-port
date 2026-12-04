@@ -10,7 +10,7 @@ import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 W, T = f'{ROOT}/build/work/amiga/hitest', f'{ROOT}/.tools/src'
-LOAD, DATA, LIST, STACK, RET = 0x12000, 0x3BC00, 0x7C000, 0x11F00, 0x11F80   # DATA = HDATA (hiscore.c)
+LOAD, DATA, LIST, STACK, RET = 0x12000, 0x3FC00, 0x7C000, 0x11F00, 0x11F80   # DATA = HDATA (hiscore.c)
 PHASES = ['walk', 'name', 'wait', 'jump', 'list']
 
 

@@ -10,7 +10,7 @@ import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 W, T = f'{ROOT}/build/work/amiga/prof', f'{ROOT}/.tools/src'
-LOAD, DATA, STACK, RET = 0x12000, 0x2C000, 0x11F00, 0x11F80
+LOAD, DATA, STACK, RET = 0x12000, 0x30000, 0x11F00, 0x11F80
 
 
 def run(cmd):
