@@ -15,6 +15,10 @@ reference.
   brick cells changed since the platform last drew them: `dirty`, `dirty_n`, `dirty_all`) and reports sound
   events. State fields are 16-bit where the values allow it (32-bit: scores, pointer positions, seed, frame,
   `waiter`, ShapCNT); on the 68000 a 32-bit access costs two bus cycles.
+- `port/core/cg_music.h`, `cg_music.c`: the music player in C (intro 2, menu, hall of fame), a port of
+  `port/amiga/music/player.s`, see "Music player in C". `cg_game.h` also gives the byte order of the target,
+  `CG_BIG_ENDIAN` (from `__BYTE_ORDER__` of GCC / Clang; vbcc has no such macro, its `__M68K__` means big-endian;
+  unknown: 0; `-DCG_BIG_ENDIAN=0/1` overrides it).
 - `port/assets/game/bin/enemy.bin`: the enemy data for C (big-endian words, written by `make_game.py`).
 - `port/amiga/`: Amiga side. `boot/boot.s` = bootblock (like the original: `AllocAbs` $11000-$7C000, loads the
   program from block 2 to $12000 with trackdisk, jumps to it with a1 = IORequest, a6 = ExecBase); `start.s` =
@@ -65,6 +69,13 @@ machine68k (68000 emulator, `.tools/venv`) for the emulator test below.
 - `port/core/test/emu_compare.py [--seed --frames --script 0|1|2 --stage --level --demo]`: the same C code compiled
   with vbcc runs in the 68000 emulator and is compared with the Mac build (32 values per frame,
   `test/emu_trace.c`). Result: identical (3000 frames, seed 7). `__divs` checked against Python: 20,013 cases.
+- `port/core/test/compare_music.py`: the C music player (Mac build, `test/music_trace.c`) against the original
+  player in the 68000 emulator, Paula register write by write (song A 899 ticks, song B 12,000 ticks, cleanup).
+- `port/core/test/bench_music.py [--profile] [--original] [-D...]`: the C music player built with vbcc in the
+  emulator (`test/music_bench.c`): code size, cycles per tick, its Paula writes against the Mac build; `--profile`
+  per routine and the most expensive ticks, `--original` the original player.
+- `port/core/test/test_div128.py`: the player's `DIV128` (v / 128 without a division) against the real division,
+  Mac and 68000 (`test/div128_test.c`).
 
 ## Amiga screens and flow (`port/amiga/game/main.c`, 2026-12-03)
 Intros, menu, game, demo and hall of fame run on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed by
@@ -231,8 +242,60 @@ René (intros 2026-12-04).
   `arp_on` is a fast pitch shimmer (period +0 / +4 / +1), not a chord; `env_curve` and `tab_curve` are not used.
   Amounts (levels, depths, speeds, lengths, divisors) are written in decimal, masks and flags in hex; the channel
   structures field by field (their values are left over in the file; only CH_SAMPLE_OLD is read before written).
-- Open: a C implementation (check it against the original register write by register write in the 68000
-  emulator, like the relocation).
+- The C implementation: see "Music player in C". `player.s` stays as reconstructed (René, 2026-12-05: no cleanup
+  of the leftover values or unused code there; that belongs to the C version).
+
+### Music player in C (`port/core/cg_music.c`, 2026-12-05)
+- A port of `player.s` routine by routine (names and order kept): `cm_init(p, music, len, base, write, ctx)`
+  (`base` = the address the file's pointers are for, $20000 for the original; takes over the left-over channel
+  values of the file: CH_SAMPLE_OLD and CH_TIE_OLD decide how a channel's first instrument starts), `cm_song(p, 0/1)`
+  (init_a / init_b), `cm_tick` (50 Hz), `cm_cleanup`, `cm_audio_irq(p, hw)` (Paula channel hw took its sample:
+  the loop part, as the original's level 4 interrupt). The song format is kept (René, 2026-12-05): patterns, lists,
+  note sequence, tables and samples are read from the original music file; the 20 instruments (68000 code in the
+  file) are C functions, selected by the file offset of a pattern's instrument pointer (`switch`). A bad pattern
+  command (the original hangs) sets `p->error` and stops the player.
+- Output: the Paula register writes in the order of the original. `CM_DIRECT` 1 (default for vbcc on the 68000,
+  the Amiga): the player writes the custom chips itself (LC = address of the loaded file + offset); 0 (elsewhere):
+  through the callback `write(ctx, reg, width, value)` (LC = offset in the file), for a software mixer.
+- Check: `compare_music.py`, 12,902 calls, 165,904 Paula writes identical to the original; a changed instrument
+  level is found (call 2238). The vbcc build (direct and callback) is identical to the Mac build
+  (`bench_music.py`, 49,124 writes).
+- Speed on the 68000 (vbcc -O=1, intro 2's sequence: song A 899 ticks + song B 3000, `bench_music.py`):
+
+  | Step | Code | Cycles per tick | Max |
+  |---|---|---|---|
+  | First port (callback, byte reads, loops) | 5,208 B | 18,057 | 45,564 |
+  | Defines for the reads, direct register writes | 5,244 B | 10,854 | 27,200 |
+  | `DIV128`: v / 128 as a shift (no `__divs`: 1,624 cycles a call, the shift 74) | 5,244 B | 9,240 | 25,716 |
+  | Channels (and modulators) through a pointer stepping down instead of `ch[d0]` (`muls.w #136`) | 5,224 B | 7,698 | 24,174 |
+  | `MULS16`: table x depth with one `muls.w` | 5,208 B | 7,550 | 24,030 |
+  | `do_modulators` unrolled (`MOD_STEP` with its fixed target, no `switch`), M2 skipped | 5,748 B | 5,596 | 22,070 |
+  | Native big-endian reads (`CG_BIG_ENDIAN`) | 5,460 B | 5,545 | 16,724 |
+  | One modulator pointer for all steps; `do_paula` with a pointer to the channel's registers, `MULU16` | 5,216 B | 4,884 | 16,000 |
+  | `PTR` as a macro | 5,224 B | **4,892** | **15,012** |
+  | Original assembler | 2,696 B | 5,753 | 10,544 |
+
+  4,892 cycles are 3.4 % of a PAL frame (141,800). The peak ticks are pattern starts on 3-4 channels at once
+  (`do_patterns` about 4,500, `instrument`'s compare chain up to 1,700, `next_pattern` about 400 a call, `mods_off`
+  about 330 a call); 15,000 cycles = 2.1 ms. Profile now: `do_modulators` 37 %, `do_paula` 33 %, `do_patterns`
+  13 %, `do_sequences` 9 %. Good enough for now (René, 2026-12-05).
+- Findings about vbcc (-O=1, the setting of the whole Amiga build; it is register allocation only, the optimizer
+  is bit 1, value 2, of `-O`):
+  - It ignores `inline`; it inlines by size only (`-inline-size`) and only with the optimizer and bit 4096 of `-O`.
+    With `-O=4287 -inline-size=20` the first port got 15 % faster but 60 % larger; macros are the way.
+  - It widens 16 x 16 multiplications to 32 x 32 (three `mulu.w`), also with the optimizer: inline assembler
+    functions (`cm_muls16` / `cm_mulu16`, `__reg("d0")`, inserted without a call).
+  - It recomputes a macro argument like `&c->m[k]` at every use; a pointer variable per macro use gets a register
+    of its own (the others then spill to the stack): one shared pointer variable is fastest.
+  - Locals holding `p->d` / `p->len` were slower (11,179 instead of 10,854): with two registers taken, the loop
+    counter went to the stack. A global player instead of `p` gains 1 % (absolute long addresses cost what the
+    parameter saves); `p` stays.
+  - The `switch` on the 22 instrument offsets is a compare chain (30-480 cycles); for dense values 0..21 vbcc
+    builds a jump table (about 50). Not done: the song format stays, instruments run about once every 35 ticks.
+  - The optimizer (`-O=191`) made the player slower (11,838 instead of 10,854 at that step).
+- Code size: twice the original's, mostly `cm_init` (736 B: the original has these values as data), the
+  instrument `switch` (488 B), the unrolled modulators (+670 B) and stack arguments in the instruments.
+- Not yet used by the Amiga program (it plays `player.s`) nor by the Rust / iOS mixer.
 
 ### Coconut game (`coconut.c`, logic of `coconut.rs`, 2026-12-04)
 - Display as copperlCCN: 320 x 256, 5 planes of 10880 bytes (256 rows + 16 rows for bobs below the bottom),
@@ -450,5 +513,9 @@ Technical:
      (54 KB): the background loaded straight into a page and copied into the other.
    - Disk layout: the game block, stage files and pictures next to each other (fewer seeks; small gain).
    - An own MFM track loader instead of trackdisk.device (full tracks, no OS hand-over): the fastest, much work.
-2. Switching the desktop / iOS apps (and maybe the web version as WebAssembly) to the C core, with a software
+2. The C music player in use: on the Amiga instead of `player.s` (needs the audio interrupt calling
+   `cm_audio_irq` and the music file loaded at any even address), in the desktop / iOS mixer through the callback.
+   Options for the peak ticks if needed: `do_patterns` itself, instrument numbers (a jump table; needs a song
+   format change, not wanted for now).
+3. Switching the desktop / iOS apps (and maybe the web version as WebAssembly) to the C core, with a software
    renderer for the display model; the pixel comparison against the Rust core decides.

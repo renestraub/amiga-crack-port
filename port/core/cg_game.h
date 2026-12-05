@@ -17,6 +17,19 @@ typedef unsigned short cg_u16;
 typedef int cg_s32;
 typedef unsigned int cg_u32;
 
+/* The byte order of the target: CG_BIG_ENDIAN 1 (the 68000) or 0 (the Mac, iOS: little-endian). GCC and Clang
+ * give it with __BYTE_ORDER__; vbcc has no such macro (only __M68K__, the 68000 is big-endian). Unknown: 0, the
+ * byte-wise code (correct on any target). -DCG_BIG_ENDIAN=0/1 overrides it. */
+#ifndef CG_BIG_ENDIAN
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__)
+#define CG_BIG_ENDIAN (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+#elif defined(__M68K__) || defined(__mc68000__) || defined(__BIG_ENDIAN__)
+#define CG_BIG_ENDIAN 1
+#else
+#define CG_BIG_ENDIAN 0
+#endif
+#endif
+
 /* game data, provided by the platform (files of port/assets/game) */
 typedef struct {
     const cg_u8 *stages[15]; /* Stage_A..O.raw: 32 levels x 190 bytes (+64) */
