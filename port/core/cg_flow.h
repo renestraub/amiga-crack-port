@@ -101,6 +101,7 @@ int cg_flow_cursor_visible(const CgFlow *f);
 int cg_flow_esc_enabled(const CgFlow *f);
 int cg_flow_name_entry(const CgFlow *f);
 int cg_flow_game_paused(const CgFlow *f);
+int cg_flow_play_field(const CgFlow *f);
 int cg_flow_hi_level(const CgFlow *f);
 int cg_flow_hiscore_list_pos(const CgFlow *f);      /* -1 on other screens */
 

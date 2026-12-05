@@ -3,20 +3,26 @@
 name: Crack
 options:
   deploymentTarget:
-    iOS: "16.0" # keep in step with IPHONEOS_DEPLOYMENT_TARGET in scripts/ios_lib.sh
+    iOS: "16.0"
   createIntermediateGroups: true
 targets:
   Crack:
     type: application
     platform: iOS
-    sources: [Crack]
-    dependencies:
-      - framework: ../../build/ios/CrackCore.xcframework # the Rust core (scripts/ios_lib.sh)
-        embed: false # static library
+    sources:
+      - Crack
+      - path: CrackCore # the C interface for Swift (crack.h, crack.c; module CrackCore)
+        excludes: ["*.modulemap"]
+      - path: ../core # the C core: the screens, the flow, the renderers, the mixer and the music player
+        excludes: ["test/**"]
+      - path: ../host # the hall of fame JSON (shared with the desktop app)
+        excludes: ["*.py"]
+      - path: ../../build/work/ios/assets.c # the data built in, written by the step below
+        optional: true
     preBuildScripts:
-      - name: Build Rust core
-        script: '"$SRCROOT/../scripts/ios_lib.sh" "$PLATFORM_NAME"'
-        basedOnDependencyAnalysis: false # cargo decides what to rebuild
+      - name: Built-in data
+        script: 'python3 "$SRCROOT/../host/embed.py" "$SRCROOT/../../build/work/ios/assets.c"'
+        basedOnDependencyAnalysis: false # embed.py rewrites the file only when port/assets changed
     scheme: {}
     configFiles: # signing: app ID + team (Signing.xcconfig, your values in the git-ignored Local.xcconfig)
       Debug: Signing.xcconfig
@@ -35,5 +41,8 @@ targets:
         INFOPLIST_KEY_UIRequiresFullScreen: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
-        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64 # the Rust core is built for arm64 Macs only
-        ENABLE_USER_SCRIPT_SANDBOXING: NO # the Rust build step writes to build/
+        GCC_C_LANGUAGE_STANDARD: c99
+        OTHER_CFLAGS: -ffp-contract=off # the same floating point results as the desktop and web builds
+        HEADER_SEARCH_PATHS: $(SRCROOT)/../core $(SRCROOT)/../host $(SRCROOT)/CrackCore
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/CrackCore # module.modulemap: import CrackCore
+        ENABLE_USER_SCRIPT_SANDBOXING: NO # the data step writes to build/

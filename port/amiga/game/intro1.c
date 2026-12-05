@@ -1,5 +1,5 @@
 /* New Amiga version: intro 1, the Linel logo (intro1.S). The state and rules are the C core's (port/core/cg_intro1.c,
- * shared with the Rust apps); this file draws them.
+ * shared with the desktop, iOS and web apps); this file draws them.
  *
  * Display as the copper list on the shipped disk: a page of 512 x 230 (64-byte rows), 5 planes, shown through DIW
  * $3871..$16c8 with DDF $30..$df and modulo 20 (the 1995 source has $3881..$16c1 / $dc, which cuts the big L of the
@@ -29,7 +29,7 @@ static cg_u16 *col_slot[32], *grad_slot[8], *bpl_slot[5];
 
 static const cg_u16 GRAD[8] = {0xdde, 0xcce, 0xaae, 0x99e, 0x88e, 0x66e, 0x44e, 0x22e};   /* lines 268..275 */
 
-/* the state and rules: the C core (port/core/cg_intro1.c, shared with the Rust apps); this file draws */
+/* the state and rules: the C core (port/core/cg_intro1.c, shared with the desktop, iOS and web apps); this file draws */
 static CgIntro1 s;
 
 /* ---------------------------------------------------------------- drawing */

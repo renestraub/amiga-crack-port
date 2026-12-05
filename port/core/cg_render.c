@@ -1,5 +1,5 @@
 /* Software renderer of the game screen: see cg_render.h. Port of build_layer, compose and render of
- * port/rust/crack-core/src/game.rs (same names and order); the drawing helpers of the same file in between. */
+ * the former Rust port/rust/crack-core/src/game.rs (same names and order); the drawing helpers of the same file in between. */
 #include "cg_render.h"
 
 #if !CG_VIEW

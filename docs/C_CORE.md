@@ -70,6 +70,14 @@ machine68k (68000 emulator, `.tools/venv`) for the emulator test below.
   frames (stages A, C, F, O; follow/wave/catch scripts; demo; the bonus test row; all keys; coconut game). Then the
   C core with its renderer against the Rust core picture by picture (about 246,000 frames, identical), and the Rust
   game logic was removed (the Rust apps run the C core now); the trace tools went with it.
+- `make test` (`port/scripts/test.sh`): `port/core/test/flow_test.c` (the screens and the flow driven like a front end:
+  game ends, menu, hall of fame entry and drag, demo, touch control, intro 1 clicks, coconut game; 20 tests, the former
+  Rust tests `flow.rs` and `flow_screens.rs`) and `ios_bridge_test.c` (the iOS app's C interface on the Mac, the
+  former `crack-ffi` tests). Built with `port/scripts/ctool.sh <name> [--run args]` -> `build/work/ctools/<name>`.
+- `port/core/test/headless.c`: scripted runs with PNG dumps for `port/tools/compare` (the former Rust example
+  `headless.rs`: the same options and input; checked: 225 pictures of 15 runs (game scripts, demo, coconut level
+  change, intros, coconut game, menu, hall of fame) identical, also the game state lines). `flow_trace.c`: the web
+  test's reference (the former `flow_trace.rs`; 21 runs of 8000 frames identical).
 - `port/core/test/emu_compare.py [--seed --frames --script 0|1|2 --stage --level --demo]`: the same C code compiled
   with vbcc runs in the 68000 emulator and is compared with the Mac build (32 values per frame,
   `test/emu_trace.c`). Result: identical (3000 frames, seed 7). `__divs` checked against Python: 20,013 cases.
@@ -152,11 +160,27 @@ machine68k (68000 emulator, `.tools/venv`) for the emulator test below.
 - Floating point (host-only modules: flow layout and pointer coordinates in doubles, the mixer's resampling): the same
   operations in the same order as Rust and `-ffp-contract=off` (no fused multiply-add; Clang contracts by default)
   give bit-identical results; no `<math.h>` (also for WebAssembly without a C library): rounding and floor in cg_flow.c.
-- Rust is left with the iOS bridge `crack-ffi` (the desktop front end `crack-app` was replaced by the SDL app below and removed), the interfaces
+- (Until step 5:) Rust was left with the iOS bridge `crack-ffi` (the desktop front end `crack-app` was replaced by the SDL app below and removed), the interfaces
   `flow.rs` / `mixer.rs` and `assets.rs`; the old screen interfaces (`game.rs`, `intro1.rs` ...) are only used by
   the tests and the headless example (step 5 removes them).
 - The coconut game's counters are white as in the original (copperlCCN: colours 21 / 25 $fff from line $10, $666 / $ddd
   from line $40, 27 $00c for the whole picture), now also in the software renderer (René, 2026-12-05).
+
+## Rust removed, iOS on the C core (step 5, 2026-12-05, René: "do B")
+All apps for today's machines are now a thin front end around the C core; the Rust port (`port/rust`: `crack-core`,
+`crack-ffi`, the tests and the headless example) is gone, and with it the Rust toolchain (rustup, `make ios-lib`).
+- iOS: `port/ios/CrackCore/crack.c` implements the same `crack.h` as the former `crack-ffi` (Swift unchanged:
+  `import CrackCore` through `module.modulemap`, `SWIFT_INCLUDE_PATHS`): the flow, the mixer behind a mutex shared by
+  the flow and the audio handle (reference count: either may be freed first), the hall of fame as the same JSON
+  (`port/host/hiscore_json.c`). The Xcode project (`port/ios/project.yml`) compiles `port/core`, `port/host`,
+  `port/ios/CrackCore` and the data (`build/work/ios/assets.c`, written by its "Built-in data" step with
+  `port/host/embed.py`), `-std=c99 -ffp-contract=off`. New in the bridge: `crack_play_field` (`cg_flow_play_field`):
+  false on the black page that adds the coconut game's bonus, so the touch pad is hidden there (René 2026-12-05).
+- The tests and tools moved to C in `port/core/test` (see Tests), each checked against the Rust original before it was
+  removed; the pixel comparison scripts moved to `port/tools/compare` (they call `ctool.sh headless`), the Amiga
+  coconut test and the web test (`test_wasm.py`) use the C tools.
+- The web version's linker: the build looks for `wasm-ld` on the PATH, else in an installed Rust toolchain (still
+  on René's Mac); a pinned wasi-sdk download in `make setup` is open (TODO).
 
 ## Desktop app in C with SDL2 (`port/desktop`, 2026-12-05)
 The desktop front end is C now, replacing the Rust `crack-app` (winit, softbuffer, cpal; removed after René's check): `port/desktop/main.c`
@@ -170,12 +194,13 @@ hall of fame and the coconut game, the system pointer only when the flow wants i
 (float stereo; the flow's requests go into the mixer under the audio lock), the hall of fame in the same
 `hiscore.json` as before (macOS `~/Library/Application Support/Crack`, Linux `$XDG_DATA_HOME/crack`), the same
 command line (`--start --stage --level --pic --seed --cheat --mute --resethi --help`).
-- The data is built in: `embed.py` writes `build/work/desktop/assets.c` (the 32 files of the web version, same ids).
+- The data is built in: `port/host/embed.py` writes `build/work/cobj/assets.c` (the 32 files of the web version, same
+  ids, `port/host/assets_embed.h`); the hall of fame JSON is `port/host/hiscore_json.c` (shared with iOS).
 - SDL2 2.32.10 from the source release, static, in `.tools/sdl2-2.32.10` (`port/scripts/sdl.sh`: pinned sha256,
   `configure` with `PKG_CONFIG=false` so no Homebrew library is found). The program (3.7 MB) links only system
   frameworks. SDL2 instead of SDL3: SDL3 needs CMake (here only from Homebrew).
-- `port/scripts/desktop.sh` compiles with `cc` (`-std=c99 -ffp-contract=off`), objects in `build/work/desktop`,
-  rebuilt when a source, a core header or the script is newer (full build about 2 s).
+- `port/scripts/desktop.sh` compiles with `cc` (`-std=c99 -ffp-contract=off`, `port/scripts/cbuild.sh`), objects in
+  `build/work/cobj`, rebuilt when a source, a header or the script is newer (full build about 2 s).
 
 ## Amiga screens and flow (`port/amiga/game/main.c`, 2026-12-03)
 Intros, menu, game, demo and hall of fame run on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed by
@@ -549,9 +574,9 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   Checks the logic and that nothing hangs.
 - `port/tools/amiga/music_reloc.py [--out FILE]`: the music player's relocation table and its check (see "Music
   player relocation"), about 5 s.
-- `port/amiga/test/test_coconut.py [--seed N --every N --no-rust]`: the coconut game (built with `-DPROFILE
-  -DCCNTEST`, block preloaded) with the scripted input of the Rust headless example (`--screen coconut`); the
-  coconut counts are compared with the Rust coconut game. Result 2026-12-04, seed 7: 12 coconuts, the same counts at
+- `port/amiga/test/test_coconut.py [--seed N --every N --no-host]`: the coconut game (built with `-DPROFILE
+  -DCCNTEST`, block preloaded) with the scripted input of the headless tool (`--screen coconut`); the
+  coconut counts are compared with its host build (until 2026-12-05 the Rust headless example). Result 2026-12-04, seed 7: 12 coconuts, the same counts at
   all 17 checkpoints, end after 1623 frames as in Rust. The input handshake: the program posts a request number at
   $120 and waits for the same number at $114 (input bytes at $124); vbcc folds a wait loop on a byte the program has
   just written into an endless loop, even with `volatile`.
@@ -643,9 +668,9 @@ Technical:
 
 ## Next (to decide)
 0. Moving everything to the C core: steps 1 (game screen), 2 (the other screens) and 3 (flow and mixer) done
-   2026-12-05; next step 4, the web version on WebAssembly, then step 5, the clean-up (the Rust screen interfaces, the
-   tests on the flow). The desktop front end is C on SDL2 since 2026-12-05 (`crack-app` removed); iOS stays
-   Swift over `crack-ffi`.
+   2026-12-05; step 5 (Rust removed, iOS on the C bridge) done 2026-12-05; step 4, the web version on WebAssembly,
+   built, waits for René's check (its linker: see TODO). The desktop front end is C on SDL2 since 2026-12-05 (`crack-app` removed); iOS is
+   Swift over the C bridge `port/ios/CrackCore`.
 1. The rest of the Amiga version: the reload after the coconut game (T3 memory done 2026-12-05).
    Reload after the coconut game (René on vAmiga, 2026-12-04): 10 s with the pictures in the game block; 8 s with
    the pictures as separate files (level change 1-2 s); 6 s with the motor on between the reads (`disk_keep`). Estimates per step: game block 84 KB packed about 3 s (at most about 27 KB/s from the disk),

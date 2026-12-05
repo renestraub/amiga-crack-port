@@ -1,5 +1,5 @@
 /* New Amiga version: the hall of fame (ListScore, DoHiScore, GetName of game.s). The state and rules are the C core's
- * (port/core/cg_hiscore.c, shared with the Rust apps, also the list and the text page builder); this file maps the
+ * (port/core/cg_hiscore.c, shared with the desktop, iOS and web apps, also the list and the text page builder); this file maps the
  * keys and draws.
  *
  * Screen 320 x 200, 5 planes, with an invisible margin of 64 px left and 96 px right (60-byte rows), so Herby (a

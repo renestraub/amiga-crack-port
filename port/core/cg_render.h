@@ -1,6 +1,6 @@
 /* Software renderer of the game screen (desktop, iOS, web): draws the C core's picture (CgView, the snapshot taken at
  * the compose points) and colours it with the copper list of the original (colour changes per line, EHB half bright,
- * fades, power tower, colour cycling), as Game::compose / Game::render of port/rust/crack-core/src/game.rs.
+ * fades, power tower, colour cycling), as Game::compose / Game::render of the former Rust port/rust/crack-core/src/game.rs.
  * Output: 320 x 200 pixels 0x00RRGGBB. Graphics: port/assets/game/bin/gfx.bin (make_game.py); the enemy sprites from
  * the core's enemy.bin (CgAssets). Not for the Amiga, which draws with its custom chips (port/amiga/game/game.c). */
 #ifndef CG_RENDER_H

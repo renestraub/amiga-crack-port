@@ -1,7 +1,7 @@
 /* Crack - the desktop app (macOS, Linux; Windows to come): SDL2 window, picture, input and sound around the C core
  * (port/core: the screens, the flow, the mixer with the music player), the same code as the web version
  * (port/web/app/crack.c) and the iOS app. This file only adds the window, the scaled picture, the audio output, the
- * input translation and the hall of fame file. The data files are built into the program (embed.py).
+ * input translation and the hall of fame file. The data files are built into the program (port/host/embed.py).
  * Built by port/scripts/desktop.sh against SDL2 built from source (port/scripts/sdl.sh, static, no Homebrew). */
 #include <SDL.h>
 #include <stdio.h>
@@ -21,14 +21,13 @@
 #endif
 #include "cg_flow.h"
 #include "cg_mixer.h"
+#include "assets_embed.h"   /* the data, built in (port/host/embed.py) */
+#include "hiscore_json.h"
 
 #define FRAME_MS 20.0   /* 50 Hz like the Amiga (PAL) */
-#define NFILES 32
 #define ASPECT_W 320    /* the window keeps the ratio of the full PAL screen (menu, hall of fame, coconut game); */
 #define ASPECT_H 256    /* the other screens get bars from the flow's letterbox layout */
 
-extern const unsigned char *const asset_data[NFILES];   /* assets.c, written by embed.py */
-extern const unsigned int asset_len[NFILES];
 
 static CgFlow flow;     /* about 1.5 MB */
 static CgMixer mixer;
@@ -63,61 +62,25 @@ static int load_hiscore(CgHiEntry *list)
 {
     char dir[1024], path[1100];
     static char buf[16384];
-    const char *p;
     size_t len;
-    int n = 0, i;
     FILE *fp;
     if (!hiscore_path(dir, path, sizeof dir) || !(fp = fopen(path, "rb"))) return 0;
     len = fread(buf, 1, sizeof buf - 1, fp);
     fclose(fp);
     buf[len] = 0;
-    p = buf;
-    while (n < 100 && (p = strchr(p, '"'))) {   /* ["name", score] */
-        char name[8];
-        char *end;
-        long s;
-        memset(name, ' ', 8);
-        for (p++, i = 0; *p && *p != '"'; p++) {
-            if (*p == '\\' && p[1]) p++;
-            if (i < 8) name[i++] = *p;
-        }
-        if (*p != '"') return 0;
-        p++;
-        while (*p == ' ' || *p == ',') p++;
-        s = strtol(p, &end, 10);
-        if (end == p) return 0;
-        p = end;
-        memcpy(list[n].name, name, 8);
-        list[n].score = (cg_s32)s;
-        n++;
-    }
-    return n == 100;
+    return hiscore_from_json(buf, list);
 }
 
 static void save_hiscore(const CgHiEntry *list)
 {
-    char dir[1024], path[1100];
+    char dir[1024], path[1100], json[HISCORE_JSON_MAX];
     FILE *fp;
-    int i, k;
+    size_t n;
     if (!hiscore_path(dir, path, sizeof dir)) return;
     make_dir(dir);   /* fails when it exists; a missing parent (Linux: ~/.local/share) shows at fopen */
-    if (!(fp = fopen(path, "wb"))) {
-        fprintf(stderr, "hall of fame not saved (%s)\n", path);
-        return;
-    }
-    fputc('[', fp);
-    for (i = 0; i < 100; i++) {
-        fputs(i ? ",[\"" : "[\"", fp);
-        for (k = 0; k < 8; k++) {
-            unsigned char c = (unsigned char)list[i].name[k];
-            if (c == '"' || c == '\\') fprintf(fp, "\\%c", c);
-            else if (c < 0x20 || c > 0x7e) fputc('?', fp);
-            else fputc(c, fp);
-        }
-        fprintf(fp, "\",%ld]", (long)list[i].score);
-    }
-    fputc(']', fp);
-    fclose(fp);
+    n = hiscore_to_json(list, json, sizeof json);
+    if (!(fp = fopen(path, "wb")) || fwrite(json, 1, n, fp) != n) fprintf(stderr, "hall of fame not saved (%s)\n", path);
+    if (fp) fclose(fp);
 }
 
 /* ---------------------------------------------------------------- sound */
@@ -159,8 +122,8 @@ static void audio_open(void)
         fprintf(stderr, "audio disabled: %s\n", SDL_GetError());
         return;
     }
-    for (i = 0; i < 8; i++) { wav[i] = asset_data[23 + i]; wav_len[i] = asset_len[23 + i]; }
-    if (!cg_mixer_init(&mixer, wav, wav_len, asset_data[31], asset_len[31], have.freq)) {
+    for (i = 0; i < 8; i++) { wav[i] = asset_data[A_WAV + i]; wav_len[i] = asset_len[A_WAV + i]; }
+    if (!cg_mixer_init(&mixer, wav, wav_len, asset_data[A_MUSIC], asset_len[A_MUSIC], have.freq)) {
         fprintf(stderr, "audio disabled: the sound data is not readable\n");
         SDL_CloseAudioDevice(audio_dev);
         audio_dev = 0;
@@ -419,11 +382,11 @@ int main(int argc, char **argv)
     }
 
     memset(&d, 0, sizeof d);
-    for (i = 0; i < 15; i++) d.stages[i] = asset_data[i];
-    d.bahn = asset_data[15]; d.enemy = asset_data[16];
-    d.gfx = asset_data[17]; d.gfx_len = asset_len[17];
-    d.intro1 = asset_data[18]; d.intro2 = asset_data[19]; d.menu = asset_data[20];
-    d.hiscore = asset_data[21]; d.coconut = asset_data[22];
+    for (i = 0; i < 15; i++) d.stages[i] = asset_data[A_STAGE_A + i];
+    d.bahn = asset_data[A_BAHN]; d.enemy = asset_data[A_ENEMY];
+    d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
+    d.intro1 = asset_data[A_INTRO1]; d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
+    d.hiscore = asset_data[A_HISCORE]; d.coconut = asset_data[A_COCONUT];
     if (!cg_flow_init(&flow, &d, &o, start, load_hiscore(stored) ? stored : 0)) {
         fprintf(stderr, "the data is not readable\n");
         return 1;

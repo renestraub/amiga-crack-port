@@ -84,7 +84,7 @@ for p in "${components[@]}"; do
     echo "$hash" >"$stamp"
     built=$((built + 1))
 done
-[[ $built -gt 0 ]] && echo "$built component(s) regenerated; the Rust apps embed port/assets: rebuild them too (make desktop, make ios-lib)"
+[[ $built -gt 0 ]] && echo "$built component(s) regenerated; the desktop and iOS apps embed port/assets: rebuild them too (make desktop, make ios-sim)"
 [[ $mode == assets ]] && exit 0
 command -v python3 >/dev/null || fail "python3 not found"
 python3 -I port/tools/web/build_web.py

@@ -8,7 +8,7 @@
  * page row 209 (the lores picture ends at row 207). The vine is sprite 4 (3 px, colours 25-27). The scroller runs
  * from counter 900 in a 160 x 20 buffer, shown through the oval mask with the original's shift of 15.
  * Music: the C player: song A from counter 466, song B from 1051, ticked at 50 Hz.
- * The state and rules are the C core's (port/core/cg_intro2.c, shared with the Rust apps); this file draws them
+ * The state and rules are the C core's (port/core/cg_intro2.c, shared with the desktop, iOS and web apps); this file draws them
  * from the events of each step (reveal / fade rows, stone rows, scroller) into its double-buffered pages.
  * Left mouse button: fade out (as in the original main loop). */
 #include "hw.h"

@@ -1,12 +1,15 @@
 # Building and running Crack
 
-There are three versions of the game, all built from this repository:
+There are three versions of the game for today's machines, all built from this repository. They run the same C core
+(`port/core`: the screens, the flow, the renderers, the mixer with the music player; the new Amiga version runs it too):
 
 | Version | Code | Runs on |
 |---|---|---|
-| Desktop app | `port/rust/` (Rust) | macOS, Linux, Windows |
-| iOS app | `port/ios/` (Swift) + the Rust core | iPhone/iPad simulator; a real phone comes later |
+| Desktop app | `port/desktop/` (C + SDL2) | macOS, Linux (Windows not yet) |
+| iOS app | `port/ios/` (Swift) + the C core through `port/ios/CrackCore/crack.h` | iPhone/iPad, simulator |
 | HTML version | `port/web/` (page sources) + `port/assets/` | any browser |
+
+No Rust and no Homebrew are needed (the Rust port was removed on 2026-12-05).
 
 All commands are run from the project root. The `Makefile` lists the entry points. The real work is in `port/scripts/`,
 which the later GitHub workflow will call as well.
@@ -26,16 +29,15 @@ make setup
 ```
 `make setup` installs only what is missing and can be run again at any time. It:
 - checks that Xcode is selected and set up;
-- installs **rustup** if it is missing (into `~/.cargo`);
-- installs the pinned Rust version and the iOS targets from `port/rust/rust-toolchain.toml`;
+- builds **SDL2** from its pinned source release into `.tools/` (for the desktop app, `port/scripts/sdl.sh`);
 - downloads **XcodeGen** (a pinned version, checksum-verified) into `.tools/`. Homebrew is not needed;
 - downloads the **iOS simulator** if none is installed (about 8 GB; this takes a while);
 - generates the Xcode project `port/ios/Crack.xcodeproj`.
 
-### Linux / Windows (desktop app only)
-- Install Rust: https://rustup.rs. The right version is picked up from `port/rust/rust-toolchain.toml`.
-- Linux also needs the ALSA headers for sound: `sudo apt install libasound2-dev` (Debian/Ubuntu).
-- `make setup` is macOS only. On Linux and Windows, use `cargo` directly (see below).
+### Linux (desktop app only; Windows: not yet)
+- `cc`, `make`, `python3` and the development headers SDL needs, e.g. `sudo apt install build-essential
+  libasound2-dev libpulse-dev libx11-dev libxext-dev libwayland-dev libxkbcommon-dev` (Debian/Ubuntu).
+- `make setup` is macOS only. On Linux, `make desktop` builds SDL2 on its first run.
 
 ### HTML version (optional)
 - Python 3. That is enough to serve the pages.
@@ -88,6 +90,7 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
   over the score panel: it is bright until the game is under way and while paused, then faint. The paddle moves 1.6
   times as far as the finger. Swipes above or beside the pad work too, but touches that start in the bottom 60 points
   are ignored, because swipes there can open the app switcher. The iPad has no pad: the finger can be anywhere (1:1).
+  The page that adds the coconut game's bonus to the score has no pad either (picture centred).
   In the menu, the finger points at the entries. A short tap is a click: it launches the ball, fires the laser
   and picks menu entries. In the hall of fame, swipe up and down on the list to scroll it.
 - Coconut game (every 3rd level change; for tests: tap the title bar "CRACK CRACK CRACK" in the menu): hold ◀ or ▶ to walk, tap the arrow up to jump (also while walking). ✕ leaves it.
@@ -110,7 +113,8 @@ To work in Xcode:
 make ios-project
 open port/ios/Crack.xcodeproj
 ```
-In Xcode, pick a simulator and press Cmd+R. The project's "Build Rust core" step rebuilds the Rust part automatically.
+In Xcode, pick a simulator and press Cmd+R. The C core is part of the project; its "Built-in data" step writes the
+data (`build/work/ios/assets.c`, from `port/assets`).
 Change the project in `port/ios/project.yml`, then run `make ios-project` again. Never edit the generated
 `port/ios/Crack.xcodeproj`; it is git-ignored and gets overwritten.
 
@@ -162,30 +166,32 @@ parameters: `docs/PROJECT_STATE.md`). The pages need http; `file://` does not wo
 
 Bonus test row in Stage A level 1: `CRACK_TEST_BONUS=all make web-build` (back to the original: `make web-build`).
 The desktop and iOS apps embed the assets from `port/assets`, so rebuild them after regenerating assets
-(`make desktop`, `make ios-lib`).
+(`make desktop`, `make ios-sim`).
 
 ## 3. Test
 ```sh
-make test        # all Rust tests (game core, screen flow, C interface) + C header check
-make ffi-test    # only: compile a C program against crack.h and the library
-make ios-lib     # Rust core for phone + simulator -> build/ios/CrackCore.xcframework
+make test        # the C core's host tests: screens + flow (port/core/test/flow_test.c), the iOS app's C interface
+                 # (port/core/test/ios_bridge_test.c, run on the Mac)
+port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack   # PNG dumps (port/core/test/headless.c)
 ```
-- Comparing Rust and HTML pixel by pixel: see `port/rust/tools/README.md`.
+- Comparing the C core and HTML pixel by pixel: see `port/tools/compare/README.md`.
 - Screenshot of the running simulator:
   `xcrun simctl io booted screenshot shot.png`
 
 ## 4. Where things are
 | Path | What |
 |---|---|
-| `port/rust/crack-core` | Game logic and renderer, no platform code |
-| `port/desktop/` | Desktop app: SDL2 front end in C (`main.c`), `embed.py` builds the data in |
-| `port/rust/crack-ffi` | C interface for iOS; the header is `include/crack.h`, written by hand |
+| `port/core` | The C core: game logic and software renderers of all screens, flow, mixer, music; no platform code |
+| `port/core/test` | Host tests and tools (headless PNG dumps, flow trace for the web test) |
+| `port/host` | Shared by the host apps: the built-in data (`embed.py`, `assets_embed.h`), the hall of fame as JSON |
+| `port/desktop/` | Desktop app: SDL2 front end in C (`main.c`) |
+| `port/ios/CrackCore` | C interface for Swift (`crack.h`, `crack.c`; `import CrackCore`) |
 | `port/ios/project.yml`, `port/ios/Crack/` | iOS project description and Swift code |
 | `port/scripts/` | setup, build and run scripts (called by `make`) |
 | `.tools/` | Downloaded tools such as XcodeGen, SDL2 built from source (git-ignored) |
 | `port/assets/` | Graphics, sound and tables of all apps, generated, in git |
 | `build/web`, `build/macos` (`linux`, `windows`), `build/ios` | Finished builds (git-ignored) |
-| `build/work/` | Temporary files: Cargo, Xcode (git-ignored) |
+| `build/work/` | Temporary files: C objects, test tools, Xcode (git-ignored) |
 
 Saved hall of fame:
 - Desktop, macOS: `~/Library/Application Support/Crack/hiscore.json`
@@ -196,11 +202,10 @@ Saved hall of fame:
 ## 5. Troubleshooting
 - **"Xcode not selected"**: run `sudo xcode-select -s /Applications/Xcode.app`.
 - **"needs its first-launch setup"**: run `sudo xcodebuild -runFirstLaunch`.
-- **"bad CPU type" or a very slow Rust build**: the Intel (x86_64) Rust toolchain is installed.
-  Reinstall rustup natively; `rustc -vV` must show `aarch64-apple-darwin`.
 - **"XcodeGen missing"**: run `make setup`.
 - **No iPhone simulator found**: run `make setup`, which downloads one. Alternatively, use Xcode → Settings → Components.
-- **Changing the Rust version**: edit `port/rust/rust-toolchain.toml`. The next `cargo` call installs that version.
+- **Changing the SDL2 version**: edit `SDL_VERSION` and `SDL_SHA256` in `port/scripts/sdl.sh` (and the path in
+  `port/scripts/desktop.sh`), then `make desktop`.
 - **Changing the XcodeGen version**: edit `XCODEGEN_VERSION` and `XCODEGEN_SHA256` in `port/scripts/setup.sh`,
   delete `.tools/xcodegen`, then run `make setup`.
 - **"no team in port/ios/Local.xcconfig"**: see "iOS app on your iPhone/iPad" above.

@@ -1,4 +1,4 @@
-/* New Amiga version: the main menu (Menu of game.s; logic of port/rust/crack-core/src/menu.rs).
+/* New Amiga version: the main menu (Menu of game.s; logic port/core/cg_menu.c).
  * The state and rules are the C core's (port/core/cg_menu.c); this file feeds the input and draws.
  * Screen 320 x 256, 5 planes, the picture of the menu block shown directly. Copper colour bars mark the selected
  * item; the stage letter is sprite 4. Mouse as in the original: the vertical mouse counter selects the item
@@ -89,7 +89,7 @@ static void menu_clear_row(cg_u8 *pic, int y)
     }
 }
 
-/* the menu state and rules: the C core (port/core/cg_menu.c, shared with the Rust apps); here the input (the mouse
+/* the menu state and rules: the C core (port/core/cg_menu.c, shared with the desktop, iOS and web apps); here the input (the mouse
  * counter zones of the original) and the display */
 static CgMenu m;
 

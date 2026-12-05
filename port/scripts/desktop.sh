@@ -14,22 +14,13 @@ case "$(uname -s)" in
 esac
 scripts/sdl.sh >/dev/null
 sdl=$(cd ../.tools && pwd)/sdl2-2.32.10/bin/sdl2-config
-work=../build/work/desktop
+source scripts/cbuild.sh
+cbuild_core
 out=../build/$os
-mkdir -p "$work" "$out"
-python3 desktop/embed.py "$work/assets.c"
-cflags="-O2 -std=c99 -ffp-contract=off -Wall -Wextra -Wno-unused-parameter"
-# the objects are rebuilt when their source, a core header or this script is newer
-objs=()
-for src in core/cg_*.c desktop/main.c "$work/assets.c"; do
-    obj=$work/$(basename "${src%.c}").o
-    objs+=("$obj")
-    if [[ ! -f $obj || $src -nt $obj || $0 -nt $obj ]] || [[ $src != */assets.c && -n $(find core -name '*.h' -newer "$obj") ]]; then
-        cc $cflags -Icore $("$sdl" --cflags) -c "$src" -o "$obj"
-    fi
-done
+mkdir -p "$out"
+cbuild_obj desktop/main.c "$COBJ/desktop_main.o" $("$sdl" --cflags)
 # new file + rename: macOS kills a signed program whose file was overwritten in place
-cc -o "$out/crack.new" "${objs[@]}" $("$sdl" --static-libs)
+cc -o "$out/crack.new" "$COBJ/desktop_main.o" "${CORE_OBJS[@]}" $("$sdl" --static-libs)
 mv -f "$out/crack.new" "$out/crack"
 echo "build/$os/crack"
 if [[ "${1:-}" == --run ]]; then

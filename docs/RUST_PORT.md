@@ -1,5 +1,7 @@
 # Rust port (macOS, Linux, Windows) - state, 2026-11-18
 
+**History.** The Rust port was removed on 2026-12-05 (step 5 of the move to the C core, docs/C_CORE.md "Rust removed"): the desktop app is C + SDL2 (`port/desktop`), the iOS app reaches the C core through `port/ios/CrackCore`, the tests and tools are C (`port/core/test`). This file describes the Rust port as it was; its paths no longer exist.
+
 Code: `port/rust/` (Cargo workspace: `crack-core`, `crack-ffi` for iOS). The desktop app was `crack-app` (binary `crack`) until 2026-12-05; it is now C + SDL2 in `port/desktop` (`make desktop`, options `--start --stage --level --pic --seed --cheat --mute --resethi`, `--help` lists the keys).
 Needs a native toolchain (René's first install was Intel and failed with "bad CPU type"; reinstall rustup natively, `rustc -vV` must show aarch64-apple-darwin).
 

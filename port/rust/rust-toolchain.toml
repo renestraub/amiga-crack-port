@@ -1,7 +1,0 @@
-# Pinned Rust version + the extra targets; rustup installs both automatically on the first cargo call
-# (local Mac and GitHub runners alike). Bump the version on purpose, then run `make test`.
-[toolchain]
-channel = "1.100.0"
-components = ["rustfmt", "clippy"]
-targets = ["aarch64-apple-ios", "aarch64-apple-ios-sim"]
-profile = "minimal"

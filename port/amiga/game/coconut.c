@@ -1,6 +1,6 @@
 /* New Amiga version: the coconut game (CCNut / CCNInt of game.s, 1987 Christian Haller, graphics Orlando): Herby Stone
  * catches falling coconuts for 1583 frames. The state and rules are the C core's (port/core/cg_coconut.c, shared with
- * the Rust apps); this file feeds the input and draws.
+ * the desktop, iOS and web apps); this file feeds the input and draws.
  *
  * Display as copperlCCN: 320 x 256 lores, 5 planes of 10880 bytes (256 rows + 16 rows for the bobs below the
  * bottom), DIW $2881..$28c1, DDF $38..$d0; colours 28..31 cycle (the waterfall). Sprites 2/3 (colour 21) = the time

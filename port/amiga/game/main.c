@@ -1,4 +1,4 @@
-/* New Amiga version, prototype (branch c-core): start and screen flow (like port/rust/crack-core/src/flow.rs).
+/* New Amiga version, prototype (branch c-core): start and screen flow (like port/core/cg_flow.c of the other platforms).
  *
  * The bootblock loads this program to $12000. It reads the hall of fame list from disk (LoadHiScore), takes over the
  * machine and runs the screens: intro 1 -> intro 2 -> menu -> game (or demo) -> hall of fame (only when the score

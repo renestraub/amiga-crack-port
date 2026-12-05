@@ -137,6 +137,8 @@ int cg_flow_game_paused(const CgFlow *f)
     if (f->screen == S_COCONUT) return f->ccn.paused;
     return 0;
 }
+/* the play field is shown (game screen, not the black page that adds the coconut game's bonus to the score) */
+int cg_flow_play_field(const CgFlow *f) { return f->screen == S_GAME && f->game.phase != CG_CCNBONUS; }
 int cg_flow_hi_level(const CgFlow *f) { return f->hi_level; }
 int cg_flow_hiscore_list_pos(const CgFlow *f) { return f->screen == S_HISCORE ? f->hi.img_x : -1; }
 

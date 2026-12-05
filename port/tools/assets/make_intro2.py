@@ -98,7 +98,7 @@ audA,audB=(open(f'{OUT}/{n}.mp3','rb').read() for n in SONGS)
 P=Assets('intro2')
 P.png('bg',png(bg),'background.png'); P.png('stone',png(st),'stone.png'); P.png('bobs',png(sheet),'herby_sheet.png')
 P.mp3('musicA',audA,'music_songA.mp3'); P.mp3('musicB',audB,'music_songB.mp3')
-# the original music file (player + songs, absolute for $20000) for the C player of the Rust / iOS mixer
+# the original music file (player + songs, absolute for $20000) for the C player of the desktop / iOS / web mixer (port/core/cg_mixer.c)
 # (port/core/cg_music.c); not in the manifest: the HTML page plays the MP3s
 P._w('sound','music.bin',open(MUSIC,'rb').read())
 P.json('tables',dict(pal=pal,mask=list(mk),font=font,text=text,seq=seq,mov=mov),'tables.json')

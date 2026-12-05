@@ -1,4 +1,4 @@
-/* Crack game core in C (prototype, branch c-core): the game screen logic of port/rust/crack-core/src/game.rs,
+/* Crack game core in C (prototype, branch c-core): the game screen logic of the former Rust port/rust/crack-core/src/game.rs,
  * function by function (names follow game.rs / port/web/game/game_demo.html / game.s).
  *
  * Portable C99 without system headers, no malloc, no floating point: compiles with the host compiler (desktop,

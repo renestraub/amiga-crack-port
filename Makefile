@@ -4,12 +4,11 @@
 ##
 ## General
 ##   help          this list (default target)
-##   setup         one-time tool setup (Xcode check, Rust, Python venv, SDL2, XcodeGen, iOS simulator)
+##   setup         one-time tool setup (Xcode check, Python venv, SDL2, XcodeGen, iOS simulator)
 ##   check-tools   report which required tools are present or missing (installs nothing)
-##   build         build everything without running it: web pages, desktop app, iOS simulator app and
-##                 iOS library (the iOS parts on macOS only; ios-device builds the signed app)
-##   test          all Rust tests (core, screen flow, C interface) + the C header check
-##   ffi-test      only the C header check
+##   build         build everything without running it: web pages, desktop app, iOS simulator app
+##                 (the iOS part on macOS only; ios-device builds the signed app)
+##   test          the C core's host tests (screens, flow, the iOS app's C interface)
 ##   clean         remove all build output (build/, the Xcode project); keeps the tools in .tools/,
 ##                 port/ios/Local.xcconfig and the committed assets in port/assets/
 ##
@@ -28,8 +27,6 @@
 ##                                                         in Stage A level 1
 ##
 ## iOS
-##   ios-lib       Rust core for iOS -> build/ios/CrackCore.xcframework (device + simulator)
-##   ios-lib-sim   the same, simulator only (faster)
 ##   ios-project   generate port/ios/Crack.xcodeproj (then: open port/ios/Crack.xcodeproj)
 ##   ios-sim       build the app for the simulator (no signing) -> build/ios/simulator
 ##   ios-run       ios-sim, then launch in the simulator
@@ -38,7 +35,7 @@
 ##   ios-device    build signed, install and launch on a connected device (needs port/ios/Local.xcconfig)
 ##                   DEVICE="iPad (4)"                         device (default: first paired one)
 ##                   START=...                                 as for ios-run
-.PHONY: help setup check-tools build test ffi-test clean desktop web web-build web-rebuild assets ios-lib ios-lib-sim ios-project ios-sim ios-run ios-device
+.PHONY: help setup check-tools build test clean desktop web web-build web-rebuild assets ios-project ios-sim ios-run ios-device
 
 help:
 	@sed -n 's/^## \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
@@ -49,23 +46,18 @@ setup:
 check-tools:
 	@port/scripts/check_tools.sh
 
-# one after the other, also with make -j: the Rust builds embed port/assets, and ios-sim leaves a simulator-only
-# CrackCore.xcframework, so ios-lib (device + simulator) comes last
+# one after the other, also with make -j: the desktop and iOS builds embed port/assets
 build:
 	$(MAKE) web-build
 	port/scripts/desktop.sh
 ifeq ($(shell uname),Darwin)
 	$(MAKE) ios-sim
-	$(MAKE) ios-lib
 endif
 
-test: ffi-test
-	cd port/rust && cargo test --release
+test:
+	port/scripts/test.sh
 
-ffi-test:
-	port/scripts/ffi_test.sh
-
-clean: # only git-ignored files that the other targets build again; never port/assets/ (committed, embedded by Rust)
+clean: # only git-ignored files that the other targets build again; never port/assets/ (committed, embedded by the apps)
 	rm -rf build port/ios/Crack.xcodeproj port/tools/*/__pycache__
 
 desktop:
@@ -82,12 +74,6 @@ assets:
 
 web-rebuild:
 	port/scripts/web.sh --rebuild
-
-ios-lib:
-	port/scripts/ios_lib.sh
-
-ios-lib-sim:
-	port/scripts/ios_lib.sh sim
 
 ios-project:
 	cd port/ios && ../../.tools/xcodegen/bin/xcodegen generate

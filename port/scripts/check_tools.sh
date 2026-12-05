@@ -6,7 +6,6 @@
 # Called by `make check-tools`.
 set -uo pipefail
 cd "$(dirname "$0")/.." # port/
-export PATH="$HOME/.cargo/bin:$PATH" # like the other scripts
 missing=0
 ok() { printf '  \033[32mok\033[0m        %-18s %s\n' "$1" "${2:-}"; }
 miss() { printf '  \033[31mMISSING\033[0m   %-18s %s\n' "$1" "$2"; missing=$((missing + 1)); }
@@ -17,30 +16,10 @@ mac=0; [[ "$(uname)" == Darwin ]] && mac=1
 
 echo "General"
 need git "install git"
-need cc "C compiler for make test (macOS: xcode-select --install)"
+need cc "C compiler: desktop app, make test (macOS: xcode-select --install)"
 need curl "used by make setup and make web"
 need shasum "used by make web and make setup"
-
-echo "Rust"
-want=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust/rust-toolchain.toml)
-if has rustup; then
-    ok rustup "$(command -v rustup)"
-    # from here: no cargo/rustc calls, they would install the pinned toolchain
-    if rustup toolchain list 2>/dev/null | grep -q "^$want-"; then
-        ok "Rust $want"
-        if [[ $mac == 1 ]]; then
-            have=$(rustup target list --installed --toolchain "$want" 2>/dev/null)
-            for t in aarch64-apple-ios aarch64-apple-ios-sim; do
-                if grep -qx "$t" <<<"$have"; then ok "$t"; else miss "$t" "iOS target: make setup"; fi
-            done
-        fi
-    else
-        miss "Rust $want" "make setup (or any cargo command in port/rust/ installs it)"
-    fi
-else
-    miss rustup "make setup (macOS) or https://rustup.rs"
-fi
-
+echo
 echo "Desktop app"
 need make "builds SDL2"
 if [[ -x ../.tools/sdl2-2.32.10/bin/sdl2-config ]]; then ok SDL2 "$(../.tools/sdl2-2.32.10/bin/sdl2-config --version) in .tools/"

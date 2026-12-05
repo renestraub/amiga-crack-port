@@ -1,0 +1,191 @@
+/* The C interface of the iOS app (crack.h, Swift: import CrackCore): the C core's flow and mixer, the same as the
+ * desktop app (port/desktop/main.c) and the web version (port/web/app/crack.c). Replaces the former Rust bridge
+ * crack-ffi (same functions, same behaviour). The data files are built in (port/host/embed.py -> assets.c).
+ *
+ * Threads: everything on one thread, except crack_audio_render on the audio thread; the mixer is behind a mutex and
+ * shared by the flow and the audio handle (freed when both let go of it). */
+#include <pthread.h>
+#include <stdlib.h>
+#include <string.h>
+#include "crack.h"
+#include "cg_flow.h"
+#include "cg_mixer.h"
+#include "assets_embed.h"
+#include "hiscore_json.h"
+
+struct CrackAudio {
+    CgMixer mixer;
+    pthread_mutex_t lock;
+    int refs;   /* the flow and the handle */
+};
+
+struct CrackFlow {
+    CgFlow flow;   /* about 1.5 MB */
+    CrackAudio *audio;
+};
+
+static void audio_release(CrackAudio *a)
+{
+    int left;
+    if (!a) return;
+    pthread_mutex_lock(&a->lock);
+    left = --a->refs;
+    pthread_mutex_unlock(&a->lock);
+    if (!left) { pthread_mutex_destroy(&a->lock); free(a); }
+}
+
+/* hiscore_json: the stored list or NULL; an unreadable list gives the original list */
+CrackFlow *crack_new(uint32_t seed, uint32_t start, const char *hiscore_json)
+{
+    static CgHiEntry stored[100];
+    CrackFlow *f = calloc(1, sizeof *f);
+    CgFlowData d;
+    CgOptions o;
+    int i, has = 0;
+    if (!f) return 0;
+    memset(&d, 0, sizeof d);
+    for (i = 0; i < 15; i++) d.stages[i] = asset_data[A_STAGE_A + i];
+    d.bahn = asset_data[A_BAHN]; d.enemy = asset_data[A_ENEMY];
+    d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
+    d.intro1 = asset_data[A_INTRO1]; d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
+    d.hiscore = asset_data[A_HISCORE]; d.coconut = asset_data[A_COCONUT];
+    memset(&o, 0, sizeof o);
+    o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = seed;
+    if (hiscore_json) has = hiscore_from_json(hiscore_json, stored);
+    if (start > CRACK_START_COCONUT) start = CRACK_START_INTRO1;
+    if (!cg_flow_init(&f->flow, &d, &o, (int)start, has ? stored : 0)) { free(f); return 0; }
+    return f;
+}
+
+void crack_free(CrackFlow *f)
+{
+    if (!f) return;
+    audio_release(f->audio);
+    free(f);
+}
+
+/* one 50 Hz frame; the sound and music requests go into the mixer (taken also without audio: no pile-up) */
+void crack_step(CrackFlow *f)
+{
+    CgSound s[64];
+    CgFlowMusic m[64];
+    int n, i;
+    if (!f) return;
+    cg_flow_step(&f->flow);
+    if (f->audio) pthread_mutex_lock(&f->audio->lock);
+    while ((n = cg_flow_take_sounds(&f->flow, s, 64)) > 0)
+        for (i = 0; i < n; i++) if (f->audio) cg_mixer_play(&f->audio->mixer, &s[i]);
+    while ((n = cg_flow_take_music(&f->flow, m, 64)) > 0)
+        for (i = 0; i < n && f->audio; i++) {
+            if (m[i].ev == CG_FM_PLAY) cg_mixer_song(&f->audio->mixer, m[i].song > 1 ? 1 : m[i].song);
+            else if (m[i].ev == CG_FM_VOLUME) cg_mixer_volume(&f->audio->mixer, m[i].vol);
+            else cg_mixer_stop(&f->audio->mixer);
+        }
+    if (f->audio) pthread_mutex_unlock(&f->audio->lock);
+}
+
+CrackFrame crack_frame(CrackFlow *f)
+{
+    CrackFrame r = {0, 0, 0, 1};
+    int w, h, xd;
+    if (!f) return r;
+    r.pixels = cg_flow_frame(&f->flow, &w, &h, &xd);
+    r.w = (uint32_t)w; r.h = (uint32_t)h; r.xdiv = (uint32_t)xd;
+    return r;
+}
+
+void crack_set_viewport(CrackFlow *f, double w, double h) { if (f) cg_flow_set_viewport(&f->flow, w, h); }
+
+CrackLayout crack_layout(CrackFlow *f)
+{
+    CrackLayout l = {1.0, 0.0, 0.0};
+    if (f) cg_flow_layout(&f->flow, &l.scale, &l.x, &l.y);
+    return l;
+}
+
+void crack_pointer(CrackFlow *f, double x, double y) { if (f) cg_flow_pointer(&f->flow, x, y); }
+void crack_pointer_move(CrackFlow *f, double dx) { if (f) cg_flow_pointer_move(&f->flow, dx); }
+
+void crack_button(CrackFlow *f, uint32_t button, bool down)
+{
+    int b = button == CRACK_BUTTON_MIDDLE ? CG_PB_MIDDLE : button == CRACK_BUTTON_RIGHT ? CG_PB_RIGHT : CG_PB_LEFT;
+    if (f) cg_flow_button(&f->flow, b, down);
+}
+
+/* code: CRACK_KEY_* or a Unicode character (>= 0x20, 0x20 = Space); others are ignored */
+void crack_key(CrackFlow *f, uint32_t code, bool down, bool repeat)
+{
+    static const int NAMED[12] = {-1, CG_FK_ESCAPE, CG_FK_ENTER, CG_FK_BACKSPACE, CG_FK_UP, CG_FK_DOWN, CG_FK_PAGEUP,
+                                  CG_FK_PAGEDOWN, CG_FK_HOME, CG_FK_END, CG_FK_LEFT, CG_FK_RIGHT};
+    int k, ch = 0;
+    if (!f) return;
+    if (code < 12) k = NAMED[code];
+    else if (code == 0x20) k = CG_FK_SPACE;
+    else if (code > 0x20 && code <= 0x10FFFF && !(code >= 0xD800 && code <= 0xDFFF)) { k = CG_FK_CHAR; ch = (int)code; }
+    else k = -1;
+    if (k >= 0) cg_flow_key(&f->flow, k, ch, down, repeat);
+}
+
+void crack_wheel(CrackFlow *f, double dy) { if (f) cg_flow_wheel(&f->flow, dy); }
+void crack_drag_begin(CrackFlow *f, double x, double y) { if (f) cg_flow_drag_begin(&f->flow, x, y); }
+void crack_drag(CrackFlow *f, double dy) { if (f) cg_flow_drag(&f->flow, dy); }
+
+uint32_t crack_screen(CrackFlow *f) { return f ? (uint32_t)cg_flow_screen(&f->flow) : CRACK_SCREEN_INTRO1; }   /* same order */
+bool crack_paused(CrackFlow *f) { return f && cg_flow_game_paused(&f->flow); }
+bool crack_play_field(CrackFlow *f) { return f && cg_flow_play_field(&f->flow); }
+bool crack_esc_enabled(CrackFlow *f) { return f && cg_flow_esc_enabled(&f->flow); }
+bool crack_name_entry(CrackFlow *f) { return f && cg_flow_name_entry(&f->flow); }
+void crack_set_stage(CrackFlow *f, uint32_t letter) { if (f && letter < 128) cg_flow_set_menu_stage(&f->flow, (int)letter); }
+bool crack_cursor_visible(CrackFlow *f) { return f && cg_flow_cursor_visible(&f->flow); }
+bool crack_quit_requested(CrackFlow *f) { return f && cg_flow_quit_requested(&f->flow); }
+
+char *crack_take_saved(CrackFlow *f)
+{
+    const CgHiEntry *list;
+    char *s;
+    if (!f || !(list = cg_flow_take_saved(&f->flow))) return 0;
+    if (!(s = malloc(HISCORE_JSON_MAX))) return 0;
+    hiscore_to_json(list, s, HISCORE_JSON_MAX);
+    return s;
+}
+
+void crack_string_free(char *s) { free(s); }
+
+/* the mixer at the output's sample rate (effects and the music: the C music player of the Amiga version) */
+CrackAudio *crack_audio_new(CrackFlow *f, double sample_rate)
+{
+    CrackAudio *a;
+    const cg_u8 *wav[8];
+    cg_u32 wav_len[8];
+    int i;
+    if (!f || !(a = calloc(1, sizeof *a))) return 0;
+    for (i = 0; i < 8; i++) { wav[i] = asset_data[A_WAV + i]; wav_len[i] = asset_len[A_WAV + i]; }
+    if (!cg_mixer_init(&a->mixer, wav, wav_len, asset_data[A_MUSIC], asset_len[A_MUSIC], sample_rate < 1.0 ? 1.0 : sample_rate)) {
+        free(a);
+        return 0;
+    }
+    pthread_mutex_init(&a->lock, 0);
+    a->refs = 2;   /* the flow and the handle */
+    audio_release(f->audio);
+    f->audio = a;
+    return a;
+}
+
+/* audio thread: frames stereo frames into left and right (-1..1) */
+void crack_audio_render(const CrackAudio *ca, float *left, float *right, uint32_t frames)
+{
+    CrackAudio *a = (CrackAudio *)ca;
+    uint32_t i;
+    if (!left || !right) return;
+    for (i = 0; i < frames; i++) left[i] = right[i] = 0.0f;
+    if (!a) return;
+    pthread_mutex_lock(&a->lock);
+    cg_mixer_render(&a->mixer, left, right, (int)frames);
+    pthread_mutex_unlock(&a->lock);
+    for (i = 0; i < frames; i++) {
+        left[i] = left[i] < -1.0f ? -1.0f : left[i] > 1.0f ? 1.0f : left[i];
+        right[i] = right[i] < -1.0f ? -1.0f : right[i] > 1.0f ? 1.0f : right[i];
+    }
+}
+
+void crack_audio_free(CrackAudio *a) { audio_release(a); }

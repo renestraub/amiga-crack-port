@@ -1,4 +1,4 @@
-// The game view: runs the Rust screen flow at 50 Hz (like the Amiga, PAL) on the display link, shows its picture
+// The game view: runs the C core's screen flow at 50 Hz (like the Amiga, PAL) on the display link, shows its picture
 // letterboxed with sharp pixels, and passes touch (and a hardware keyboard, e.g. the Mac keyboard in the simulator)
 // to it; plays the sound (GameAudio) and shows on-screen Esc and pause buttons where they apply. Same job as
 // port/desktop/main.c on the desktop.
@@ -123,7 +123,9 @@ final class GameView: UIView {
         }
         if behind > 0.1 { behind = 0 } // too far behind (app was in the background): skip
         if n > 0 {
-            let screen = inGame ? crack_screen(flow) : nil
+            // the page that adds the coconut game's bonus is on the game screen but has no play field: centred, no pad
+            var screen = inGame ? crack_screen(flow) : nil
+            if screen == UInt32(CRACK_SCREEN_GAME) && !crack_play_field(flow) { screen = nil }
             if screen != gameLayout { // entering / leaving the game or the coconut game: other picture position
                 gameLayout = screen
                 coconutPad.reset()

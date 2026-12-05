@@ -672,7 +672,7 @@ static void snd_frame(void)
 }
 
 /* ---------------------------------------------------------------- the game loop */
-/* raw key codes (Amiga keyboard positions) -> the game keys of the ports (crack-core flow.rs) */
+/* raw key codes (Amiga keyboard positions) -> the game keys of the ports (port/core/cg_flow.c) */
 static void game_key(int k)
 {
     switch (k) {

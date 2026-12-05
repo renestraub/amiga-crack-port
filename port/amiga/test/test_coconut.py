@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Run the coconut game (port/amiga/game/coconut.c) in the machine68k 68000 emulator: built with -DPROFILE -DCCNTEST
-(no OS, no blitter, no raster beam), the block preloaded. The input comes from the test, with the formulas of the Rust
-headless example (port/rust/crack-core/examples/headless.rs, `--screen coconut`): chase the coconut, every 5th
-stretch walk blindly, a jump now and then, every third stretch the mouse instead of the keys. Prints the coconuts
-caught at --every frames and compares them with the Rust coconut game (cargo, same seed) unless --no-rust.
+(no OS, no blitter, no raster beam), the block preloaded. The input comes from the test, with the formulas of the
+host headless tool (port/core/test/headless.c, `--screen coconut`): chase the coconut, every 5th stretch walk blindly,
+a jump now and then, every third stretch the mouse instead of the keys. Prints the coconuts caught at --every frames
+and compares them with the host build of the coconut game (port/scripts/ctool.sh headless, same seed) unless
+--no-host.
 
     .tools/venv/bin/python port/amiga/test/test_coconut.py --seed 7
 Needs build/work/amiga/ccn.bin (port/scripts/amiga.sh) and the tools in .tools/src."""
@@ -40,10 +41,10 @@ def build():
     run([f'{T}/vlink/vlink', '-brawbin1', '-T', 'port/amiga/link.ld', '-o', f'{W}/ccntest.bin'] + objs)
 
 
-def rust_nuts(seed, frames):
-    out = subprocess.run(['cargo', 'run', '-q', '-p', 'crack-core', '--release', '--example', 'headless', '--', '--seed',
-                          str(seed), '--screen', 'coconut', '--frames', ','.join(map(str, frames)), '--out',
-                          f'{W}/rust'], cwd=f'{ROOT}/port/rust', check=True, capture_output=True, text=True).stdout
+def host_nuts(seed, frames):
+    out = subprocess.run([f'{ROOT}/port/scripts/ctool.sh', 'headless', '--run', '--seed', str(seed), '--screen', 'coconut',
+                          '--frames', ','.join(map(str, frames)), '--out', f'{W}/host'],
+                         cwd=ROOT, check=True, capture_output=True, text=True).stdout
     return {int(f): int(n) for f, n in re.findall(r'frame (\d+): nuts (\d+)', out)}
 
 
@@ -51,7 +52,7 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument('--seed', type=int, default=7)
     a.add_argument('--every', type=int, default=100)
-    a.add_argument('--no-rust', action='store_true')
+    a.add_argument('--no-host', action='store_true')
     o = a.parse_args()
     build()
     mc = m.Machine(m.CPUType.M68000, 16384)
@@ -83,11 +84,11 @@ def main():
         mem.w32(0x114, f + 1)
         f += 1
     print(f'the game ended after {f} frames with {mem.r32(0x108)} coconuts')
-    if not o.no_rust:
-        rn = rust_nuts(o.seed, sorted(nuts))
+    if not o.no_host:
+        rn = host_nuts(o.seed, sorted(nuts))
         bad = [x for x in sorted(nuts) if rn.get(x) != nuts[x]]
-        print('Rust: ' + ('the same coconut counts at all ' + str(len(nuts)) + ' frames' if not bad else
-                          'different at frames ' + ', '.join(f'{x} (C {nuts[x]}, Rust {rn.get(x)})' for x in bad)))
+        print('host: ' + ('the same coconut counts at all ' + str(len(nuts)) + ' frames' if not bad else
+                          'different at frames ' + ', '.join(f'{x} (68000 {nuts[x]}, host {rn.get(x)})' for x in bad)))
 
 
 if __name__ == '__main__':

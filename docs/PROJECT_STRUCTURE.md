@@ -1,7 +1,7 @@
 # Project structure
 
-Crack is a 1986 Amiga game (68000 assembly) that is being ported to HTML/JavaScript and Rust (macOS, iOS, Linux,
-Windows). This file says which files are the Amiga originals, which are converted from them, and where the new code is.
+Crack is a 1986 Amiga game (68000 assembly) that is being ported to HTML/JavaScript and to a portable C core (`port/core`)
+that the desktop (macOS, Linux), iOS, web and new Amiga versions run (the Rust port until 2026-12-05 is gone). This file says which files are the Amiga originals, which are converted from them, and where the new code is.
 
 ## Overview
 
@@ -19,17 +19,21 @@ Windows). This file says which files are the Amiga originals, which are converte
 port/
   assets/          graphics, sound and tables of all apps, by component; generated, but in git
   web/             the HTML version: page sources
-  rust/  ios/      the Rust and iOS apps
+  core/            the C core: screens, flow, renderers, mixer, music (all platforms); core/test: host tests and tools
+  host/            shared by the host apps: built-in data (embed.py), hall of fame JSON
+  desktop/ ios/    the desktop app (C + SDL2) and the iOS app (Swift + the C bridge ios/CrackCore)
+  amiga/           the new Amiga version on the C core
   tools/convert/   amiga/ -> converted/
   tools/assets/    amiga/ + converted/ -> port/assets/
   tools/web/       port/web/ + port/assets/ -> build/web/
+  tools/compare/   pixel comparison C core vs HTML pages
   scripts/         build scripts, called by the Makefile
 build/
   web/             pages and their assets, ready to serve or publish
   macos/ linux/ windows/   desktop app (built on that system)
-  ios/             CrackCore.xcframework, simulator/ and device/ Crack.app
+  ios/             simulator/ and device/ Crack.app
   previews/        pictures made by the converters, for viewing
-  work/            temporary files: Cargo, Xcode, hashes
+  work/            temporary files: C objects (cobj), test tools (ctools), Xcode, hashes
 ```
 
 ## How the parts connect
@@ -41,12 +45,12 @@ disk/Crack.adf ─ adf_extract ─► disk/Crack ───────┐
 source/*.s ── tables, fonts, copper ──► data/ ────┤
 source/*.s ── tables, read directly ──────────────┤
 data/Gfx/Back, source/maske ──────────────────────┼─ make_*.py ─► port/assets ──┬─► web/ (copied to build/web)
-data/Stages/Stage_F, _G ──────────────────────────┤                             ├─► desktop/ (embedded, embed.py)
-data/Sound/SoundFX ──► sound/effects ─────────────┤                             └─► rust/crack-core (embedded)
-Music (disk) ─────────────────────────────────────┘                                     └─► rust/crack-ffi ─► ios/
+data/Stages/Stage_F, _G ──────────────────────────┤                             ├─► desktop/ (embedded, host/embed.py)
+data/Sound/SoundFX ──► sound/effects ─────────────┤                             ├─► ios/ (embedded, host/embed.py)
+Music (disk) ─────────────────────────────────────┘                             └─► amiga/ (packed disk blocks)
 ```
 
-`port/assets` is the only asset set the programs use. The web build copies it, the desktop app and the Rust core embed it at compile time, so
+`port/assets` is the only asset set the programs use. The web build copies it, the desktop and iOS apps embed it at compile time, so
 the order is always: regenerate the assets, then rebuild (`make build` does both).
 
 ## 1. Original files
@@ -143,7 +147,7 @@ of `Crack.adf` are in `converted/disk/Crack`. A second image, `Crack2.adf`, diff
 |---|---|---|
 | `converted/sound/effects/*.wav` (9 effects) | `amiga/data/Sound/SoundFX`, cut into samples (8 bit, 19705 Hz, `Harve` 20864 Hz) | no script kept; positions in `docs/game_analysis.md` |
 | `port/assets/intro2/sound/*.mp3` (music, HTML) | `converted/disk/Crack/Music.raw` | `make_intro2.py`, only when the music changes (`music.sha256`): `render_music.py` runs the original player in a 68000 emulator (machine68k), ffmpeg encodes. The WAVs in between go to `build/work/audio` |
-| `port/assets/intro2/sound/music.bin` (music, Rust / iOS: the C player) | `converted/disk/Crack/Music.raw` (= `amiga/data/Sound/Music`) | `make_intro2.py`, copied unchanged |
+| `port/assets/intro2/sound/music.bin` (music, desktop / iOS / web: the C player) | `converted/disk/Crack/Music.raw` (= `amiga/data/Sound/Music`) | `make_intro2.py`, copied unchanged |
 
 `NussFangen.wav` is converted but not used yet.
 
@@ -168,30 +172,19 @@ packages and ffmpeg.
 
 ## 3. New sources
 
-### Rust: the game for desktop and iOS
-| Path | Content |
-|---|---|
-| `port/rust/crack-core/src/` | the whole game, without platform code |
-| - `game.rs` | main game: the C core (`port/core/cg_game.c`, `cg_render.c`) behind a Rust interface |
-| - `intro1.rs`, `intro2.rs`, `menu.rs`, `hiscore.rs`, `coconut.rs` | the other screens: the C core's modules behind a Rust interface |
-| - `flow.rs` | order of the screens, input routing: the C core's `cg_flow.c` behind a Rust interface |
-| - `mixer.rs` | sound output (effects and music): the C core's `cg_mixer.c` behind a Rust interface |
-| `port/rust/crack-core/build.rs`, `csrc/glue.c` | compiles the C core (game, renderer, music) into the crate (`cc` crate) |
-| - `assets.rs` | embeds the files from `port/assets` |
-| `port/rust/crack-ffi/` | C interface for Swift (`src/lib.rs`, `include/crack.h`) |
-| `port/rust/*/tests/`, `port/rust/tools/` | tests; pixel comparison Rust against HTML |
-
 ### C core (`port/core`) and the new Amiga version (`port/amiga`)
 | Path | Content |
 |---|---|
-| `port/desktop/main.c`, `embed.py` | the desktop app (C + SDL2, 2026-12-05): window, picture, input, sound, hall of fame file; `embed.py` writes the data into `build/work/desktop/assets.c` |
+| `port/desktop/main.c` | the desktop app (C + SDL2, 2026-12-05): window, picture, input, sound, hall of fame file |
+| `port/host/` | shared by the host apps: `embed.py` writes the data into `build/work/cobj/assets.c` (ids in `assets_embed.h`), `hiscore_json.c` |
+| `port/ios/CrackCore/` | the iOS app's C interface (`crack.h`, `crack.c`, `module.modulemap`: Swift `import CrackCore`) |
 | `port/core/cg_game.c/.h` | the game screen logic (all platforms) |
-| `port/core/cg_flow.c/.h`, `cg_mixer.c/.h` | screen flow and sound output (desktop, iOS, later web) |
-| `port/core/cg_render.c/.h` | software renderer of the game screen (desktop, iOS, later web) |
+| `port/core/cg_flow.c/.h`, `cg_mixer.c/.h` | screen flow and sound output (desktop, iOS, web) |
+| `port/core/cg_render.c/.h` | software renderer of the game screen (desktop, iOS, web) |
 | `port/core/cg_intro1`, `cg_intro2`, `cg_menu`, `cg_hiscore`, `cg_coconut` | the other screens (logic, all platforms) and their software renderers (`*_render.c`); `cg_topaz.c` the intros' copyright lines |
 | `port/assets/<screen>/bin/<screen>.bin` | the screens' data for the C renderers (the generators, "CGFX" container) |
 | `port/core/cg_music.c/.h` | the music player (all platforms) |
-| `port/core/test/` | comparisons: 68000 vs Mac build, music against the original, benchmarks |
+| `port/core/test/` | host tests (`flow_test.c`, `ios_bridge_test.c`: `make test`), headless PNG dumps (`headless.c`), the web test's reference (`flow_trace.c`), comparisons: 68000 vs Mac build, music against the original, benchmarks; built by `port/scripts/ctool.sh` |
 | `port/amiga/` | the Amiga program (see `docs/C_CORE.md`); `music_irq.s` = the music's level 4 handler |
 | `port/assets/game/bin/gfx.bin` | the game screen's graphics for `cg_render.c` (`make_game.py`) |
 
@@ -213,27 +206,28 @@ packages and ffmpeg.
 | `docs/`, `CLAUDE.md`, `README.md` | documentation |
 
 ### Which original became which new code?
-| Amiga | HTML (`port/web`) | Rust (`crack-core/src`) |
+| Amiga | HTML (`port/web`) | C core |
 |---|---|---|
-| `intro1.S` | `intro1/index.html` | `port/core/cg_intro1.c` (Rust `intro1.rs` wraps it) |
+| `intro1.S` | `intro1/index.html` | `port/core/cg_intro1.c` |
 | `intro2.S` | `intro2/index.html` | `port/core/cg_intro2.c` |
 | `game.s`: menu | `menu/index.html` | `port/core/cg_menu.c` |
-| `game.s`: game | `game/game_demo.html` | `port/core/cg_game.c` (Rust `game.rs` wraps it) |
+| `game.s`: game | `game/game_demo.html` | `port/core/cg_game.c` |
 | `game.s`: hall of fame | `hiscore/index.html` | `port/core/cg_hiscore.c` |
 | `game.s`: coconut game (`CCNut`, `CCNInt`) | `coconut/index.html` | `port/core/cg_coconut.c` |
 | `game.s`: enemies (`DoLoch`) | `game/game_demo.html` | `port/core/cg_game.c` |
 | `constr.s` (level editor) | not ported | not ported |
 
-The HTML version was made first from the assembly source and is the reference; the Rust code follows it function by function.
+The HTML version was made first from the assembly source and is the reference; the C core follows it function by function
+(via the former Rust port, checked frame by frame at each step).
 
 ## Where do I change ...?
 | I want to change | File | Then |
 |---|---|---|
-| game behaviour | `port/web/game/game_demo.html` **and** `port/core/cg_game.c` (Amiga and Rust apps) | `make web-build`, compare (`port/rust/tools/README.md`), Amiga: `port/scripts/amiga.sh` |
+| game behaviour | `port/web/game/game_demo.html` **and** `port/core/cg_game.c` (all apps) | `make web-build`, compare (`port/tools/compare/README.md`), Amiga: `port/scripts/amiga.sh` |
 | touch control, iOS layout | `port/ios/Crack/*.swift` | `make ios-device` |
 | desktop window, keys | `port/desktop/main.c` | `make desktop` |
-| an image, sound or table | its generator or converter in `port/tools/` | `make web-build`, then rebuild Rust |
-| level data | the stage files are originals; patch them in `port/tools/assets/make_game.py` | `make web-build`, then rebuild Rust |
+| an image, sound or table | its generator or converter in `port/tools/` | `make web-build`, then rebuild the apps |
+| level data | the stage files are originals; patch them in `port/tools/assets/make_game.py` | `make web-build`, then rebuild the apps |
 
 ## Not in git
 | Path | Content |
@@ -246,4 +240,4 @@ The HTML version was made first from the assembly source and is the reference; t
 
 ## More
 Build and run: [BUILD.md](BUILD.md). Disk layout and file formats: [../README.md](../README.md),
-[game_analysis.md](game_analysis.md). Rust: [RUST_PORT.md](RUST_PORT.md). Open work: [TODO.md](TODO.md).
+[game_analysis.md](game_analysis.md). C core: [C_CORE.md](C_CORE.md); the former Rust port: [RUST_PORT.md](RUST_PORT.md). Open work: [TODO.md](TODO.md).
