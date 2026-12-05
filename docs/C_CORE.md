@@ -25,7 +25,7 @@ reference.
   program start (keeps a1/a6, clears the BSS from `__bss`, calls `main`); `link.ld` = linker script (code + data
   from $12000, BSS at $78000); `runtime.s` = `__divs` (vbcc's 32-bit division; there is no `__divu`, so no `/` or
   `%` on unsigned values), the OS calls `td_read`, `td_write`, `td_motor_off`, `forbid`, `permit`, `gfx_open`,
-  `music_call` (calls the original music player, saves d2-d7/a2-a6) and `lz_unpack` (the unpacker, 68000 asm); `test/colours.c` = boot test
+  `music_level4` (the level 4 interrupt handler of the C music player) and `lz_unpack` (the unpacker, 68000 asm); `test/colours.c` = boot test
   (colour bars, left click = green screen). `game/`: `main.c` = start and screen flow, `hw.h` / `hw.c` = registers,
   memory map, disk layout and shared helpers (blitter wait, keyboard, mouse buttons, copper, taking over the machine,
   disk access, packed loading, frame counting), `game.c` = the game screen, `menu.c` = main menu, `hiscore.c` =
@@ -184,11 +184,11 @@ René (intros 2026-12-04).
   CPU time per frame in the 68000 emulator profile: 72,000 -> 25,500 cycles on average (music about 5,000).
 - At the fade the scroller window (rows 62..81, words 9..17 = x 80..223) is restored from the picture in both
   pages; restoring only words 9..13 left the right part of the scroller, 3 px apart in the two pages, flickering.
-- Music: the original player (`amiga/data/Sound/Music`, absolute code for $20000, loaded packed and relocated to
-  $24000, see "Music player relocation"): +4 init song A,
-  +8 song B (at counter 1051), +$c tick (50 Hz from counter 466), +$14 cleanup, word +$18 master volume (faded
-  with the picture). The init hooks the level 4 vector $70; the program saves and restores it and switches the
-  audio DMA and volumes off at the end (the cleanup only disables the interrupts).
+- Music: song A (ticked 50 Hz from counter 466), song B from counter 1051, the master volume faded with the
+  picture; since 2026-12-05 the C player (`music_start(0)`, `music_song(1)`, `music_tick`, `music_volume`,
+  `music_stop`, see "Music player in C"); before, the original player's entries (+4 / +8 / +$c / +$14, volume word
+  +$18). The program saves and restores the level 4 vector $70 and switches the audio DMA and volumes off at the end
+  (the cleanup only disables the interrupts).
 
 ### Music player relocation (`port/tools/amiga/music_reloc.py`, 2026-12-04, confirmed on vAmiga)
 - The player with its songs (112 KB) is absolute code for $20000. Layout: entry branches $0..$17, variables
@@ -295,7 +295,15 @@ René (intros 2026-12-04).
   - The optimizer (`-O=191`) made the player slower (11,838 instead of 10,854 at that step).
 - Code size: twice the original's, mostly `cm_init` (736 B: the original has these values as data), the
   instrument `switch` (488 B), the unrolled modulators (+670 B) and stack arguments in the instruments.
-- Not yet used by the Amiga program (it plays `player.s`) nor by the Rust / iOS mixer.
+- On the Amiga since 2026-12-05 (confirmed on vAmiga by René: intro 2, menu, hall of fame): linked once into the
+  program (`hw.c`: `CmPlayer music_player`, `music_start(song)`, `music_song`, `music_tick` once per frame from the
+  main loop, `music_volume`, `music_stop`; `music_call` and the fixed entry offsets are gone). It reads the same music
+  file as before (`player.s` assembled for MUSIC $24000, base $24000; `disk.h` `MUSIC_LEN`); its 68000 code part
+  (about 2.7 KB) is no longer run. `cm_init` runs only when the file is loaded (`music_load`), so the player state
+  goes on from screen to screen as the original's did in its file. `compare_music.py --c-music
+  build/work/amiga/music.bin --c-base 0x24000`: identical to the original. Code + data now end at $2099C (+5.3 KB),
+  the player state is 572 bytes of BSS. Later, if wanted: a music file without the code (needs a converter for the
+  file offsets `cg_music.c` uses). Not yet in the Rust / iOS mixer.
 - Interrupts (2026-12-05): the Amiga program takes the machine over with all interrupts off and calls the tick
   from its main loop once per frame (`wait_line`, then the tick); song start, cleanup and the volume fade (master
   volume, intro 2 and hall of fame) run in the same loop, so nothing interrupts a tick half-way. The original's VBL
@@ -311,9 +319,13 @@ René (intros 2026-12-04).
     end of a running loop delivers the loop part too early and the interrupt turns itself off (the new sample then
     repeats whole). At most a rare wrong loop or click; closing it (the channel's audio interrupt off around the
     instrument change) would change the Paula write sequence.
-  - For the C player on the Amiga: a level 4 stub in assembler (saves d0/d1/a0/a1, the channel from INTREQR, calls
-    `cm_audio_irq` with a global `CmPlayer *`, `rte`), the vector at $70 set before `cm_song` (it enables the
-    interrupts). If the tick ever moves into the VBL interrupt: `cm_song` / `cm_cleanup` from the main loop need
+  - The level 4 handler `music_level4` (`runtime.s`, vector $70): saves d0/d1/a0/a1 (the registers a vbcc
+    function may change), takes the first audio request bit 7..10 of INTREQR (channel 0 first; a bit counts even
+    when its interrupt is disabled, as in the original's `audio_int_work`), calls `cm_audio_irq(&music_player,
+    channel)` (loop part into AUDxLEN / AUDxLC, INTREQ clear, INTENA off), `rte`; one channel per interrupt, a
+    further pending one enters again at once. `music_start` sets the vector before `cm_song` (which enables the
+    interrupts); `music_stop`: `cm_cleanup`, DMA and volumes off, the OS vector back. If the tick ever moves into
+    the VBL interrupt: `cm_song` / `cm_cleanup` from the main loop need
     VERTB off around them or a request flag; the master volume (one `move.w`) stays safe; a main loop waiting for
     something the interrupt changes needs `volatile` (vbcc folds such loops).
   - Desktop / iOS (callback): the mixer calls `cm_tick` and `cm_audio_irq` on its audio thread one after the other
@@ -535,8 +547,7 @@ Technical:
      (54 KB): the background loaded straight into a page and copied into the other.
    - Disk layout: the game block, stage files and pictures next to each other (fewer seeks; small gain).
    - An own MFM track loader instead of trackdisk.device (full tracks, no OS hand-over): the fastest, much work.
-2. The C music player in use: on the Amiga instead of `player.s` (needs the audio interrupt calling
-   `cm_audio_irq` and the music file loaded at any even address), in the desktop / iOS mixer through the callback.
+2. The C music player in the desktop / iOS mixer through the callback (on the Amiga since 2026-12-05).
    Options for the peak ticks if needed: `do_patterns` itself, instrument numbers (a jump table; needs a song
    format change, not wanted for now).
 3. Switching the desktop / iOS apps (and maybe the web version as WebAssembly) to the C core, with a software

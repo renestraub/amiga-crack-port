@@ -3,9 +3,10 @@
 68000 emulator (machine68k, port/tools/amiga/music_reloc.py): song A for --ticks-a ticks, song B for --ticks-b ticks
 (its patterns are all read by tick 9729), the cleanup. Every Paula register write of every call must be the same, in
 the same order (an LC value as an offset into the file). The original's audio interrupt does not run in the emulator;
-the C player's cm_audio_irq is therefore not part of the comparison.
+the C player's cm_audio_irq is therefore not part of the comparison. --c-music / --c-base: the file the C player reads
+(the original runs on --music); e.g. the Amiga's music file, player.s assembled for $24000:
 
-    .tools/venv/bin/python port/core/test/compare_music.py"""
+    .tools/venv/bin/python port/core/test/compare_music.py [--c-music build/work/amiga/music.bin --c-base 0x24000]"""
 import argparse, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -20,12 +21,12 @@ def original(d, ta, tb):
         yield [(reg, width, v) for kind, reg, width, (vk, v) in p.call(off) if kind == 'hw']
 
 
-def c_player(music, ta, tb):
+def c_player(music, ta, tb, base):
     exe = f'{ROOT}/build/work/music_trace'
     os.makedirs(os.path.dirname(exe), exist_ok=True)
     subprocess.run(['cc', '-O2', '-std=c99', '-Wall', '-Wextra', '-I', f'{ROOT}/port/core', '-o', exe,
                     f'{ROOT}/port/core/cg_music.c', f'{ROOT}/port/core/test/music_trace.c'], check=True)
-    out = subprocess.run([exe, music, str(ta), str(tb)], check=True, capture_output=True, text=True)
+    out = subprocess.run([exe, music, str(ta), str(tb), hex(base)], check=True, capture_output=True, text=True)
     if out.stderr:
         print('C player:', out.stderr.strip())
     calls = []
@@ -42,10 +43,12 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument('--music', default=f'{ROOT}/amiga/data/Sound/Music')
     a.add_argument('--ticks-a', type=int, default=899)
+    a.add_argument('--c-music', help='the file for the C player (default: --music)')
+    a.add_argument('--c-base', type=lambda x: int(x, 0), default=M.BASE, help='its base address')
     a.add_argument('--ticks-b', type=int, default=12000)
     o = a.parse_args()
     d = open(o.music, 'rb').read()
-    c = c_player(o.music, o.ticks_a, o.ticks_b)
+    c = c_player(o.c_music or o.music, o.ticks_a, o.ticks_b, o.c_base)
     n = writes = 0
     for n, x in enumerate(original(d, o.ticks_a, o.ticks_b)):
         y = c[n] if n < len(c) else None

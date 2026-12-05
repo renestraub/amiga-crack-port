@@ -439,7 +439,7 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     wait_line(HWORK);
     set_copper(hcop);
 #ifndef HITEST
-    music_start(MUSIC_SONG_B);
+    music_start(1);   /* song B */
 #endif
     oldy = REG(JOY0DAT) >> 8;
     lmb = mouse_left(); rmb = mouse_right();
@@ -448,7 +448,7 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
         cg_u16 y;
         wait_line(HWORK);
 #ifndef HITEST
-        music_call(MUSIC_TICK);
+        music_tick();
 #endif
         while ((k = read_key()) >= 0) if (!(k & 0x80)) hi_key(k);
         y = REG(JOY0DAT) >> 8;   /* vertical mouse counter: 1 count = 1 imgX (3 rows) */
@@ -470,8 +470,8 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     {   int v;   /* FadeSound: volume - 2 per frame until negative, then the cleanup */
         for (v = 0x80 - 2; v >= 0; v -= 2) {
             wait_line(HWORK);
-            *(volatile cg_u16 *)(MUSIC + 0x18) = (cg_u16)v;
-            music_call(MUSIC_TICK);
+            music_volume(v);
+            music_tick();
         }
         music_stop(); }
 #endif

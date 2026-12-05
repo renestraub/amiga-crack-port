@@ -30,7 +30,7 @@ def build():
         objs.append(o)
     for src in ['port/amiga/game/main.c', 'port/amiga/game/hw.c', 'port/amiga/game/game.c', 'port/amiga/game/menu.c',
                 'port/amiga/game/hiscore.c', 'port/amiga/game/intro1.c', 'port/amiga/game/intro2.c',
-                'port/amiga/game/coconut.c', 'port/core/cg_game.c']:
+                'port/amiga/game/coconut.c', 'port/core/cg_game.c', 'port/core/cg_music.c']:
         base = f'{W}/{os.path.basename(src)[:-2]}'
         run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-DPROFILE=1', '-DINTROTEST',
              '-Iport/core', '-Iport/amiga/game', '-Ibuild/work/amiga', src, f'-o={base}.s'])
@@ -83,7 +83,7 @@ def main():
                 mem.w8(0xBFE001, 0x00)   # left button down
             if f % o.every == 0 or name in ('done', 'fadeout') and f % 5 == 0:
                 print(f'frame {f:5d}: intro {1 if ph < 16 else 2} {name:8s} counter {c}')
-    print(f'both intros ended after {mem.r32(0x100)} frames; music volume ${mem.r16(MUSIC + 0x18):02X}, '
+    print(f'both intros ended after {mem.r32(0x100)} frames; music volume ${mem.r16(syms["_music_player"] + 12):02X} (CmPlayer.volume), '
           f'vector $70 = ${mem.r32(0x70):X}')
 
 

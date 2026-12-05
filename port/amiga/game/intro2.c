@@ -297,8 +297,8 @@ static void i2_step_main(void)
     counter++;
     if (counter == 800) { list[0] = bob4; nlist = 1; bob4_in_list = 1; }
     if (counter >= 466) {   /* the music (intro2.S: tick from Counter > 465, song B from Counter > 1050) */
-        if (counter == 1051) music_call(MUSIC_SONG_B);
-        music_call(MUSIC_TICK);
+        if (counter == 1051) music_song(1);
+        music_tick();
     }
 }
 
@@ -333,8 +333,8 @@ static void i2_step(void)
             i2_clear_row(page[0], 206 - 2 * i); i2_clear_row(page[1], 206 - 2 * i);
         }
         if (v < 0) v = 0;
-        *(volatile cg_u16 *)(MUSIC + 0x18) = (cg_u16)(v * v >> 7);   /* master volume, $80 = full */
-        if (counter >= 466) music_call(MUSIC_TICK);
+        music_volume(v * v >> 7);   /* master volume, $80 = full */
+        if (counter >= 466) music_tick();
         if (++pf >= 52) phase = DONE;
         break;
     }
@@ -436,7 +436,7 @@ void intro2_run(void)
     i2_mk_bob(&bob4, 4, 720, 0, 23);
     bob4_in_list = 0; nsnap = 0; nstone = 0; vine_on = 0;
     phase = BOOT; pf = 0; counter = 0; stone_k = 0; timer = 0; tcnt = 0; tp = 0; back = 0;
-    music_start(MUSIC_SONG_A);   /* ticked from counter 466; the init hooks the audio interrupt (level 4, $70) */
+    music_start(0);   /* song A, ticked from counter 466; sets the audio interrupt (level 4, $70) */
     i2_build_copper();
     i2_show();
     bwait();

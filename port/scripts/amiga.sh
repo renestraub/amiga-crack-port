@@ -50,12 +50,13 @@ python3 port/tools/amiga/make_adf.py --program "$W/colours.bin" --out build/amig
 # data blocks first: the C code includes the disk layout they produce (disk.h)
 "$PY" port/tools/amiga/make_gamedata.py --out-dir "$W"
 cc68 port/core/cg_game.c
+cc68 port/core/cg_music.c
 objs=()
 for f in main hw game menu hiscore intro1 intro2 coconut; do
     cc68 "port/amiga/game/$f.c"
     objs+=("$W/$f.o")
 done
-link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/runtime.o"
+link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" "$W/runtime.o"
 printf 'code + data: $12000 .. $%X (limit $24000), BSS: $78000 .. $%X (limit $7BF00)\n' $dend $bend
 (( dend <= 0x24000 )) || { echo "code + data reach the screens' memory at \$24000" >&2; exit 1; }
 (( bend <= 0x7bf00 )) || { echo "BSS beyond \$7BF00 (time measurement of the intros)" >&2; exit 1; }

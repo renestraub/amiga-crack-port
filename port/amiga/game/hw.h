@@ -14,6 +14,7 @@
 #ifndef HW_H
 #define HW_H
 #include "cg_game.h"
+#include "cg_music.h"
 
 #define REG(o) (*(volatile cg_u16 *)(0xdff000 + (o)))   /* custom chip register at byte offset o */
 #define CIAA_PRA (*(volatile cg_u8 *)0xbfe001)
@@ -111,18 +112,23 @@ int load_packed(cg_u8 *dst, long offset);   /* a packed file without table (the 
  * for the spin-up, but never switches it off by itself); disk_keep(0): the motor off (TD_MOTOR) */
 void disk_keep(int on);
 void lz_unpack(const cg_u8 *s, cg_u8 *d, const cg_u8 *end);   /* lzpack.py format */
-void music_call(long addr);              /* jsr to the music player, keeping the C registers */
-/* the music player with its songs at MUSIC (intro 2, menu, hall of fame; port/amiga/music/player.s, assembled for
- * MUSIC): music_load reads it from disk unless it is still there; a screen that uses the memory calls music_gone. music_start: an
- * init (MUSIC_SONG_A / B), then music_call(MUSIC_TICK) once per frame; music_stop: cleanup, audio off, the OS's
- * level 4 vector back. */
-#define MUSIC_SONG_A ((long)MUSIC + 4)
-#define MUSIC_SONG_B ((long)MUSIC + 8)
-#define MUSIC_TICK ((long)MUSIC + 12)
-#define MUSIC_CLEANUP ((long)MUSIC + 20)
+/* the music (intro 2, menu, hall of fame): the C player (port/core/cg_music.c, music_player) on the music file at
+ * MUSIC (port/amiga/music/player.s assembled for MUSIC; the player reads its patterns, lists, tables and samples, not
+ * its 68000 code). music_load reads it from disk unless it is still there; only then the player state starts from the
+ * file (cm_init), otherwise it goes on from the last screen, as the original player kept its state in the file. A
+ * screen that uses the memory calls music_gone. music_start(song): the level 4 vector to music_level4 (runtime.s:
+ * the audio interrupt, cm_audio_irq), then the song (0 = A, 1 = B: the original's init_a / init_b; it enables the
+ * audio interrupts); music_song(song) changes the song while playing; music_tick() once per frame, from the main loop
+ * (not from an interrupt); music_volume(v): master volume, $80 = full; music_stop: cleanup, audio off, the OS's level
+ * 4 vector back. See docs/C_CORE.md "Music player in C", Interrupts. */
+extern CmPlayer music_player;
+void music_level4(void);                 /* runtime.s: the level 4 interrupt handler (vector $70) */
 void music_load(void);
 void music_gone(void);
-void music_start(long init);
+void music_start(int song);
+void music_song(int song);
+void music_tick(void);
+void music_volume(int v);
 void music_stop(void);
 void blit_clear(cg_u8 *d, int rows, int words, int mod);   /* D := 0 */
 

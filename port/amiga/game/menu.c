@@ -131,12 +131,12 @@ int menu_run(MenuOpt *o, int *idle)
     lmb = mouse_left(); rmb = mouse_right();   /* a button still held from the last screen does not count */
     wait_line(MWORK);
     set_copper(mcop);
-    music_start(MUSIC_SONG_B);
+    music_start(1);   /* song B */
     for (;;) {
         int k, l, r;
         cg_u16 j;
         wait_line(MWORK);
-        music_call(MUSIC_TICK);
+        music_tick();
         /* input */
         while ((k = read_key()) >= 0) {
             if (k & 0x80) continue;

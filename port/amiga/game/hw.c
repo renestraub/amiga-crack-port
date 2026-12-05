@@ -214,30 +214,37 @@ int disk_write(const void *buf, long offset, long length)
 }
 
 /* ---------------------------------------------------------------- the music player (intro 2, menu, hall of fame) */
-static int music_res;        /* the player with its songs lies at MUSIC */
-static cg_u32 music_vec70;   /* the OS's level 4 vector (the player's init hooks it, its cleanup leaves its own) */
+CmPlayer music_player;        /* the C player (runtime.s music_level4 hands it the audio interrupts) */
+static int music_res;        /* the music file lies at MUSIC */
+static cg_u32 music_vec70;   /* the OS's level 4 vector, back at music_stop */
 
 void music_load(void)
 {
     if (music_res) return;
     if (load_packed(MUSIC, MUSIC_DISK)) halt(0xf00);
+    cm_init(&music_player, MUSIC, MUSIC_LEN, MUSIC_ADDR, 0, 0);   /* the file's pointers are for MUSIC_ADDR */
     music_res = 1;
 }
 
 void music_gone(void) { music_res = 0; }
 
-void music_start(long init)
+void music_start(int song)
 {
     int c;
     for (c = 0; c < 4; c++) REG(0xa8 + 16 * c) = 0;
     music_vec70 = *(volatile cg_u32 *)0x70;
-    music_call(init);   /* sets the master volume (+$18) to $80 */
+    *(volatile cg_u32 *)0x70 = (cg_u32)music_level4;   /* before the song: cm_song enables the audio interrupts */
+    cm_song(&music_player, song);   /* also the master volume $80 */
 }
+
+void music_song(int song) { cm_song(&music_player, song); }
+void music_tick(void) { cm_tick(&music_player); }
+void music_volume(int v) { music_player.volume = (cg_u16)v; }
 
 void music_stop(void)
 {
     int c;
-    music_call(MUSIC_CLEANUP);   /* audio interrupts off */
+    cm_cleanup(&music_player);   /* audio interrupts off */
     REG(DMACON) = 0x000f;  /* audio DMA off (the cleanup leaves it on) */
     for (c = 0; c < 4; c++) REG(0xa8 + 16 * c) = 0;
     *(volatile cg_u32 *)0x70 = music_vec70;
