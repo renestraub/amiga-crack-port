@@ -23,6 +23,7 @@
 #include "cg_mixer.h"
 #include "assets_embed.h"   /* the data, built in (port/host/embed.py) */
 #include "hiscore_json.h"
+#include "version.h"        /* crack_version (port/scripts/version.sh) */
 
 #define FRAME_MS 20.0   /* 50 Hz like the Amiga (PAL) */
 #define ASPECT_W 320    /* the window keeps the ratio of the full PAL screen (menu, hall of fame, coconut game); */
@@ -338,7 +339,7 @@ static void step(void)
 }
 
 static const char *HELP =
-    "crack [--start intro1|intro2|menu|game|demo|hiscore|coconut] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--cheat] [--mute] [--resethi]\n"
+    "crack [--start intro1|intro2|menu|game|demo|hiscore|coconut] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--cheat] [--mute] [--resethi] [--version]\n"
     "Intros: click (intro 1 also Esc/Space/Enter) skips.\n"
     "Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, C or click on the title coconut game, click bottom right = name entry test, right/left button on STAGE = next/previous stage, Esc quit;\n"
     "idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n"
@@ -373,7 +374,8 @@ int main(int argc, char **argv)
             start = CG_START_INTRO1;
             for (k = 0; k < 7; k++) if (!strcmp(v, starts[k])) start = k;
             i++;
-        } else if (!strcmp(a, "-h") || !strcmp(a, "--help")) { fputs(HELP, stdout); return 0; }
+        } else if (!strcmp(a, "-h") || !strcmp(a, "--help")) { printf("Crack %s\n%s", crack_version, HELP); return 0; }
+        else if (!strcmp(a, "--version")) { printf("Crack %s\n", crack_version); return 0; }
     }
     o.demo = (cg_u8)(start == CG_START_DEMO);
     if (reset_hi) {   /* back to the original hall of fame (HTML: ?resethi=1) */
@@ -397,8 +399,12 @@ int main(int argc, char **argv)
         fprintf(stderr, "SDL: %s\n", SDL_GetError());
         return 1;
     }
-    window = SDL_CreateWindow("CRACK", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 3 * ASPECT_W, 3 * ASPECT_H,
-                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+    {   /* window title: the name and the build version */
+        static char title[96];
+        snprintf(title, sizeof title, "CRACK %s", crack_version);
+        window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 3 * ASPECT_W, 3 * ASPECT_H,
+                                  SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+    }
     if (!window || !(ren = SDL_CreateRenderer(window, -1, 0))) {
         fprintf(stderr, "SDL: %s\n", SDL_GetError());
         return 1;

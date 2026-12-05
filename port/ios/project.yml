@@ -21,8 +21,11 @@ targets:
         optional: true
     preBuildScripts:
       - name: Built-in data
-        script: 'python3 "$SRCROOT/../host/embed.py" "$SRCROOT/../../build/work/ios/assets.c"'
-        basedOnDependencyAnalysis: false # embed.py rewrites the file only when port/assets changed
+        # the version file too (a build from Xcode: it takes effect from the next build, the scripts write it before)
+        script: |
+          python3 "$SRCROOT/../host/embed.py" "$SRCROOT/../../build/work/ios/assets.c"
+          "$SRCROOT/../scripts/version.sh" --xcconfig "$SRCROOT/../../build/work/ios/Version.xcconfig"
+        basedOnDependencyAnalysis: false # both rewrite their file only when it changes
     scheme: {}
     configFiles: # signing: app ID + team (Signing.xcconfig, your values in the git-ignored Local.xcconfig)
       Debug: Signing.xcconfig
@@ -30,8 +33,6 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Crack
-        MARKETING_VERSION: "0.1"
-        CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2" # iPhone, iPad
         GENERATE_INFOPLIST_FILE: YES

@@ -12,6 +12,15 @@ cbuild_obj() {
     fi
 }
 
+# the build version as $COBJ/version.c -> $COBJ/version.o (host/version.h); the file is rewritten only when the
+# version changes, so the object is rebuilt only then
+cbuild_version() {
+    mkdir -p "$COBJ"
+    local c="const char crack_version[] = \"$(scripts/version.sh)\";"
+    [[ -f $COBJ/version.c && $(cat "$COBJ/version.c") == "$c" ]] || echo "$c" >"$COBJ/version.c"
+    cbuild_obj "$COBJ/version.c" "$COBJ/version.o"
+}
+
 cbuild_core() {
     mkdir -p "$COBJ"
     python3 host/embed.py "$COBJ/assets.c"

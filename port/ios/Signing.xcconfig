@@ -5,4 +5,10 @@ PRODUCT_BUNDLE_IDENTIFIER = com.example.crack
 CODE_SIGN_STYLE = Automatic
 DEVELOPMENT_TEAM =
 
+// version and build number from git (port/scripts/version.sh --xcconfig, run by the build scripts and the
+// "Built-in data" step); the defaults stand until it was written once
+MARKETING_VERSION = 0.0.0
+CURRENT_PROJECT_VERSION = 0
+#include? "../../build/work/ios/Version.xcconfig"
+
 #include? "Local.xcconfig"

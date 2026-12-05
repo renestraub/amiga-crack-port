@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>Crack</title>
+<meta name="version" content="@CRACK_VERSION@">
+<title>Crack @CRACK_VERSION@</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; }
   canvas { display: block; width: 100vw; height: 100vh; }
@@ -19,6 +20,7 @@
 // input and plays the sound. The same code as the desktop and iOS apps (checked: port/web/app/test_wasm.py).
 // URL: ?start=intro1|intro2|menu|game|demo|hiscore|coconut, ?seed=N, ?stage=A..O, ?level=1..32, ?cheat=1
 'use strict';
+console.info('Crack @CRACK_VERSION@');   // the build version (build_web.py fills it in)
 const FILES = [...'ABCDEFGHIJKLMNO'].map(c => `game/stages/Stage_${c}.raw`).concat([
   'game/bin/Bahn.raw', 'game/bin/enemy.bin', 'game/bin/gfx.bin', 'intro1/bin/intro1.bin', 'intro2/bin/intro2.bin',
   'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin', 'coconut/bin/coconut.bin'],

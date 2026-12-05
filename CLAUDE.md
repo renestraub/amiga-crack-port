@@ -6,7 +6,7 @@ Read `docs/PROJECT_STATE.md` first (goal, folder layout, rebuild commands, conve
 
 ## Working rules
 - Faithful first: keep the original behaviour (source `amiga/source/game.s`, 1995 state with debug leftovers; the shipped ADF may differ) unless René asks otherwise. When source and René's observation disagree, follow the observation and note the open question in `docs/TODO.md`.
-- **Git: do not commit or push unless René asks.** Otherwise give a commit message draft (end it with the Co-Authored-By / Claude-Session lines of the session).
+- **Git: do not commit or push unless René asks.** Otherwise give a commit message draft (end it with the Co-Authored-By / Claude-Session lines of the session). Version tags (`vMAJOR.MINOR.PATCH`, they publish a GitHub release) only when René asks; versions come from git (`port/scripts/version.sh`, docs/BUILD.md "Versions and releases").
 - `_backup/` and `Kickstarts/` are git-ignored; never delete anything in `_backup/`.
 - Generated files are never edited by hand: `port/assets/` (change the generators `port/tools/assets/make_*.py`) and `build/` (git-ignored; HTML page sources are `port/web/<page>/*.html`, built by `port/tools/web/build_web.py`). Then rebuild.
 - René reports by screenshot or from memory; his memory of the original is not always reliable, check the source. Reply in English (René writes English; German is fine if he does).

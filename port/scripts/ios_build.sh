@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.." # port/
 [[ -x ../.tools/xcodegen/bin/xcodegen ]] || { echo "XcodeGen missing: run make setup" >&2; exit 1; }
 (cd ios && ../../.tools/xcodegen/bin/xcodegen generate --quiet)
 python3 host/embed.py ../build/work/ios/assets.c # also before the first build: Xcode plans the build with the file
+scripts/version.sh --xcconfig ../build/work/ios/Version.xcconfig # version + build number (Signing.xcconfig)
 xcodebuild -project ios/Crack.xcodeproj -scheme Crack -configuration Debug \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath ../build/work/xcode \
     CODE_SIGNING_ALLOWED=NO -quiet build

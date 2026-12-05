@@ -5,11 +5,13 @@
     coconut/coconut_standalone.html   the coconut game as one file, opens from file:// without a server
     app/index.html, app/crack.wasm   the web version on the C core (port/web/app/crack.c + port/core, WebAssembly) and
                            the data files it fetches (assets/<screen>/bin/*.bin, stages, sounds, the music file)
+    version.txt            the build version (port/scripts/version.sh); the copied pages get it for @CRACK_VERSION@
 Plain Python, no packages (the WebAssembly build: clang and wasm-ld from wasi-sdk in .tools/, see wasi_sdk()).
 Files that do not belong to the build are removed from build/web."""
 import os, json, base64, shutil, subprocess
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 SRC, ASSETS, OUT = f'{root}/port/web', f'{root}/port/assets', f'{root}/build/web'
+VERSION = subprocess.run([f'{root}/port/scripts/version.sh'], capture_output=True, text=True, check=True).stdout.strip()
 PAGES = {'intro1': 'index', 'intro2': 'index', 'menu': 'index', 'game': 'game_demo', 'hiscore': 'index', 'coconut': 'index'}   # component: page name
 made = set()
 
@@ -119,7 +121,10 @@ for d, _, files in os.walk(SRC):   # everything else in port/web is copied as it
     for f in files:
         rel = os.path.relpath(f'{d}/{f}', SRC).replace(os.sep, '/')
         if rel not in sources and not f.startswith('.') and not f.endswith(('.c', '.py', '.pyc')):   # app: crack.c, test_wasm.py
-            with open(f'{d}/{f}', 'rb') as h: put(rel, h.read())
+            with open(f'{d}/{f}', 'rb') as h: data = h.read()
+            if f.endswith('.html'): data = data.replace(b'@CRACK_VERSION@', VERSION.encode())
+            put(rel, data)
+put('version.txt', VERSION + '\n')
 for d, _, files in os.walk(OUT, topdown=False):   # left over from an earlier build
     for f in files:
         if os.path.relpath(f'{d}/{f}', OUT).replace(os.sep, '/') not in made: os.remove(f'{d}/{f}')

@@ -181,6 +181,32 @@ Bonus test row in Stage A level 1: `CRACK_TEST_BONUS=all make web-build` (back t
 The desktop and iOS apps embed the assets from `port/assets`, so rebuild them after regenerating assets
 (`make desktop`, `make ios-sim`).
 
+### Versions and releases
+All apps carry one version from git (`port/scripts/version.sh`, SemVer; René 2026-12-05). A release is a tag
+`vMAJOR.MINOR.PATCH`; the first one is `v0.1.0`.
+
+| Build | Version |
+|---|---|
+| on the tag `v0.1.0` | `0.1.0` |
+| 5 commits after it | `0.1.0+5.gabc1234` (SemVer build metadata) |
+| with uncommitted changes | `...dirty` appended |
+| before the first tag | `0.0.0+<commits>.g<hash>` |
+
+Where it shows (never on a game screen): desktop `crack --version`, `--help` and the window title; iOS
+`CFBundleShortVersionString` = the last release (`0.1.0`), `CFBundleVersion` = the commit count (rises with every
+commit, as the App Store requires), via the generated `build/work/ios/Version.xcconfig`; web: the page titles,
+`<meta name="version">`, the browser console and `build/web/version.txt`; Amiga: a `$VER: Crack <version>` string in
+the boot block of `crack.adf`; the GitHub workflow's download names.
+
+Making a release:
+```sh
+git tag -a v0.2.0 -m "Crack 0.2.0"
+git push origin v0.2.0
+```
+The GitHub workflow builds and tests the tag and publishes a GitHub release with `crack-0.2.0.adf`,
+`crack-0.2.0-web.zip` and `crack-0.2.0-macos.zip` (the desktop app is not signed: macOS asks before its first
+start, right click -> Open).
+
 ## 3. Test
 ```sh
 make test        # the C core's host tests: screens + flow (port/core/test/flow_test.c), the iOS app's C interface

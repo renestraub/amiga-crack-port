@@ -41,6 +41,7 @@ echo "device: $name ($udid)"
 [[ -x ../.tools/xcodegen/bin/xcodegen ]] || fail "XcodeGen missing: run make setup"
 (cd ios && ../../.tools/xcodegen/bin/xcodegen generate --quiet)
 python3 host/embed.py ../build/work/ios/assets.c # also before the first build: Xcode plans the build with the file
+scripts/version.sh --xcconfig ../build/work/ios/Version.xcconfig # version + build number (Signing.xcconfig)
 # -allowProvisioningUpdates: Xcode registers the device and creates the provisioning profile (Automatic signing)
 xcodebuild -project ios/Crack.xcodeproj -scheme Crack -configuration Debug \
     -destination "id=$udid" -derivedDataPath ../build/work/xcode -allowProvisioningUpdates -quiet build

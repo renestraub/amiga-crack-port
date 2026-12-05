@@ -27,7 +27,9 @@ def boot_checksum(block):
     return (~s) & 0xFFFFFFFF
 
 
-def bootblock(vasm, loadsize):
+def bootblock(vasm, loadsize, version=''):
+    """the boot code; with a version, the Amiga version string "$VER: Crack <version>" (found by the AmigaDOS
+    Version command and disk tools) in the free end of the block, behind the code"""
     src = f'{ROOT}/port/amiga/boot/boot.s'
     with tempfile.TemporaryDirectory() as t:
         out = f'{t}/boot.bin'
@@ -37,6 +39,10 @@ def bootblock(vasm, loadsize):
         code = open(out, 'rb').read()
     assert len(code) <= 1024, f'bootblock too long: {len(code)} bytes'
     block = bytearray(code.ljust(1024, b'\0'))
+    if version:
+        ver = f'$VER: Crack {version}'.encode('ascii') + b'\0'
+        assert len(code) + len(ver) <= 1024, 'no room for the version string in the bootblock'
+        block[1024 - len(ver):] = ver
     block[4:8] = b'\0\0\0\0'
     block[4:8] = struct.pack('>I', boot_checksum(block))
     return block
@@ -47,6 +53,7 @@ def main():
     a.add_argument('--program', required=True, help='raw binary, linked for $12000')
     a.add_argument('--out', required=True, help='ADF to write')
     a.add_argument('--vasm', default=f'{ROOT}/.tools/amiga/vasmm68k_mot')
+    a.add_argument('--version', default='', help='build version for the $VER string in the bootblock')
     a.add_argument('--data', help='data block for the program (it loads it itself)')
     a.add_argument('--data-offset', type=lambda v: int(v, 0), default=0x10000, help='disk byte offset of --data')
     a.add_argument('--blob', action='append', default=[], metavar='FILE@OFFSET',
@@ -57,7 +64,7 @@ def main():
     assert LOADADR + loadsize <= MEMLO + MEMSIZE, 'program larger than the reserved memory'
     assert OFFSET + loadsize <= DISK_SIZE, 'program does not fit on the disk'
     disk = bytearray(DISK_SIZE)
-    disk[0:1024] = bootblock(o.vasm, loadsize)
+    disk[0:1024] = bootblock(o.vasm, loadsize, o.version)
     disk[OFFSET:OFFSET + len(prog)] = prog
     extra = ''
     if o.data:

@@ -202,7 +202,8 @@ packages and ffmpeg.
 |---|---|
 | `port/web/` | the HTML version of the game: one page source per screen, `index.html` chains them |
 | `port/tools/convert/`, `port/tools/assets/`, `port/tools/web/` | converters, asset generators (`assetlib.py` = shared helper), web build |
-| `Makefile`, `port/scripts/` | build commands (`make help`) |
+| `Makefile`, `port/scripts/` | build commands (`make help`); `version.sh` = the build version from git (tags `vX.Y.Z`) |
+| `.github/workflows/build.yml` | GitHub workflow: build and test on macOS; a version tag publishes a GitHub release |
 | `docs/`, `CLAUDE.md`, `README.md` | documentation |
 
 ### Which original became which new code?

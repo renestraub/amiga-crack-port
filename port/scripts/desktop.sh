@@ -16,13 +16,14 @@ scripts/sdl.sh >/dev/null
 sdl=$(cd ../.tools && pwd)/sdl2-2.32.10/bin/sdl2-config
 source scripts/cbuild.sh
 cbuild_core
+cbuild_version
 out=../build/$os
 mkdir -p "$out"
 cbuild_obj desktop/main.c "$COBJ/desktop_main.o" $("$sdl" --cflags)
 # new file + rename: macOS kills a signed program whose file was overwritten in place
-cc -o "$out/crack.new" "$COBJ/desktop_main.o" "${CORE_OBJS[@]}" $("$sdl" --static-libs)
+cc -o "$out/crack.new" "$COBJ/desktop_main.o" "$COBJ/version.o" "${CORE_OBJS[@]}" $("$sdl" --static-libs)
 mv -f "$out/crack.new" "$out/crack"
-echo "build/$os/crack"
+echo "build/$os/crack $(cat "$COBJ/version.c" | sed 's/.*"\(.*\)".*/\1/')"
 if [[ "${1:-}" == --run ]]; then
     shift
     exec "$out/crack" "$@"

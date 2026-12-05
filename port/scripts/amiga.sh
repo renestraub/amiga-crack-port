@@ -74,4 +74,4 @@ fits 0x3fc80 intro2.bin 0x5e800
 fits 0x3ea00 ccn.bin 0x78000   # the game loads its block and stage again afterwards
 blobs=()
 while read -r b; do blobs+=(--blob "$b"); done < "$W/disk.txt"
-python3 port/tools/amiga/make_adf.py --program "$W/crack.bin" --out build/amiga/crack.adf "${blobs[@]}"
+python3 port/tools/amiga/make_adf.py --program "$W/crack.bin" --out build/amiga/crack.adf --version "$(port/scripts/version.sh)" "${blobs[@]}"
