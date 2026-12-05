@@ -29,10 +29,24 @@ const opt={stage:'A',player2:'joystick',coconut:true,cheat:false,hiLevel:1,idleN
 if(q.get('resethi')){ try{ localStorage.removeItem('crack.hiscore.v1'); }catch(e){} }   // ?resethi=1: back to the original hall of fame        // menu choices, handed back to the menu
 let cur=null, lastScore=0;
 
+// menu and hall of fame music as in the C flow (cg_flow.c): the shipped disk plays intro 2's song B there (the 1995
+// source has it commented out). The menu starts it from the beginning and stops it at once when it ends; the hall of
+// fame starts it again and fades it out when it closes (FadeSound: volume - 2 per frame from $7E, then the menu).
+const songB=new Audio('assets/intro2/sound/music_songB.mp3'); songB.preload='auto'; songB.loop=true;
+let fadeTimer=0;
+function musicPlay(){ clearInterval(fadeTimer); songB.volume=1; songB.currentTime=0; songB.play().catch(()=>{}); }
+function musicStop(){ clearInterval(fadeTimer); songB.pause(); }
+function musicFade(then){   // 63 frames of 20 ms; the volume as in intro 2's fade ((v/128)^2)
+  clearInterval(fadeTimer); let v=126;
+  fadeTimer=setInterval(()=>{ if(v>=0){ songB.volume=(v/128)*(v/128); v-=2; } else { musicStop(); then(); } },20);
+}
+
 // loading pause between the screens (the Amiga loaded each part from the slow floppy): black screen for LOADMS
 let LOADMS=+(q.get('load')||800), goTimer=0;
 function go(name,params,nodelay){
   const first=(cur===null);
+  if(cur==='menu') musicStop();                       // the menu ends: its music stops at once
+  if(name==='menu'||name==='hiscore') musicPlay();    // both start song B from its beginning
   cur=name; const p=new URLSearchParams(params||{});
   p.set('_',Date.now());   // cache-buster: always load the current build of a page
   clearTimeout(goTimer);
@@ -65,8 +79,8 @@ window.addEventListener('message',e=>{
   else if(m.coconut==='done' && cur==='coconut') say('Coconut game over<br>'+(m.nuts|0)+' coconut'+(m.nuts===1?'':'s')+' caught<br><small>(in the game this adds '+((m.nuts|0)*125*10)+' points)</small>',menu);
   else if(m.coconut==='quit' && cur==='coconut') menu();
   else if(m.hiscore==='cheat') opt.cheat=true;                                      // name AMIGA 88 -> Cheat=1
-  else if(m.hiscore==='noentry' && cur==='hiscore') menu();
-  else if(m.hiscore==='closed' && cur==='hiscore') menu();
+  else if(m.hiscore==='noentry' && cur==='hiscore') { musicStop(); menu(); }
+  else if(m.hiscore==='closed' && cur==='hiscore') musicFade(menu);
 });
 
 document.getElementById('start').onclick=function(){ this.style.display='none'; go(q.get('start')||'intro1',q.get('start')==='intro2'?{flow:1,autostart:1}:{flow:1}); };

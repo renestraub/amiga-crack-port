@@ -690,8 +690,8 @@ Technical:
      (54 KB): the background loaded straight into a page and copied into the other.
    - Disk layout: the game block, stage files and pictures next to each other (fewer seeks; small gain).
    - An own MFM track loader instead of trackdisk.device (full tracks, no OS hand-over): the fastest, much work.
-2. The C music player: on the Amiga and in the desktop / iOS mixer since 2026-12-05; HTML still plays MP3s (the
-   player as WebAssembly would make it the same everywhere).
+2. The C music player: on the Amiga and in the desktop / iOS / web app mixer since 2026-12-05; the HTML pages play
+   MP3s rendered from it (intro 2 songs A / B; song B also in the menu and the hall of fame, `port/web/index.html`).
    Options for the peak ticks if needed: `do_patterns` itself, instrument numbers (a jump table; needs a song
    format change, not wanted for now).
 3. Done for the game screen (2026-12-05, see "Software renderer"); next: the other screens in portable C (step 2),

@@ -96,7 +96,7 @@ function soundLevelEnd(){
     const s=actx.createBufferSource(); s.buffer=sbuf.Harve; const g=actx.createGain(); g.gain.value=0.5; const pn=actx.createStereoPanner(); pn.pan.value=PANCH[chan]*PANK;
     s.connect(g); g.connect(pn); pn.connect(actx.destination); s.start(0,off/sbuf.Harve.sampleRate); chanSrc[chan]=s; });
 }
-const soundBonus=()=>sfx('Harve',35,2), soundBrick=()=>sfx('BallStein',4,0), soundHold=()=>sfx('BallHolz',2,1), soundPaddle=()=>sfx('BallStock',4,0), soundExplosion=()=>{ sfx('StockZerfall',16,0); sfx('StockZerfall',16,1); };
+const soundBonus=()=>sfx('Harve',35,2,180/170), soundBrick=()=>sfx('BallStein',4,0), soundHold=()=>sfx('BallHolz',2,1), soundPaddle=()=>sfx('BallStock',4,0), soundExplosion=()=>{ sfx('StockZerfall',16,0); sfx('StockZerfall',16,1); };
 ['mousedown','keydown'].forEach(n=>document.addEventListener(n,()=>{ if(actx&&actx.state==='suspended') actx.resume(); }));
 // ---- demo mode (game.s: Demo=1, Auto=1): started from the menu after MenuCnt ran out (?demo=1&level=HiStufe). Lives=0 (one ball), the paddle follows the ball sprite (MouseHandler: MousX = 2*x-162),
 // the ball is launched after DemoRnd (0..63) frames, no extra lives, no hall of fame; a mouse button / ESC ends it (Exit). The power tower is drained by the main loop: PowerSoll +1 every 10th frame.
@@ -236,7 +236,7 @@ let held=0;   // 1 while the ball waits on the paddle because of bonus 12 (hold)
 let auto=0;   // bonus 13: the paddle follows the ball (Auto of MouseHandler) until a mouse button is pressed
 let laser=0, shotV=0, shotE=0, shotH=0;   // laser bonus (9): DoLaser / MoveShoot, hardware sprite 6 'shoot1' (5 rows, 16 px, colour 3 = register 31)
 function clearBonus(){ twoschl=false; if(revers){ revers=false; if(mode==='abs'&&typeof setRaw==='function') setRaw(gx-32-PW[4]/2); } twoball=false; smash=0; hold=0; ext=-1; level=0; laser=0; auto=0; }   // ClearBonus (the paddle goes back to its regular size, extend=-1)
-function cfall(){ fh=0; fall=false; score+=10; soundBonus(); }       // cfall: sprite off, Score +10, SoundOn7
+function cfall(){ fh=0; fall=false; score+=10; soundBonus(); }       // cfall: sprite off, Score +10, SoundOn7 (Harve, period 170, 35 frames)
 function catchBonus(){
   powerSoll>>=1;                                                    // treffer2: halve PowerSoll
   if(bonusType===11){ if(twoschl){ bonusMsg='bonus 11: no effect while the second paddle is active (the bonus keeps falling)'; return; } clearBonus(); if(size>0) ext=1; bonusMsg='bonus 11 caught: enlarge paddle'; cfall(); }   // not TwoPlayer/Battle/twoschl: ClearBonus, extend=+1 unless schl=0 (then it stays -1 = back to size 4)
