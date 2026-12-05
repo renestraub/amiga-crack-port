@@ -33,7 +33,7 @@ node_modules/
 test-results/
 playwright-report/
 
-# iOS build output (port/scripts/ios_lib.sh) and the generated Xcode project (xcodegen, from port/ios/project.yml)
+# build output (make build) and the generated Xcode project (xcodegen, from port/ios/project.yml)
 /build/
 port/ios/*.xcodeproj/
 port/ios/Local.xcconfig

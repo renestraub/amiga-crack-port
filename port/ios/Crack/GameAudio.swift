@@ -1,4 +1,4 @@
-// Sound output: an AVAudioEngine source node that pulls stereo samples from the Rust mixer (crack_audio_render,
+// Sound output: an AVAudioEngine source node that pulls stereo samples from the C core's mixer (crack_audio_render,
 // the same mixer as the desktop app: Paula-like effects + intro 2 music). crack_step feeds the mixer.
 import AVFoundation
 import CrackCore

@@ -1,7 +1,7 @@
-// The game view: runs the Rust screen flow at 50 Hz (like the Amiga, PAL) on the display link, shows its picture
+// The game view: runs the C core's screen flow at 50 Hz (like the Amiga, PAL) on the display link, shows its picture
 // letterboxed with sharp pixels, and passes touch (and a hardware keyboard, e.g. the Mac keyboard in the simulator)
 // to it; plays the sound (GameAudio) and shows on-screen Esc and pause buttons where they apply. Same job as
-// rust/crack-app/src/main.rs on the desktop.
+// port/desktop/main.c on the desktop.
 import CrackCore
 import UIKit
 
@@ -123,13 +123,14 @@ final class GameView: UIView {
         }
         if behind > 0.1 { behind = 0 } // too far behind (app was in the background): skip
         if n > 0 {
-            let screen = inGame ? crack_screen(flow) : nil
+            // the page that adds the coconut game's bonus is on the game screen but has no play field: centred, no pad
+            var screen = inGame ? crack_screen(flow) : nil
+            if screen == UInt32(CRACK_SCREEN_GAME) && !crack_play_field(flow) { screen = nil }
             if screen != gameLayout { // entering / leaving the game or the coconut game: other picture position
                 gameLayout = screen
                 coconutPad.reset()
                 coconutPad.isHidden = screen != UInt32(CRACK_SCREEN_COCONUT)
                 padSteps = 0
-                launched = false
                 setNeedsLayout()
                 layoutIfNeeded()
             }
@@ -199,12 +200,12 @@ final class GameView: UIView {
         CATransaction.commit()
     }
 
-    // The pad is clearly visible until the game is under way (first tap, or the ball's automatic launch) and while the
-    // game is paused, then it fades to a faint frame.
-    private var padSteps = 0 // 50 Hz steps since the game screen appeared
-    private var launched = false // the player has tapped in this game
+    // The pad is clearly visible while the ball is not in play (it waits on the paddle at the start, after a lost life
+    // and at the next level; also during the explosion and the level change: crack_ball_in_play) and while the game
+    // is paused; in play it fades to a faint frame. The coconut game's buttons: bright until first used.
+    private var padSteps = 0 // 50 Hz steps since the coconut game appeared
     private var padStrong = true
-    private static let autoLaunch = 251 // steps after which the waiting ball starts by itself (game.s WaitBall)
+    private static let autoLaunch = 251 // coconut game: steps after which its buttons fade (like the ball's WaitBall)
 
     private func updatePad(steps: Int) {
         let paused = crack_paused(flow)
@@ -213,8 +214,7 @@ final class GameView: UIView {
             coconutPad.setStrong(paused || (!coconutPad.used && padSteps < Self.autoLaunch))
         }
         guard padRect != nil else { return }
-        if !paused && padSteps < Self.autoLaunch { padSteps += steps }
-        let strong = paused || (!launched && padSteps < Self.autoLaunch)
+        let strong = paused || !crack_ball_in_play(flow)
         if strong != padStrong { stylePad(strong: strong, animated: true) }
     }
 
@@ -420,7 +420,6 @@ final class GameView: UIView {
                 return
             }
             if nameEntry && !nameField.isFirstResponder { nameField.becomeFirstResponder() } // bring the keyboard back
-            if inGame && !crack_paused(flow) { launched = true }
             crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true)
             crack_button(flow, UInt32(CRACK_BUTTON_LEFT), false)
         }
@@ -496,7 +495,7 @@ final class GameView: UIView {
     private func keys(_ presses: Set<UIPress>, down: Bool) -> Bool {
         var used = false
         for p in presses {
-            if let k = p.key, let code = Self.code(k) {
+            if let k = p.key, !k.modifierFlags.contains(.command), let code = Self.code(k) { // Cmd+key: left to the system
                 crack_key(flow, code, down, false)
                 used = true
             }
@@ -636,21 +635,36 @@ private final class NameField: UITextField, UITextFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    override func insertText(_ text: String) {
-        for u in text.unicodeScalars {
-            if u.value >= 0x20 { onText?(u.value) }
+    // A hardware keyboard: its letter presses pass this field on to GameView, which sends them to the core as keys.
+    // Backspace and Return would go to the text system, which drops them on the empty field; key commands come
+    // first, so both go to the core as keys too. (The soft keyboard does not use key commands: its keys arrive in
+    // deleteBackward / textFieldShouldReturn below.)
+    override var keyCommands: [UIKeyCommand]? {
+        [UIKeyCommand(input: UIKeyCommand.inputDelete, modifierFlags: [], action: #selector(hardBackspace)),
+         UIKeyCommand(input: "\r", modifierFlags: [], action: #selector(hardReturn))].map {
+            $0.wantsPriorityOverSystemBehavior = true
+            return $0
         }
-        // the field itself stays empty
     }
 
+    @objc private func hardBackspace() { onText?(UInt32(CRACK_KEY_BACKSPACE)) }
+    @objc private func hardReturn() { onText?(UInt32(CRACK_KEY_ENTER)) }
+
+    override func insertText(_ text: String) { send(text) }
+
     override func deleteBackward() { onText?(UInt32(CRACK_KEY_BACKSPACE)) }
+
+    private func send(_ text: String) {
+        for u in text.unicodeScalars {
+            if u == "\n" || u == "\r" { onText?(UInt32(CRACK_KEY_ENTER)) }
+            else if u.value >= 0x20 { onText?(u.value) }
+        }
+    }
 
     // The iOS keyboard types through the text field's own editor, which does not call insertText above (that only
     // catches direct calls); the typed characters arrive here. The field itself stays empty.
     func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
-        for u in string.unicodeScalars {
-            if u.value >= 0x20 { onText?(u.value) }
-        }
+        if string.isEmpty && range.length > 0 { onText?(UInt32(CRACK_KEY_BACKSPACE)) } else { send(string) }
         return false
     }
 

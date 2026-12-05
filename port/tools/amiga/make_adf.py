@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Build a bootable Amiga disk image (ADF, 880 KB) for the new Amiga version (port/amiga).
+
+Like the original Crack disk (amiga/source/boot_block.S): no file system, the bootblock loads the program
+from fixed blocks into reserved memory (AllocAbs) and jumps to it.
+
+    make_adf.py --program build/work/amiga/colours.bin --out build/amiga/colours.adf
+
+The program is a raw binary linked for LOADADR (vlink -brawbin1 -Ttext 0x12000). Plain Python; needs vasm
+(.tools/amiga/vasmm68k_mot or --vasm)."""
+import argparse, os, struct, subprocess, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+DISK_SIZE = 80 * 2 * 11 * 512            # DD floppy: 80 cylinders, 2 heads, 11 sectors of 512 bytes
+MEMLO, MEMSIZE = 0x11000, 0x6B000        # reserved like the original: $11000 .. $7C000 (512 KB chip RAM)
+LOADADR = 0x12000                        # the original game code also starts at $12000
+OFFSET = 2 * 512                         # program from block 2, right after the bootblock
+
+
+def boot_checksum(block):
+    """Bootblock checksum: sum of the 256 longs with end-around carry, stored inverted at offset 4."""
+    s = 0
+    for (v,) in struct.iter_unpack('>I', bytes(block)):
+        s += v
+        if s > 0xFFFFFFFF:
+            s = (s & 0xFFFFFFFF) + 1
+    return (~s) & 0xFFFFFFFF
+
+
+def bootblock(vasm, loadsize):
+    src = f'{ROOT}/port/amiga/boot/boot.s'
+    with tempfile.TemporaryDirectory() as t:
+        out = f'{t}/boot.bin'
+        defs = {'LOADADR': LOADADR, 'LOADSIZE': loadsize, 'OFFSET': OFFSET, 'MEMLO': MEMLO, 'MEMSIZE': MEMSIZE}
+        cmd = [vasm, '-quiet', '-m68000', '-Fbin', '-o', out, src] + [f'-D{k}={v}' for k, v in defs.items()]
+        subprocess.run(cmd, check=True)
+        code = open(out, 'rb').read()
+    assert len(code) <= 1024, f'bootblock too long: {len(code)} bytes'
+    block = bytearray(code.ljust(1024, b'\0'))
+    block[4:8] = b'\0\0\0\0'
+    block[4:8] = struct.pack('>I', boot_checksum(block))
+    return block
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    a.add_argument('--program', required=True, help='raw binary, linked for $12000')
+    a.add_argument('--out', required=True, help='ADF to write')
+    a.add_argument('--vasm', default=f'{ROOT}/.tools/amiga/vasmm68k_mot')
+    a.add_argument('--data', help='data block for the program (it loads it itself)')
+    a.add_argument('--data-offset', type=lambda v: int(v, 0), default=0x10000, help='disk byte offset of --data')
+    a.add_argument('--blob', action='append', default=[], metavar='FILE@OFFSET',
+                   help='more data at a disk byte offset (multiple of 512), e.g. build/work/amiga/menu.bin@0x70000')
+    o = a.parse_args()
+    prog = open(o.program, 'rb').read()
+    loadsize = (len(prog) + 511) // 512 * 512
+    assert LOADADR + loadsize <= MEMLO + MEMSIZE, 'program larger than the reserved memory'
+    assert OFFSET + loadsize <= DISK_SIZE, 'program does not fit on the disk'
+    disk = bytearray(DISK_SIZE)
+    disk[0:1024] = bootblock(o.vasm, loadsize)
+    disk[OFFSET:OFFSET + len(prog)] = prog
+    extra = ''
+    if o.data:
+        data = open(o.data, 'rb').read()
+        assert OFFSET + loadsize <= o.data_offset, 'program overlaps the data block'
+        assert o.data_offset + len(data) <= DISK_SIZE, 'data block does not fit on the disk'
+        disk[o.data_offset:o.data_offset + len(data)] = data
+        extra = f', data {len(data)} bytes at disk offset ${o.data_offset:X}'
+    used = [(0, OFFSET + loadsize, 'program')]
+    if o.data:
+        used.append((o.data_offset, o.data_offset + len(data), o.data))
+    for b in o.blob:
+        fn, off = b.rsplit('@', 1)
+        off = int(off, 0)
+        d = open(fn, 'rb').read()
+        assert off % 512 == 0 and off + len(d) <= DISK_SIZE, f'{fn}: offset ${off:X} not usable'
+        for lo, hi, nm in used:
+            assert off + len(d) <= lo or off >= hi, f'{fn} overlaps {nm}'
+        used.append((off, off + len(d), fn))
+        disk[off:off + len(d)] = d
+        extra += f', {os.path.basename(fn)} {len(d)} bytes at ${off:X}'
+    os.makedirs(os.path.dirname(os.path.abspath(o.out)), exist_ok=True)
+    with open(o.out, 'wb') as f:
+        f.write(disk)
+    print(f'{o.out}: program {len(prog)} bytes ({loadsize // 512} blocks from block {OFFSET // 512}), load address ${LOADADR:X}{extra}')
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,109 @@
+/* The screen flow of the desktop, iOS and web versions (not the Amiga, port/amiga/game/main.c): port of the former
+ * Rust flow.rs. Like web/index.html: intro 1 -> intro 2 -> menu -> game -> hall of fame (only when the score makes the
+ * list, DoHiScore; name entry) -> menu, with a black loading pause of 40 frames between the screens; an idle menu
+ * shows the demo and the hall of fame in turns; every 3rd level change the coconut game (the game waits).
+ *
+ * The front end calls cg_flow_step 50 times per second and cg_flow_frame for the picture (w x h pixels 0x00RRGGBB,
+ * xdiv = pixels per lores pixel horizontally), shown at the layout (scale and offset of a lores pixel in the viewport,
+ * letterboxed); it reports the viewport size and the input in viewport coordinates; it plays the sound requests
+ * (cg_flow_take_sounds, for cg_mixer_play) and the music requests (cg_flow_take_music), stores the hall of fame list
+ * (cg_flow_take_saved) and passes it back to cg_flow_init; it shows the system pointer when cg_flow_cursor_visible
+ * and ends when cg_flow_quit_requested.
+ * Floating point: the layout and the pointer coordinates are doubles (host only); compile with -ffp-contract=off. */
+#ifndef CG_FLOW_H
+#define CG_FLOW_H
+#include "cg_game.h"
+#include "cg_render.h"
+#include "cg_intro1_render.h"
+#include "cg_intro2_render.h"
+#include "cg_menu_render.h"
+#include "cg_hiscore_render.h"
+#include "cg_coconut_render.h"
+
+#define CG_LOAD_FRAMES 40     /* the black pause between the screens (web/index.html: LOADMS = 800 ms) */
+#define CG_DRAG_MARGIN 16.0   /* lores pixels around the hall of fame list in which a touch drag still scrolls it */
+
+enum { CG_START_INTRO1, CG_START_INTRO2, CG_START_MENU, CG_START_GAME, CG_START_DEMO, CG_START_HISCORE, CG_START_COCONUT };
+enum { CG_FS_INTRO1, CG_FS_INTRO2, CG_FS_MENU, CG_FS_GAME, CG_FS_DEMO, CG_FS_HISCORE, CG_FS_LOADING, CG_FS_COCONUT };
+enum { CG_PB_LEFT, CG_PB_MIDDLE, CG_PB_RIGHT };
+enum { CG_FK_ESCAPE, CG_FK_ENTER, CG_FK_SPACE, CG_FK_BACKSPACE, CG_FK_UP, CG_FK_DOWN, CG_FK_LEFT, CG_FK_RIGHT,
+       CG_FK_PAGEUP, CG_FK_PAGEDOWN, CG_FK_HOME, CG_FK_END, CG_FK_CHAR };
+enum { CG_FM_PLAY, CG_FM_VOLUME, CG_FM_STOP };   /* music requests */
+
+#define CG_FLOW_MAXSND 256   /* the requests until the front end takes them (a fade sends one per frame) */
+#define CG_FLOW_MAXMUS 256
+
+typedef struct { int ev, song; float vol; } CgFlowMusic;
+
+/* the data, all from port/assets (pointers stay valid as long as the flow) */
+typedef struct {
+    const cg_u8 *stages[15], *bahn, *enemy;   /* the game (game/stages, game/bin) */
+    const cg_u8 *gfx; cg_u32 gfx_len;          /* game/bin/gfx.bin */
+    const cg_u8 *intro1, *intro2, *menu, *hiscore, *coconut;   /* <screen>/bin/<screen>.bin */
+} CgFlowData;
+
+typedef struct {
+    /* data */
+    CgFlowData d;
+    CgAssets ga;                    /* for the game: its stages, paths, enemies and the list's scores */
+    cg_s32 hi_scores[100];
+    CgHiEntry default_list[100];    /* the hall of fame default (hiscore.bin) */
+    /* the screens */
+    int screen, load_n, next, next_mode;
+    cg_s32 next_score;
+    CgIntro1 i1; CgIntro1Render i1r;
+    CgIntro2 i2; CgIntro2Render i2r;
+    CgMenu menu;
+    CgGame game; CgRender gr; int parked;   /* parked: the game waits for the coconut game */
+    CgHiscore hi; CgHiscoreRender hir; double hi_acc;
+    CgCoconut ccn; CgCoconutRender ccr;
+    /* the flow */
+    cg_u32 ccn_count;
+    CgOptions opt;
+    CgMenuOpt menu_opt;
+    CgHiEntry stored[100]; int has_stored;   /* the hall of fame (none: the default list) */
+    cg_s32 hi_level;                         /* HiStufe: the best level reached (the demo starts there) */
+    int fb_w, fb_h, fb_xdiv;
+    double vw, vh, ls, lx, ly;               /* viewport; layout: scale, offset x, y */
+    int has_cursor; double cx, cy;           /* the last pointer position (viewport) */
+    CgSound snd[CG_FLOW_MAXSND]; int nsnd;
+    CgFlowMusic mus[CG_FLOW_MAXMUS]; int nmus;
+    int hi_fade_on, hi_fade;                 /* FadeSound after the hall of fame: the master volume going down */
+    int saved; CgHiEntry saved_list[100];
+    int quit, drag_ok;
+    cg_u32 fb[712 * 284];                    /* the largest picture (intro 1) */
+} CgFlow;
+
+/* opt: game options (stage, level, pic, seed, cheat, lgame); stored: the saved list (100 entries) or 0; returns 0 when
+ * the data is not readable */
+int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start, const CgHiEntry *stored);
+void cg_flow_step(CgFlow *f);
+const cg_u32 *cg_flow_frame(CgFlow *f, int *w, int *h, int *xdiv);
+void cg_flow_set_viewport(CgFlow *f, double w, double h);
+void cg_flow_layout(const CgFlow *f, double *scale, double *ox, double *oy);
+/* input, viewport coordinates */
+void cg_flow_pointer(CgFlow *f, double x, double y);
+void cg_flow_pointer_move(CgFlow *f, double dx);   /* relative, horizontal: the paddle (touch) */
+void cg_flow_button(CgFlow *f, int button, int down);
+void cg_flow_wheel(CgFlow *f, double dy);           /* browser deltaY pixels: scrolls the hall of fame */
+void cg_flow_drag_begin(CgFlow *f, double x, double y);
+void cg_flow_drag(CgFlow *f, double dy);            /* touch drag: the hall of fame list follows */
+void cg_flow_mouse_motion(CgFlow *f, double dx, double dy);   /* raw mouse movement */
+void cg_flow_key(CgFlow *f, int key, int ch, int down, int repeat);   /* ch: the character of CG_FK_CHAR (Unicode) */
+void cg_flow_set_menu_stage(CgFlow *f, int letter);
+/* outputs */
+int cg_flow_take_sounds(CgFlow *f, CgSound *out, int max);
+int cg_flow_take_music(CgFlow *f, CgFlowMusic *out, int max);
+const CgHiEntry *cg_flow_take_saved(CgFlow *f);     /* the list after a name entry (once), else 0 */
+int cg_flow_screen(const CgFlow *f);                /* CG_FS_* */
+int cg_flow_quit_requested(const CgFlow *f);
+int cg_flow_cursor_visible(const CgFlow *f);
+int cg_flow_esc_enabled(const CgFlow *f);
+int cg_flow_name_entry(const CgFlow *f);
+int cg_flow_game_paused(const CgFlow *f);
+int cg_flow_play_field(const CgFlow *f);
+int cg_flow_ball_in_play(const CgFlow *f);
+int cg_flow_hi_level(const CgFlow *f);
+int cg_flow_hiscore_list_pos(const CgFlow *f);      /* -1 on other screens */
+
+#endif

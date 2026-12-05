@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+"""Data of the new Amiga version (port/amiga/game) from port/assets, as blocks in Amiga format: one per screen.
+
+Each block is loaded from disk in one go (hw.c load_block). It starts with a table of big-endian (offset, length)
+pairs (offsets from the start of the block; entry order = enums in port/amiga/game/gamedata.h), then the entries,
+each aligned to 4 bytes. Bitplane data: 40 bytes per row (320 px) or 26 bytes (the 208 px pictures), plane after plane.
+
+    make_gamedata.py --out-dir build/work/amiga
+writes game.bin (game screen), menu.bin (main menu), hisc.bin (hall of fame), intro1.bin, intro2.bin, ccn.bin
+(coconut game), hilist.bin (the
+default hall of fame list, 128 x 12 bytes like the original Hiscore file: 8 name characters, score / 10 as a 32-bit
+word), each block also LZ-packed as *.pk (lzpack.py; music.pk = the original music player with its songs, Music.raw,
+assembled from port/amiga/music/player.s for MUSIC_ADDR), stage0..N.pk (the different stage files, packed; the game loads the chosen one), pic0..7.pk
+(the background pictures, read at a level start), the disk
+layout disk.h (disk offsets for the C code) and disk.txt (FILE@OFFSET for make_adf.py).
+"""
+import argparse, json, os, re, struct, subprocess, sys
+import numpy as np
+from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+A = f'{ROOT}/port/assets/game'
+# entry order: keep in step with port/amiga/game/gamedata.h
+GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'sound', 'bahn',
+        'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'drop', 'hole']
+INTRO1 = ['page', 'herby', 'logo', 'text', 'tables']
+INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim']
+CCN = ['bg', 'herby', 'worm', 'nut', 'digits', 'pal', 'hupf', 'anim', 'move']
+MENU = ['pic', 'pal', 'copper', 'font']
+HISC = ['pic', 'init', 'events', 'mask', 'font', 'bobs', 'anim']
+MENU_LABELS = ['much', 'much1', 'much2', 'much3', 'much4', 'much5', 'stagecol', 'mouse', 'Joystick', 'CCNon', 'CCNoff',
+               'rightcol']
+
+
+def planes(idx, n):
+    """index image (h, w), w a multiple of 8 -> n bitplanes, plane after plane"""
+    h, w = idx.shape
+    return b''.join(np.packbits(((idx >> p) & 1).astype(np.uint8), axis=1).tobytes() for p in range(n))
+
+
+def words(vals):
+    return b''.join(struct.pack('>H', v & 0xFFFF) for v in vals)
+
+
+def cell_planes(pix, w, h, n):
+    """a small index block (list, row-major, w a multiple of 16) -> n planes of h rows of w/16 words"""
+    return planes(np.array(pix, dtype=np.uint8).reshape(h, w), n)
+
+
+def block(e, names):
+    """table of (offset, length) pairs, then the entries (each padded to 4 bytes)"""
+    head = 8 * len(names)
+    out, table, off = b'', b'', head
+    for nme in names:
+        d = e[nme] + b'\0' * (-len(e[nme]) % 4)
+        table += struct.pack('>II', off, len(e[nme]))
+        out += d
+        off += len(d)
+    return table + out
+
+
+# the original sample file (SoundFX, loaded to BallStein in game.s): samples in the order of the ds.b there; the game
+# needs all but NussFangen (the last 1590 bytes, coconut game)
+SOUNDFX = ['BallStein', 4764, 'BallHolz', 2332, 'BallStock', 5024, 'StockZerfall', 7852, 'Schuss', 7984,
+           'SpritePlopp', 8434, 'ScoreSound', 2626, 'Harve', 26978, 'NussFangen', 1590]
+
+
+def pic_files():
+    """the 8 background pictures (5 planes x 26 x 194): separate packed files on the disk, the game reads the current
+    one at a level start (as LoadBackPic in game.s)"""
+    a = np.array(Image.open(f'{A}/img/BackPic1-8_index.png'))
+    return [planes(a[194 * k:194 * (k + 1)], 5) for k in range(8)]
+
+
+def stage_files():
+    """the different stage files (H..O are copies of one template) and the map stage A..O -> file"""
+    uniq, smap = [], []
+    for L in 'ABCDEFGHIJKLMNO':
+        d = open(f'{A}/stages/Stage_{L}.raw', 'rb').read()
+        if d not in uniq:
+            uniq.append(d)
+        smap.append(uniq.index(d))
+    return uniq, smap
+
+
+def game_block():
+    fd = json.load(open(f'{A}/data/frame_data.json'))
+    e = {}
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from lzpack import pack, unpack
+    # the frame (5 x 8000, no shadow pixels), packed: unpacked into the screen at a level start
+    fr = planes(np.array(Image.open(f'{A}/img/frame_index.png')), 5)
+    e['frame'] = pack(fr)
+    assert unpack(e['frame'], len(fr))[0] == fr
+    e['pic_pal'] = b''.join(words(p) for p in json.load(open(f'{A}/data/backpic_palettes.json')))  # 8 x 32 colours
+    e['init'] = words(fd['init'])
+    # copper events of the game screen (Rust render): line (0 = first display line), register, kind, value
+    # kind 0 = fixed value, 1 = colour cycle 1 entry (value = index), 2 = cycle 2 entry, 3 = power tower band (value = k)
+    ev, n = [], 1
+    for x in fd['events']:
+        if x['tag']:
+            ev.append((x['line'], x['reg'], 1 if x['tag'][0] == 'c1' else 2, x['tag'][1]))
+        elif x['reg'] == 5:
+            ev.append((x['line'], x['reg'], 3, n)); n += 1
+        else:
+            ev.append((x['line'], x['reg'], 0, x['val']))
+    e['events'] = words([len(ev)]) + b''.join(words(t) for t in ev)
+    mem1 = fd['list1'] + fd['list2']
+    e['cycle'] = words([len(mem1), fd['end1'], len(fd['list2']), fd['end2']]) + words(mem1) + words(fd['list2'])
+    e['tiles'] = b''.join(cell_planes(t, 16, 8, 5) for t in fd['tiles'])                         # 10 x 80 bytes
+    fl = json.load(open(f'{A}/data/flash.json'))
+    e['flash'] = b''.join(cell_planes(t, 16, 8, 5) for t in fl['a'] + fl['b'])                    # 7 + 7 x 80 bytes
+    pd = json.load(open(f'{A}/data/paddle.json'))
+    e['paddle'] = b''.join(cell_planes(pd['col'][s], 48, 8, 5) + cell_planes(pd['mask'][s], 48, 8, 1) +
+                           cell_planes(pd['shadow'][s], 48, 8, 1) for s in range(6))               # 6 x (240 + 48 + 48)
+    e['font'] = open(f'{ROOT}/port/assets/common/bin/font.bin', 'rb').read()
+    # the samples (SoundFX without NussFangen); the stages are separate files on the disk, stage_map: stage A..O ->
+    # stage file
+    sfx = open(f'{ROOT}/amiga/data/Sound/SoundFX', 'rb').read()
+    n = sum(SOUNDFX[1::2]) - SOUNDFX[-1]
+    assert len(sfx) >= n and n % 2 == 0
+    e['sound'] = sfx[:n]
+    e['stage_map'] = bytes(stage_files()[1])
+    e['bahn'] = open(f'{A}/bin/Bahn.raw', 'rb').read()
+    e['enemy'] = open(f'{A}/bin/enemy.bin', 'rb').read()
+    e['hiscore'] = b''.join(struct.pack('>i', x[1]) for x in json.load(open(f'{A}/data/hiscore_default.json')))
+    e['bonus'] = b''.join(words(r) for fr in json.load(open(f'{A}/data/bonus.json')) for r in fr)  # 11 x 13 x 2 words
+    ic = json.load(open(f'{A}/data/icon.json'))
+    e['icon'] = cell_planes(ic['col'], 16, 8, 5) + cell_planes(ic['mask'], 16, 8, 1)
+    # explosion (Explosion): 18 frames of 48 x 16: 5 colour planes + mask, 16 rows x 3 words each
+    e['expl'] = b''.join(cell_planes(f['col'], 48, 16, 5) + cell_planes(f['mask'], 48, 16, 1)
+                         for f in json.load(open(f'{A}/data/explosion.json')))
+    # drops (MakeBlitz): mask right (15 rows), mask left (14), texture right / left (5 planes x 47 rows), 16-bit words
+    dr = json.load(open(f'{A}/data/drop.json'))
+    e['drop'] = words(dr['mR']) + words(dr['mL']) + b''.join(words(t) for t in dr['tR']) + b''.join(words(t) for t in dr['tL'])
+    # enemy hole (DrawLoch): 11 frames of 48 x 7, 5 planes x 7 rows x 3 words
+    e['hole'] = b''.join(cell_planes(h, 48, 7, 5) for h in json.load(open(f'{A}/data/enemy.json'))['hole'])
+    return e
+
+
+def menu_block():
+    M = f'{ROOT}/port/assets/menu'
+    e = {'pic': planes(np.array(Image.open(f'{M}/img/menu_index.png')), 5),                        # 5 x 10240
+         'pal': words(json.load(open(f'{M}/data/palette.json')))}
+    cop = json.load(open(f'{M}/data/copper.json'))
+    e['copper'] = words([len(cop)]) + b''.join(
+        words([c['line'], c['reg'], c['color'], MENU_LABELS.index(c['label']) if c['label'] in MENU_LABELS else 255])
+        for c in cop)
+    e['font'] = open(f'{ROOT}/port/assets/common/bin/font.bin', 'rb').read()
+    return e
+
+
+def hisc_block():
+    H = f'{ROOT}/port/assets/hiscore'
+    d = json.load(open(f'{H}/data/hiscore_data.json'))
+    an = json.load(open(f'{H}/data/anim_tables.json'))
+    e = {'pic': planes(np.array(Image.open(f'{H}/img/hi_index.png')), 5),                           # 5 x 8000
+         'init': words(d['init']),
+         'events': words([len(d['events'])]) + b''.join(words([v['y'], v['reg'], v['val']]) for v in d['events']),
+         'mask': bytes(d['mask']),
+         'font': bytes(d['font']),
+         'bobs': open(f'{H}/bin/HiBobs_0-22.bin', 'rb').read()}
+    anim = b''
+    for k in ('seq1', 'seq2', 'seq3'):
+        anim += words([len(an[k])] + an[k])
+    for k in ('coord1', 'coord3'):
+        anim += words([len(an[k])] + [v for c in an[k] for v in (list(c) + [0, 0, 0])[:3]])
+    e['anim'] = anim
+    lst = b''.join(n.encode('ascii')[:8].ljust(8, b' ') + struct.pack('>i', sc) for n, sc in d['entries'])
+    return e, lst.ljust(1536, b'\0')
+
+
+def topaz_bitmap(text, wbytes, x0, top):
+    """the copyright line of the intros: hires 1-plane bitmap of wbytes x 20 rows, Topaz-8 glyphs (read from the
+    screenshots, FONT of port/web/intro1/index.html) at hires x0, glyph rows from row top"""
+    html = open(f'{ROOT}/port/web/intro1/index.html', encoding='utf-8').read()
+    font = json.loads(re.search(r'^const FONT = (\{.*\});', html, re.M).group(1))
+    bm = np.zeros((20, wbytes * 8), dtype=np.uint8)
+    for i, ch in enumerate(text):
+        for r, bits in enumerate(font[ch]):
+            for c in range(8):
+                if (bits >> (7 - c)) & 1:
+                    bm[top + r, x0 + 8 * i + c] = 1
+    return np.packbits(bm, axis=1).tobytes()
+
+
+def sheet(path, fw, nf):
+    """RGBA index sheet (index in R, alpha = mask) of nf frames fw px wide -> per frame 5 planes + mask"""
+    im = np.array(Image.open(path).convert('RGBA'))
+    out = b''
+    for f in range(nf):
+        fr = im[:, f * fw:(f + 1) * fw]
+        out += planes(fr[:, :, 0], 5) + planes((fr[:, :, 3] > 127).astype(np.uint8), 1)
+    return out
+
+
+def trimmed_sheet(path, fw, nf):
+    """like sheet, but each frame only as its used box (the mask's words and rows): first a table of nf x (first word,
+    words, first row, rows: 16 bit; offset of the frame data after the table: 32 bit), then per frame 5 planes + mask
+    of words x rows. intro2.c blits words + 1 (the shift) with A / B modulo -2 and BLTALWM 0."""
+    im = np.array(Image.open(path).convert('RGBA'))
+    tab, data = b'', b''
+    for f in range(nf):
+        fr = im[:, f * fw:(f + 1) * fw]
+        m = fr[:, :, 3] > 127
+        cols, rows = np.where(m.any(0))[0], np.where(m.any(1))[0]
+        assert cols.max() <= fw - 16, (path, f, cols.max())   # the shift (up to 15) stays inside the frame width
+        c0, c1, r0, r1 = cols.min() // 16, cols.max() // 16, rows.min(), rows.max()
+        box = fr[r0:r1 + 1, 16 * c0:16 * (c1 + 1)]
+        tab += struct.pack('>HHHHI', c0, c1 - c0 + 1, r0, r1 - r0 + 1, len(data))
+        data += planes(box[:, :, 0], 5) + planes((box[:, :, 3] > 127).astype(np.uint8), 1)
+    return tab + data
+
+
+def used_area(path, fw, nf, cols, rows):
+    """intro1.c blits only part of the bob frames (BLIT): every frame's mask must lie in columns < cols, rows rows"""
+    m = np.array(Image.open(path).convert('RGBA'))[:, :, 3] > 127
+    for f in range(nf):
+        fr = m[:, f * fw:(f + 1) * fw]
+        c, r = np.where(fr.any(0))[0], np.where(fr.any(1))[0]
+        assert c.max() < cols and r.min() >= rows[0] and r.max() <= rows[1], (path, f, c.max(), r.min(), r.max())
+
+
+def intro1_block():
+    I = f'{ROOT}/port/assets/intro1'
+    used_area(f'{I}/img/herby_sheet.png', 96, 16, 64, (9, 61))   # BLIT[0]: 4 words + shift, rows 9..61
+    used_area(f'{I}/img/logo.png', 176, 1, 144, (4, 45))         # BLIT[1]: 9 words + shift, rows 4..45
+    t = json.load(open(f'{I}/data/tables.json'))
+    e = {'page': planes(np.array(Image.open(f'{I}/img/page.png').convert('RGB'))[:, :, 0], 5),      # 5 x 64 x 230
+         'herby': sheet(f'{I}/img/herby_sheet.png', 96, 16),                                      # 16 x 6 x 72 x 12
+         'logo': sheet(f'{I}/img/logo.png', 176, 1),                                              # 6 x 50 x 22
+         # Text() at Move(421, 10): glyph rows 4..11 (disk version text, as the HTML / Rust ports)
+         'text': topaz_bitmap('\u00a9 1988 by LINEL Switzerland', 100, 421, 4)}
+    tb = b''.join(words(r) for r in t['o1']) + b''.join(words(r) for r in t['c5'])
+    tb += words([len(t['stars'])]) + b''.join(words(r) for r in t['stars'])
+    tb += b''.join(words(r) for r in t['stern'])                                                 # 8 x 25 words
+    assert len(t['o1']) == 15 and len(t['c5']) == 10 and all(len(r) == 25 for r in t['stern']) and len(t['stern']) == 8
+    e['tables'] = tb
+    return e
+
+
+def intro2_block():
+    I = f'{ROOT}/port/assets/intro2'
+    t = json.load(open(f'{I}/data/tables.json'))
+    e = {'bg': planes(np.array(Image.open(f'{I}/img/background.png').convert('RGB'))[:, :, 0], 5),  # 5 x 40 x 230
+         'stone': planes(np.array(Image.open(f'{I}/img/stone.png').convert('RGB'))[:, :, 0], 5),   # 5 x 18 x 36
+         'bobs': trimmed_sheet(f'{I}/img/herby_sheet.png', 64, 25),
+         'text': topaz_bitmap('   \u00a9 1988-95 by Ren\u00e9 Straub', 80, 420, 3),           # Move(420, 10)
+         'pal': words([(r // 17) << 8 | (g // 17) << 4 | (b // 17) for r, g, b in t['pal']]),
+         'mask': bytes(t['mask']), 'font': bytes(t['font']), 'scroll': words([len(t['text'])] + t['text'])}
+    an = b''
+    for k in ('1', '2', '3'):
+        an += words([len(t['seq'][k])] + t['seq'][k])
+    for k in ('1', '2', '3', '4'):
+        an += words([len(t['mov'][k])] + t['mov'][k])
+    e['anim'] = an
+    return e
+
+
+def ccn_block():
+    """the coconut game (port/assets/coconut, coconut.c): index images, 255 = transparent"""
+    C = f'{ROOT}/port/assets/coconut'
+    def bobs(name, w, h):   # frames stacked vertically -> per frame 5 planes + mask, w / 16 words x h rows
+        a = np.array(Image.open(f'{C}/img/{name}_index.png'))
+        out = b''
+        for f in range(a.shape[0] // h):
+            fr = a[f * h:(f + 1) * h]
+            out += planes(np.where(fr == 255, 0, fr), 5) + planes((fr != 255).astype(np.uint8), 1)
+        return out
+    bg = np.array(Image.open(f'{C}/img/background_index.png'))
+    assert bg.shape == (256, 320)
+    pl = planes(bg, 5)
+    t = json.load(open(f'{C}/data/tables.json'))
+    # background with the page layout of coconut.c: 5 planes of 10880 bytes (256 rows + 16 empty rows for the bobs
+    # below the bottom), the restore source of the bobs
+    return {'bg': b''.join(pl[p * 10240:(p + 1) * 10240] + bytes(640) for p in range(5)),
+            'herby': bobs('herbie', 112, 57),    # 26 frames, 7 words
+            'worm': bobs('worm', 80, 28),        # 7 frames, 5 words
+            'nut': bobs('nut', 32, 16)[:384],    # the coconut (image 34 = nothing drawn)
+            'digits': open(f'{C}/bin/digits.bin', 'rb').read(),
+            'pal': words(t['palette']), 'hupf': words(t['hupf']), 'anim': words(t['anim']), 'move': words(t['move'])}
+
+
+MUSIC_ADDR = 0x24000   # where intro 2, the menu and the hall of fame keep the music player (disk.h, hw.h MUSIC)
+
+
+def music_file(out_dir):
+    """the music player with its songs (port/amiga/music/player.s, the reconstructed source of the original file)
+    assembled for MUSIC_ADDR; also written as music.bin for the emulator tests"""
+    out = f'{out_dir}/music.bin'
+    subprocess.run([f'{ROOT}/.tools/amiga/vasmm68k_mot', '-quiet', '-m68000', '-no-opt', '-Fbin',
+                    f'-DMUSIC=${MUSIC_ADDR:X}', '-o', out, 'port/amiga/music/player.s'], check=True, cwd=ROOT)
+    return open(out, 'rb').read()
+
+
+def main():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from lzpack import packed_file
+    a = argparse.ArgumentParser()
+    a.add_argument('--out-dir', required=True)
+    o = a.parse_args()
+    os.makedirs(o.out_dir, exist_ok=True)
+    he, hilist = hisc_block()
+    open(f'{o.out_dir}/hilist.bin', 'wb').write(hilist)
+    files = []
+    for fn, e, names in (('game', game_block(), GAME), ('menu', menu_block(), MENU), ('hisc', he, HISC),
+                         ('intro1', intro1_block(), INTRO1), ('intro2', intro2_block(), INTRO2),
+                         ('ccn', ccn_block(), CCN)):
+        blob = block(e, names)
+        open(f'{o.out_dir}/{fn}.bin', 'wb').write(blob)
+        files.append((fn, blob))
+        print(f'{fn}.bin: {len(blob)} bytes, ' + ', '.join(f'{nme} {len(e[nme])}' for nme in names))
+    files.append(('music', music_file(o.out_dir)))   # player + songs (player.s for MUSIC_ADDR)
+    for k, d in enumerate(stage_files()[0]):
+        files.append((f'stage{k}', d))
+    for k, d in enumerate(pic_files()):
+        files.append((f'pic{k}', d))
+        open(f'{o.out_dir}/pic{k}.bin', 'wb').write(d)   # unpacked, for the emulator tests
+    # the program from $400 up to $12400: as much as it may take in memory ($12000..$24000, amiga.sh checks it)
+    off, lay, hdr = 0x13000, [f'{o.out_dir}/hilist.bin@0x12400'], ['#define HILIST_DISK 0x12400',
+                                                                   f'#define MUSIC_ADDR {MUSIC_ADDR:#x}   /* the music player */',
+                                                                   f'#define MUSIC_LEN {len(dict(files)["music"])}   /* its length */']
+    stage_disk, pic_disk = [], []
+    for fn, blob in files:
+        pk = packed_file(blob)
+        open(f'{o.out_dir}/{fn}.pk', 'wb').write(pk)
+        lay.append(f'{o.out_dir}/{fn}.pk@{off:#x}')
+        if fn.startswith('stage'):
+            stage_disk.append(off)
+        elif fn.startswith('pic'):
+            pic_disk.append(off)
+        else:
+            hdr.append(f'#define {fn.upper()}_DISK {off:#x}   /* {len(blob)} bytes, packed {len(pk)} */')
+            print(f'{fn}.pk: {len(pk)} bytes at disk offset ${off:X}')
+        off = (off + len(pk) + 511) & ~511
+    assert off <= 80 * 2 * 11 * 512, f'the disk is full: ${off:X}'
+    hdr.append(f'#define STAGE_DISK {{{", ".join(f"{x:#x}" for x in stage_disk)}}}   /* the stage files (GD_STAGE_MAP) */')
+    hdr.append(f'#define PIC_DISK {{{", ".join(f"{x:#x}" for x in pic_disk)}}}   /* the pictures 1..8 */')
+    print(f'{len(stage_disk)} stage files from disk offset ${stage_disk[0]:X}, {len(pic_disk)} pictures from ${pic_disk[0]:X}')
+    print(f'disk used up to ${off:X} of $DC000')
+    open(f'{o.out_dir}/disk.h', 'w').write('/* generated by port/tools/amiga/make_gamedata.py: disk offsets of the blocks */\n'
+                                            + '\n'.join(hdr) + '\n')
+    open(f'{o.out_dir}/disk.txt', 'w').write('\n'.join(lay) + '\n')
+
+
+if __name__ == '__main__':
+    main()

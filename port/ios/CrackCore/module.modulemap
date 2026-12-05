@@ -1,0 +1,4 @@
+module CrackCore {
+    header "crack.h"
+    export *
+}

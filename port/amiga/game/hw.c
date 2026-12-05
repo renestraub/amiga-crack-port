@@ -1,0 +1,298 @@
+/* New Amiga version: hardware helpers shared by the screens (see hw.h): blitter wait, raster line, keyboard, mouse
+ * buttons, copper and sprite helpers, taking over the machine and handing it back to the OS for disk access. */
+#include "hw.h"
+
+#ifdef PROFILE   /* port/amiga/test/profile_game.py: 68000 emulator without OS, the data block preloaded */
+#define td_read(b, o, l) 0
+#define td_write(b, o, l) 0
+#define td_motor_off()
+#define forbid()
+#define permit()
+#define gfx_open() ((cg_u8 *)0)
+#else
+extern int td_read(void *buf, long offset, long length);
+extern int td_write(const void *buf, long offset, long length);
+extern void td_motor_off(void);
+extern void forbid(void);
+extern void permit(void);
+extern cg_u8 *gfx_open(void);
+#endif
+
+cg_u16 spr_null[4];
+static cg_u16 cop_black[40];   /* while the OS loads: no bitplanes, black, empty sprites */
+static cg_u16 os_intena, os_dmacon;
+static int taken;
+static cg_u8 *gfx;             /* GfxBase */
+
+void bwait(void)   /* DMACONR bit 14; read twice for the early Agnus */
+{
+    (void)REG(DMACONR);
+    while (REG(DMACONR) & 0x4000) ;
+}
+
+int line(void) { return ((REG(VPOSR) & 1) << 8) | (REG(VHPOSR) >> 8); }
+
+void wait_line(int y)
+{
+#ifdef PROFILE   /* emulator tests: no raster beam */
+    return;
+#endif
+    while (line() == y) ;   /* a short frame must not run twice */
+    while (line() != y) ;
+}
+
+/* CIA-B TOD counts the lines (HSYNC), also while the blitter holds the bus */
+static cg_u32 tod(void)
+{
+    cg_u32 h = CIAB_TODHI, m = CIAB_TODMID, l = CIAB_TODLO;   /* reading HI latches until LO is read */
+    return (h << 16) | (m << 8) | l;
+}
+
+/* wait_line, returns the frames since the last call: 1, or more when the work since then overran line y (the
+ * caller steps its logic that many times, so the speed stays right; first call after a pause: 1) */
+static cg_u32 tod_last;
+int wait_frame(int y)
+{
+    cg_u32 t, d;
+    int n = 0;
+    wait_line(y);
+#ifdef PROFILE
+    return 1;
+#endif
+    t = tod();
+    d = (t - tod_last) & 0xffffff;
+    tod_last = t;
+    if (d > 4 * 313) return 1;
+    for (d += 156; d >= 313; d -= 313) n++;   /* PAL: 313 lines */
+    return n ? n : 1;
+}
+
+void timing_end(Timing *t, int n)
+{
+#ifndef PROFILE
+    cg_u32 d;
+    bwait();
+    d = (tod() - tod_last) & 0xffffff;
+    if (d > 0xffff) d = 0xffff;
+    if (d > t->max) t->max = (cg_u16)d;
+    if (n > 1) t->over++;
+    t->frames++;
+    t->sum += d;
+#endif
+}
+
+/* keyboard without the OS (interrupts are off): a byte in the CIA-A serial register = one key event; acknowledge it
+ * by pulling KDAT low for at least 85 us (serial port as output). Returns the raw key code, bit 7 set = released;
+ * -1 = nothing. */
+int read_key(void)
+{
+    cg_u8 c;
+    int l;
+    if (!(CIAA_ICR & 0x08)) return -1;
+    c = CIAA_SDR;
+#ifdef PROFILE
+    CIAA_ICR = 0;   /* the emulator of the tests does not clear the flag on reading */
+#endif
+    CIAA_CRA |= 0x40;
+    l = line();
+#ifndef PROFILE   /* (the emulator tests have no raster beam) */
+    for (;;) {   /* 3 raster lines = 192 us */
+        int d = line() - l;
+        if (d < 0) d += 313;
+        if (d >= 3) break;
+    }
+#endif
+    CIAA_CRA &= 0xbf;
+    c = (cg_u8)~c;
+    return ((c >> 1) | (c << 7)) & 0xff;
+}
+
+int mouse_left(void) { return !(CIAA_PRA & 0x40); }
+int mouse_right(void) { return !(REG(POTINP) & 0x400); }
+
+cg_u16 *cmove(cg_u16 *p, cg_u16 reg, cg_u16 val) { p[0] = reg; p[1] = val; return p + 2; }
+
+/* sprite control words: vstart v, hstart byte h (screen x = 2h - 129), rows; rows 0 = off */
+void spr_pos(cg_u16 *s, cg_s32 v, cg_s32 h, cg_s32 rows)
+{
+    cg_s32 e = v + rows;
+    if (rows <= 0) { s[0] = 0; s[1] = 0; return; }
+    s[0] = (cg_u16)(((v & 255) << 8) | (h & 255));
+    s[1] = (cg_u16)(((e & 255) << 8) | (((v >> 8) & 1) << 2) | (((e >> 8) & 1) << 1));
+}
+
+void set_copper(cg_u16 *list)
+{
+    REG(COP1LCH) = (cg_u16)((cg_u32)list >> 16); REG(COP1LCL) = (cg_u16)(cg_u32)list; REG(COPJMP1) = 0;
+    REG(DMACON) = 0x83e0;   /* bitplanes, copper, blitter, sprites */
+}
+
+void halt(cg_u16 colour) { for (;;) REG(COLOR00) = colour; }
+
+void blit_clear(cg_u8 *d, int rows, int words, int mod)
+{
+    bwait();
+    REG(BLTCON0) = 0x0100; REG(BLTCON1) = 0; REG(BLTDMOD) = (cg_u16)mod;
+    bptr(BLTDPTH, d);
+    REG(BLTSIZE) = (cg_u16)((rows << 6) | words);
+}
+
+void sys_init(void)
+{
+    cg_u16 *p = cop_black;
+    int i;
+    os_intena = REG(INTENAR);
+    os_dmacon = REG(DMACONR) & 0x07ff;
+    gfx = gfx_open();
+    p = cmove(p, BPLCON0, 0x0200); p = cmove(p, COLOR00, 0);
+    for (i = 0; i < 8; i++) {
+        p = cmove(p, SPR0PTH + 4 * i, (cg_u16)((cg_u32)spr_null >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)(cg_u32)spr_null);
+    }
+    COP_END(p, cop_black, 40);
+}
+
+void sys_takeover(void)
+{
+    forbid();
+    REG(INTENA) = 0x7fff; REG(INTREQ) = 0x7fff; REG(DMACON) = 0x7fff;   /* the machine is ours */
+    REG(DMACON) = 0x8640;   /* blitter DMA on at once (else bwait never ends), blitter nasty as the originals */
+    taken = 1;
+}
+
+/* the OS gets the machine back for a disk transfer: black copper list (also as GfxBase->LOFlist: the graphics
+ * vertical blank interrupt reloads the copper from there), the OS's DMA and interrupts, Permit */
+static void sys_release(void)
+{
+    if (!taken) return;
+    bwait();
+    REG(COP1LCH) = (cg_u16)((cg_u32)cop_black >> 16); REG(COP1LCL) = (cg_u16)(cg_u32)cop_black; REG(COPJMP1) = 0;
+    if (gfx) *(cg_u16 **)(gfx + 0x32) = cop_black;
+    REG(DMACON) = 0x7fff;
+    REG(DMACON) = (cg_u16)(0x8000 | os_dmacon | 0x0080);   /* + copper */
+    REG(INTREQ) = 0x7fff;
+    REG(INTENA) = (cg_u16)(0x8000 | os_intena);
+    permit();
+    taken = 0;
+}
+
+static int keep_motor, motor_on;   /* disk_keep: the motor stays on between reads; it is on now */
+
+static void motor_after(void)   /* after a transfer (the OS has the machine) */
+{
+    if (keep_motor) motor_on = 1;
+    else td_motor_off();
+}
+
+void disk_keep(int on)
+{
+    keep_motor = on;
+    if (on || !motor_on) return;
+    motor_on = 0;
+    sys_release();
+    td_motor_off();
+    sys_takeover();
+}
+
+int disk_read(void *buf, long offset, long length)
+{
+    int err;
+    sys_release();
+    err = td_read(buf, offset, length);
+    motor_after();
+    sys_takeover();
+    return err;
+}
+
+int disk_write(const void *buf, long offset, long length)
+{
+    int err;
+    sys_release();
+    err = td_write(buf, offset, length);
+    motor_after();
+    sys_takeover();
+    return err;
+}
+
+/* ---------------------------------------------------------------- the music player (intro 2, menu, hall of fame) */
+CmPlayer music_player;        /* the C player (runtime.s music_level4 hands it the audio interrupts) */
+static int music_res;        /* the music file lies at MUSIC */
+static cg_u32 music_vec70;   /* the OS's level 4 vector, back at music_stop */
+
+void music_load(void)
+{
+    if (music_res) return;
+    if (load_packed(MUSIC, MUSIC_DISK)) halt(0xf00);
+    cm_init(&music_player, MUSIC, MUSIC_LEN, MUSIC_ADDR, 0, 0);   /* the file's pointers are for MUSIC_ADDR */
+    music_res = 1;
+}
+
+void music_gone(void) { music_res = 0; }
+
+void music_start(int song)
+{
+    int c;
+    for (c = 0; c < 4; c++) REG(0xa8 + 16 * c) = 0;
+    music_vec70 = *(volatile cg_u32 *)0x70;
+    *(volatile cg_u32 *)0x70 = (cg_u32)music_level4;   /* before the song: cm_song enables the audio interrupts */
+    cm_song(&music_player, song);   /* also the master volume $80 */
+}
+
+void music_song(int song) { cm_song(&music_player, song); }
+void music_tick(void) { cm_tick(&music_player); }
+void music_volume(int v) { music_player.volume = (cg_u16)v; }
+
+void music_stop(void)
+{
+    int c;
+    cm_cleanup(&music_player);   /* audio interrupts off */
+    REG(DMACON) = 0x000f;  /* audio DMA off (the cleanup leaves it on) */
+    for (c = 0; c < 4; c++) REG(0xa8 + 16 * c) = 0;
+    *(volatile cg_u32 *)0x70 = music_vec70;
+}
+
+/* LZ unpacking: lz_unpack in runtime.s (format: port/tools/amiga/lzpack.py) */
+
+static cg_u32 lzhead[128];   /* the first disk block of a packed file: unpacked size, packed size, need */
+
+/* a packed file to dst: the header first, then all of it to the top of the memory, unpacked in place (the packer
+ * checked that the output never overtakes the input when the packed data lies at least `need` above dst) */
+static int read_packed(cg_u8 *dst, long offset, cg_u32 *usize)
+{
+    cg_u32 total;
+    cg_u8 *src;
+    int err;
+    sys_release();
+    err = td_read(lzhead, offset, 512);
+    total = (12 + lzhead[1] + 511) & ~511u;
+    src = (cg_u8 *)(LOAD_TOP - total);
+    if (!err && (dst + lzhead[0] > (cg_u8 *)LOAD_TOP || (cg_u32)(src - dst) < lzhead[2])) err = 98;   /* does not fit */
+    if (!err) err = td_read(src, offset, (long)total);
+    motor_after();
+    sys_takeover();
+    if (!err) {
+#ifndef PROFILE
+        lz_unpack(src + 12, dst, dst + lzhead[0]);
+#endif
+        *usize = lzhead[0];
+    }
+    return err;
+}
+
+int load_packed(cg_u8 *dst, long offset)
+{
+    cg_u32 n;
+    return read_packed(dst, offset, &n);
+}
+
+int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n)
+{
+    const cg_u32 *t = (const cg_u32 *)dst;
+    cg_u32 size;
+    int i, err = read_packed(dst, offset, &size);
+#ifdef PROFILE   /* the tests preload the unpacked block */
+    err = 0;
+#endif
+    if (!err && t[0] != (cg_u32)(8 * n)) err = 99;   /* table of another layout: the disk does not fit the program */
+    if (!err) for (i = 0; i < n; i++) tbl[i] = dst + t[2 * i];
+    return err;
+}

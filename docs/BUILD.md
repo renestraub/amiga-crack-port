@@ -1,12 +1,15 @@
 # Building and running Crack
 
-There are three versions of the game, all built from this repository:
+There are three versions of the game for today's machines, all built from this repository. They run the same C core
+(`port/core`: the screens, the flow, the renderers, the mixer with the music player; the new Amiga version runs it too):
 
 | Version | Code | Runs on |
 |---|---|---|
-| Desktop app | `port/rust/` (Rust) | macOS, Linux, Windows |
-| iOS app | `port/ios/` (Swift) + the Rust core | iPhone/iPad simulator; a real phone comes later |
+| Desktop app | `port/desktop/` (C + SDL2) | macOS, Linux (Windows not yet) |
+| iOS app | `port/ios/` (Swift) + the C core through `port/ios/CrackCore/crack.h` | iPhone/iPad, simulator |
 | HTML version | `port/web/` (page sources) + `port/assets/` | any browser |
+
+No Rust and no Homebrew are needed (the Rust port was removed on 2026-12-05).
 
 All commands are run from the project root. The `Makefile` lists the entry points. The real work is in `port/scripts/`,
 which the later GitHub workflow will call as well.
@@ -26,16 +29,20 @@ make setup
 ```
 `make setup` installs only what is missing and can be run again at any time. It:
 - checks that Xcode is selected and set up;
-- installs **rustup** if it is missing (into `~/.cargo`);
-- installs the pinned Rust version and the iOS targets from `port/rust/rust-toolchain.toml`;
+- builds **SDL2** from its pinned source release into `.tools/` (for the desktop app, `port/scripts/sdl.sh`);
+- downloads **wasi-sdk** 34 (clang + wasm-ld for the web version on WebAssembly, pinned, checksum-verified, about
+  180 MB) into `.tools/` (`port/scripts/wasi.sh`; on Linux run it by hand);
+- builds the **Amiga tools** vasm 2.0f, vlink 0.17a and vbcc 0.9i from pinned, checksum-verified sources into
+  `.tools/` (`port/scripts/amiga_tools.sh`, a few seconds; links in `.tools/amiga/`);
+- creates the **Python environment** `.tools/venv` with the pinned packages of `port/tools/requirements.txt`;
 - downloads **XcodeGen** (a pinned version, checksum-verified) into `.tools/`. Homebrew is not needed;
 - downloads the **iOS simulator** if none is installed (about 8 GB; this takes a while);
 - generates the Xcode project `port/ios/Crack.xcodeproj`.
 
-### Linux / Windows (desktop app only)
-- Install Rust: https://rustup.rs. The right version is picked up from `port/rust/rust-toolchain.toml`.
-- Linux also needs the ALSA headers for sound: `sudo apt install libasound2-dev` (Debian/Ubuntu).
-- `make setup` is macOS only. On Linux and Windows, use `cargo` directly (see below).
+### Linux (desktop app only; Windows: not yet)
+- `cc`, `make`, `python3` and the development headers SDL needs, e.g. `sudo apt install build-essential
+  libasound2-dev libpulse-dev libx11-dev libxext-dev libwayland-dev libxkbcommon-dev` (Debian/Ubuntu).
+- `make setup` is macOS only. On Linux, `make desktop` builds SDL2 on its first run.
 
 ### HTML version (optional)
 - Python 3. That is enough to serve the pages.
@@ -47,7 +54,10 @@ make setup
 ## 2. Build and run
 
 `make help` (or just `make`) lists all targets and their options.
-`make build` builds everything without running it: web pages, desktop app, iOS simulator app and iOS library.
+`make build` builds everything without running it: web pages (with the WebAssembly app), desktop app, Amiga disk
+(`build/amiga/crack.adf`, also alone: `make amiga`) and iOS simulator app. A fresh clone builds with
+`make setup && make build && make test && make check-assets` (checked 2026-12-05, about a minute plus the
+downloads; nothing to install by hand except Xcode).
 The signed app for a device is built by `make ios-device` only.
 `make check-tools` reports which tools are present or missing and how to get them; it installs nothing.
 `make clean` removes all build output; the next build starts from scratch. It keeps the tools in `.tools/`,
@@ -55,22 +65,26 @@ The signed app for a device is built by `make ios-device` only.
 
 ### Desktop app
 ```sh
-make desktop                # build, copy to build/macos (build/linux, build/windows), start
+make desktop                # build -> build/macos (build/linux), start
 make desktop START=menu     # skip the intros
 ```
 or with options:
 ```sh
-cd port/rust
-cargo run -p crack --release -- --start menu --stage A --level 1
+port/scripts/desktop.sh --run --start menu --stage A --level 1
+build/macos/crack --help
 ```
+The desktop app is C (`port/desktop/main.c`) on SDL2 around the C core, with the data built in. SDL2 2.32.10 is
+built from its source release into `.tools/sdl2-2.32.10` (static library, checksum-pinned, `port/scripts/sdl.sh`)
+on the first `make desktop` or by `make setup`; it needs only `cc` and `make`, no Homebrew. On macOS the program
+links only system frameworks. (SDL2, not SDL3: SDL3 builds only with CMake.) Linux needs the X11/Wayland and ALSA/
+PulseAudio development headers for the SDL build; Windows is not done yet.
 Options:
-- `--start intro1|intro2|menu|game|demo|hiscore` (default `intro1`)
+- `--start intro1|intro2|menu|game|demo|hiscore|coconut` (default `intro1`)
 - `--stage A..O`, `--level 1..32`, `--seed N`
 - `--cheat`, `--mute`
 - `--resethi` (back to the original hall of fame)
 
-`cargo run -p crack --release -- --help` lists all options and keys.
-Builds without sound: add `--no-default-features`.
+`build/macos/crack --help` lists all options and keys; `--mute` runs without sound.
 
 ### iOS app in the simulator
 ```sh
@@ -81,12 +95,15 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
 - The simulator window opens in **DeviceHub** (Xcode 27; older Xcode versions have the Simulator app).
 - A mouse click is a tap, and dragging moves the finger. The Mac keyboard also works: Esc, Space, letters.
 - Touch: in the game, the paddle moves with the finger's movement. On the iPhone, put the finger on the framed pad
-  over the score panel: it is bright until the game is under way and while paused, then faint. The paddle moves 1.6
+  over the score panel: it is bright while the ball is not in play (waiting on the paddle at the start, after a lost life, at the next
+  level) and while paused, faint while the ball is in play. The paddle moves 1.6
   times as far as the finger. Swipes above or beside the pad work too, but touches that start in the bottom 60 points
   are ignored, because swipes there can open the app switcher. The iPad has no pad: the finger can be anywhere (1:1).
+  The page that adds the coconut game's bonus to the score has no pad either (picture centred).
   In the menu, the finger points at the entries. A short tap is a click: it launches the ball, fires the laser
   and picks menu entries. In the hall of fame, swipe up and down on the list to scroll it.
-- Coconut game (every 3rd level change; for tests: tap the title bar "CRACK CRACK CRACK" in the menu): hold ◀ or ▶ to walk, tap the arrow up to jump (also while walking). ✕ leaves it.
+- Coconut game (every 3rd level change; for tests: tap the title bar "CRACK CRACK CRACK" in the menu): hold ◀ or ▶ to walk, tap the arrow up to jump (also while walking). ◀ and ▶ are wide and apart (the
+  gap on the picture's left edge) so two fingers can rest on them: the one pressed last decides. ✕ leaves it.
 - Stage: tap the STAGE column in the menu to pick A to O.
 - New high score: the on-screen keyboard opens for the name; Return ends it. A tap brings a closed keyboard back.
 - On-screen buttons: ✕ = Esc, in the game, the coconut game and the hall of fame; pause / resume, in the game and
@@ -106,7 +123,8 @@ To work in Xcode:
 make ios-project
 open port/ios/Crack.xcodeproj
 ```
-In Xcode, pick a simulator and press Cmd+R. The project's "Build Rust core" step rebuilds the Rust part automatically.
+In Xcode, pick a simulator and press Cmd+R. The C core is part of the project; its "Built-in data" step writes the
+data (`build/work/ios/assets.c`, from `port/assets`).
 Change the project in `port/ios/project.yml`, then run `make ios-project` again. Never edit the generated
 `port/ios/Crack.xcodeproj`; it is git-ignored and gets overwritten.
 
@@ -150,38 +168,42 @@ make assets              # only regenerate the changed assets (port/assets)
 `build/web` holds the finished HTML version (pages and assets) and can be copied to a web server as it is. Building it
 needs only Python. The assets in `port/assets/` are in git; those of a component are regenerated when one of their
 sources changed: the generator `port/tools/assets/make_*.py`, `assetlib.py`, or the data files (needs numpy and
-pillow). The script `port/scripts/web.sh` stores a hash of these sources in `build/work/assets/`. On a fresh
-clone the committed assets count as up to date.
+pillow, pinned in `port/tools/requirements.txt`). The script `port/scripts/web.sh` stores a hash of these sources in
+`build/work/assets/`. On a fresh clone the committed assets count as up to date. `make check-assets` regenerates all
+of them and fails if the result differs from the committed files (a forgotten regeneration or a hand edit).
 
 The game page takes URL parameters, e.g. http://localhost:8000/game/game_demo.html?stage=A&level=1&seed=7 (all
 parameters: `docs/PROJECT_STATE.md`). The pages need http; `file://` does not work.
 
 Bonus test row in Stage A level 1: `CRACK_TEST_BONUS=all make web-build` (back to the original: `make web-build`).
-The Rust apps embed the assets from `port/assets`, so rebuild them after regenerating assets (`make desktop`,
-`make ios-lib`).
+The desktop and iOS apps embed the assets from `port/assets`, so rebuild them after regenerating assets
+(`make desktop`, `make ios-sim`).
 
 ## 3. Test
 ```sh
-make test        # all Rust tests (game core, screen flow, C interface) + C header check
-make ffi-test    # only: compile a C program against crack.h and the library
-make ios-lib     # Rust core for phone + simulator -> build/ios/CrackCore.xcframework
+make test        # the C core's host tests: screens + flow (port/core/test/flow_test.c), the iOS app's C interface
+                 # (port/core/test/ios_bridge_test.c, run on the Mac)
+make check-assets   # all assets regenerated = the committed port/assets
+port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack   # PNG dumps (port/core/test/headless.c)
 ```
-- Comparing Rust and HTML pixel by pixel: see `port/rust/tools/README.md`.
+- Comparing the C core and HTML pixel by pixel: see `port/tools/compare/README.md`.
 - Screenshot of the running simulator:
   `xcrun simctl io booted screenshot shot.png`
 
 ## 4. Where things are
 | Path | What |
 |---|---|
-| `port/rust/crack-core` | Game logic and renderer, no platform code |
-| `port/rust/crack-app` | Desktop front end (window, sound, hall of fame file) |
-| `port/rust/crack-ffi` | C interface for iOS; the header is `include/crack.h`, written by hand |
+| `port/core` | The C core: game logic and software renderers of all screens, flow, mixer, music; no platform code |
+| `port/core/test` | Host tests and tools (headless PNG dumps, flow trace for the web test) |
+| `port/host` | Shared by the host apps: the built-in data (`embed.py`, `assets_embed.h`), the hall of fame as JSON |
+| `port/desktop/` | Desktop app: SDL2 front end in C (`main.c`) |
+| `port/ios/CrackCore` | C interface for Swift (`crack.h`, `crack.c`; `import CrackCore`) |
 | `port/ios/project.yml`, `port/ios/Crack/` | iOS project description and Swift code |
 | `port/scripts/` | setup, build and run scripts (called by `make`) |
-| `.tools/` | Downloaded tools such as XcodeGen (git-ignored) |
+| `.tools/` | Downloaded tools such as XcodeGen and wasi-sdk, SDL2 built from source (git-ignored) |
 | `port/assets/` | Graphics, sound and tables of all apps, generated, in git |
 | `build/web`, `build/macos` (`linux`, `windows`), `build/ios` | Finished builds (git-ignored) |
-| `build/work/` | Temporary files: Cargo, Xcode (git-ignored) |
+| `build/work/` | Temporary files: C objects, test tools, Xcode (git-ignored) |
 
 Saved hall of fame:
 - Desktop, macOS: `~/Library/Application Support/Crack/hiscore.json`
@@ -192,11 +214,18 @@ Saved hall of fame:
 ## 5. Troubleshooting
 - **"Xcode not selected"**: run `sudo xcode-select -s /Applications/Xcode.app`.
 - **"needs its first-launch setup"**: run `sudo xcodebuild -runFirstLaunch`.
-- **"bad CPU type" or a very slow Rust build**: the Intel (x86_64) Rust toolchain is installed.
-  Reinstall rustup natively; `rustc -vV` must show `aarch64-apple-darwin`.
 - **"XcodeGen missing"**: run `make setup`.
 - **No iPhone simulator found**: run `make setup`, which downloads one. Alternatively, use Xcode → Settings → Components.
-- **Changing the Rust version**: edit `port/rust/rust-toolchain.toml`. The next `cargo` call installs that version.
+- **Changing the SDL2 version**: edit `SDL_VERSION` and `SDL_SHA256` in `port/scripts/sdl.sh` (and the path in
+  `port/scripts/desktop.sh`), then `make desktop`.
+- **Changing the wasi-sdk version**: edit `WASI_VERSION` and the per-platform sha256 in `port/scripts/wasi.sh` and
+  `WASI_VERSION` in `port/tools/web/build_web.py` (and the path in `port/scripts/check_tools.sh`), then `make setup`.
+- **Changing an Amiga tool version**: edit the version, commit and sha256 in `port/scripts/amiga_tools.sh`, then
+  `make setup` and check that `build/amiga/crack.adf` is unchanged. **vbcc checksum mismatch**: www.ibaug.de offers
+  only the current vbcc as `vbcc.tar.gz`; a new release needs a new pin.
+- **Changing the Python packages**: edit `port/tools/requirements.txt`, then `make check-assets` (the venv is
+  updated automatically).
+- **"wasi-sdk missing"** in the web build: run `make setup` (without it the WebAssembly version is skipped).
 - **Changing the XcodeGen version**: edit `XCODEGEN_VERSION` and `XCODEGEN_SHA256` in `port/scripts/setup.sh`,
   delete `.tools/xcodegen`, then run `make setup`.
 - **"no team in port/ios/Local.xcconfig"**: see "iOS app on your iPhone/iPad" above.

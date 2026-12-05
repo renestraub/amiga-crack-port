@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build port/assets/game/ (data, img, sound, stages) and common/bin/font.bin from converted/data/frame_data.json + frame_index.png (made by port/tools/convert/render_game.py, options: docs/PROJECT_STATE.md)."""
-import os, sys, json, re, io
+import os, sys, json, re, io, struct
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from assetlib import Assets, load_jsonc
+from assetlib import Assets, load_jsonc, cgfx
 import numpy as np
 from PIL import Image
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -107,6 +107,9 @@ for l in open(f'{root}/amiga/source/Sprites.i',encoding='latin-1').read().split(
     m=re.match(r'\s*dc\.w\s+\$([0-9A-Fa-f]+),\$([0-9A-Fa-f]+)\s*$',l)
     if m and cur: shapes[cur].append([int(m.group(1),16),int(m.group(2),16)])
 shapes['Kugel']=[[int(a,16),int(b,16)] for a,b in re.findall(r'\$([0-9A-Fa-f]+),\$([0-9A-Fa-f]+)',' '.join(l for l in labelled('Kugel') if l.startswith('dc.w')))]+[[0,0]]
+# enemy type: (colour 21, colour 22) in the 1995 source -> on the shipped disk
+SHIPPED_ENEMY_COLOURS={'sp1':((0xc97,0xfca),(0xa75,0xca8)),'sp2':((0xccc,0x888),(0xaaa,0x666)),'sp3':((0xccc,0xc97),(0xaaa,0xa75)),
+                       'sp6':((0x777,0xc97),(0x555,0xa75)),'sp8':((0xccc,0x888),(0xaaa,0x666))}
 tnames=[]; kinds=[]
 for ln in lists:
     row=[]
@@ -120,11 +123,50 @@ for sp in tnames:
     fr=[]
     for f in dcl(sp)[:-1]:
         assert len(shapes[f])>=h[2], (sp,f); fr.append(shapes[f][:h[2]])
+    # colours 21/22: the shipped disk's darker values, not the 1995 source's (René 2026-12-05: "Shipped disk"; the
+    # rest of the header is identical, docs/game_analysis.md, Enemies). The source values are checked so that a
+    # change there is noticed.
+    src,adf=SHIPPED_ENEMY_COLOURS[sp]; assert (h[3],h[4])==src,(sp,h[3:5]); h[3],h[4]=adf
     types.append({'name':sp,'ytest1':h[0],'ytest2':h[1],'height':h[2],'c1':h[3],'c2':h[4],'x':h[5],'y':h[6],'speed':h[7],'frames':fr})
 P.json('enemy',{'hole':hole,'paths':paths,'kinds':kinds,'types':types})
+# the same for the C core (port/core), big-endian 16-bit words: ntypes, 16 path offsets, 16 x 8 type bytes (kinds),
+# per type 10 words (ytest1, ytest2, height, c1, c2, x, y, speed, nframes, byte offset of its frames), then the frames
+# (per frame `height` rows of 2 words A, B)
+eb=bytearray(); eb+=struct.pack('>H',len(types)); eb+=b''.join(struct.pack('>H',p) for p in paths); eb+=bytes(v for r in kinds for v in r)
+fo=len(eb)+20*len(types); fdat=bytearray()
+for t in types:
+    eb+=struct.pack('>9hH',t['ytest1'],t['ytest2'],t['height'],t['c1'],t['c2'],t['x'],t['y'],t['speed'],len(t['frames']),fo+len(fdat))
+    fdat+=b''.join(struct.pack('>HH',a_,b_) for fr in t['frames'] for a_,b_ in fr)
+eb+=fdat
+P.bin('enemy_bin',bytes(eb),'enemy.bin')
 P.bin('bahn',bahn,'Bahn.raw')
 for n in ['BallStein','BallHolz','BallStock','StockZerfall','Harve','Schuss','ScoreSound','SpritePlopp']:   # SoundFX samples used by the ported events (8 bit unsigned WAV, 19705 Hz = period 180)
     P.bin('sound.'+n,open(f'{root}/converted/sound/effects/{n}.wav','rb').read(),f'{n}.wav','sound')
 P.json('frame_data',None,'frame_data.json',raw=open(f'{s}/frame_data.json').read())
 P.png('frame_index',open(f'{s}/frame_index.png','rb').read(),'frame_index.png')
+# --- the game screen's graphics for the C renderer (port/core/cg_render.c), one file: "CGFX", version, section count
+# (16-bit), then the 32-bit offsets of the sections; words big-endian, pixels as colour indices (one byte each):
+#  0 frame picture 320x200 | 1 background pictures 8 x 208x194 | 2 their palettes 8 x 32 words | 3 initial colours
+#  32 words | 4 copper events: count, then line (word), register, tag (0, 1 = c1, 2 = c2), tag index, 0, value (word)
+#  | 5 colour cycling: n1, end1, n2, end2, list1, list2 (words) | 6 brick tiles 10 x 16x8 | 7 flash frames 7 + 7 x 16x8
+#  | 8 drops: mask right 15, left 14 words, textures right, left 5 planes x 47 words | 9 paddles: colours, masks,
+#  shadows 6 sizes x 48x8 each | 10 life icon: colours, mask 16x8 | 11 explosion 18 x (colours, mask 48x16) | 12 falling
+#  bonus 11 frames x 13 rows x 2 words | 13 enemy hole 11 x 48x7 | 14 font (10 bytes per character from ' ')
+fd=json.load(open(f'{s}/frame_data.json'))
+fi=np.array(Image.open(f'{s}/frame_index.png').convert('L'),np.uint8); assert fi.shape==(200,320)
+w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
+TAGS={None:(0,0)}
+evb=struct.pack('>H',len(fd['events']))
+for e in fd['events']:
+    t,ti=(0,0) if e['tag'] is None else ({'c1':1,'c2':2}[e['tag'][0]],e['tag'][1])
+    evb+=struct.pack('>HBBBBH',e['line'],e['reg'],t,ti,0,e['val']&0xffff)
+secs=[fi.tobytes(), np.vstack(rows).astype(np.uint8).tobytes(), w16(v for p_ in pals for v in p_), w16(fd['init'][:32]), evb,
+      struct.pack('>4H',len(fd['list1']),fd['end1'],len(fd['list2']),fd['end2'])+w16(fd['list1'])+w16(fd['list2']),
+      bytes(v for t in fd['tiles'] for v in t), bytes(v for k in 'ab' for fr in [flash_frame(d) for d in (range(2,9) if k=='a' else range(150,157))] for v in fr),
+      w16(drop['mR'])+w16(drop['mL'])+w16(v for p_ in drop['tR'] for v in p_)+w16(v for p_ in drop['tL'] for v in p_),
+      bytes(v for k in ('col','mask','shadow') for sz in pad[k] for v in sz), bytes(icon['col']+icon['mask']),
+      bytes(v for e in expl for v in e['col']+e['mask']), w16(v for fr in bframes for r in fr for v in r),
+      bytes(v for fr in hole for v in fr), open(f'{root}/converted/data/font.bin','rb').read()]
+assert len(secs[1])==8*194*208 and len(secs[6])==1280 and len(secs[13])==11*336
+P._w('bin','gfx.bin',cgfx(secs))   # not in the manifest: the HTML page draws itself
 print(P.write())

@@ -25,6 +25,7 @@
 ["bonus","json","game/data/bonus.json"],
 ["hiscore_default","json","game/data/hiscore_default.json"],
 ["enemy","json","game/data/enemy.json"],
+["enemy_bin","bin","game/bin/enemy.bin"],
 ["bahn","bin","game/bin/Bahn.raw"],
 ["sound.BallStein","bin","game/sound/BallStein.wav"],
 ["sound.BallHolz","bin","game/sound/BallHolz.wav"],

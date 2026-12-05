@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""The web version's WebAssembly build (build/web/app/crack.wasm, from port/web/app/crack.c and the C core) against the
+Mac build of the same C code (port/core/test/flow_trace.c): the same random input (the same generator), every
+frame the screen, a hash of the picture and a hash of 882 audio samples must be the same.
+
+    .tools/venv/bin/python port/web/app/test_wasm.py [--seed N] [--frames N] [--start 0..6]
+Needs `make web-build` (the wasm module) and wasmtime (.tools/venv: pip install wasmtime)."""
+import argparse, os, subprocess, sys
+import wasmtime
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+A = f'{ROOT}/port/assets'
+FILES = ([f'game/stages/Stage_{c}.raw' for c in 'ABCDEFGHIJKLMNO'] + ['game/bin/Bahn.raw', 'game/bin/enemy.bin',
+         'game/bin/gfx.bin', 'intro1/bin/intro1.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin',
+         'coconut/bin/coconut.bin'] + [f'game/sound/{n}.wav' for n in ('BallStein', 'BallHolz', 'BallStock', 'StockZerfall',
+         'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp')] + ['intro2/sound/music.bin'])
+SCREENS = ['Intro1', 'Intro2', 'Menu', 'Game', 'Demo', 'Hiscore', 'Loading', 'Coconut']
+KEYS = [0, 1, 2, 4, 5, 6, 7, 3]   # Escape, Enter, Space, Up, Down, Left, Right, Backspace (CG_FK_*)
+CHARS = 'acdhkxp3A '
+
+
+class Rnd:
+    def __init__(self, s): self.s = s & 0xFFFFFFFF
+    def next(self):
+        self.s = (self.s * 1664525 + 1013904223) & 0xFFFFFFFF
+        return self.s >> 8
+    def below(self, n): return self.next() % n
+    def f(self, lo, hi): return lo + (hi - lo) * (self.next() / 16777216.0)
+
+
+def wasm_trace(seed, frames, start):
+    store = wasmtime.Store()
+    inst = wasmtime.Instance(store, wasmtime.Module.from_file(store.engine, f'{ROOT}/build/web/app/crack.wasm'), [])
+    ex = inst.exports(store)
+    fn = lambda name: (lambda *a: ex[name](store, *a))
+    mem = ex['memory']
+    for i, path in enumerate(FILES):
+        d = open(f'{A}/{path}', 'rb').read()
+        p = fn('wa_alloc')(len(d))
+        mem.write(store, d, p)
+        fn('wa_file')(i, p, len(d))
+    assert fn('wa_init')(start, seed, ord('A'), 1, 0, 0), 'wa_init'
+    assert fn('wa_audio_init')(44100.0), 'wa_audio_init'
+    fn('wa_viewport')(960.0, 600.0)
+    r, down, out = Rnd(seed), 0, []
+    for n in range(frames):
+        if r.below(8) == 0:
+            k = r.below(9)
+            if k in (0, 1):
+                x = r.f(0.0, 960.0); y = r.f(0.0, 600.0); fn('wa_pointer')(x, y)
+            elif k == 2:
+                down ^= 1; fn('wa_button')(0, down)
+            elif k == 3:
+                key = KEYS[r.below(8)]; d = int(r.below(3) != 0)
+                if key != 0 or r.below(5) == 0:
+                    fn('wa_key')(key, 0, d, 0)
+            elif k == 4:
+                c = CHARS[r.below(10)]; d = int(r.below(3) != 0); fn('wa_key')(12, ord(c), d, 0)
+            elif k == 5:
+                fn('wa_wheel')(r.f(-200.0, 200.0))
+            elif k == 6:
+                dx = r.f(-20.0, 20.0); dy = r.f(-20.0, 20.0); fn('wa_mouse_motion')(dx, dy)
+            elif k == 7:
+                fn('wa_pointer_move')(r.f(-30.0, 30.0))
+            else:
+                x = r.f(0.0, 960.0); y = r.f(0.0, 600.0); fn('wa_drag_begin')(x, y); fn('wa_drag')(r.f(-60.0, 60.0))
+        fn('wa_step')()
+        hp, ha = fn('wa_frame_hash')() & (2 ** 64 - 1), fn('wa_audio_hash')(882) & (2 ** 64 - 1)
+        out.append(f'{n} {SCREENS[fn("wa_screen")()]} {hp:016x} {ha:016x}')
+    return out
+
+
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument('--seed', type=int, default=1)
+    a.add_argument('--frames', type=int, default=3000)
+    a.add_argument('--start', type=int, default=0)
+    o = a.parse_args()
+    subprocess.run([f'{ROOT}/port/scripts/ctool.sh', 'flow_trace'], check=True, stdout=subprocess.DEVNULL)
+    ref = subprocess.run([f'{ROOT}/build/work/ctools/flow_trace', str(o.seed), str(o.frames), str(o.start)],
+                         capture_output=True, text=True, check=True).stdout.splitlines()
+    got = wasm_trace(o.seed, o.frames, o.start)
+    n = next((i for i, (x, y) in enumerate(zip(ref, got)) if x != y), None)
+    if n is not None or len(ref) != len(got):
+        sys.exit(f'DIFFERENT at frame {n}:\n  Mac  {ref[n] if n is not None else len(ref)}\n  wasm {got[n] if n is not None else len(got)}')
+    print(f'wasm = Mac build: {len(got)} frames (seed {o.seed}, start {o.start}; screens {sorted(set(l.split()[1] for l in got))}), '
+          'every picture and the audio')
+
+
+if __name__ == '__main__':
+    main()

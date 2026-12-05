@@ -1,0 +1,422 @@
+/* Software renderer of the game screen: see cg_render.h. Port of build_layer, compose and render of
+ * the former Rust port/rust/crack-core/src/game.rs (same names and order); the drawing helpers of the same file in between. */
+#include "cg_render.h"
+
+#if !CG_VIEW
+#error "cg_render needs the core's view (CG_VIEW 1)"
+#endif
+
+#define W CG_W
+#define H CG_H
+enum { S_FRAME, S_BACKPIC, S_PAL, S_INIT, S_EVENTS, S_CYCLE, S_TILES, S_FLASH, S_DROPS, S_PADDLE, S_ICON, S_EXPL, S_BONUS,
+       S_HOLE, S_FONT };
+static const cg_s32 TAB[6] = {140, 142, 144, 146, 148, 148};   /* tabelle (as in cg_game.c) */
+static const cg_s32 TAB3[6] = {150, 150, 152, 152, 152, 152};  /* tabelle3 */
+static const cg_u16 BALL[7][2] = {{0, 0}, {0x38, 0x04}, {0x7C, 0x02}, {0x78, 0x06}, {0x78, 0x06}, {0x70, 0x0E}, {0x00, 0x3C}};
+
+static cg_u32 rd32(const cg_u8 *p) { return (cg_u32)p[0] << 24 | (cg_u32)p[1] << 16 | (cg_u32)p[2] << 8 | p[3]; }
+static cg_s32 rdu16(const cg_u8 *p) { return (p[0] << 8) | p[1]; }
+static cg_s32 rd16(const cg_u8 *p) { return (cg_s16)((p[0] << 8) | p[1]); }
+static cg_s32 mini(cg_s32 a, cg_s32 b) { return a < b ? a : b; }
+static cg_s32 maxi(cg_s32 a, cg_s32 b) { return a > b ? a : b; }
+
+/* ---- enemy data (enemy.bin, as cg_game.c) */
+static const cg_u8 *etype(const CgGame *g, cg_s32 t) { return g->a->enemy + 2 + 32 + 128 + 20 * t; }
+
+int cg_render_init(CgRender *r, const cg_u8 *gfx, cg_u32 len)
+{
+    cg_u32 i, n;
+    const cg_u8 *ev;
+    unsigned char *p = (unsigned char *)r;
+    for (i = 0; i < sizeof(*r); i++) p[i] = 0;
+    if (len < 8 || gfx[0] != 'C' || gfx[1] != 'G' || gfx[2] != 'F' || gfx[3] != 'X' || rdu16(gfx + 4) != 1) return 0;
+    n = (cg_u32)rdu16(gfx + 6);
+    if (n < 15 || len < 8 + 4 * n) return 0;
+    for (i = 0; i < 15; i++) {
+        cg_u32 o = rd32(gfx + 8 + 4 * i);
+        if (o >= len) return 0;
+        r->sec[i] = gfx + o;
+    }
+    r->font_len = len - rd32(gfx + 8 + 4 * S_FONT);
+    /* the colour cycling registers before the first ColorCycle1: the values of the tagged copper events */
+    ev = r->sec[S_EVENTS];
+    n = (cg_u32)rdu16(ev);
+    for (i = 0; i < n; i++) {
+        const cg_u8 *e = ev + 2 + 8 * i;
+        cg_s32 t = e[3], k = e[4], v = rdu16(e + 6);
+        if (t == 1 && k < 16) { r->c1init[k] = (cg_s16)v; if (k + 1 > r->n1) r->n1 = (cg_s16)(k + 1); }
+        if (t == 2 && k < 32) { r->c2init[k] = (cg_s16)v; if (k + 1 > r->n2) r->n2 = (cg_s16)(k + 1); }
+    }
+    r->base_level = r->base_pic = -1;
+    return 1;
+}
+
+static cg_u8 font_row(const CgRender *r, int ch, int row)
+{
+    cg_u32 o = (cg_u32)(maxi(ch - 32, 0) * 10 + row);
+    return o < r->font_len ? r->sec[S_FONT][o] : 0;
+}
+
+/* ---------------------------------------------------------------- the background (load_level) */
+static void build_base(CgRender *r, int level_no, int pic_no)
+{
+    const cg_u8 *pic = r->sec[S_BACKPIC] + (pic_no - 1) * 194 * 208;
+    int x, y, n, row, c;
+    char s[2];
+    for (x = 0; x < W * H; x++) r->base[x] = r->sec[S_FRAME][x];
+    for (y = 0; y < 194; y++)
+        for (x = 0; x < 208; x++) r->base[(6 + y) * W + 16 + x] = pic[y * 208 + x];   /* CopyPic */
+    s[0] = (char)('0' + level_no % 100 / 10); s[1] = (char)('0' + level_no % 10);
+    for (n = 0; n < 2; n++)
+        for (row = 0; row < 10; row++) {
+            cg_u8 b = font_row(r, s[n], row);
+            for (c = 0; c < 8; c++) r->base[(92 + row) * W + (30 + n) * 8 + c] = (b >> (7 - c)) & 1 ? 31 : 0;
+        }
+    r->base_level = (cg_s16)level_no; r->base_pic = (cg_s16)pic_no;
+    r->layer_ok = 0;
+}
+
+/* ---------------------------------------------------------------- drawing */
+static void andw(cg_u8 *sh, int o, cg_u32 m)
+{
+    if (o + 1 < 8000) { cg_u32 v = (((cg_u32)sh[o] << 8) | sh[o + 1]) & m; sh[o] = (cg_u8)(v >> 8); sh[o + 1] = (cg_u8)v; }
+}
+static void orw(cg_u8 *sh, int o, cg_u32 m)
+{
+    if (o + 1 < 8000) { cg_u32 v = (((cg_u32)sh[o] << 8) | sh[o + 1]) | m; sh[o] = (cg_u8)(v >> 8); sh[o + 1] = (cg_u8)v; }
+}
+static void orb(cg_u8 *sh, int o, cg_u8 m) { if (o < 8000) sh[o] |= m; }
+
+static void build_layer(CgRender *r, const CgView *v)
+{
+    static const int O1[8] = {162, 202, 242, 282, 322, 362, 402, 442}, O2[4] = {320, 360, 400, 440};
+    static const int O3[4] = {162, 202, 242, 282}, O4[4] = {322, 362, 402, 442};
+    cg_u8 sh[8000];
+    int i, rr, c, y, x, refy;
+    for (i = 0; i < W * H; i++) r->layer[i] = r->base[i];
+    for (i = 0; i < 8000; i++) sh[i] = 0;
+    for (rr = 0; rr < 16; rr++)
+        for (c = 0; c < 11; c++) {
+            int tt = v->z[rr * 11 + c] & 31, fk = v->fkeep[rr * 11 + c];
+            const cg_u8 *tile;
+            if (tt == 0) continue;
+            if (tt > 8) tt = 9;
+            if (fk) tile = fk >= 150 ? r->sec[S_FLASH] + (7 + fk - 150) * 128 : r->sec[S_FLASH] + (fk - 2) * 128;
+            else tile = r->sec[S_TILES] + tt * 128;
+            for (y = 0; y < 8; y++)
+                for (x = 0; x < 16; x++) r->layer[(7 + rr * 8 + y) * W + 32 + c * 16 + x] = tile[y * 16 + x];
+        }
+    /* ShadowAll */
+    for (refy = 1; refy < 15; refy++) {
+        int a1 = 284 + (refy - 1) * 320, a2 = (refy - 1) * 11, ylo, d5, k;
+        for (ylo = 0; ylo < 3; ylo++) {
+            for (d5 = 1; d5 < 12; d5++) {
+#define CELL(k) (a2 + (k) < 176 ? v->z[a2 + (k)] : 0)
+                if (CELL(0) == 0) {
+                    for (k = 0; k < 8; k++) andw(sh, a1 + O1[k], 0x0f);
+                    for (k = 0; k < 4; k++) andw(sh, a1 + O2[k], 0xf000);
+                } else {
+                    if (d5 != 11 && CELL(1) == 0) for (k = 0; k < 4; k++) orb(sh, a1 + O3[k], 0xf0);
+                    if (CELL(11) == 0) for (k = 0; k < 4; k++) orw(sh, a1 + O2[k], 0x0fff);
+                    if (d5 != 11 && CELL(12) == 0) for (k = 0; k < 4; k++) orb(sh, a1 + O4[k], 0xf0);
+                }
+#undef CELL
+                a2++;
+                a1 += 2;
+            }
+            a1 += 320 - 22;
+        }
+    }
+    for (y = 0; y < H; y++)
+        for (x = 0; x < W; x++)
+            if ((sh[y * 40 + (x >> 3)] >> (7 - (x & 7))) & 1) r->layer[y * W + x] |= 32;
+    for (i = 0; i < 176; i++) { r->z[i] = v->z[i]; r->fkeep[i] = v->fkeep[i]; }
+    r->layer_ok = 1;
+}
+
+static void blit(CgRender *r, const cg_u8 *mask, const cg_u8 *tex, int texlen, int rows, int x0, int y0, int off, int sh)
+{
+    int rr, k, p;
+    for (rr = 0; rr < rows; rr++) {
+        cg_s32 m = rdu16(mask + 2 * rr) >> sh;
+        if (m == 0) continue;
+        for (k = 0; k < 16; k++) {
+            cg_u8 c = 0;
+            int i;
+            if (!((m >> (15 - k)) & 1)) continue;
+            for (p = 0; p < 5; p++) {
+                cg_s32 t = off + rr < texlen ? rdu16(tex + 2 * (p * texlen + off + rr)) : 0;
+                c |= (cg_u8)((((t >> sh) >> (15 - k)) & 1) << p);
+            }
+            i = (y0 + rr) * W + x0 + k;
+            r->idx[i] = (cg_u8)((r->idx[i] & 32) | c);
+        }
+    }
+}
+
+static void draw_paddle(CgRender *r, int x0, int ps, int shadow)
+{
+    const cg_u8 *col = r->sec[S_PADDLE] + ps * 384, *mask = col + 6 * 384, *shd = col + 12 * 384;
+    int rr, c;
+    if (shadow)
+        for (rr = 0; rr < 8; rr++)
+            for (c = 0; c < 48; c++) {
+                int x = x0 + c;
+                if (x < 32 || x >= 208) continue;
+                if (shd[rr * 48 + c]) r->idx[(182 + rr) * W + x] |= 32;
+            }
+    for (rr = 0; rr < 8; rr++)
+        for (c = 0; c < 48; c++) {
+            int x = x0 + c, i;
+            if (x < 32 || x >= 208) continue;
+            if (!mask[rr * 48 + c]) continue;
+            i = (179 + rr) * W + x;
+            r->idx[i] = (cg_u8)((r->idx[i] & 32) | col[rr * 48 + c]);
+        }
+}
+
+/* a 16 pixel wide sprite: rows of 2 words (planes A, B; big-endian), colour base_col + A + 2B */
+static void draw_sprite16(CgRender *r, int sx, int sy, const cg_u8 *rows, int n, int base_col)
+{
+    int rr, x;
+    for (rr = 0; rr < n; rr++) {
+        cg_s32 a = rdu16(rows + 4 * rr), b = rdu16(rows + 4 * rr + 2);
+        for (x = 0; x < 16; x++) {
+            int c = (int)(((a >> (15 - x)) & 1) | (((b >> (15 - x)) & 1) << 1)), px = sx + x, py = sy + rr;
+            if (c == 0) continue;
+            if (px >= 0 && px < 320 && py >= 0 && py < 200) r->idx[py * W + px] = (cg_u8)(base_col + c);
+        }
+    }
+}
+
+static void draw_ball_at(CgRender *r, int x, int y)
+{
+    cg_u8 rows[7 * 4];
+    int k;
+    for (k = 0; k < 7; k++) {
+        rows[4 * k] = (cg_u8)(BALL[k][0] >> 8); rows[4 * k + 1] = (cg_u8)BALL[k][0];
+        rows[4 * k + 2] = (cg_u8)(BALL[k][1] >> 8); rows[4 * k + 3] = (cg_u8)BALL[k][1];
+    }
+    draw_sprite16(r, 2 * x - 129, y - 44, rows, 7, 16);
+}
+
+static void draw_enemy(CgRender *r, const CgGame *g, const CgView *v)
+{
+    const cg_u8 *td;
+    cg_s32 h, hd;
+    if (!v->en_on || !v->en_data_on || v->en_v == 0) return;
+    td = etype(g, v->en_data_t);
+    h = rd16(etype(g, v->en_t) + 4);
+    hd = rd16(td + 4);   /* the frame has the rows of its own type: take(h) */
+    draw_sprite16(r, 2 * v->en_h - 129, v->en_v - 44, g->a->enemy + rdu16(td + 18) + v->en_data_f * hd * 4, mini(h, hd), 20);
+}
+
+static void draw_hole(CgRender *r, const CgView *v)
+{
+    const cg_u8 *f;
+    int rr, c;
+    if (v->hole_frame < 0) return;
+    f = r->sec[S_HOLE] + v->hole_frame * 336;
+    for (rr = 0; rr < 7; rr++)
+        for (c = 0; c < 48; c++) {
+            int i = rr * W + 96 + c;
+            r->idx[i] = (cg_u8)((r->idx[i] & 32) | f[rr * 48 + c]);
+        }
+}
+
+static void hud_num(CgRender *r, int base, const char *s, int len)
+{
+    int k, rr, c;
+    for (k = 0; k < len; k++) {
+        int o = base - k, y0 = o / 40, xb = o % 40;
+        for (rr = 0; rr < 10; rr++) {
+            cg_u8 b = font_row(r, s[len - 1 - k], rr);
+            for (c = 0; c < 8; c++) r->idx[(y0 + rr) * W + xb * 8 + c] = (b >> (7 - c)) & 1 ? 31 : 0;
+        }
+    }
+}
+/* "{:06}0": n % 1000000 in 6 digits, then a 0 (the scores are kept / 10) */
+static void fmt7(cg_s32 n, char *s)
+{
+    int k;
+    n = maxi(n, 0) % 1000000;
+    for (k = 5; k >= 0; k--) { s[k] = (char)('0' + n % 10); n /= 10; }
+    s[6] = '0';
+}
+static void draw_hud(CgRender *r, const CgView *v)
+{
+    char p[7], s[7], h[7], pl[2];
+    fmt7(v->points, p); fmt7(v->score, s); fmt7(v->hi_score, h);
+    pl[0] = (char)('0' + v->place % 100 / 10); pl[1] = (char)('0' + v->place % 10);
+    hud_num(r, 1876, p, 7);
+    hud_num(r, 5556, s, 7);
+    hud_num(r, 7396, h, 7);
+    hud_num(r, 3717, pl, 2);
+}
+
+static void print_text(CgRender *r, const char *s, int x, int y)
+{
+    int n, rr, c;
+    for (n = 0; s[n]; n++)
+        for (rr = 0; rr < 10; rr++) {
+            cg_u8 b = font_row(r, s[n], rr);
+            for (c = 0; c < 8; c++)
+                if ((b >> (7 - c)) & 1) r->idx[(y + rr) * W + x + n * 8 + c] |= 31;
+        }
+}
+
+static void compose(CgRender *r, const CgGame *g, const CgView *v)
+{
+    const cg_u8 *d = r->sec[S_DROPS];
+    int i, rr, x, lfade_ok;
+    if (v->level_no != r->base_level || v->pic_no != r->base_pic) build_base(r, v->level_no, v->pic_no);
+    if (r->layer_ok) {   /* the bricks drawn last time: rebuilt only when a cell changed (Rust: bricks_dirty) */
+        for (i = 0; i < 176 && r->z[i] == v->z[i] && r->fkeep[i] == v->fkeep[i]; i++) {}
+        if (i < 176) r->layer_ok = 0;
+    }
+    if (!r->layer_ok) build_layer(r, v);
+    for (i = 0; i < W * H; i++) r->idx[i] = r->layer[i];
+    draw_hud(r, v);
+    draw_hole(r, v);
+    for (rr = 0; rr < 16; rr++)
+        for (x = 208; x < 216; x++) r->idx[(175 + rr) * W + x] &= 31;
+    blit(r, d, d + 58, 47, 15, 200, 175, v->cur_d0, 0);                 /* right drop */
+    blit(r, d + 30, d + 58 + 5 * 47 * 2, 47, 14, 16, 176, v->cur_d0, 8); /* left drop */
+    lfade_ok = v->phase == CG_LFADE && !v->lv_slide;
+    /* not in Hell/PreStore: NextLevel rebuilds the screen, the paddle is drawn again from WaitStart on */
+    if (v->phase == CG_PLAY || v->phase == CG_SLIDE || lfade_ok) {
+        int sl = v->phase == CG_SLIDE;
+        int x0 = sl ? v->slide_x : 32 + v->pad_x, ps = sl ? 4 : v->size;
+        draw_paddle(r, x0, ps, !sl);
+        if (v->twoschl && !sl) draw_paddle(r, 32 + maxi(1, mini(TAB[v->size], TAB3[v->size] - v->pad_x)), ps, 1);
+        if (v->phase != CG_LFADE) {
+            if (v->fall && v->fh != 0)   /* falling bonus */
+                draw_sprite16(r, 2 * v->fh - 129, v->fv - 44, r->sec[S_BONUS] + v->fcnt * 13 * 4, 13, 28);
+            if (v->shot_v != 0) {   /* laser shot */
+                static const cg_u16 SHOT[5] = {0x4002, 0xE007, 0xE007, 0x4002, 0};
+                int sx = 2 * v->shot_h - 129, sy = v->shot_v - 44;
+                for (rr = 0; rr < 5; rr++)
+                    for (x = 0; x < 16; x++) {
+                        int px = sx + x, py = sy + rr;
+                        if (!((SHOT[rr] >> (15 - x)) & 1)) continue;
+                        if (px >= 0 && px < 320 && py >= 0 && py < 200) r->idx[py * W + px] = 31;
+                    }
+            }
+            draw_enemy(r, g, v);   /* sprite priority: balls 0/1 over enemy 2 over shot 6 over bonus 7 */
+            draw_ball_at(r, v->bx, v->by);
+            if (v->twoball) draw_ball_at(r, v->b2x, v->b2y);
+        }
+    } else if (v->phase == CG_EXPLODE && v->exp_k < 18) {
+        const cg_u8 *col = r->sec[S_EXPL] + v->exp_k * 1536, *mask = col + 768;
+        int x0 = 32 + v->exp_x, c;
+        for (rr = 0; rr < 16; rr++)
+            for (c = 0; c < 48; c++) {
+                int k = rr * 48 + c;
+                if (mask[k]) {
+                    int j = (170 + rr) * W + x0 + c;
+                    if (j >= 0 && j < W * H) r->idx[j] = (cg_u8)((r->idx[j] & 32) | col[k]);
+                }
+            }
+    }
+    {   /* MakeLives: one icon per spare life (max 5) at x = 192 - 16 i, y = 192 */
+        const cg_u8 *col = r->sec[S_ICON], *mask = col + 128;
+        int n, c;
+        for (n = 0; n < mini(maxi(v->lives, 0), 5); n++)
+            for (rr = 0; rr < 8; rr++)
+                for (c = 0; c < 16; c++) {
+                    int k = rr * 16 + c, j = (192 + rr) * W + 192 - 16 * n + c;
+                    if (mask[k]) r->idx[j] = (cg_u8)((r->idx[j] & 32) | col[k]);
+                }
+    }
+    if (v->game_paused && v->phase == CG_PLAY) print_text(r, "GAME PAUSED", 80, 150);
+}
+
+/* copperl5: black screen, text colour $ff0 */
+static void render_ccn_bonus(const CgRender *r, const CgGame *g, cg_u32 *out)
+{
+    char shown[8];
+    const char *txt[2];
+    static const int TX[2] = {56, 136}, TY[2] = {73, 98};
+    cg_s32 n = g->ccn_shown % 100000;
+    int k, t, rr, c;
+    for (k = 0; k < W * H; k++) out[k] = 0;
+    shown[0] = '0';
+    for (k = 5; k >= 1; k--) { shown[k] = (char)('0' + n % 10); n /= 10; }
+    shown[6] = '0'; shown[7] = 0;
+    txt[0] = "ADDING BONUS TO YOUR SCORE"; txt[1] = shown;
+    for (t = 0; t < 2; t++)
+        for (k = 0; txt[t][k]; k++)
+            for (rr = 0; rr < 10; rr++) {
+                cg_u8 b = font_row(r, txt[t][k], rr);
+                for (c = 0; c < 8; c++)
+                    if ((b >> (7 - c)) & 1) out[(TY[t] + rr) * W + TX[t] + k * 8 + c] = 0xffff00;
+            }
+}
+
+static cg_u32 rgb(cg_s32 v, int half)
+{
+    cg_s32 r = (v >> 8) & 15, g = (v >> 4) & 15, b = v & 15;
+    if (half) { r >>= 1; g >>= 1; b >>= 1; }
+    return (cg_u32)(r * 17) << 16 | (cg_u32)(g * 17) << 8 | (cg_u32)(b * 17);
+}
+
+void cg_render(CgRender *r, const CgGame *g, cg_u32 *out)
+{
+    const cg_u8 *pal, *ev = r->sec[S_EVENTS], *cy = r->sec[S_CYCLE];
+    cg_s32 st[32], c1v[16], c2v[32], f;
+    int i, y, x, k = 0, nev = rdu16(ev), pwn = 0, fading;
+    if (g->phase == CG_CCNBONUS) { render_ccn_bonus(r, g, out); return; }
+    if (g->game_paused) {   /* Rust composes again while paused */
+        CgView v;
+        cg_view(g, &v);
+        compose(r, g, &v);
+    } else compose(r, g, &g->view);
+    /* the colours of the level (load_level): frame colours, level colours 8..13, the picture's palette, enemy 21/22 */
+    pal = r->sec[S_PAL] + (g->pic_no - 1) * 64;
+    for (i = 0; i < 32; i++) st[i] = rdu16(r->sec[S_INIT] + 2 * i);
+    for (i = 0; i < 6; i++) st[8 + i] = (g->z[2 + 2 * i] << 8) | g->z[3 + 2 * i];
+    for (i = 0; i < 31; i++) if (i < 8 || i >= 16) st[i] = rdu16(pal + 2 * i);
+    if (g->en_col_on) { st[21] = g->en_c1; st[22] = g->en_c2; }
+    /* colour cycling (ColorCycle1): the registers of the last cycle step */
+    for (i = 0; i < r->n1; i++) c1v[i] = r->c1init[i];
+    for (i = 0; i < r->n2; i++) c2v[i] = r->c2init[i];
+    if (g->frame > 0) {
+        cg_s32 n1 = rdu16(cy), end1 = rdu16(cy + 2), n2 = rdu16(cy + 4), end2 = rdu16(cy + 6), a;
+        const cg_u8 *l1 = cy + 8, *l2 = l1 + 2 * n1;
+        a = g->c1cnt / 2;
+        for (i = 0; i < 9; i++) {
+            if (i < r->n1) c1v[i] = a < n1 ? rdu16(l1 + 2 * a) : rdu16(l2 + 2 * (a - n1));   /* mem1 = list1, list2 */
+            if (++a > end1) a = 0;
+        }
+        a = g->c2cnt / 2;
+        for (i = 0; i < 23; i++) {
+            if (i < r->n2) c2v[i] = rdu16(l2 + 2 * a);
+            if (++a > end2) a = 0;
+        }
+        (void)n2;
+    }
+    fading = g->phase == CG_FADE || g->phase == CG_BLACK || g->phase == CG_LFADE || g->phase == CG_HELL;
+    f = g->phase == CG_BLACK ? 16 : g->fade_n;
+    if (fading)
+        for (i = 0; i < 32; i++) {
+            cg_s32 cr = maxi(((st[i] >> 8) & 15) - f, 0), cg = maxi(((st[i] >> 4) & 15) - f, 0), cb = maxi((st[i] & 15) - f, 0);
+            st[i] = (cr << 8) | (cg << 4) | cb;
+        }
+    for (y = 0; y < H; y++) {
+        cg_u32 p[32], ph[32];
+        while (!fading && k < nev && rdu16(ev + 2 + 8 * k) <= y) {
+            const cg_u8 *e = ev + 2 + 8 * k;
+            cg_s32 val = rdu16(e + 6), reg = e[2], t = e[3], ti = e[4];
+            k++;
+            if (t == 1) val = c1v[ti];
+            else if (t == 2) val = c2v[ti];
+            else if (reg == 5) val = g->pw_col[++pwn];   /* the power tower: the untagged colour 5 events in order */
+            st[reg] = val;
+        }
+        for (i = 0; i < 32; i++) { p[i] = rgb(st[i], 0); ph[i] = rgb(st[i], 1); }
+        for (x = 0; x < W; x++) {
+            cg_u8 v = r->idx[y * W + x];
+            out[y * W + x] = v & 32 ? ph[v & 31] : p[v & 31];
+        }
+    }
+}

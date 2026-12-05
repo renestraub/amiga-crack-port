@@ -44,4 +44,15 @@ for i in range(16): sheet.paste(bob(b[6600+i*5184:6600+(i+1)*5184],96,72),(i*96,
 P=Assets('intro1')
 P.png('page',png(page),'page.png'); P.png('herby',png(sheet),'herby_sheet.png'); P.png('logo',png(logo),'logo.png')
 P.json('tables',dict(o1=o1,c5=c5,stars=star,stern=stern),'tables.json')
+# for the C core's intro 1 renderer (port/core/cg_intro1_render.c), not in the manifest: 0 the tables (big-endian words:
+# o1 15 x 8, c5 10 x 3, star count + stars x 3, stern 8 x 25; the Amiga block's layout), 1 the page 512 x 230, 2 Herby's
+# sheet 1536 x 72, 3 the logo 176 x 50; pixels = colour index + 0x80 where the bob is drawn (mask)
+import struct
+from assetlib import cgfx
+w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
+tab=w16(v for r in o1 for v in r)+w16(v for r in c5 for v in r)+w16([len(star)])+w16(v for r in star for v in r)+w16(v for r in stern for v in r)
+def masked(im):
+    d=im.tobytes()   # RGBA
+    return bytes((d[i]|0x80) if d[i+3]>127 else d[i] for i in range(0,len(d),4))
+P._w('bin','intro1.bin',cgfx([tab,page.tobytes()[0::3],masked(sheet),masked(logo)]))
 print('written',P.write())

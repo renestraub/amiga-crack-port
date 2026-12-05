@@ -1,9 +1,0 @@
-[workspace]
-resolver = "2"
-members = ["crack-core", "crack-app", "crack-ffi"]
-
-[profile.release]
-opt-level = "s"
-lto = "thin"
-strip = true
-codegen-units = 1

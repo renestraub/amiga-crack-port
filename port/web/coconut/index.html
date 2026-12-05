@@ -107,8 +107,12 @@ function render(){
   bob(scr,NUT,32,16,N.img-33,N.x,N.y);
   spr(scr,spr2,11,21); spr(scr,spr3,23,21);                    // sprites 2/3: colour 1 = register 21
   spr(scr,cnt2,211,25); spr(scr,cnt1,223,25);                  // sprites 4/5: register 25
-  const pal=colbuf.map(c=>[((c>>8)&15)*17,((c>>4)&15)*17,(c&15)*17]), d=img.data;
-  for(let i=0;i<81920;i++){ const c=pal[scr[i]&31], o=i*4; d[o]=c[0]; d[o+1]=c[1]; d[o+2]=c[2]; d[o+3]=255; }
+  const rgb=c=>[((c>>8)&15)*17,((c>>4)&15)*17,(c&15)*17], pal=colbuf.map(rgb), d=img.data;
+  // the copper list (copperlCCN): from line $10, above the picture, colours 21 and 25 white (the time and the count:
+  // sprites at rows 8..23) and 27 $00c (for the whole picture); from line $40 (row 24) 21 / 25 = $666 / $ddd
+  pal[27]=rgb(0x00c); pal[21]=pal[25]=rgb(0xfff);
+  for(let i=0;i<81920;i++){ if(i===24*320){ pal[21]=rgb(0x666); pal[25]=rgb(0xddd); }
+    const c=pal[scr[i]&31], o=i*4; d[o]=c[0]; d[o+1]=c[1]; d[o+2]=c[2]; d[o+3]=255; }
   ctx.putImageData(img,0,0);
 }
 // snake animation + movement (the rest of DrawBobs2, after drawing)

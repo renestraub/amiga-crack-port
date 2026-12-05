@@ -1,0 +1,232 @@
+/* The iOS app's C interface (port/ios/CrackCore/crack.c, crack.h) driven the way Swift drives it, on the Mac: raw handle,
+ * viewport units, key codes, the hall of fame as JSON, the audio handle. The former Rust tests crack-ffi/tests/ffi.rs
+ * and c_smoke.c, the same checks.
+ *   port/scripts/ctool.sh ios_bridge_test --run      (make test) */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "crack.h"
+
+static int fails, checks;
+static const char *cur;
+#define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d (%s): %s: ", __FILE__, __LINE__, cur, #c); \
+    printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static void steps(CrackFlow *f, int n) { while (n-- > 0) crack_step(f); }
+static void tap_key(CrackFlow *f, uint32_t code) { crack_key(f, code, true, false); crack_key(f, code, false, false); }
+static void tap(CrackFlow *f) { crack_button(f, CRACK_BUTTON_LEFT, true); crack_button(f, CRACK_BUTTON_LEFT, false); }
+
+static void intro_frame_and_layout(void)
+{
+    CrackFlow *f = crack_new(1, CRACK_START_INTRO1, NULL);
+    CrackFrame fr;
+    CrackLayout l;
+    uint32_t i;
+    int ok = 1;
+    crack_set_viewport(f, 844.0, 390.0);   /* iPhone landscape, points */
+    steps(f, 10);
+    fr = crack_frame(f);
+    CHECK(fr.w == 712 && fr.h == 284 && fr.xdiv == 2 && fr.pixels, "%ux%u/%u", fr.w, fr.h, fr.xdiv);
+    for (i = 0; fr.pixels && i < fr.w * fr.h; i++) if (fr.pixels[i] > 0xffffff) ok = 0;
+    CHECK(ok, "pixels 0x00RRGGBB");
+    l = crack_layout(f);
+    CHECK(l.scale > 0 && l.x >= 0 && l.y >= 0, "layout %g %g %g", l.scale, l.x, l.y);
+    CHECK(l.x + 356.0 * l.scale <= 844.0 + 1e-9 && l.y + 284.0 * l.scale <= 390.0 + 1e-9, "fits the viewport");
+    crack_free(f);
+}
+
+static void tap_starts_a_game_from_the_menu(void)
+{
+    CrackFlow *f = crack_new(1, CRACK_START_MENU, NULL);
+    CrackLayout l;
+    int i;
+    crack_set_viewport(f, 844.0, 390.0);
+    crack_step(f);
+    l = crack_layout(f);
+    crack_pointer(f, l.x + 100.5 * l.scale, l.y + 58.5 * l.scale);   /* ONE PLAYER */
+    crack_step(f);
+    tap(f);
+    for (i = 0; i < 200; i++) {
+        crack_step(f);
+        if (crack_frame(f).w == 320 && crack_frame(f).h == 200) { crack_free(f); return; }
+    }
+    CHECK(0, "game screen not reached");
+    crack_free(f);
+}
+
+static void hall_of_fame_round_trip_as_json(void)
+{
+    char json[4096], *s, *saved = 0;
+    const char *name = "RENE";
+    CrackFlow *f, *g;
+    int i, o = 0;
+    o += sprintf(json + o, "[");
+    for (i = 0; i < 100; i++) o += sprintf(json + o, "%s[\"ZERO    \",0]", i ? "," : "");
+    sprintf(json + o, "]");
+    f = crack_new(1, CRACK_START_GAME, json);
+    steps(f, 20);
+    tap_key(f, CRACK_KEY_ESCAPE);   /* game over with score 0: still makes this all-zero list */
+    steps(f, 400);                  /* loading + Herby walks in */
+    for (i = 0; name[i]; i++) { tap_key(f, (uint32_t)name[i]); crack_step(f); }
+    tap_key(f, CRACK_KEY_ENTER);
+    crack_step(f);
+    s = crack_take_saved(f);
+    CHECK(s != NULL, "saved");
+    if (s) { saved = strdup(s); crack_string_free(s); }
+    CHECK(crack_take_saved(f) == NULL, "taken once");
+    crack_free(f);
+    CHECK(saved && !strncmp(saved, "[[\"RENE....\",", 13), "json %.40s", saved ? saved : "(none)");
+    /* the stored list goes back into the next start */
+    g = crack_new(2, CRACK_START_HISCORE, saved);
+    steps(g, 10);
+    crack_free(g);
+    free(saved);
+}
+
+static void bad_input_is_harmless(void)
+{
+    CrackFlow *f = crack_new(1, 99, "not json");   /* unknown start -> intro 1, bad list -> original list */
+    CHECK(f && crack_screen(f) == CRACK_SCREEN_INTRO1, "intro 1");
+    crack_key(f, 0, true, false);        /* unknown key code */
+    crack_key(f, 0xD800, true, false);   /* not a character */
+    crack_button(f, 77, true);
+    crack_step(f);
+    crack_free(f);
+    crack_free(NULL);
+    crack_step(NULL);
+    CHECK(crack_frame(NULL).pixels == NULL, "no frame");
+}
+
+static void demo_makes_sound_through_the_mixer(void)
+{
+    static float l[960], r[960];   /* one 50 Hz frame at 48 kHz */
+    CrackFlow *f = crack_new(7, CRACK_START_DEMO, NULL);
+    CrackAudio *a;
+    int n, i, loud = 0, range = 1;
+    CHECK(crack_screen(f) == CRACK_SCREEN_DEMO, "screen %u", crack_screen(f));
+    a = crack_audio_new(f, 48000.0);
+    CHECK(a != NULL, "audio");
+    for (n = 0; n < 500; n++) {
+        crack_step(f);
+        crack_audio_render(a, l, r, 960);
+        for (i = 0; i < 960; i++) {
+            if (l[i] < -1 || l[i] > 1 || r[i] < -1 || r[i] > 1) range = 0;
+            loud += (fabsf(l[i]) > 0.01f) + (fabsf(r[i]) > 0.01f);
+        }
+    }
+    CHECK(range, "samples in -1..1");
+    CHECK(loud > 1000, "the demo is audible (wall/paddle/brick sounds): %d samples", loud);
+    crack_free(f);         /* the flow first: the handle keeps the mixer */
+    crack_audio_render(a, l, r, 960);
+    crack_audio_free(a);
+}
+
+/* the menu's test area (bottom right) opens the new-high-score entry: crack_name_entry tells a touch front end to
+ * show its keyboard until the name is finished */
+static void menu_test_area_name_entry(void)
+{
+    CrackFlow *f = crack_new(1, CRACK_START_MENU, NULL);
+    CrackLayout l;
+    const char *name = "ABC";
+    int n, i;
+    crack_set_viewport(f, 844.0, 390.0);
+    crack_step(f);
+    CHECK(!crack_name_entry(f) && !crack_esc_enabled(f), "menu: no close button");
+    l = crack_layout(f);
+    crack_pointer(f, l.x + 300.0 * l.scale, l.y + 240.0 * l.scale);
+    tap(f);
+    for (n = 0; !crack_name_entry(f) && n < 800; n++) crack_step(f);
+    CHECK(crack_name_entry(f) && crack_screen(f) == CRACK_SCREEN_HISCORE, "only after Herby walked in");
+    CHECK(!crack_esc_enabled(f), "Esc does nothing during the name entry");
+    for (i = 0; name[i]; i++) tap_key(f, (uint32_t)name[i]);
+    tap_key(f, CRACK_KEY_ENTER);
+    crack_step(f);
+    CHECK(!crack_name_entry(f), "name done");
+    for (n = 0; !crack_esc_enabled(f) && n < 800; n++) crack_step(f);   /* Herby jumps away, then the list */
+    CHECK(crack_esc_enabled(f), "Esc closes the list");
+    tap_key(f, CRACK_KEY_ESCAPE);
+    steps(f, 200);
+    CHECK(crack_screen(f) == CRACK_SCREEN_MENU, "screen %u", crack_screen(f));
+    crack_free(f);
+}
+
+/* pause as the iOS auto-pause uses it: Space sets it (also while the level still fades in: it sticks), the picture
+ * stays frozen, a tap resumes; the demo is never paused */
+static void pause_sticks_and_a_tap_resumes(void)
+{
+    CrackFlow *f = crack_new(1, CRACK_START_GAME, NULL), *d;
+    crack_set_viewport(f, 844.0, 390.0);
+    crack_step(f);
+    CHECK(!crack_paused(f), "not paused");
+    tap_key(f, 0x20);   /* first frames: before the ball waits */
+    CHECK(crack_paused(f), "paused");
+    steps(f, 600);      /* far beyond the fade-in and the automatic launch */
+    CHECK(crack_paused(f) && crack_screen(f) == CRACK_SCREEN_GAME, "still paused");
+    tap(f);
+    CHECK(!crack_paused(f), "a tap resumes");
+    crack_free(f);
+    d = crack_new(1, CRACK_START_DEMO, NULL);
+    steps(d, 100);
+    tap_key(d, 0x20);
+    CHECK(!crack_paused(d), "the demo is never paused");
+    crack_free(d);
+}
+
+/* crack_ball_in_play (iOS: the touch pad is bright while it is false): false while the ball waits on the paddle,
+ * true after a tap, false again after a lost life (D) until the next launch, also the automatic one */
+static void ball_in_play_after_a_lost_life(void)
+{
+    CrackFlow *f = crack_new(1, CRACK_START_GAME, NULL);
+    int n;
+    crack_set_viewport(f, 844.0, 390.0);
+    steps(f, 5);
+    CHECK(!crack_ball_in_play(f), "waits at the start");
+    for (n = 0; !crack_ball_in_play(f) && n < 600; n++) { tap(f); crack_step(f); }
+    CHECK(crack_ball_in_play(f), "a tap launches (%d frames)", n);
+    tap_key(f, 'd');
+    crack_step(f);
+    CHECK(!crack_ball_in_play(f), "lost life: not in play");
+    for (n = 0; !crack_ball_in_play(f) && n < 1000; n++) crack_step(f);   /* explosion, wait, automatic launch */
+    CHECK(crack_ball_in_play(f) && n > 251, "launched by itself after %d frames", n);
+    crack_free(f);
+}
+
+/* the former c_smoke.c: menu, H, the hall of fame, with sound */
+static void smoke(void)
+{
+    static float l[882], r[882];
+    CrackFlow *f = crack_new(1, CRACK_START_MENU, NULL);
+    CrackAudio *a = crack_audio_new(f, 44100.0);
+    CrackFrame fr;
+    int i;
+    CHECK(crack_screen(f) == CRACK_SCREEN_MENU, "menu");
+    crack_set_viewport(f, 844.0, 390.0);
+    steps(f, 10);
+    fr = crack_frame(f);
+    CHECK(fr.pixels && fr.w == 320 && fr.h == 256 && fr.xdiv == 1 && crack_layout(f).scale > 0, "%ux%u", fr.w, fr.h);
+    tap_key(f, 'h');
+    for (i = 0; i < 200; i++) { crack_step(f); crack_audio_render(a, l, r, 882); }
+    fr = crack_frame(f);
+    CHECK(fr.w == 320 && fr.h == 200, "hall of fame %ux%u", fr.w, fr.h);
+    crack_string_free(crack_take_saved(f));
+    crack_audio_free(a);
+    crack_free(f);
+}
+
+#define T(fn) do { int f0 = fails; cur = #fn; fn(); printf("%s %s\n", fails == f0 ? "ok  " : "FAIL", #fn); } while (0)
+
+int main(void)
+{
+    T(intro_frame_and_layout);
+    T(tap_starts_a_game_from_the_menu);
+    T(hall_of_fame_round_trip_as_json);
+    T(bad_input_is_harmless);
+    T(demo_makes_sound_through_the_mixer);
+    T(menu_test_area_name_entry);
+    T(pause_sticks_and_a_tap_resumes);
+    T(ball_in_play_after_a_lost_life);
+    T(smoke);
+    printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "all ok", checks, fails);
+    return fails != 0;
+}

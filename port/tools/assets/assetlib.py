@@ -1,11 +1,23 @@
 """Shared helper of the asset generators (make_*.py): writes the graphics, sounds and tables of one component
 (intro1, intro2, menu, game, hiscore, coconut) to port/assets/<component>/
     data/*.json  img/*.png  sound/*.wav|mp3  bin/*.bin  stages/*.raw  manifest.json
-All apps use these files: the HTML build copies them to build/web/assets, Rust (and so iOS) embeds them."""
+All apps use these files: the HTML build copies them to build/web/assets, the desktop and iOS apps embed them (port/host/embed.py)."""
 import os, json, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 ASSETS = f'{ROOT}/port/assets'
+
+def cgfx(sections):
+    """the container of the C core's screen data (port/core: cg_render.c, cg_menu_render.c, ...): "CGFX", version 1 and
+    the section count (16-bit big-endian), the 32-bit offsets of the sections, then the sections"""
+    import struct
+    head = b'CGFX' + struct.pack('>HH', 1, len(sections))
+    o, offs = len(head) + 4 * len(sections), []
+    for d in sections:
+        offs.append(o)
+        o += len(d)
+    return head + b''.join(struct.pack('>I', v) for v in offs) + b''.join(sections)
+
 
 def strip_jsonc(text):
     """JSONC -> JSON: removes // line comments and /* block comments */ (string aware) and trailing commas.

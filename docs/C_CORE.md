@@ -1,0 +1,702 @@
+# C core and new Amiga version (prototype, branch `c-core`)
+
+Goal (René, 2026-12-02): one game core in portable C as the base for all versions (desktop, iOS, web, and a new
+Amiga version), so that features and bug fixes reach every platform. Decision: the core is C instead of Rust; the
+Rust apps keep their front ends (window, audio, iOS) and later call the C core. Until then the Rust core is the
+reference.
+
+## Layout
+- `port/core/cg_game.h`, `cg_game.c`: the game screen logic (all phases, ball, bricks, bonuses, laser, enemies,
+  power tower, lives, level change, coconut game hand-over), translated function by function from
+  `port/rust/crack-core/src/game.rs` (which now wraps it). C99, no system headers, no `malloc`, no floating point (pointer positions in
+  1/256 pixel, rounded like Rust's `f64::round`). The state is one struct (`CgGame`), the data is passed in as memory
+  blocks (`CgAssets`: stage files, `Bahn.raw`, `enemy.bin`, hall of fame scores). No drawing: the core keeps the
+  display model (grid, flash frames, sprite positions, power tower colours, hole frame, counters, a list of the
+  brick cells changed since the platform last drew them: `dirty`, `dirty_n`, `dirty_all`) and reports sound
+  events. State fields are 16-bit where the values allow it (32-bit: scores, pointer positions, seed, frame,
+  `waiter`, ShapCNT); on the 68000 a 32-bit access costs two bus cycles.
+- `port/core/cg_flow.c/.h`, `cg_mixer.c/.h`: the screen flow and the sound output of the desktop, iOS and web
+  versions, see "Flow and mixer in C".
+- `port/core/cg_intro1`, `cg_intro2`, `cg_menu`, `cg_hiscore`, `cg_coconut` (`.c/.h`, each with `_render.c/.h`),
+  `cg_topaz`: the other screens, see "The screens in C".
+- `port/core/cg_render.h`, `cg_render.c`: the software renderer of the game screen (desktop, iOS, web; not the Amiga),
+  see "Software renderer". `cg_game.h`: `CgView`, the snapshot of what is drawn (`CG_VIEW`, off on the Amiga).
+- `port/core/cg_music.h`, `cg_music.c`: the music player in C (intro 2, menu, hall of fame), a port of
+  `port/amiga/music/player.s`, see "Music player in C". `cg_game.h` also gives the byte order of the target,
+  `CG_BIG_ENDIAN` (from `__BYTE_ORDER__` of GCC / Clang; vbcc has no such macro, its `__M68K__` means big-endian;
+  unknown: 0; `-DCG_BIG_ENDIAN=0/1` overrides it).
+- `port/assets/game/bin/enemy.bin`: the enemy data for C (big-endian words, written by `make_game.py`).
+- `port/amiga/`: Amiga side. `boot/boot.s` = bootblock (like the original: `AllocAbs` $11000-$7C000, loads the
+  program from block 2 to $12000 with trackdisk, jumps to it with a1 = IORequest, a6 = ExecBase); `start.s` =
+  program start (keeps a1/a6, clears the BSS from `__bss`, calls `main`); `link.ld` = linker script (code + data
+  from $12000, BSS at $78000); `runtime.s` = `__divs` (vbcc's 32-bit division; there is no `__divu`, so no `/` or
+  `%` on unsigned values), the OS calls `td_read`, `td_write`, `td_motor_off`, `forbid`, `permit`, `gfx_open`,
+  `music_level4` (the level 4 interrupt handler of the C music player) and `lz_unpack` (the unpacker, 68000 asm); `test/colours.c` = boot test
+  (colour bars, left click = green screen). `game/`: `main.c` = start and screen flow, `hw.h` / `hw.c` = registers,
+  memory map, disk layout and shared helpers (blitter wait, keyboard, mouse buttons, copper, taking over the machine,
+  disk access, packed loading, frame counting), `game.c` = the game screen, `menu.c` = main menu, `hiscore.c` =
+  hall of fame, `intro1.c` / `intro2.c` = the intros, `gamedata.h` = the entries of the data blocks (see "Amiga
+  screens and flow").
+- `port/tools/amiga/make_gamedata.py --out-dir DIR`: the data blocks in Amiga format, one per screen: `game.bin`
+  (bitplanes, palettes, copper events, colour cycle lists, tiles, paddle, font, stages, paths, enemies, hiscore,
+  bonus sprite, life icon, explosion, drops, hole; the 8 background pictures each LZ-packed), `menu.bin` (picture,
+  palette, copper bars with labels, font; 52.5 KB), `hisc.bin` (picture, palette, copper events, list window mask,
+  font, Herby's 23 frames, animation tables; 124.7 KB), `intro1.bin` (page, Herby's 16 frames, logo, copyright
+  bitmap, fade / star tables), `intro2.bin` (picture, stone, Herby's 25 frames, copyright bitmap, palette, scroller
+  mask, font and text, animation tables), `hilist.bin` (the default list, 1536 bytes like the original `Hiscore`
+  file). Each block is also written packed (`*.pk`, `port/tools/amiga/lzpack.py`), plus the music (`music.pk`, the
+  original `amiga/data/Sound/Music`), the disk layout for C (`disk.h`) and for the ADF (`disk.txt`). The copyright
+  lines are Topaz glyphs (the `FONT` of `port/web/intro1/index.html`). `make_adf.py`: bootable ADF (bootblock +
+  checksum + program, `--blob FILE@OFFSET` for the blocks, overlaps are refused). `port/scripts/amiga.sh` builds
+  `build/amiga/colours.adf` and `build/amiga/crack.adf` and checks that code + data end below $20000 (the music
+  player), the BSS below $7C000, and that each block fits its memory.
+- `port/tools/amiga/lzpack.py`: LZ packer (LZ4-like: token = literal count << 4 | match length - 4, 15 = more
+  bytes follow; 16-bit big-endian offset; the last sequence has literals only). A packed file = 12-byte header
+  (unpacked size, packed size, `need` = the least distance between packed source and destination for unpacking in
+  place) + data.
+
+## Tools (built from pinned sources into `.tools/`, git-ignored)
+`port/scripts/amiga_tools.sh` (`make setup`, `make amiga`): vasm 2.0f (`vasmm68k_mot`, GitHub mirror
+StarWolf3000/vasm-mirror at a fixed commit), vlink 0.17a (mirror Leffmann/vlink, fixed commit), vbcc 0.9i
+(`www.ibaug.de/vbcc/vbcc.tar.gz`, pinned by its sha256; `make TARGET=m68k`; the type questions of dtgen get their
+default answers, which are right on 64-bit hosts: `int` for 32 bit, `long` for 64 bit). Links in `.tools/amiga/`
+(`vasmm68k_mot`, `vlink`, `vbccm68k`) are what `amiga.sh` and the tests use. Same ADF as the hand-built tools of
+2026-12-02 (checked 2026-12-05). The official vasm/vlink server (sun.hasenbraten.de) answered 403 on 2026-12-02. C for the 68000:
+`vbccm68k -c99 -cpu=68000 -O=1 -I<dir>` -> vasm `-Fvobj` -> `vlink -brawbin1 -T port/amiga/link.ld` (start.o
+first; rawbin pads the file up to the BSS, `amiga.sh` cuts it at the end of the data). Test and profile builds
+drop `static`, so function names must be unique over all files (prefixes `menu_`, `hi_`, `i1_`, `i2_`).
+machine68k (68000 emulator, `.tools/venv`) for the emulator test below.
+
+## Tests
+- Until 2026-12-05 `port/core/test/compare_trace.sh` compared the C core (Mac build, `trace.c`) with the Rust core
+  (`crack-core/examples/trace.rs`) frame by frame, including sound events: identical in all runs, about 280,000
+  frames (stages A, C, F, O; follow/wave/catch scripts; demo; the bonus test row; all keys; coconut game). Then the
+  C core with its renderer against the Rust core picture by picture (about 246,000 frames, identical), and the Rust
+  game logic was removed (the Rust apps run the C core now); the trace tools went with it.
+- `make test` (`port/scripts/test.sh`): `port/core/test/flow_test.c` (the screens and the flow driven like a front end:
+  game ends, menu, hall of fame entry and drag, demo, touch control, intro 1 clicks, coconut game; 20 tests, the former
+  Rust tests `flow.rs` and `flow_screens.rs`) and `ios_bridge_test.c` (the iOS app's C interface on the Mac, the
+  former `crack-ffi` tests). Built with `port/scripts/ctool.sh <name> [--run args]` -> `build/work/ctools/<name>`.
+- `port/core/test/headless.c`: scripted runs with PNG dumps for `port/tools/compare` (the former Rust example
+  `headless.rs`: the same options and input; checked: 225 pictures of 15 runs (game scripts, demo, coconut level
+  change, intros, coconut game, menu, hall of fame) identical, also the game state lines). `flow_trace.c`: the web
+  test's reference (the former `flow_trace.rs`; 21 runs of 8000 frames identical).
+- `port/core/test/emu_compare.py [--seed --frames --script 0|1|2 --stage --level --demo]`: the same C code compiled
+  with vbcc runs in the 68000 emulator and is compared with the Mac build (32 values per frame,
+  `test/emu_trace.c`). Result: identical (3000 frames, seed 7). `__divs` checked against Python: 20,013 cases.
+- `port/core/test/compare_music.py`: the C music player (Mac build, `test/music_trace.c`) against the original
+  player in the 68000 emulator, Paula register write by write (song A 899 ticks, song B 12,000 ticks, cleanup).
+- `port/core/test/bench_music.py [--profile] [--original] [-D...]`: the C music player built with vbcc in the
+  emulator (`test/music_bench.c`): code size, cycles per tick, its Paula writes against the Mac build; `--profile`
+  per routine and the most expensive ticks, `--original` the original player.
+- `port/core/test/test_div128.py`: the player's `DIV128` (v / 128 without a division) against the real division,
+  Mac and 68000 (`test/div128_test.c`).
+
+## Software renderer (`port/core/cg_render.c`, 2026-12-05)
+- The plan (René, 2026-12-05: "it's time to move everything to the C core"): 1. the game screen on the C core in the
+  Rust apps, with a renderer in C; 2. the other screens (intros, menu, hall of fame, coconut game) as portable C
+  modules, the Amiga screens on the same logic; 3. the flow and the mixer (Paula model) in C, Rust only a thin front
+  end; 4. the web version on the C core as WebAssembly (clang's wasm32 target, linked with rust-lld); 5. the Rust
+  screens go, the HTML pages stay as the reference. Step 1 done.
+- The Rust core composed its indexed picture at fixed points inside a step (before `exp_k` counts on in the explosion,
+  before `slide_x` moves ...) and coloured it at render time. The C core has an empty `compose(g)` at the same points;
+  with `CG_VIEW` (default except vbcc on the 68000) it copies what is drawn into `g->view` (`CgView`: positions,
+  frames, HUD values, the brick cells and kept flash frames). `cg_render` draws that view (`build_base` = load_level's
+  background with the level number, `build_layer` = bricks + ShadowAll, rebuilt when a cell changed; `compose`: HUD,
+  hole, drops, paddles, bonus, shot, enemy, balls, explosion, life icons, GAME PAUSED) and colours it from the state at
+  render time (frame colours, level colours from z[2..13], the picture's palette, enemy colours 21/22, colour cycling
+  from the cycle counters, the copper events per line with the power tower, fades); while paused it takes the view
+  anew, as Rust did. Output 320x200 0x00RRGGBB. `CgRender` holds three 64,000-byte index buffers.
+- Graphics: `port/assets/game/bin/gfx.bin` (432 KB, `make_game.py`): "CGFX", version, 15 section offsets; frame picture,
+  background pictures, palettes, initial colours, copper events, cycle lists, brick tiles, flash frames, drops, paddles,
+  life icon, explosion, falling bonus, hole frames, font (layout in make_game.py). Enemy sprites from `enemy.bin`.
+- Check: see Tests (C core with renderer = Rust core, every pixel, about 246,000 frames).
+
+## The screens in C (step 2, 2026-12-05, confirmed by René on the desktop and on vAmiga)
+- Intro 1, intro 2, menu, hall of fame and coconut game are C modules shared by all platforms: `cg_intro1.c`,
+  `cg_intro2.c`, `cg_menu.c`, `cg_hiscore.c`, `cg_coconut.c` (state and rules, function-by-function ports of the
+  former Rust screens, which were ports of the HTML pages), each with a software renderer `cg_<screen>_render.c`
+  (desktop, iOS, later web; data `port/assets/<screen>/bin/<screen>.bin` from the generators, the "CGFX" container of
+  `assetlib.py`, not in the HTML manifests) and `cg_topaz.c` (the copyright lines of the intros). The Amiga screens
+  (`port/amiga/game/*.c`) feed the input and draw from the modules' state with copper, blitter and sprites.
+- The platform keeps its input conversion: the menu is chosen by pointer position (Rust, HTML behaviour) or by the
+  mouse counter zones (Amiga, `cg_menu_select`, the original); the hall of fame takes logical keys (the Amiga maps
+  its raw codes through `CodeTabelle`) and whole mouse counts (the Rust wrapper accumulates mouse / drag / wheel
+  distances); the coconut game takes the mouse movement (only its sign per frame counts) and button edges.
+- What a platform with its own pages needs from a step: intro 2 reports the reveal / fade row pair, the stone row, the
+  scroll and the letter, the music requests (`cg_intro2_take_music`); the hall of fame counts text page changes
+  (`text_gen`, the blank row) and builds the page for both platforms (`cg_hiscore_build_text`); the coconut game keeps
+  the picture of the last step (`cur`, as the Amiga's double buffering needed it). Snapshots only the software
+  renderer needs (intro 2's scroller buffer, the hall of fame's `CgHiView`) are under `CG_VIEW`.
+- Checked before the Rust screens were removed: Rust and C side by side with random input (pointer / mouse moves,
+  buttons, taps between frames, keys, typed names incl. AMIGA 88, pauses, resets, idle timers), every frame every
+  pixel and the screen's state: menu about 2 million frames (one difference found: the settings in the result are
+  taken when the menu ends), intro 1 124,000, intro 2 234,000 (22 runs to counter 10420, incl. the music requests),
+  hall of fame 618,000, coconut game 465,000; all identical. On the 68000: the intros end after 1907 frames with the
+  same Paula writes as before, the hall of fame runs a name entry to the jump, the coconut game ends with 12
+  coconuts after 1623 frames (the same counts as the Rust apps at 17 frames).
+- Changes on the Amiga: code + data end at $2162C (10.6 KB free), the BSS at $7B8C0 (the hall of fame list in the
+  core); the disk layout and the hall of fame copper list moved (see the memory map); a click that ends the pause of
+  the coconut game no longer makes Herby jump (as the Rust apps; the pause is not in the original).
+- Intro 2's music starts as in intro2.S (the VBlankInt with Counter is added after CopyToScr, ticks from Counter > 465,
+  song B from Counter > 1050); the ports compare after counting up, one frame earlier. René (2026-12-05) found it
+  early by ear; not compared with the shipped disk yet (see TODO).
+
+## Flow and mixer in C (step 3, 2026-12-05, confirmed by René on the desktop)
+- `cg_mixer.c`: the sound output of the desktop, iOS and web versions, port of the former Rust mixer.rs / music.rs:
+  the effect voices (4 Paula-like channels, cut after N frames, a new effect restarts the channel, the looping score
+  sound), the music (the C player `cg_music.c` on the Paula model with the audio interrupt, ticked every 1/50 s of
+  output); it reads the effect WAV files itself. Checked against the Rust mixer: about 54 million stereo samples (four
+  output rates, random effect and music requests, random block sizes), identical bit for bit.
+- `cg_flow.c`: the screen flow of the desktop, iOS and web versions (not the Amiga: `main.c`), port of the former Rust
+  flow.rs: the screen order, the loading pauses, the decisions (menu choice, DoHiScore, the idle toggle, HiStufe, the
+  cheat flag, the game parked for the coconut game), the layout (letterbox) and the input routing, including what the
+  Rust screen interfaces did with the input (the game pointer in 1/256 pixels, the menu pointer rounded down, the
+  hall of fame's mouse counts accumulated, the name characters, the coconut mouse in 1/65536 pixels). It drives the C
+  screens directly and gives the picture (in its own 712 x 284 buffer), the layout, the sound and music requests
+  (queues of 256: a fade sends one per frame), the saved list and the flags. The hall of fame default list is
+  section 7 of `hiscore.bin` (the game's and the hall of fame's default lists were the same). Checked against the
+  Rust flow: about 620,000 frames, 81 runs with random input (start screens, options, stored lists, viewport sizes,
+  pointer, buttons, keys with auto repeat, name entry incl. AMIGA 88, wheel, drags, mouse, stage letters; every
+  screen incl. the demo and the coconut game in a game): every frame the screen, every pixel, the layout, the requests,
+  the saved list and the flags identical.
+- Floating point (host-only modules: flow layout and pointer coordinates in doubles, the mixer's resampling): the same
+  operations in the same order as Rust and `-ffp-contract=off` (no fused multiply-add; Clang contracts by default)
+  give bit-identical results; no `<math.h>` (also for WebAssembly without a C library): rounding and floor in cg_flow.c.
+- (Until step 5:) Rust was left with the iOS bridge `crack-ffi` (the desktop front end `crack-app` was replaced by the SDL app below and removed), the interfaces
+  `flow.rs` / `mixer.rs` and `assets.rs`; the old screen interfaces (`game.rs`, `intro1.rs` ...) are only used by
+  the tests and the headless example (step 5 removes them).
+- The coconut game's counters are white as in the original (copperlCCN: colours 21 / 25 $fff from line $10, $666 / $ddd
+  from line $40, 27 $00c for the whole picture), now also in the software renderer (René, 2026-12-05).
+
+## Rust removed, iOS on the C core (step 5, 2026-12-05, René: "do B")
+All apps for today's machines are now a thin front end around the C core; the Rust port (`port/rust`: `crack-core`,
+`crack-ffi`, the tests and the headless example) is gone, and with it the Rust toolchain (rustup, `make ios-lib`).
+- iOS: `port/ios/CrackCore/crack.c` implements the same `crack.h` as the former `crack-ffi` (Swift unchanged:
+  `import CrackCore` through `module.modulemap`, `SWIFT_INCLUDE_PATHS`): the flow, the mixer behind a mutex shared by
+  the flow and the audio handle (reference count: either may be freed first), the hall of fame as the same JSON
+  (`port/host/hiscore_json.c`). The Xcode project (`port/ios/project.yml`) compiles `port/core`, `port/host`,
+  `port/ios/CrackCore` and the data (`build/work/ios/assets.c`, written by its "Built-in data" step with
+  `port/host/embed.py`), `-std=c99 -ffp-contract=off`. New in the bridge: `crack_play_field` (`cg_flow_play_field`):
+  false on the black page that adds the coconut game's bonus, so the touch pad is hidden there (René 2026-12-05); `crack_ball_in_play` (`cg_flow_ball_in_play`): the pad is bright
+  while the ball is not in play (start, lost life, next level).
+- The tests and tools moved to C in `port/core/test` (see Tests), each checked against the Rust original before it was
+  removed; the pixel comparison scripts moved to `port/tools/compare` (they call `ctool.sh headless`), the Amiga
+  coconut test and the web test (`test_wasm.py`) use the C tools.
+- The web version's compiler and linker: wasi-sdk 34 (clang + wasm-ld, pinned release, sha256 checked) in `.tools/`,
+  installed by `make setup` (`port/scripts/wasi.sh`, René 2026-12-05); no Rust toolchain needed. Same frames and audio as
+  the Mac build (`test_wasm.py`, starts 0/2/3/4/5, 8000 frames).
+
+## Desktop app in C with SDL2 (`port/desktop`, 2026-12-05)
+The desktop front end is C now, replacing the Rust `crack-app` (winit, softbuffer, cpal; removed after René's check): `port/desktop/main.c`
+on SDL2 around `cg_flow` and `cg_mixer`, as the web version's `crack.c`. Same behaviour as `crack-app`, except the window: 960 x 768,
+resizable with a fixed 5:4 ratio (320 x 256, the full PAL screen; macOS: NSWindow `contentAspectRatio` through
+the Objective-C runtime, SDL2 has no call for it; elsewhere corrected after a resize; René 2026-12-05) (Retina: viewport and pointer in drawable pixels), the picture as an SDL texture scaled at the
+flow's layout (nearest), 50 Hz steps from the performance counter (at most 5 behind, then skip), keys as
+`crack-app` (named keys; character keys take their character from the text event, so Shift and the keyboard layout
+count, key up from the key event; keypad digits), mouse pointer, buttons, wheel (x 100), relative motion for the
+hall of fame and the coconut game, the system pointer only when the flow wants it, the sound in SDL's audio callback
+(float stereo; the flow's requests go into the mixer under the audio lock), the hall of fame in the same
+`hiscore.json` as before (macOS `~/Library/Application Support/Crack`, Linux `$XDG_DATA_HOME/crack`), the same
+command line (`--start --stage --level --pic --seed --cheat --mute --resethi --help`).
+- The data is built in: `port/host/embed.py` writes `build/work/cobj/assets.c` (the 32 files of the web version, same
+  ids, `port/host/assets_embed.h`); the hall of fame JSON is `port/host/hiscore_json.c` (shared with iOS).
+- SDL2 2.32.10 from the source release, static, in `.tools/sdl2-2.32.10` (`port/scripts/sdl.sh`: pinned sha256,
+  `configure` with `PKG_CONFIG=false` so no Homebrew library is found). The program (3.7 MB) links only system
+  frameworks. SDL2 instead of SDL3: SDL3 needs CMake (here only from Homebrew).
+- `port/scripts/desktop.sh` compiles with `cc` (`-std=c99 -ffp-contract=off`, `port/scripts/cbuild.sh`), objects in
+  `build/work/cobj`, rebuilt when a source, a header or the script is newer (full build about 2 s).
+
+## Amiga screens and flow (`port/amiga/game/main.c`, 2026-12-03)
+Intros, menu, game, demo and hall of fame run on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed by
+René (intros 2026-12-04).
+- Flow (like `flow.rs`): intro 1 -> intro 2 -> menu -> game (ONE PLAYER; TWO PLAYER and BATTLE start the same game) -> hall of fame if the
+  score makes the list (DoHiScore; cheat mode: never) -> menu. Menu Space: the hall of fame to browse. Menu idle for
+  4800 frames (96 s): the demo (from HiStufe, the best level reached) and the hall of fame (attract, 750 frames) in
+  turns. Menu N (not in the original): the name entry with the score of list place 99 (test, as the hit area of the
+  other ports). The name AMIGA 88 turns cheat mode on. The coconut game: every 3rd level change when the menu's
+  coconut switch is on (never in the demo), then the bonus screen; menu C (not in the original) starts it on its
+  own.
+- Loading per screen, as the original loaded its parts from floppy: each screen loads its block when it starts
+  (`load_block`). All blocks are LZ-packed on disk: the packed file is read to the top of the free memory
+  (`LOAD_TOP` $78000 minus its size) and unpacked in place downwards into the destination (`lz_unpack`, 68000
+  asm; errors: 98 = does not fit, `need` not met; 99 = wrong table). The game block is 185 KB packed instead of
+  321 KB. For every disk transfer the machine goes back to the OS
+  (`sys_release`: black copper list, also as `GfxBase->LOFlist` because the graphics vertical blank interrupt
+  reloads the copper from there; the OS's DMA and interrupts; `Permit`), trackdisk reads or writes, the motor goes
+  off (trackdisk.device switches it on for a read and waits for the spin-up, but never switches it off itself:
+  `TD_MOTOR`; between reads that belong together `disk_keep(1)` leaves it on, `disk_keep(0)` switches it off: game
+  start / after the coconut game block + stage + picture, menu, hall of fame and intro 2 music + block), and the
+  machine is taken over again (`sys_takeover`: `Forbid`, interrupts and DMA off, blitter DMA on with
+  blitter nasty mode, as all original parts set it; without it the CPU's blitter-wait polling slowed intro 2 with
+  three Herbies below 50 Hz).
+- Hall of fame list: 128 x 12 bytes at disk offset $F000 (format of the original `Hiscore` file: 8 name
+  characters, score / 10), read at the start (LoadHiScore) and written after a name entry (SaveHiScore, trackdisk
+  `CMD_WRITE` + `CMD_UPDATE`; a write-protected disk is skipped without a message).
+  vAmiga keeps an inserted disk in its own memory: the writes change that copy, not the ADF file (checked
+  2026-12-03: `build/amiga/crack.adf` still had the default list after a name entry; a reboot inside vAmiga shows
+  the new name). To keep a list, export the disk in vAmiga (drive menu, Export disk) to another file name;
+  `port/scripts/amiga.sh` rewrites `crack.adf` with the default list.
+- Memory (inside the $11000..$7C000 the bootblock reserves): code + data $12000..about $1F500 (limit $24000, where
+  the screens' memory starts; until 2026-12-04 $20000, the fixed address of the music player); BSS $78000..about $7A700 (`link.ld`, limit $7BF00: the time measurement lies above). Screen buffers and copper
+  lists lie at fixed addresses per screen:
+  - game: screen (6 planes x 8000) $24000, block $30000..$4D6B4 (GDATA, with the samples), the chosen stage file
+    $6C400 (STAGEBUF, `amiga.sh` checks that the block ends below), the current picture $6E000..$74284 (PICBUF);
+    a packed file is read just below $78000 before it is unpacked, so nothing that must survive a load lies there
+    (the bonus screen band $76000 is built after the loads);
+  - menu: music player $24000..$3F800 (its relocation table after it while it is patched), block $40000 (its
+    picture is the screen), copper list $4D000;
+  - hall of fame: music player $24000..$3F800, block $3FC00..$5E2F0, screen $5E400 (5 planes x 200 rows x 60
+    bytes), text page $6D000..$76218 (22 x 1700 bytes), copper list $76300..$76620 (until 2026-12-05 at $76200, inside
+    the text page: harmless while only the name row was rewritten, a broken picture once the shared module rebuilt the
+    whole page after the name entry); the list itself is in the core's state (BSS) since then;
+  - intro 1: block $2A000, two pages $53000 (5 x 64 x 232 each), copper list $77400, star sprite $77620;
+  - intro 2: music player $24000..$3F800, copper list $3F800, vine sprite $3FA80, block $3FC80..$59550, scroller
+    buffer $5E800, two pages $5F000..$77A00;
+  - coconut game (inside the game: it overwrites the game's screen, block, picture and stage; the game reads its
+    block, the stage and the picture again afterwards): two pages $24000 / $31500 (5 x 10880 each), block
+    $3EA00..$6D798.
+  Disk (`disk.txt`, generated): program from $400 up to $12400 (as much as it may take in memory, $12000..$24000;
+  until 2026-12-05 up to $F000, which the program outgrew), the hall of fame list $12400, the packed blocks from
+  $13000 (game, menu, hall of fame, intro 1, intro 2, coconut game, music, the 8 stage files, the 8 pictures); used up
+  to $9D600 of $DC000. A list saved on an older ADF (at $F000) is not taken over.
+- Copper lists are built at run time; `COP_END(p, list, n)` stops with a magenta screen if one is longer than its
+  space (the hall of fame list once overwrote Herby's animation pointers).
+- Frame pacing: the screens wait for a raster line below the display (`wait_line`). The intros use `wait_frame`,
+  which also returns the frames since the last call (CIA-B TOD counts the lines, also while the blitter holds the
+  bus): when the drawing overran a frame, the logic steps twice, so the speed (and the intro 2 music tempo) stays
+  right. With an exact line wait alone, one overrun cost a whole frame and intro 1 ran at 25 Hz.
+- Time measurement of the intros (`timing_end`, hw.c): in the main phase, per frame the raster lines from the
+  return of `wait_frame` to the end of the work (blitter idle), at $7BF00 (intro 1) and $7BF0C (intro 2): word
+  most lines, word overrun frames, long frames, long sum (313 lines = one PAL frame). Read them in the emulator's
+  memory view after the intros; the BSS must end below $7BF00 (`amiga.sh` checks). Measured on vAmiga 2026-12-04:
+  intro 1 at most 262 lines, no overruns; intro 2 before the changes below on average 368 lines (overran about
+  every second frame, worst 1903 lines). After the scroller / stone blits (vAmiga, 2026-12-04): intro 1 332 frames,
+  0 overruns, average 248, at most 262 lines; intro 2 3443 frames (about 69 s, including the song B init at counter
+  1051), 0 overruns, average 119, at most 294 lines (19 lines = 6 % to spare in the worst frame). The 1903-line spike
+  is gone (it came with the overruns, not from the song B init alone). Kept for later checks: 24 bytes at $7BF00.
+
+### Intro 1 (`intro1.c`, logic since 2026-12-05 in `port/core/cg_intro1.c`)
+- Display as the copper list on the shipped ADF (the 1995 source has DIW $3881..$16c1 / DDFSTOP $dc, which cuts the
+  big L of the picture at the right): page of 512 x 230 (64-byte rows), 5 planes, DIW $3871..$16c8, DDF $30..$df,
+  modulo 20, the bitplane pointers 20 bytes into the rows. A bob at x >= 352 runs off the row and enters at the left
+  of the next one: that is how Herby pushes the logo in from the left. From line 263 a hires 1-plane bitmap with
+  the copyright line ("(c) 1988 by LINEL Switzerland", the disk version), colour 1 changing per line. The star is
+  sprite 0.
+- Double-buffered (the original restores saved backgrounds in a copper interrupt): each page restores its last bob
+  areas from the picture, then Herby and the logo (cookie cut). Only the used part of the frames is blitted:
+  Herby columns 2..58, rows 9..61 (5 words x 53 rows instead of 7 x 72), the logo columns 1..134, rows 4..45
+  (10 x 42 instead of 12 x 50); `make_gamedata.py` checks this. The full frames did not fit one frame next to the
+  5-plane display.
+- Phases and deviations as the other ports (shorter wait after PRESENTS, fade to black). Left button, Esc, Space
+  or Return: end the animation or the wait.
+
+### Intro 2 (`intro2.c`, logic since 2026-12-05 in `port/core/cg_intro2.c`)
+- Display as the original: pages of 48-byte rows (384 px) shown from byte 8 with modulo 8 (DIW $3881..$14c1, DDF
+  $38..$d0); copper: COLOR00 $222 from line $38, the sky gradient in COLOR29, COLOR31 $950 from line $76, from line
+  263 the hires copyright line ("(c) 1988-95 by René Straub").
+- Phases boot / reveal / main / fade. Three Herbies (64 x 72 cookie-cut bobs, the fourth from counter 800), the
+  stone writing (rows copied into the picture and into each page), the vine (sprite 4), the scroller from counter
+  900 in a 160 x 20 buffer through the oval mask. Fade at counter 10420 or on a left click.
+- Memory (about 310 KB of the 352 KB screen area): music 110 KB, block 105 KB (background 45 KB, Herby 49.5 KB,
+  rest 10 KB), two pages 2 x 49 KB, scroller buffer, copper list, vine sprite. Two pages = double buffering (one
+  shown, one drawn, swapped every frame); the background picture is the restore source for the bobs and the
+  scroller window and the source of the reveal; the stone writing is copied into it as it appears, so it is the
+  scene without the bobs.
+- Herby frames trimmed (2026-12-04, confirmed on vAmiga): each frame stored as its used box only (the mask's words
+  and rows; walking about 3 words x 50 rows of the 4 x 72), table per frame (first word, words, first row, rows,
+  data offset; `trimmed_sheet` in make_gamedata.py): 86.4 KB -> 49.5 KB. Drawn one word wider than the box for
+  the shift (A / B modulo -2, BLTALWM 0); the generator checks that every frame ends 16 px before the frame width,
+  so nothing is shifted beyond 64 px as with the full frames. Each page restores the box (+ the shift word) of
+  what it drew last, every Herby on his own (one surrounding box would often be larger: the Herbies walk apart).
+- Speed (the scroller stuttered): the scroll is the original's blitter scroll (per plane A = buffer + 2 shifted by
+  13 -> D = buffer, 3 px left; the bits carried into row 0 are hidden by the mask), only the new letter is
+  written by the CPU. A stone row, a reveal row and a fade row are one blit each for all 5 planes (the planes as
+  the blit's rows, the plane stride as modulo). The copper colours are written only when the phase changes, the
+  vine sprite rows once (only its end marker moves), and the blit loops set the constant registers once per bob.
+  CPU time per frame in the 68000 emulator profile: 72,000 -> 25,500 cycles on average (music about 5,000).
+- At the fade the scroller window (rows 62..81, words 9..17 = x 80..223) is restored from the picture in both
+  pages; restoring only words 9..13 left the right part of the scroller, 3 px apart in the two pages, flickering.
+- Music: song A (ticked 50 Hz from counter 466), song B from counter 1051, the master volume faded with the
+  picture; since 2026-12-05 the C player (`music_start(0)`, `music_song(1)`, `music_tick`, `music_volume`,
+  `music_stop`, see "Music player in C"); before, the original player's entries (+4 / +8 / +$c / +$14, volume word
+  +$18). The program saves and restores the level 4 vector $70 and switches the audio DMA and volumes off at the end
+  (the cleanup only disables the interrupts).
+
+### Music player relocation (`port/tools/amiga/music_reloc.py`, 2026-12-04, confirmed on vAmiga)
+- The player with its songs (112 KB) is absolute code for $20000. Layout: entry branches $0..$17, variables
+  $18..$2D7, code $2D8..$933, patterns $934..$175F, lists of pattern pointers from $1760, samples from $19B4. Song A
+  ends after 649 ticks (every channel on the end pattern $934, wait 65535 ticks); song B repeats its patterns for a
+  long time (its lists advance about every 160,000 ticks).
+- Relocation table (323 long words): the absolute long operands of the code that point into the file (42, linear
+  disassembly), and the long words of the data that the player reads as pointers into the file before it writes
+  there itself (281, collected while song A plays to its end and song B 12,000 ticks: its last new pointer comes at
+  tick 9,729, none in the next 790,000). A scan by value is wrong: two pattern words can look like a pointer, and
+  patching one made the copy hang.
+- Check: the original at $20000 and a copy relocated to $60000 in the 68000 emulator (machine68k, one after the
+  other; it has one 68000), 12,902 calls: every memory access inside the file (including the instruction fetches)
+  and every custom chip write the same, addresses relative to the load address. Negative test: each entry left out
+  once must give a difference (still running at the commit of 2026-12-04; result to be added).
+- MUSIC is $24000: every screen's memory starts at $24000 (game screen, coconut pages, the player), so the code may
+  grow to $24000: 19 KB free instead of 2.8 KB. (First the table followed the music file on the disk and
+  `music_load` patched the player after loading; now the player is assembled from source, see below.)
+
+### Music player source (`port/amiga/music/player.s`, 2026-12-04, confirmed on vAmiga 2026-12-05)
+- Reconstructed from the file by `port/tools/amiga/music_source.py` with the relocation table: code disassembled,
+  every address inside the file a label (the 323 table entries and the branch targets), structure fields and
+  hardware registers as equates, patterns as macros (one command per line, notes with names), samples as `incbin`
+  of the original file cut at every referenced start or loop, the modulator tables at the end. Assembled at $20000
+  it is the original file byte for byte; at $24000 the original relocated, plus 4 pointers the player never reads
+  and the table therefore lacks: the instrument pointers of the two unreferenced patterns ($D7E, $F04), the table
+  pointer of `env_curve` ($9FE, no instrument calls it) and of an unused instrument after `instr_AC0` ($AE0,
+  `instr_ADA_unused`: a fade-in at volume level 54). The generator finds them statically (pattern commands, absolute
+  operands of the instrument code) and writes them as labels. `make_gamedata.py`
+  assembles it with vasm for `MUSIC_ADDR` ($24000, written to `disk.h`; hw.h `MUSIC`); `music_load` only loads it.
+- Documented in the source (header and per routine), the basis for a C implementation: 4 channels (CH_SIZE $A4)
+  with 5 chained modulators each (MOD_SIZE $14; a modulator steps through a 256-byte table, value = table * depth /
+  128, written to its target every tick; volume chain M3 -> M0 -> CH_VOL, period chain M4 (arpeggio) -> M1
+  (vibrato) -> CH_PER), patterns of word commands (end, note sequence, route, instrument, wait, note = Paula
+  period), pattern lists per channel (song B starts inside song A's lists after its end pattern), 20 instrument
+  routines (68000 code called by the patterns: sample, loop, volume level, modulators) with 5 helpers, one note
+  sequence. A tick: patterns, note sequences, modulators, Paula. A new sample: a tick with DMA off, then sample +
+  length with the channel's audio interrupt on; the interrupt gives Paula the loop part. The modulation is
+  software (volume and period per tick), no Paula hardware modulation.
+- Also in the file: the original stand-alone demo (entry +$00, with its own vertical blank interrupt; entry +$10 is
+  its fade-out), a debug trap for unknown pattern commands (an endless loop counting the word at $180).
+- Song use: intro 2 song A from counter 466 (it would end after 649 ticks), song B from counter 1051; menu and hall
+  of fame song B. Samples: 8.7 KB song A only, 72.8 KB song B only, 23.5 KB both (including the longest, $3BAE,
+  19.7 KB, played by instr_B06 / instr_B46 with a 2 s fade-in and looped almost whole: rather a sustained sound
+  than the Tarzan yell; not confirmed by ear).
+- Instruments (2026-12-05): the generator runs every instrument routine in the 68000 emulator on a channel as
+  chan_init left it and writes a comment from the fields it sets (sample, then silence or loop, tied, volume level,
+  envelope with its volume range and length, pitch shimmer) and from the patterns (songs and channels, uses,
+  notes). 16 instruments, instr_A10 = rest (the silent sample), instr_AC0 / instr_AF4 = modifiers (no sample: a
+  fade-in / fade-out of the current one), instr_A92 sets no mods_off (the other modulators keep running).
+  `arp_on` is a fast pitch shimmer (period +0 / +4 / +1), not a chord; `env_curve` and `tab_curve` are not used.
+  Amounts (levels, depths, speeds, lengths, divisors) are written in decimal, masks and flags in hex; the channel
+  structures field by field (their values are left over in the file; only CH_SAMPLE_OLD is read before written).
+- The C implementation: see "Music player in C". `player.s` stays as reconstructed (René, 2026-12-05: no cleanup
+  of the leftover values or unused code there; that belongs to the C version).
+
+### Music player in C (`port/core/cg_music.c`, 2026-12-05)
+- A port of `player.s` routine by routine (names and order kept): `cm_init(p, music, len, base, write, ctx)`
+  (`base` = the address the file's pointers are for, $20000 for the original; takes over the left-over channel
+  values of the file: CH_SAMPLE_OLD and CH_TIE_OLD decide how a channel's first instrument starts), `cm_song(p, 0/1)`
+  (init_a / init_b), `cm_tick` (50 Hz), `cm_cleanup`, `cm_audio_irq(p, hw)` (Paula channel hw took its sample:
+  the loop part, as the original's level 4 interrupt). The song format is kept (René, 2026-12-05): patterns, lists,
+  note sequence, tables and samples are read from the original music file; the 20 instruments (68000 code in the
+  file) are C functions, selected by the file offset of a pattern's instrument pointer (`switch`). A bad pattern
+  command (the original hangs) sets `p->error` and stops the player.
+- Output: the Paula register writes in the order of the original. `CM_DIRECT` 1 (default for vbcc on the 68000,
+  the Amiga): the player writes the custom chips itself (LC = address of the loaded file + offset); 0 (elsewhere):
+  through the callback `write(ctx, reg, width, value)` (LC = offset in the file), for a software mixer.
+- Check: `compare_music.py`, 12,902 calls, 165,904 Paula writes identical to the original; a changed instrument
+  level is found (call 2238). The vbcc build (direct and callback) is identical to the Mac build
+  (`bench_music.py`, 49,124 writes).
+- Speed on the 68000 (vbcc -O=1, intro 2's sequence: song A 899 ticks + song B 3000, `bench_music.py`):
+
+  | Step | Code | Cycles per tick | Max |
+  |---|---|---|---|
+  | First port (callback, byte reads, loops) | 5,208 B | 18,057 | 45,564 |
+  | Defines for the reads, direct register writes | 5,244 B | 10,854 | 27,200 |
+  | `DIV128`: v / 128 as a shift (no `__divs`: 1,624 cycles a call, the shift 74) | 5,244 B | 9,240 | 25,716 |
+  | Channels (and modulators) through a pointer stepping down instead of `ch[d0]` (`muls.w #136`) | 5,224 B | 7,698 | 24,174 |
+  | `MULS16`: table x depth with one `muls.w` | 5,208 B | 7,550 | 24,030 |
+  | `do_modulators` unrolled (`MOD_STEP` with its fixed target, no `switch`), M2 skipped | 5,748 B | 5,596 | 22,070 |
+  | Native big-endian reads (`CG_BIG_ENDIAN`) | 5,460 B | 5,545 | 16,724 |
+  | One modulator pointer for all steps; `do_paula` with a pointer to the channel's registers, `MULU16` | 5,216 B | 4,884 | 16,000 |
+  | `PTR` as a macro | 5,224 B | **4,892** | **15,012** |
+  | Original assembler | 2,696 B | 5,753 | 10,544 |
+
+  4,892 cycles are 3.4 % of a PAL frame (141,800). The peak ticks are pattern starts on 3-4 channels at once
+  (`do_patterns` about 4,500, `instrument`'s compare chain up to 1,700, `next_pattern` about 400 a call, `mods_off`
+  about 330 a call); 15,000 cycles = 2.1 ms. Profile now: `do_modulators` 37 %, `do_paula` 33 %, `do_patterns`
+  13 %, `do_sequences` 9 %. Good enough for now (René, 2026-12-05).
+- Findings about vbcc (-O=1, the setting of the whole Amiga build; it is register allocation only, the optimizer
+  is bit 1, value 2, of `-O`):
+  - It ignores `inline`; it inlines by size only (`-inline-size`) and only with the optimizer and bit 4096 of `-O`.
+    With `-O=4287 -inline-size=20` the first port got 15 % faster but 60 % larger; macros are the way.
+  - It widens 16 x 16 multiplications to 32 x 32 (three `mulu.w`), also with the optimizer: inline assembler
+    functions (`cm_muls16` / `cm_mulu16`, `__reg("d0")`, inserted without a call).
+  - It recomputes a macro argument like `&c->m[k]` at every use; a pointer variable per macro use gets a register
+    of its own (the others then spill to the stack): one shared pointer variable is fastest.
+  - Locals holding `p->d` / `p->len` were slower (11,179 instead of 10,854): with two registers taken, the loop
+    counter went to the stack. A global player instead of `p` gains 1 % (absolute long addresses cost what the
+    parameter saves); `p` stays.
+  - The `switch` on the 22 instrument offsets is a compare chain (30-480 cycles); for dense values 0..21 vbcc
+    builds a jump table (about 50). Not done: the song format stays, instruments run about once every 35 ticks.
+  - The optimizer (`-O=191`) made the player slower (11,838 instead of 10,854 at that step).
+- Code size: twice the original's, mostly `cm_init` (736 B: the original has these values as data), the
+  instrument `switch` (488 B), the unrolled modulators (+670 B) and stack arguments in the instruments.
+- On the Amiga since 2026-12-05 (confirmed on vAmiga by René: intro 2, menu, hall of fame): linked once into the
+  program (`hw.c`: `CmPlayer music_player`, `music_start(song)`, `music_song`, `music_tick` once per frame from the
+  main loop, `music_volume`, `music_stop`; `music_call` and the fixed entry offsets are gone). It reads the same music
+  file as before (`player.s` assembled for MUSIC $24000, base $24000; `disk.h` `MUSIC_LEN`); its 68000 code part
+  (about 2.7 KB) is no longer run. `cm_init` runs only when the file is loaded (`music_load`), so the player state
+  goes on from screen to screen as the original's did in its file. `compare_music.py --c-music
+  build/work/amiga/music.bin --c-base 0x24000`: identical to the original. Code + data now end at $2099C (+5.3 KB),
+  the player state is 572 bytes of BSS. Later, if wanted: a music file without the code (needs a converter for the
+  file offsets `cg_music.c` uses).
+- In the Rust / iOS mixer since 2026-12-05 (callback output, a Paula model, the menu and hall of fame music too):
+  see RUST_PORT.md, Music.
+- Interrupts (2026-12-05): the Amiga program takes the machine over with all interrupts off and calls the tick
+  from its main loop once per frame (`wait_line`, then the tick); song start, cleanup and the volume fade (master
+  volume, intro 2 and hall of fame) run in the same loop, so nothing interrupts a tick half-way. The original's VBL
+  server in the music file belongs to its stand-alone demo and is not used. The only interrupt is the audio
+  interrupt (level 4, the player enables it: INTENA $C780). It writes no player state: `cm_audio_irq` (original
+  `audio_int_work`) reads `irq_src`, `loop`, `looplen` and writes Paula registers only. Single fields are safe
+  (the 68000 takes interrupts between instructions; vbcc writes `loop` with one `move.l`). The player has no
+  mutable `static` data (reentrant, all state in `CmPlayer`).
+  - Inherited race, kept (faithful, the same write order as the original): an instrument writes `sample`, `loop`,
+    `len`, `looplen` one after the other; with a tied note (DMA still running) Paula takes the new values only at
+    the end of the current loop, which can fall into a later tick's `do_patterns`, so the interrupt can give Paula
+    a new loop with the old loop length for one pass. In `do_paula`, between the INTREQ clear and the LC write, the
+    end of a running loop delivers the loop part too early and the interrupt turns itself off (the new sample then
+    repeats whole). At most a rare wrong loop or click; closing it (the channel's audio interrupt off around the
+    instrument change) would change the Paula write sequence.
+  - The level 4 handler `music_level4` (`runtime.s`, vector $70): saves d0/d1/a0/a1 (the registers a vbcc
+    function may change), takes the first audio request bit 7..10 of INTREQR (channel 0 first; a bit counts even
+    when its interrupt is disabled, as in the original's `audio_int_work`), calls `cm_audio_irq(&music_player,
+    channel)` (loop part into AUDxLEN / AUDxLC, INTREQ clear, INTENA off), `rte`; one channel per interrupt, a
+    further pending one enters again at once. `music_start` sets the vector before `cm_song` (which enables the
+    interrupts); `music_stop`: `cm_cleanup`, DMA and volumes off, the OS vector back. If the tick ever moves into
+    the VBL interrupt: `cm_song` / `cm_cleanup` from the main loop need
+    VERTB off around them or a request flag; the master volume (one `move.w`) stays safe; a main loop waiting for
+    something the interrupt changes needs `volatile` (vbcc folds such loops).
+  - Desktop / iOS (callback): the mixer calls `cm_tick` and `cm_audio_irq` on its audio thread one after the other
+    (no race); song changes from the UI thread go through the mixer (lock or message), not straight into `CmPlayer`.
+
+### Coconut game (`coconut.c`, logic since 2026-12-05 in `port/core/cg_coconut.c`, 2026-12-04)
+- Display as copperlCCN: 320 x 256, 5 planes of 10880 bytes (256 rows + 16 rows for bobs below the bottom),
+  DIW $2881..$28c1, DDF $38..$d0; colours 28..31 cycle (waterfall). Sprites 2/3 (colour 21) = the time as a
+  scrolling digit strip at x 11 / 23, sprites 4/5 (colour 25) = the coconut counter at x 211 / 223, y 8. As in the
+  original copper list colours 21 / 25 are $fff and 27 $00c from line $10, 21 / 25 = $666 / $ddd from line $40
+  (the Rust and HTML ports draw the digits in the palette colours, see TODO.md).
+- Bobs as DrawBobs2: blitter cookie cut, A = mask, B = image, both shifted by x & 15, no extra word. Double-buffered;
+  each page restores its bob areas from the background (the original saved the background under each bob).
+- Block `ccn.bin` (192 KB, 65 KB packed): background in the page layout (the restore source), Herby 26 x 112 x 57,
+  snake 7 x 80 x 28, coconut 32 x 16 (each 5 planes + mask), digit strip, palette, HupfTab2, AnimSeq22, MovePrg22.
+- Input: mouse direction per frame, left button = jump; cursor left / right, cursor up or Space = jump; Esc ends it
+  (0 coconuts) and P pauses (both not in the original, no pause text). Afterwards the game reloads its data
+  (black pause), `cg_coconut_done`, then the bonus screen and the next level with the same picture. The reload
+  takes about 10 s on vAmiga (221 KB packed from disk, 268 KB unpacked): see the Next list.
+- Bonus screen (A7, `bonus_frame` in game.c, 2026-12-04, confirmed on vAmiga) as after CCNut in game.s: black,
+  "ADDING BONUS TO YOUR SCORE" at (56, 73) and the score at (136, 98) as '0' + 5 digits + '0', colour $ff0
+  (copperl5, CopCol5+6); one step per frame (+5, score sound); then ENDCCNCNT: bitplanes off, 30 black frames.
+  Its own copper list with one plane only for the 35-row band of the two lines ($76000, free in the game). No
+  coconuts: straight to the next level.
+
+### Menu (`menu.c`, logic since 2026-12-05 in `port/core/cg_menu.c`)
+- 320 x 256, 5 planes, the picture of the block shown directly; the copper bars of `copper.json` with value slots
+  for the labelled registers (selected item, joystick / mouse, coconut on / off). Stage letter = sprite 4 (font glyph
+  doubled in x and y, colour 27).
+- Mouse as in game.s: the vertical mouse counter selects the item (8 zones of 32 counts from the start position,
+  zone 7 = 6); left / right button choose (edges; a button held from the last screen does not count); on STAGE they
+  count the letter down / up, faster while held (`updown`). Keys: Space hall of fame, cursor up / down, Return,
+  N name entry test. Leaving: DelScrLine wipe, 4 lines per frame.
+- Music (2026-12-04, confirmed on vAmiga) as on the shipped disk; the 1995 source has it commented out (`;; jsr
+  $20008` in Menu, `; jsr $2000c` in MenuInt). The shipped Game_code: clear the volumes, LoadSound (reads Music
+  unless it is there, checksum), song B (`jsr $20008`), the player ticked in a vertical blank interrupt, cleanup
+  (`jsr $20014`) when the menu ends. The port ticks it once per frame, also during the wipe. The player is read
+  again (`music_load`) when a game, the hall of fame or the coconut game has used its memory (`music_gone`).
+  Shared with intro 2: `music_start` / `music_stop` in hw.c (volumes, the OS's level 4 vector).
+- The hall of fame plays song B as well (see there).
+
+### Hall of fame (`hiscore.c`, logic since 2026-12-05 in `port/core/cg_hiscore.c`)
+- Music (2026-12-04, confirmed on vAmiga) as on the shipped disk (René commented it out in the source later, tired
+  of the music): every entry runs through DoHiScore -> ShowScore, which starts song B at its end (all modes:
+  browse, attract, new score); HiscoreInt ticks the player; FMenu2 lowers the master volume by 2 per frame
+  (64 frames, the screen stays), then the cleanup. The port does the same (not in the name entry test build).
+- Screen rows of 60 bytes: 64 px invisible margin left and 96 px right, so Herby (64 x 72 bob, cookie cut over
+  5 planes, shift x & 15, the shifted-out bits dropped with BLTALWM as in hiscore.rs) walks in and jumps out without
+  clipping. The list: text page (font bytes, Write_Text); the 176 x 160 window shows planes 3 + 4 := mask ? text :
+  picture (blitter cookie cut, CopyToPic). Drawn only where something changes: the window when the list scrolls,
+  the rows under the bob, the sign (PrintName, CPU), the new list row (the sign copied into planes 3 + 4), the eye.
+- Input: vertical mouse counter scrolls (1 count = 3 rows, as MouseHandler); keys Esc, cursor up / down, H or
+  HELP (hidden credits); name entry with `CodeTabelle` of game.s (raw key code -> character, Backspace writes ',').
+  Attract: any key or button, or 750 frames.
+
+## Amiga game screen (`port/amiga/game/game.c`, 2026-12-02)
+Runs at 50 Hz on vAmiga, confirmed by René.
+- Start (`game_run`): the game block is loaded, the screen built while the display is off, then bitplanes, copper
+  and sprites. The game ends at the black phase (`cg_result`): game over, Esc, demo end.
+- Display as in game.s: 320 x 200 lores, 6 bitplanes = Extra Half Brite (plane 6 = shadow). Copper list: palette
+  at the top, then the colour events of `frame_data` per line (power tower, colour cycling), written each frame
+  into the list; the static palette (base, level colours, picture, enemy colours 21/22, fade) only when it changes.
+  Fades: faded palette, no per-line changes (copperl2).
+- Blitter: picture copies (screen build, empty brick cells, paddle background, life icons; `restore`), clearing the
+  shadow plane (`clear6`), the paddle (cookie cut with shift as `DrawSchlaeger`, 5 colour planes + shadow D = A|C;
+  4-word blit with BLTALWM = 0, clipped at x 208 by a narrower blit whose last word is masked to the visible bits so
+  the shifter carries nothing into the next row; nothing at all when wholly right of x 208, since a BLTSIZE width of
+  0 means 64 words), the explosion (same cookie cut, 48 x 16), the side drops (`MakeBlitz`, shift 8). CPU: brick
+  tiles, HUD digits (only changed characters), level number, life icons, shadows, enemy hole, GAME PAUSED, the paddle
+  while it slides out on the left (the blitter cannot clip on the left: the mask applies before the shift; only the
+  visible words, with pointers: array indexing made vbcc multiply and cost more than a frame). `bwait()` before
+  every blit and before the CPU draws into the screen.
+- Shadows: `ShadowAll` at a level start and whenever a brick appears in an empty cell (restart, new level with the
+  same picture); for removed bricks one `Shadow` pass per changed row, as `DrawBlock` of game.s. Tested in Python on
+  all levels of stages A-G: one pass per row equals `ShadowAll` for removed bricks (5,178 single, 2,884 multiple
+  changes); for added bricks it does not (old shadow bits stay), hence `ShadowAll` there.
+- Sprites as in game.s: 0/1 balls, 2 enemy, 6 laser shot, 7 falling bonus (data copied each frame).
+- Input: mouse counter JOY0DAT (2 counts = 1 paddle pixel, `cg_pointer_rel`), left button CIA-A PRA bit 6 (right
+  button POTINP bit 10: ends the demo, like the left one).
+  Keyboard without the OS: CIA-A serial register (ICR bit 3), handshake KDAT low for 3 raster lines (CRA bit 6),
+  raw code = ~byte rotated right; keys as in the other ports: Esc, Space, C, X, Y/Z, D, E/N, 0-5, L, K, S, R.
+- Time measurement (like `IFD TIME`), key T: the border is red while the frame's work runs and the POINTS field
+  shows the most raster lines one frame needed during the last second. Off at the start (POINTS = the points).
+- Data block (120.5 KB, 84 KB packed): the frame is LZ-packed inside the block and unpacked into the screen at a
+  level start; the samples of `SoundFX` (66 KB, without NussFangen) are in the block. The stages and pictures are
+  not: the 8 different stage files (H-O are copies of one template, `stage_map`) are packed files of their own on
+  the disk (`STAGE_DISK` in `disk.h`), the game loads the chosen one at the start; the 8 background pictures are
+  packed files too (`PIC_DISK`, 14-21 KB each, 25,220 bytes unpacked), the current one is read at a level start
+  with a new picture (`load_pic` in `draw_screen`, as LoadBackPic in game.s; the screen is black then; afterwards
+  the game's or the bonus screen's copper list is set again, the disk access showed the black one). 2026-12-04:
+  first the stages (room for the samples), then the pictures (the reload after the coconut game: 10 s -> 8 s, a
+  level change 1-2 s on vAmiga).
+- Sound (`snd_frame`, after `cg_step`), as `SoundOn*` / `Soundi` of game.s: an effect switches its channel off, sets
+  sample, length and period and switches it on again (a new one restarts the channel); one frame later the 2-word
+  silence `Leer` is set as the next loop (Paula would repeat the sample; game.s does the same at the level end);
+  a counter per channel (SoundcNT1-4) switches it off after the effect's frames. Level end: Harve on all 4
+  channels (0 and 3 from byte 2000), runs to its end. Score count: ScoreSound loops on channels 0 and 1 (from byte
+  500) with the changing period until period 0. Volume `vol1` = 60 on all channels every frame, cursor right / left
+  change it (0..64) as in the original. Cost: about 1,800 CPU cycles per frame. The core plays the caught falling
+  bonus (SoundOn7) with period 170 as the original (the Rust and HTML ports still use 180, see TODO.md).
+- `port/amiga/test/profile_game.py [--frames N --slow [cycles] --lose F --door F]`: the game built with
+  `-DPROFILE=N` (no OS, data preloaded, the mouse follows the ball, `--lose F`: from frame F the paddle stays left ->
+  game over, restart; `--door F`: at frame F the door opens and the paddle goes left -> slide-out)
+  runs in the 68000 emulator: cycles per function, the slowest frames, and with `--slow` the frames above a limit
+  with their game phase and hot functions. The emulator has no blitter (blits do nothing, `clear6` uses the CPU in
+  this build) and no DMA. The build writes the frame number, phase and the address of the game state to
+  $100/$104/$108.
+- `port/amiga/test/test_hiscore.py [--frames N --every N --keys f:code,...]`: the name entry (built with
+  `-DPROFILE -DHITEST=N`, block and list preloaded) in the emulator with scripted raw key codes; prints Herby's
+  position, frame and the phase. Checks the logic (no blitter in the emulator). In test builds `wait_line` returns at
+  once, the keyboard handshake does not wait and the CIA flag is cleared by the program.
+- `port/amiga/test/test_intros.py [--click N]`: both intros (built with `-DPROFILE -DINTROTEST`; intro 1's block
+  preloaded, the music with its relocation table when the program enters `intro2_run` (`music_load` patches it, so
+  the relocated player runs), intro 2's block at its `load_block`: it covers the end of the table) in the emulator:
+  phases and counters, a left click at intro 2 counter N, then the music volume after the fade and vector $70.
+  Checks the logic and that nothing hangs.
+- `port/tools/amiga/music_reloc.py [--out FILE]`: the music player's relocation table and its check (see "Music
+  player relocation"), about 5 s.
+- `port/amiga/test/test_coconut.py [--seed N --every N --no-host]`: the coconut game (built with `-DPROFILE
+  -DCCNTEST`, block preloaded) with the scripted input of the headless tool (`--screen coconut`); the
+  coconut counts are compared with its host build (until 2026-12-05 the Rust headless example). Result 2026-12-04, seed 7: 12 coconuts, the same counts at
+  all 17 checkpoints, end after 1623 frames as in Rust. The input handshake: the program posts a request number at
+  $120 and waits for the same number at $114 (input bytes at $124); vbcc folds a wait loop on a byte the program has
+  just written into an endless loop, even with `volatile`.
+- Speed (CPU cycles per frame, without DMA): first version 345,000 on average (the game ran about 5 times too slow
+  on vAmiga); now 34,200 on average, slowest frame 69,900, 99 % below 52,800. The work starts after the last
+  display line; until the next picture starts there are about 50,000 cycles without bitplane DMA, so most frames
+  finish there. Steps: paddle and backgrounds with the blitter, no hidden division in the register macro, palette
+  only on changes, shadows per row, HUD per character, 16-bit core state, data addresses fetched once, the changed-
+  cell list instead of scanning 176 cells. 2026-12-03, with explosion, drops and hole: 48,100 on average in the
+  profile, of which about 8,800 is the CPU `clear6` of the test build, so about 39,000 on the real machine; the drops
+  first took 68,000 on the CPU, with the blitter 3,800. Left slide-out: at most 70,000 per frame (was 206,000).
+
+## Amiga: missing features (work list, 2026-12-03)
+Reference: the Rust core / HTML game (`compose()`, `render()`, sound events, `flow.rs`). The core already computes
+all of the game screen's logic; most items below are only display, sound or input on the Amiga side.
+
+Game screen, display (A1-A6 and I1 done and confirmed on vAmiga, 2026-12-03):
+- [x] A1 Paddle explosion after a lost life: 18 frames 48 x 16 at x = 32 + exp_x, y 170 (data: `explosion.json`,
+      cookie cut like the paddle), in the phase `CG_EXPLODE`.
+- [x] A2 Side drops (MakeBlitz): the two animated drops at the bottom left / right (`drop.json`, window `cur_d0`,
+      frozen while the door is open), and the cleared shadow byte column next to the right one.
+- [x] A3 Enemy hole in the top border: hole frame `hole_frame` (48 x 7 at x 96, y 0, `enemy.json` hole), stays.
+- [x] A4 "GAME PAUSED" text (colour 31, OR into all 5 planes at 80, 150) while paused; removed afterwards.
+- [x] A5 POINTS field: the real points again; the time measurement on key T.
+- [x] A6 Picture during level changes: check the order (fade out, new picture, fade in) against the HTML game;
+      the slide-out through the side openings (paddle leaves behind the frame).
+- [x] A7 Coconut bonus screen ("ADDING BONUS TO YOUR SCORE", black, count, `CG_CCNBONUS`; 2026-12-04).
+
+Game screen, sound (S1, S2 done and confirmed on vAmiga, 2026-12-04):
+- [x] S1 Sound effects of the core's events: brick, wall, paddle, explosion (2 channels), bonus caught (Harve),
+      laser shot, enemy (SpritePlopp, periods 180 / 120), each cut after its frame count, a new one on the same
+      channel restarts it.
+- [x] S2 Level end: Harve on all 4 channels (2 with offset 2000), score count sound after the coconut game (looping,
+      changing period; heard only once A7 / F6 exist).
+
+Input:
+- [x] I1 Keyboard (CIA-A serial port, raw key codes): Esc (end the game), Space (pause), and the test keys of the
+      ports (cheat C, X/Y levels, D, E/N, 0-5, L, K, S, R).
+- [x] I2 Mouse: 2 counts = 1 paddle pixel, as MouseHandler; the speed feels right on vAmiga (René, 2026-12-04).
+
+Other screens and the flow (F1-F5 done and confirmed on vAmiga, 2026-12-03 / 04):
+- [x] F1 Flow like `flow.rs`: intro 1 -> intro 2 -> menu -> game -> hall of fame -> menu; idle menu: demo and hall
+      of fame in turns; loading pauses (2026-12-04).
+- [x] F2 Intro 1 and intro 2 as C ports of the Rust screens with the original display setup; intro 2 music with
+      the original player (2026-12-04, confirmed on vAmiga).
+- [x] F3 Main menu (stage selection, options, idle timer), menu music (2026-12-04).
+- [x] F4 Hall of fame: list, scrolling, new high score with Herby and the name entry; saving the list to disk
+      (trackdisk write, like SaveHiScore).
+- [x] F5 Demo mode (the core has it: `CgOptions.demo`).
+- [x] F6 Coconut game (the core hands over in `CG_COCONUT`): C port of `coconut.rs` with the original display
+      (`coconut.c`, 2026-12-04, confirmed on vAmiga); reuses the game's memory, the game reloads its data.
+
+Technical:
+- [x] T1 Disk access after the take-over: the OS gets the machine back for each transfer (`hw.c`).
+- [x] T2 Memory: one data block per screen, loaded when the screen starts. All blocks LZ-packed on disk
+      (2026-12-04); the game's pictures and stages are separate packed files, read when needed.
+- [x] T3 Inspect the memory use (2026-12-04: about 29 KB of $11000..$7C000 free in the game, about 18 KB in intro 2;
+      largest free piece under 10 KB). Done: the game's pictures as separate files (the game has about 150 KB free,
+      139 KB of it at $496B4..$6C400), the intro 2 Herby frames trimmed (86 KB -> 49.5 KB; intro 2 has about 39 KB
+      free, mostly $59550..$5E800), the music player relocated to $24000 and the code limit raised to $24000 (code +
+      data end at $1F4FC: 19 KB free). $11000..$12000 (checked 2026-12-05): unused, 4 KB.
+      The bootblock reserves $11000..$7C000 like the original, whose bootblock loaded intro 1 to $11000 (intro 2
+      and the game to $12000); our program starts at $12000, the intro 1 block lies at $2A000. The stack is the
+      one the OS gave the boot code (start.s sets none); the AllocAbs of the range only succeeds when no part is
+      allocated, so it lies outside (the $11F00 of the emulator tests is their own). $100..$126 are used by the
+      emulator test builds only (HITEST, CCNTEST, PROFILE), $7C000 by the hall of fame test only. If code space
+      gets short again: start the program at $11000 (+4 KB: LOADADR, link.ld, the cut in amiga.sh, the test
+      harnesses), tables into the data blocks, code loaded per screen, 16-bit variables. Since the C music player
+      (2026-12-05) code + data end at $2099C: 13.9 KB free below $24000.
+
+## Size and speed of the core (68000, vbcc -O=1)
+- Code of the core about 10.5 KB, state 2.3 KB.
+- `emu_compare.py --profile` samples the program counter (a copy built without `static`, so every function has a
+  symbol) and reports the core's cycles per frame without the test loop. The emulator counts CPU cycles only; a real
+  A500 also loses cycles to the bitplane DMA.
+- 2026-12-02: 50,300 cycles per frame before, **10,400 after** the optimisations (7 % of a PAL frame of 141,800
+  cycles; average over 3000 frames, seed 7). Optimisations, all checked with both comparisons (Rust: 14 runs incl.
+  the bonus test row; 68000: 6 runs):
+  - `flash_step` skips the 176-brick loop while no brick flashes (`fl_any`);
+  - `update_score` recomputes place / points only when the score changed (`pos_score`);
+  - `power_step` rewrites the 25 tower colours only when the shown level changes (`pw_d0`; every other change of
+    `pw_col` resets it);
+  - no 32-bit division at run time: pointer rounding with shifts, `div10()` (x * 205 >> 11, exact up to 1028),
+    `pic_no & 7`, `home()` with a shift;
+  - `enemy_hit`: one mask comparison per ball row instead of a function call per pixel (the enemy always lies
+    inside the window horizontally, so only rows are clipped).
+- vbcc `-O=2` makes the code twice as large and slower (18,100 cycles), `-O=3` gains nothing (10,300): stay at `-O=1`.
+- The 16-bit state (see Layout) and the changed-cell list came later; both comparisons still identical (2026-12-02).
+
+## Next (to decide)
+0. Moving everything to the C core: steps 1 (game screen), 2 (the other screens) and 3 (flow and mixer) done
+   2026-12-05; step 5 (Rust removed, iOS on the C bridge) done 2026-12-05; step 4, the web version on WebAssembly,
+   done 2026-12-05 (René: "web version looks ok"; built with wasi-sdk, see TODO). The desktop front end is C on SDL2 since 2026-12-05 (`crack-app` removed); iOS is
+   Swift over the C bridge `port/ios/CrackCore`.
+1. The rest of the Amiga version: the reload after the coconut game (T3 memory done 2026-12-05).
+   Reload after the coconut game (René on vAmiga, 2026-12-04): 10 s with the pictures in the game block; 8 s with
+   the pictures as separate files (level change 1-2 s); 6 s with the motor on between the reads (`disk_keep`). Estimates per step: game block 84 KB packed about 3 s (at most about 27 KB/s from the disk),
+   stage about 0.5 s, picture about 1 s, motor spin-up about 0.5-1 s per read (now once), unpacking about 0.5 s.
+   Options for later:
+   - Reload only the samples: the samples first in the game block and a packed file of their own (about 50 KB);
+     the coconut game covers only the game screen + the samples ($20000..$3C1CA: its two pages) and the memory
+     above the block ($496B4..$78000: its block, also PICBUF / STAGEBUF). Afterwards only the samples, the stage
+     and the picture are read (about 70 KB instead of 105 KB, about 1-1.5 s less). Tight: the coconut block must
+     shrink by about 3 KB (background without the 16 spare rows: the restore then needs its own plane stride) and it
+     needs a loader that reads the packed file into the free page area (no room above the block to unpack in place).
+   - The coconut game single-buffered (one page, drawn in the vertical blank before the beam reaches Herby): 54 KB
+     less; flicker risk, the original is double-buffered.
+   - Restore the coconut bobs from saved backgrounds as DrawBobs2 does (about 12 KB) instead of the background copy
+     (54 KB): the background loaded straight into a page and copied into the other.
+   - Disk layout: the game block, stage files and pictures next to each other (fewer seeks; small gain).
+   - An own MFM track loader instead of trackdisk.device (full tracks, no OS hand-over): the fastest, much work.
+2. The C music player: on the Amiga and in the desktop / iOS / web app mixer since 2026-12-05; the HTML pages play
+   MP3s rendered from it (intro 2 songs A / B; song B also in the menu and the hall of fame, `port/web/index.html`).
+   Options for the peak ticks if needed: `do_patterns` itself, instrument numbers (a jump table; needs a song
+   format change, not wanted for now).
+3. Done for the game screen (2026-12-05, see "Software renderer"); next: the other screens in portable C (step 2),
+   the flow and the mixer (step 3), the web version as WebAssembly (step 4). Before: switching the desktop / iOS apps (and maybe the web version as WebAssembly) to the C core, with a software
+   renderer for the display model; the pixel comparison against the Rust core decides.

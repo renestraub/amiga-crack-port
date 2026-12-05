@@ -1,4 +1,5 @@
-// Crack - iOS front end. The game (screens, logic, picture) is the Rust core (rust/crack-ffi, `import CrackCore`);
+// Crack - iOS front end. The game (screens, logic, picture) is the C core (port/core, through ios/CrackCore/crack.h:
+// `import CrackCore`);
 // this app only adds the 50 Hz clock, the scaled picture, touch input and the hall of fame file (GameView.swift).
 import SwiftUI
 

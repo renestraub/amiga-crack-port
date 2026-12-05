@@ -5,6 +5,7 @@
 #   port/scripts/web.sh --build         only build, no server
 #   port/scripts/web.sh --rebuild       regenerate all assets, then build, no server
 #   port/scripts/web.sh --assets        only regenerate the changed assets (port/assets), no web build
+#   port/scripts/web.sh --all-assets    regenerate all assets, no web build (make check-assets)
 #   port/scripts/web.sh --setup         only create the Python environment for the asset generators (.tools/venv)
 #   PORT=8080 port/scripts/web.sh       another port
 # Assets: a component is regenerated when the hash of its sources (generator, data files) differs from the last time
@@ -22,6 +23,7 @@ while [[ $# -gt 0 ]]; do
         --build) mode=build ;;
         --rebuild) mode=rebuild ;;
         --assets) mode=assets ;;
+        --all-assets) mode=all-assets ;;
         --setup) mode=setup ;;
         *) fail "unknown argument: $1" ;;
     esac
@@ -29,15 +31,17 @@ while [[ $# -gt 0 ]]; do
 done
 PORT=${PORT:-8000}
 
-# --- Python for the generators (numpy + pillow), kept in .tools/venv (git-ignored)
-VENV=.tools/venv
-py_ok() { "$1" -I -c 'import numpy, PIL' >/dev/null 2>&1; }
+# --- Python for the generators (numpy + pillow, pinned in port/tools/requirements.txt), kept in .tools/venv
+# (git-ignored); installed again when the requirements file changes (its hash is kept in the venv)
+VENV=.tools/venv REQ=port/tools/requirements.txt
+req_hash() { shasum "$REQ" | cut -d' ' -f1; }
 python_env() {
-    if [[ -x $VENV/bin/python ]] && py_ok $VENV/bin/python; then PY=$VENV/bin/python; return; fi
-    say "Python environment for the asset generators ($VENV: numpy, pillow)"
+    if [[ -x $VENV/bin/python && "$(cat $VENV/requirements.sha 2>/dev/null)" == "$(req_hash)" ]]; then PY=$VENV/bin/python; return; fi
+    say "Python environment for the asset generators ($VENV: $REQ)"
     command -v python3 >/dev/null || fail "python3 not found"
-    python3 -m venv $VENV
-    $VENV/bin/python -m pip install -q --disable-pip-version-check numpy pillow
+    [[ -x $VENV/bin/python ]] || python3 -m venv $VENV
+    $VENV/bin/python -m pip install -q --disable-pip-version-check -r "$REQ"
+    req_hash >$VENV/requirements.sha
     PY=$VENV/bin/python
 }
 if [[ $mode == setup ]]; then python_env; $PY -I -c 'import numpy, PIL; print("numpy", numpy.__version__, "pillow", PIL.__version__)'; exit; fi
@@ -72,7 +76,7 @@ for p in "${components[@]}"; do
     [[ $name == game ]] && extra="CRACK_TEST_BONUS=${CRACK_TEST_BONUS:-}" # bonus test patch changes the stage files
     hash=$( { shasum "${files[@]}"; echo "$extra"; } | shasum | cut -d' ' -f1)
     stamp=build/work/assets/$name.sha
-    if [[ $mode != rebuild ]]; then
+    if [[ $mode != rebuild && $mode != all-assets ]]; then
         [[ -f $stamp && $(cat "$stamp") == "$hash" ]] && continue
         if [[ ! -f $stamp && -z ${extra#*=} && -z $(git status --porcelain -- "${files[@]}" "port/assets/$name" port/assets/common 2>/dev/null) ]]; then
             echo "$hash" >"$stamp"; continue # fresh clone: the committed files match its committed sources
@@ -84,8 +88,8 @@ for p in "${components[@]}"; do
     echo "$hash" >"$stamp"
     built=$((built + 1))
 done
-[[ $built -gt 0 ]] && echo "$built component(s) regenerated; the Rust apps embed port/assets: rebuild them too (make desktop, make ios-lib)"
-[[ $mode == assets ]] && exit 0
+[[ $built -gt 0 ]] && echo "$built component(s) regenerated; the desktop and iOS apps embed port/assets: rebuild them too (make desktop, make ios-sim)"
+[[ $mode == assets || $mode == all-assets ]] && exit 0
 command -v python3 >/dev/null || fail "python3 not found"
 python3 -I port/tools/web/build_web.py
 [[ $mode == serve ]] || exit 0

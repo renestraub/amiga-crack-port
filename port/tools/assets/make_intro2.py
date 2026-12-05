@@ -98,5 +98,21 @@ audA,audB=(open(f'{OUT}/{n}.mp3','rb').read() for n in SONGS)
 P=Assets('intro2')
 P.png('bg',png(bg),'background.png'); P.png('stone',png(st),'stone.png'); P.png('bobs',png(sheet),'herby_sheet.png')
 P.mp3('musicA',audA,'music_songA.mp3'); P.mp3('musicB',audB,'music_songB.mp3')
+# the original music file (player + songs, absolute for $20000) for the C player of the desktop / iOS / web mixer (port/core/cg_mixer.c)
+# (port/core/cg_music.c); not in the manifest: the HTML page plays the MP3s
+P._w('sound','music.bin',open(MUSIC,'rb').read())
 P.json('tables',dict(pal=pal,mask=list(mk),font=font,text=text,seq=seq,mov=mov),'tables.json')
+# for the C core's intro 2 renderer (port/core/cg_intro2_render.c), not in the manifest: 0 anim (per Herby 1..3 count +
+# animation sequence, per Herby 1..4 count + move list; big-endian words, the Amiga block's layout), 1 scroll (count + the
+# scroller text), 2 font, 3 scroller mask 20 x 18, 4 palette 32 x R, G, B, 5 picture 320 x 230, 6 stone 144 x 36,
+# 7 Herby sheet 1600 x 72 (colour index + 0x80 where drawn)
+import struct
+from assetlib import cgfx
+w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
+anim=b''.join(w16([len(seq[k])]+seq[k]) for k in (1,2,3))+b''.join(w16([len(mov[k])]+mov[k]) for k in (1,2,3,4))
+def masked(im):
+    d=im.tobytes()   # RGBA
+    return bytes((d[i]|0x80) if d[i+3]>127 else d[i] for i in range(0,len(d),4))
+P._w('bin','intro2.bin',cgfx([anim,w16([len(text)]+text),bytes(font),bytes(mk),bytes(c for p_ in pal for c in p_),
+                              bg.tobytes()[0::3],st.tobytes()[0::3],masked(sheet)]))
 print('written',P.write())
