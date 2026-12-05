@@ -96,7 +96,8 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
   The page that adds the coconut game's bonus to the score has no pad either (picture centred).
   In the menu, the finger points at the entries. A short tap is a click: it launches the ball, fires the laser
   and picks menu entries. In the hall of fame, swipe up and down on the list to scroll it.
-- Coconut game (every 3rd level change; for tests: tap the title bar "CRACK CRACK CRACK" in the menu): hold ◀ or ▶ to walk, tap the arrow up to jump (also while walking). ✕ leaves it.
+- Coconut game (every 3rd level change; for tests: tap the title bar "CRACK CRACK CRACK" in the menu): hold ◀ or ▶ to walk, tap the arrow up to jump (also while walking). ◀ and ▶ are wide and apart (the
+  gap on the picture's left edge) so two fingers can rest on them: the one pressed last decides. ✕ leaves it.
 - Stage: tap the STAGE column in the menu to pick A to O.
 - New high score: the on-screen keyboard opens for the name; Return ends it. A tap brings a closed keyboard back.
 - On-screen buttons: ✕ = Esc, in the game, the coconut game and the hall of fame; pause / resume, in the game and
