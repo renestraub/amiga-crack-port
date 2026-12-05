@@ -107,6 +107,9 @@ for l in open(f'{root}/amiga/source/Sprites.i',encoding='latin-1').read().split(
     m=re.match(r'\s*dc\.w\s+\$([0-9A-Fa-f]+),\$([0-9A-Fa-f]+)\s*$',l)
     if m and cur: shapes[cur].append([int(m.group(1),16),int(m.group(2),16)])
 shapes['Kugel']=[[int(a,16),int(b,16)] for a,b in re.findall(r'\$([0-9A-Fa-f]+),\$([0-9A-Fa-f]+)',' '.join(l for l in labelled('Kugel') if l.startswith('dc.w')))]+[[0,0]]
+# enemy type: (colour 21, colour 22) in the 1995 source -> on the shipped disk
+SHIPPED_ENEMY_COLOURS={'sp1':((0xc97,0xfca),(0xa75,0xca8)),'sp2':((0xccc,0x888),(0xaaa,0x666)),'sp3':((0xccc,0xc97),(0xaaa,0xa75)),
+                       'sp6':((0x777,0xc97),(0x555,0xa75)),'sp8':((0xccc,0x888),(0xaaa,0x666))}
 tnames=[]; kinds=[]
 for ln in lists:
     row=[]
@@ -120,6 +123,10 @@ for sp in tnames:
     fr=[]
     for f in dcl(sp)[:-1]:
         assert len(shapes[f])>=h[2], (sp,f); fr.append(shapes[f][:h[2]])
+    # colours 21/22: the shipped disk's darker values, not the 1995 source's (René 2026-12-05: "Shipped disk"; the
+    # rest of the header is identical, docs/game_analysis.md, Enemies). The source values are checked so that a
+    # change there is noticed.
+    src,adf=SHIPPED_ENEMY_COLOURS[sp]; assert (h[3],h[4])==src,(sp,h[3:5]); h[3],h[4]=adf
     types.append({'name':sp,'ytest1':h[0],'ytest2':h[1],'height':h[2],'c1':h[3],'c2':h[4],'x':h[5],'y':h[6],'speed':h[7],'frames':fr})
 P.json('enemy',{'hole':hole,'paths':paths,'kinds':kinds,'types':types})
 # the same for the C core (port/core), big-endian 16-bit words: ntypes, 16 path offsets, 16 x 8 type bytes (kinds),
