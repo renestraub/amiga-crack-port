@@ -133,6 +133,7 @@ void crack_drag(CrackFlow *f, double dy) { if (f) cg_flow_drag(&f->flow, dy); }
 uint32_t crack_screen(CrackFlow *f) { return f ? (uint32_t)cg_flow_screen(&f->flow) : CRACK_SCREEN_INTRO1; }   /* same order */
 bool crack_paused(CrackFlow *f) { return f && cg_flow_game_paused(&f->flow); }
 bool crack_play_field(CrackFlow *f) { return f && cg_flow_play_field(&f->flow); }
+bool crack_ball_in_play(CrackFlow *f) { return f && cg_flow_ball_in_play(&f->flow); }
 bool crack_esc_enabled(CrackFlow *f) { return f && cg_flow_esc_enabled(&f->flow); }
 bool crack_name_entry(CrackFlow *f) { return f && cg_flow_name_entry(&f->flow); }
 void crack_set_stage(CrackFlow *f, uint32_t letter) { if (f && letter < 128) cg_flow_set_menu_stage(&f->flow, (int)letter); }

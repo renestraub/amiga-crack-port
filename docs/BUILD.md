@@ -89,7 +89,8 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
 - The simulator window opens in **DeviceHub** (Xcode 27; older Xcode versions have the Simulator app).
 - A mouse click is a tap, and dragging moves the finger. The Mac keyboard also works: Esc, Space, letters.
 - Touch: in the game, the paddle moves with the finger's movement. On the iPhone, put the finger on the framed pad
-  over the score panel: it is bright until the game is under way and while paused, then faint. The paddle moves 1.6
+  over the score panel: it is bright while the ball is not in play (waiting on the paddle at the start, after a lost life, at the next
+  level) and while paused, faint while the ball is in play. The paddle moves 1.6
   times as far as the finger. Swipes above or beside the pad work too, but touches that start in the bottom 60 points
   are ignored, because swipes there can open the app switcher. The iPad has no pad: the finger can be anywhere (1:1).
   The page that adds the coconut game's bonus to the score has no pad either (picture centred).

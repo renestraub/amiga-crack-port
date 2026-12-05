@@ -139,6 +139,13 @@ int cg_flow_game_paused(const CgFlow *f)
 }
 /* the play field is shown (game screen, not the black page that adds the coconut game's bonus to the score) */
 int cg_flow_play_field(const CgFlow *f) { return f->screen == S_GAME && f->game.phase != CG_CCNBONUS; }
+/* the ball is in play (game screen, play phase, launched or caught by the hold bonus): not while it waits on the
+ * paddle at a (re)start, nor during the explosion, the level change or game over (iOS: the touch pad is bright then) */
+int cg_flow_ball_in_play(const CgFlow *f)
+{
+    const CgGame *g = &f->game;
+    return f->screen == S_GAME && g->phase == CG_PLAY && !(g->kept && !g->held);
+}
 int cg_flow_hi_level(const CgFlow *f) { return f->hi_level; }
 int cg_flow_hiscore_list_pos(const CgFlow *f) { return f->screen == S_HISCORE ? f->hi.img_x : -1; }
 

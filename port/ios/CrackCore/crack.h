@@ -97,6 +97,9 @@ uint32_t crack_screen(CrackFlow *f);
 bool crack_paused(CrackFlow *f);
 /* the game screen shows the play field (not the page that adds the coconut game's bonus): show the touch pad */
 bool crack_play_field(CrackFlow *f);
+/* the ball is in play: false while it waits on the paddle (start, after a lost life, next level), during the
+ * explosion, the level change and game over: the touch pad is shown bright then */
+bool crack_ball_in_play(CrackFlow *f);
 /* Esc has an effect now (game, coconut game; hall of fame only when Esc closes it): enable / dim a close button */
 bool crack_esc_enabled(CrackFlow *f);
 /* new high score: Herby stands in front of the list and the name can be typed (show a soft keyboard) */

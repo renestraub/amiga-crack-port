@@ -175,7 +175,8 @@ All apps for today's machines are now a thin front end around the C core; the Ru
   (`port/host/hiscore_json.c`). The Xcode project (`port/ios/project.yml`) compiles `port/core`, `port/host`,
   `port/ios/CrackCore` and the data (`build/work/ios/assets.c`, written by its "Built-in data" step with
   `port/host/embed.py`), `-std=c99 -ffp-contract=off`. New in the bridge: `crack_play_field` (`cg_flow_play_field`):
-  false on the black page that adds the coconut game's bonus, so the touch pad is hidden there (René 2026-12-05).
+  false on the black page that adds the coconut game's bonus, so the touch pad is hidden there (René 2026-12-05); `crack_ball_in_play` (`cg_flow_ball_in_play`): the pad is bright
+  while the ball is not in play (start, lost life, next level).
 - The tests and tools moved to C in `port/core/test` (see Tests), each checked against the Rust original before it was
   removed; the pixel comparison scripts moved to `port/tools/compare` (they call `ctool.sh headless`), the Amiga
   coconut test and the web test (`test_wasm.py`) use the C tools.
@@ -670,7 +671,7 @@ Technical:
 ## Next (to decide)
 0. Moving everything to the C core: steps 1 (game screen), 2 (the other screens) and 3 (flow and mixer) done
    2026-12-05; step 5 (Rust removed, iOS on the C bridge) done 2026-12-05; step 4, the web version on WebAssembly,
-   built, waits for René's check (its linker: see TODO). The desktop front end is C on SDL2 since 2026-12-05 (`crack-app` removed); iOS is
+   done 2026-12-05 (René: "web version looks ok"; built with wasi-sdk, see TODO). The desktop front end is C on SDL2 since 2026-12-05 (`crack-app` removed); iOS is
    Swift over the C bridge `port/ios/CrackCore`.
 1. The rest of the Amiga version: the reload after the coconut game (T3 memory done 2026-12-05).
    Reload after the coconut game (René on vAmiga, 2026-12-04): 10 s with the pictures in the game block; 8 s with

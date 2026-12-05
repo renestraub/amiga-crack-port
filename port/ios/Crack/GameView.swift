@@ -131,7 +131,6 @@ final class GameView: UIView {
                 coconutPad.reset()
                 coconutPad.isHidden = screen != UInt32(CRACK_SCREEN_COCONUT)
                 padSteps = 0
-                launched = false
                 setNeedsLayout()
                 layoutIfNeeded()
             }
@@ -201,12 +200,12 @@ final class GameView: UIView {
         CATransaction.commit()
     }
 
-    // The pad is clearly visible until the game is under way (first tap, or the ball's automatic launch) and while the
-    // game is paused, then it fades to a faint frame.
-    private var padSteps = 0 // 50 Hz steps since the game screen appeared
-    private var launched = false // the player has tapped in this game
+    // The pad is clearly visible while the ball is not in play (it waits on the paddle at the start, after a lost life
+    // and at the next level; also during the explosion and the level change: crack_ball_in_play) and while the game
+    // is paused; in play it fades to a faint frame. The coconut game's buttons: bright until first used.
+    private var padSteps = 0 // 50 Hz steps since the coconut game appeared
     private var padStrong = true
-    private static let autoLaunch = 251 // steps after which the waiting ball starts by itself (game.s WaitBall)
+    private static let autoLaunch = 251 // coconut game: steps after which its buttons fade (like the ball's WaitBall)
 
     private func updatePad(steps: Int) {
         let paused = crack_paused(flow)
@@ -215,8 +214,7 @@ final class GameView: UIView {
             coconutPad.setStrong(paused || (!coconutPad.used && padSteps < Self.autoLaunch))
         }
         guard padRect != nil else { return }
-        if !paused && padSteps < Self.autoLaunch { padSteps += steps }
-        let strong = paused || (!launched && padSteps < Self.autoLaunch)
+        let strong = paused || !crack_ball_in_play(flow)
         if strong != padStrong { stylePad(strong: strong, animated: true) }
     }
 
@@ -422,7 +420,6 @@ final class GameView: UIView {
                 return
             }
             if nameEntry && !nameField.isFirstResponder { nameField.becomeFirstResponder() } // bring the keyboard back
-            if inGame && !crack_paused(flow) { launched = true }
             crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true)
             crack_button(flow, UInt32(CRACK_BUTTON_LEFT), false)
         }

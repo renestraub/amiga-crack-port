@@ -173,6 +173,25 @@ static void pause_sticks_and_a_tap_resumes(void)
     crack_free(d);
 }
 
+/* crack_ball_in_play (iOS: the touch pad is bright while it is false): false while the ball waits on the paddle,
+ * true after a tap, false again after a lost life (D) until the next launch, also the automatic one */
+static void ball_in_play_after_a_lost_life(void)
+{
+    CrackFlow *f = crack_new(1, CRACK_START_GAME, NULL);
+    int n;
+    crack_set_viewport(f, 844.0, 390.0);
+    steps(f, 5);
+    CHECK(!crack_ball_in_play(f), "waits at the start");
+    for (n = 0; !crack_ball_in_play(f) && n < 600; n++) { tap(f); crack_step(f); }
+    CHECK(crack_ball_in_play(f), "a tap launches (%d frames)", n);
+    tap_key(f, 'd');
+    crack_step(f);
+    CHECK(!crack_ball_in_play(f), "lost life: not in play");
+    for (n = 0; !crack_ball_in_play(f) && n < 1000; n++) crack_step(f);   /* explosion, wait, automatic launch */
+    CHECK(crack_ball_in_play(f) && n > 251, "launched by itself after %d frames", n);
+    crack_free(f);
+}
+
 /* the former c_smoke.c: menu, H, the hall of fame, with sound */
 static void smoke(void)
 {
@@ -206,6 +225,7 @@ int main(void)
     T(demo_makes_sound_through_the_mixer);
     T(menu_test_area_name_entry);
     T(pause_sticks_and_a_tap_resumes);
+    T(ball_in_play_after_a_lost_life);
     T(smoke);
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "all ok", checks, fails);
     return fails != 0;
