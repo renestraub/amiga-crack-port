@@ -1,7 +1,7 @@
 // The game view: runs the Rust screen flow at 50 Hz (like the Amiga, PAL) on the display link, shows its picture
 // letterboxed with sharp pixels, and passes touch (and a hardware keyboard, e.g. the Mac keyboard in the simulator)
 // to it; plays the sound (GameAudio) and shows on-screen Esc and pause buttons where they apply. Same job as
-// rust/crack-app/src/main.rs on the desktop.
+// port/desktop/main.c on the desktop.
 import CrackCore
 import UIKit
 

@@ -55,22 +55,26 @@ The signed app for a device is built by `make ios-device` only.
 
 ### Desktop app
 ```sh
-make desktop                # build, copy to build/macos (build/linux, build/windows), start
+make desktop                # build -> build/macos (build/linux), start
 make desktop START=menu     # skip the intros
 ```
 or with options:
 ```sh
-cd port/rust
-cargo run -p crack --release -- --start menu --stage A --level 1
+port/scripts/desktop.sh --run --start menu --stage A --level 1
+build/macos/crack --help
 ```
+The desktop app is C (`port/desktop/main.c`) on SDL2 around the C core, with the data built in. SDL2 2.32.10 is
+built from its source release into `.tools/sdl2-2.32.10` (static library, checksum-pinned, `port/scripts/sdl.sh`)
+on the first `make desktop` or by `make setup`; it needs only `cc` and `make`, no Homebrew. On macOS the program
+links only system frameworks. (SDL2, not SDL3: SDL3 builds only with CMake.) Linux needs the X11/Wayland and ALSA/
+PulseAudio development headers for the SDL build; Windows is not done yet.
 Options:
-- `--start intro1|intro2|menu|game|demo|hiscore` (default `intro1`)
+- `--start intro1|intro2|menu|game|demo|hiscore|coconut` (default `intro1`)
 - `--stage A..O`, `--level 1..32`, `--seed N`
 - `--cheat`, `--mute`
 - `--resethi` (back to the original hall of fame)
 
-`cargo run -p crack --release -- --help` lists all options and keys.
-Builds without sound: add `--no-default-features`.
+`build/macos/crack --help` lists all options and keys; `--mute` runs without sound.
 
 ### iOS app in the simulator
 ```sh
@@ -157,8 +161,8 @@ The game page takes URL parameters, e.g. http://localhost:8000/game/game_demo.ht
 parameters: `docs/PROJECT_STATE.md`). The pages need http; `file://` does not work.
 
 Bonus test row in Stage A level 1: `CRACK_TEST_BONUS=all make web-build` (back to the original: `make web-build`).
-The Rust apps embed the assets from `port/assets`, so rebuild them after regenerating assets (`make desktop`,
-`make ios-lib`).
+The desktop and iOS apps embed the assets from `port/assets`, so rebuild them after regenerating assets
+(`make desktop`, `make ios-lib`).
 
 ## 3. Test
 ```sh
@@ -174,11 +178,11 @@ make ios-lib     # Rust core for phone + simulator -> build/ios/CrackCore.xcfram
 | Path | What |
 |---|---|
 | `port/rust/crack-core` | Game logic and renderer, no platform code |
-| `port/rust/crack-app` | Desktop front end (window, sound, hall of fame file) |
+| `port/desktop/` | Desktop app: SDL2 front end in C (`main.c`), `embed.py` builds the data in |
 | `port/rust/crack-ffi` | C interface for iOS; the header is `include/crack.h`, written by hand |
 | `port/ios/project.yml`, `port/ios/Crack/` | iOS project description and Swift code |
 | `port/scripts/` | setup, build and run scripts (called by `make`) |
-| `.tools/` | Downloaded tools such as XcodeGen (git-ignored) |
+| `.tools/` | Downloaded tools such as XcodeGen, SDL2 built from source (git-ignored) |
 | `port/assets/` | Graphics, sound and tables of all apps, generated, in git |
 | `build/web`, `build/macos` (`linux`, `windows`), `build/ios` | Finished builds (git-ignored) |
 | `build/work/` | Temporary files: Cargo, Xcode (git-ignored) |

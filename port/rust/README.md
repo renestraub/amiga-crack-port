@@ -1,24 +1,19 @@
-# Crack – native Rust port (macOS, Linux, Windows)
+# Crack – Rust part (the C core for iOS: crack-core, crack-ffi)
 
 Cross-platform port of the 1986 Amiga game *Crack*, ported from the HTML reference port
 (`port/web/game/game_demo.html`), which in turn follows the original `game.s`.
 
 * `crack-core` – game logic + software renderer (320x200, Amiga EHB, copper colour changes, colour cycling). No platform code; testable headless.
 * `crack-ffi` – C interface (`include/crack.h`) around the screen flow, static library for the iOS app (`make ios-lib` in the project root).
-* `crack-app` – window (winit + softbuffer) and audio (cpal, Paula-like 4 channels). Binary name: `crack`.
+The desktop app is no longer Rust: it is C + SDL2 in `port/desktop` (`make desktop` in the project root); the former `crack-app` (winit + softbuffer + cpal) was removed on 2026-12-05.
 
-Scope: intro 1, intro 2 (with music), main menu, hall of fame (with name entry, saved to a file) and the main game screen (ball, bricks, paddle, all bonuses 9-17, power tower, level change, lives, score); the app runs intro 1 -> intro 2 -> menu -> game -> hall of fame -> menu; an idle menu (30 s) shows the demo mode and the hall of fame in turns. All 15 stages x 32 levels (original data). Coconut game and the level editor are not ported yet.
+The screens, the flow and the mixer are the C core (`port/core`); `crack-core` compiles it (`build.rs`) and wraps it
+(`flow.rs`, `mixer.rs`) for `crack-ffi` and the tests.
 
-## Build and run
+## Build and test
     cd port/rust
-    cargo run -p crack --release -- --stage A --level 1
-Linux needs `libasound2-dev` (audio), and X11/Wayland dev libs are usually present. Build without audio: `--no-default-features`.
-
-Options: `--start intro1|intro2|menu|game|demo|hiscore` (default intro1) `--stage A..O --level 1..32 --pic 1..8 --seed N --cheat --mute --resethi` (resethi = back to the original hall of fame)
-Intros: click skips intro 1 (also Esc/Space/Enter); a click in intro 2 fades it out.
-Menu: pointer + click, Up/Down + Enter, **H** or Space = hall of fame, right/left button held on STAGE = next/previous stage, Esc = quit the program. Demo (after 30 s idle): any mouse button, Enter or Esc ends it.
-Hall of fame: mouse/wheel/arrows/PgUp/PgDn/Home/End scroll, H hidden credits, Esc back to the menu; after a game a qualifying score asks for a name (8 chars, Backspace, Enter).
-Game keys: mouse = paddle, click/Enter = launch, Space pause, Esc end the game (-> hall of fame), R restart, S sound, E/N paddle size, 0-5 size, D lose life, L door, C cheat (X/Y next/previous level).
+    cargo test --release
+    cargo build -p crack-ffi --release     # or make ios-lib in the project root
 
 ## Headless test
     cargo run -p crack-core --release --example headless -- --seed 7 --frames 100,300 --out /tmp/crack

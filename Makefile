@@ -4,7 +4,7 @@
 ##
 ## General
 ##   help          this list (default target)
-##   setup         one-time tool setup (Xcode check, Rust, Python venv, XcodeGen, iOS simulator)
+##   setup         one-time tool setup (Xcode check, Rust, Python venv, SDL2, XcodeGen, iOS simulator)
 ##   check-tools   report which required tools are present or missing (installs nothing)
 ##   build         build everything without running it: web pages, desktop app, iOS simulator app and
 ##                 iOS library (the iOS parts on macOS only; ios-device builds the signed app)
@@ -13,8 +13,8 @@
 ##   clean         remove all build output (build/, the Xcode project); keeps the tools in .tools/,
 ##                 port/ios/Local.xcconfig and the committed assets in port/assets/
 ##
-## Desktop (macOS/Linux/Windows)
-##   desktop       build and run the desktop version -> build/macos, build/linux or build/windows
+## Desktop (macOS/Linux; C + SDL2, SDL2 built from source on first use)
+##   desktop       build and run the desktop version -> build/macos or build/linux
 ##                   START=intro2|menu|game|demo|hiscore|coconut   skip the intros
 ##
 ## HTML version

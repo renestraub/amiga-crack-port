@@ -152,11 +152,30 @@ machine68k (68000 emulator, `.tools/venv`) for the emulator test below.
 - Floating point (host-only modules: flow layout and pointer coordinates in doubles, the mixer's resampling): the same
   operations in the same order as Rust and `-ffp-contract=off` (no fused multiply-add; Clang contracts by default)
   give bit-identical results; no `<math.h>` (also for WebAssembly without a C library): rounding and floor in cg_flow.c.
-- Rust is left with the front ends (`crack-app`: window, audio, files; `crack-ffi`: the iOS bridge), the interfaces
+- Rust is left with the iOS bridge `crack-ffi` (the desktop front end `crack-app` was replaced by the SDL app below and removed), the interfaces
   `flow.rs` / `mixer.rs` and `assets.rs`; the old screen interfaces (`game.rs`, `intro1.rs` ...) are only used by
   the tests and the headless example (step 5 removes them).
 - The coconut game's counters are white as in the original (copperlCCN: colours 21 / 25 $fff from line $10, $666 / $ddd
   from line $40, 27 $00c for the whole picture), now also in the software renderer (René, 2026-12-05).
+
+## Desktop app in C with SDL2 (`port/desktop`, 2026-12-05)
+The desktop front end is C now, replacing the Rust `crack-app` (winit, softbuffer, cpal; removed after René's check): `port/desktop/main.c`
+on SDL2 around `cg_flow` and `cg_mixer`, as the web version's `crack.c`. Same behaviour as `crack-app`, except the window: 960 x 768,
+resizable with a fixed 5:4 ratio (320 x 256, the full PAL screen; macOS: NSWindow `contentAspectRatio` through
+the Objective-C runtime, SDL2 has no call for it; elsewhere corrected after a resize; René 2026-12-05) (Retina: viewport and pointer in drawable pixels), the picture as an SDL texture scaled at the
+flow's layout (nearest), 50 Hz steps from the performance counter (at most 5 behind, then skip), keys as
+`crack-app` (named keys; character keys take their character from the text event, so Shift and the keyboard layout
+count, key up from the key event; keypad digits), mouse pointer, buttons, wheel (x 100), relative motion for the
+hall of fame and the coconut game, the system pointer only when the flow wants it, the sound in SDL's audio callback
+(float stereo; the flow's requests go into the mixer under the audio lock), the hall of fame in the same
+`hiscore.json` as before (macOS `~/Library/Application Support/Crack`, Linux `$XDG_DATA_HOME/crack`), the same
+command line (`--start --stage --level --pic --seed --cheat --mute --resethi --help`).
+- The data is built in: `embed.py` writes `build/work/desktop/assets.c` (the 32 files of the web version, same ids).
+- SDL2 2.32.10 from the source release, static, in `.tools/sdl2-2.32.10` (`port/scripts/sdl.sh`: pinned sha256,
+  `configure` with `PKG_CONFIG=false` so no Homebrew library is found). The program (3.7 MB) links only system
+  frameworks. SDL2 instead of SDL3: SDL3 needs CMake (here only from Homebrew).
+- `port/scripts/desktop.sh` compiles with `cc` (`-std=c99 -ffp-contract=off`), objects in `build/work/desktop`,
+  rebuilt when a source, a core header or the script is newer (full build about 2 s).
 
 ## Amiga screens and flow (`port/amiga/game/main.c`, 2026-12-03)
 Intros, menu, game, demo and hall of fame run on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed by
@@ -625,7 +644,8 @@ Technical:
 ## Next (to decide)
 0. Moving everything to the C core: steps 1 (game screen), 2 (the other screens) and 3 (flow and mixer) done
    2026-12-05; next step 4, the web version on WebAssembly, then step 5, the clean-up (the Rust screen interfaces, the
-   tests on the flow). Open decision: the desktop and iOS front ends in plain C (SDL / Xcode) instead of Rust.
+   tests on the flow). The desktop front end is C on SDL2 since 2026-12-05 (`crack-app` removed); iOS stays
+   Swift over `crack-ffi`.
 1. The rest of the Amiga version: the reload after the coconut game (T3 memory done 2026-12-05).
    Reload after the coconut game (René on vAmiga, 2026-12-04): 10 s with the pictures in the game block; 8 s with
    the pictures as separate files (level change 1-2 s); 6 s with the motor on between the reads (`disk_keep`). Estimates per step: game block 84 KB packed about 3 s (at most about 27 KB/s from the disk),

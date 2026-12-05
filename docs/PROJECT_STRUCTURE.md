@@ -41,12 +41,12 @@ disk/Crack.adf ─ adf_extract ─► disk/Crack ───────┐
 source/*.s ── tables, fonts, copper ──► data/ ────┤
 source/*.s ── tables, read directly ──────────────┤
 data/Gfx/Back, source/maske ──────────────────────┼─ make_*.py ─► port/assets ──┬─► web/ (copied to build/web)
-data/Stages/Stage_F, _G ──────────────────────────┤                             └─► rust/crack-core (embedded)
-data/Sound/SoundFX ──► sound/effects ─────────────┤                                     ├─► rust/crack-app  (desktop)
+data/Stages/Stage_F, _G ──────────────────────────┤                             ├─► desktop/ (embedded, embed.py)
+data/Sound/SoundFX ──► sound/effects ─────────────┤                             └─► rust/crack-core (embedded)
 Music (disk) ─────────────────────────────────────┘                                     └─► rust/crack-ffi ─► ios/
 ```
 
-`port/assets` is the only asset set the programs use. The web build copies it, the Rust core embeds it at compile time, so
+`port/assets` is the only asset set the programs use. The web build copies it, the desktop app and the Rust core embed it at compile time, so
 the order is always: regenerate the assets, then rebuild (`make build` does both).
 
 ## 1. Original files
@@ -178,13 +178,13 @@ packages and ffmpeg.
 | - `mixer.rs` | sound output (effects and music): the C core's `cg_mixer.c` behind a Rust interface |
 | `port/rust/crack-core/build.rs`, `csrc/glue.c` | compiles the C core (game, renderer, music) into the crate (`cc` crate) |
 | - `assets.rs` | embeds the files from `port/assets` |
-| `port/rust/crack-app/src/` | desktop program: window, sound output, keyboard and mouse |
 | `port/rust/crack-ffi/` | C interface for Swift (`src/lib.rs`, `include/crack.h`) |
 | `port/rust/*/tests/`, `port/rust/tools/` | tests; pixel comparison Rust against HTML |
 
 ### C core (`port/core`) and the new Amiga version (`port/amiga`)
 | Path | Content |
 |---|---|
+| `port/desktop/main.c`, `embed.py` | the desktop app (C + SDL2, 2026-12-05): window, picture, input, sound, hall of fame file; `embed.py` writes the data into `build/work/desktop/assets.c` |
 | `port/core/cg_game.c/.h` | the game screen logic (all platforms) |
 | `port/core/cg_flow.c/.h`, `cg_mixer.c/.h` | screen flow and sound output (desktop, iOS, later web) |
 | `port/core/cg_render.c/.h` | software renderer of the game screen (desktop, iOS, later web) |
@@ -231,7 +231,7 @@ The HTML version was made first from the assembly source and is the reference; t
 |---|---|---|
 | game behaviour | `port/web/game/game_demo.html` **and** `port/core/cg_game.c` (Amiga and Rust apps) | `make web-build`, compare (`port/rust/tools/README.md`), Amiga: `port/scripts/amiga.sh` |
 | touch control, iOS layout | `port/ios/Crack/*.swift` | `make ios-device` |
-| desktop window, keys | `port/rust/crack-app/src/main.rs` | `make desktop` |
+| desktop window, keys | `port/desktop/main.c` | `make desktop` |
 | an image, sound or table | its generator or converter in `port/tools/` | `make web-build`, then rebuild Rust |
 | level data | the stage files are originals; patch them in `port/tools/assets/make_game.py` | `make web-build`, then rebuild Rust |
 

@@ -41,6 +41,12 @@ else
     miss rustup "make setup (macOS) or https://rustup.rs"
 fi
 
+echo "Desktop app"
+need make "builds SDL2"
+if [[ -x ../.tools/sdl2-2.32.10/bin/sdl2-config ]]; then ok SDL2 "$(../.tools/sdl2-2.32.10/bin/sdl2-config --version) in .tools/"
+else opt SDL2 "built from source on the first make desktop (or make setup)"; fi
+echo
+
 echo "HTML version"
 need python3 "serves the pages and runs the generators"
 if [[ -x ../.tools/venv/bin/python ]] && v=$(../.tools/venv/bin/python -I -c 'import numpy, PIL; print("numpy", numpy.__version__, "pillow", PIL.__version__)' 2>/dev/null); then

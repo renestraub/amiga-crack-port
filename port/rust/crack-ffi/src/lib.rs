@@ -1,5 +1,5 @@
 //! C interface around `crack_core::flow::Flow`, for the iOS front end (Swift calls these through `include/crack.h`).
-//! Same calls as the desktop front end (`crack-app/src/main.rs`): viewport, input, `step` at 50 Hz, `frame` + `layout`
+//! Same calls as the desktop front end (`port/desktop/main.c`, on the C flow directly): viewport, input, `step` at 50 Hz, `frame` + `layout`
 //! to draw, hall of fame load/save, and sound: `crack_audio_new` gives a mixer handle that the platform's audio
 //! thread pulls samples from (`crack_audio_render`); `crack_step` feeds it the game's sound and music requests.
 //!

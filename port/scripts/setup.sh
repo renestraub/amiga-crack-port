@@ -5,6 +5,7 @@
 #   XcodeGen         generates ios/Crack.xcodeproj from ios/project.yml (pinned release in .tools/, no Homebrew)
 #   iOS simulator    downloaded with xcodebuild if no iOS runtime is installed (several GB)
 #   Python venv      .tools/venv with numpy + pillow for the HTML page generators (scripts/web.sh)
+#   SDL2             built from source into .tools/ for the desktop app (scripts/sdl.sh, pinned, no Homebrew)
 # Used by `make setup` and by the GitHub workflow.
 set -euo pipefail
 cd "$(dirname "$0")/.." # port/
@@ -30,6 +31,9 @@ fi
 
 say "Python for the HTML page generators"
 scripts/web.sh --setup
+
+say "SDL2 for the desktop app"
+scripts/sdl.sh
 
 say "XcodeGen"
 # pinned release, kept in the project (.tools/, git-ignored): no Homebrew needed, same version on every machine.

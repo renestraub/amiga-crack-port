@@ -1,0 +1,466 @@
+/* Crack - the desktop app (macOS, Linux; Windows to come): SDL2 window, picture, input and sound around the C core
+ * (port/core: the screens, the flow, the mixer with the music player), the same code as the web version
+ * (port/web/app/crack.c) and the iOS app. This file only adds the window, the scaled picture, the audio output, the
+ * input translation and the hall of fame file. The data files are built into the program (embed.py).
+ * Built by port/scripts/desktop.sh against SDL2 built from source (port/scripts/sdl.sh, static, no Homebrew). */
+#include <SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#ifdef _WIN32
+#include <direct.h>
+#define make_dir(p) _mkdir(p)
+#else
+#include <sys/stat.h>
+#define make_dir(p) mkdir(p, 0755)
+#endif
+#include <SDL_syswm.h>
+#ifdef __APPLE__
+#include <objc/message.h>
+#endif
+#include "cg_flow.h"
+#include "cg_mixer.h"
+
+#define FRAME_MS 20.0   /* 50 Hz like the Amiga (PAL) */
+#define NFILES 32
+#define ASPECT_W 320    /* the window keeps the ratio of the full PAL screen (menu, hall of fame, coconut game); */
+#define ASPECT_H 256    /* the other screens get bars from the flow's letterbox layout */
+
+extern const unsigned char *const asset_data[NFILES];   /* assets.c, written by embed.py */
+extern const unsigned int asset_len[NFILES];
+
+static CgFlow flow;     /* about 1.5 MB */
+static CgMixer mixer;
+static SDL_AudioDeviceID audio_dev;
+static SDL_Window *window;
+static SDL_Renderer *ren;
+static SDL_Texture *tex;
+static int tex_w, tex_h, cursor_shown = -1;
+static double pixel_ratio = 1.0;   /* drawable pixels per window point (Retina: 2) */
+
+/* ---------------------------------------------------------------- the hall of fame file (SaveHiScore) */
+/* the platform's per-user data folder, as the former Rust app: a JSON list of 100 [name, score / 10] */
+static int hiscore_path(char *dir, char *file, size_t n)
+{
+    const char *base;
+#if defined(__APPLE__)
+    if (!(base = getenv("HOME"))) return 0;
+    snprintf(dir, n, "%s/Library/Application Support/Crack", base);
+#elif defined(_WIN32)
+    if (!(base = getenv("APPDATA"))) return 0;
+    snprintf(dir, n, "%s\\Crack", base);
+#else
+    if ((base = getenv("XDG_DATA_HOME")) && *base) snprintf(dir, n, "%s/crack", base);
+    else if ((base = getenv("HOME"))) snprintf(dir, n, "%s/.local/share/crack", base);
+    else return 0;
+#endif
+    snprintf(file, n, "%s/hiscore.json", dir);
+    return 1;
+}
+
+static int load_hiscore(CgHiEntry *list)
+{
+    char dir[1024], path[1100];
+    static char buf[16384];
+    const char *p;
+    size_t len;
+    int n = 0, i;
+    FILE *fp;
+    if (!hiscore_path(dir, path, sizeof dir) || !(fp = fopen(path, "rb"))) return 0;
+    len = fread(buf, 1, sizeof buf - 1, fp);
+    fclose(fp);
+    buf[len] = 0;
+    p = buf;
+    while (n < 100 && (p = strchr(p, '"'))) {   /* ["name", score] */
+        char name[8];
+        char *end;
+        long s;
+        memset(name, ' ', 8);
+        for (p++, i = 0; *p && *p != '"'; p++) {
+            if (*p == '\\' && p[1]) p++;
+            if (i < 8) name[i++] = *p;
+        }
+        if (*p != '"') return 0;
+        p++;
+        while (*p == ' ' || *p == ',') p++;
+        s = strtol(p, &end, 10);
+        if (end == p) return 0;
+        p = end;
+        memcpy(list[n].name, name, 8);
+        list[n].score = (cg_s32)s;
+        n++;
+    }
+    return n == 100;
+}
+
+static void save_hiscore(const CgHiEntry *list)
+{
+    char dir[1024], path[1100];
+    FILE *fp;
+    int i, k;
+    if (!hiscore_path(dir, path, sizeof dir)) return;
+    make_dir(dir);   /* fails when it exists; a missing parent (Linux: ~/.local/share) shows at fopen */
+    if (!(fp = fopen(path, "wb"))) {
+        fprintf(stderr, "hall of fame not saved (%s)\n", path);
+        return;
+    }
+    fputc('[', fp);
+    for (i = 0; i < 100; i++) {
+        fputs(i ? ",[\"" : "[\"", fp);
+        for (k = 0; k < 8; k++) {
+            unsigned char c = (unsigned char)list[i].name[k];
+            if (c == '"' || c == '\\') fprintf(fp, "\\%c", c);
+            else if (c < 0x20 || c > 0x7e) fputc('?', fp);
+            else fputc(c, fp);
+        }
+        fprintf(fp, "\",%ld]", (long)list[i].score);
+    }
+    fputc(']', fp);
+    fclose(fp);
+}
+
+/* ---------------------------------------------------------------- sound */
+static void audio_cb(void *user, Uint8 *stream, int bytes)
+{
+    float *out = (float *)stream, l[1024], r[1024];
+    int n = bytes / (int)(2 * sizeof(float)), i, k;
+    (void)user;
+    while (n > 0) {
+        k = n > 1024 ? 1024 : n;
+        cg_mixer_render(&mixer, l, r, k);
+        for (i = 0; i < k; i++) {
+            out[2 * i] = l[i] < -1.0f ? -1.0f : l[i] > 1.0f ? 1.0f : l[i];
+            out[2 * i + 1] = r[i] < -1.0f ? -1.0f : r[i] > 1.0f ? 1.0f : r[i];
+        }
+        out += 2 * k;
+        n -= k;
+    }
+}
+
+static void audio_open(void)
+{
+    SDL_AudioSpec want, have;
+    const cg_u8 *wav[8];
+    cg_u32 wav_len[8];
+    int i;
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
+        fprintf(stderr, "audio disabled: %s\n", SDL_GetError());
+        return;
+    }
+    SDL_zero(want);
+    want.freq = 48000;
+    want.format = AUDIO_F32SYS;
+    want.channels = 2;
+    want.samples = 1024;
+    want.callback = audio_cb;
+    audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
+    if (!audio_dev) {
+        fprintf(stderr, "audio disabled: %s\n", SDL_GetError());
+        return;
+    }
+    for (i = 0; i < 8; i++) { wav[i] = asset_data[23 + i]; wav_len[i] = asset_len[23 + i]; }
+    if (!cg_mixer_init(&mixer, wav, wav_len, asset_data[31], asset_len[31], have.freq)) {
+        fprintf(stderr, "audio disabled: the sound data is not readable\n");
+        SDL_CloseAudioDevice(audio_dev);
+        audio_dev = 0;
+        return;
+    }
+    SDL_PauseAudioDevice(audio_dev, 0);
+}
+
+/* the flow's sound and music requests into the mixer (it runs in the audio thread) */
+static void feed_mixer(void)
+{
+    CgSound s[64];
+    CgFlowMusic m[64];
+    int n, i;
+    if (audio_dev) SDL_LockAudioDevice(audio_dev);
+    while ((n = cg_flow_take_sounds(&flow, s, 64)) > 0)
+        for (i = 0; i < n; i++) if (audio_dev) cg_mixer_play(&mixer, &s[i]);
+    while ((n = cg_flow_take_music(&flow, m, 64)) > 0)
+        for (i = 0; i < n && audio_dev; i++) {
+            if (m[i].ev == CG_FM_PLAY) cg_mixer_song(&mixer, m[i].song);
+            else if (m[i].ev == CG_FM_VOLUME) cg_mixer_volume(&mixer, m[i].vol);
+            else cg_mixer_stop(&mixer);
+        }
+    if (audio_dev) SDL_UnlockAudioDevice(audio_dev);
+}
+
+/* ---------------------------------------------------------------- picture */
+static void viewport(void)
+{
+    int pw, ph, ww, wh;
+    SDL_GetRendererOutputSize(ren, &pw, &ph);
+    SDL_GetWindowSize(window, &ww, &wh);
+    pixel_ratio = ww > 0 ? (double)pw / ww : 1.0;
+    cg_flow_set_viewport(&flow, pw, ph);   /* in drawable pixels, as the pointer coordinates */
+}
+
+static void draw(void)
+{
+    int fw, fh, xd;
+    const cg_u32 *px = cg_flow_frame(&flow, &fw, &fh, &xd);
+    double s, ox, oy;
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+    SDL_RenderClear(ren);
+    if (fw > 0) {
+        SDL_Rect dst;
+        if (!tex || tex_w != fw || tex_h != fh) {
+            if (tex) SDL_DestroyTexture(tex);
+            tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STREAMING, fw, fh);   /* 0x00RRGGBB */
+            tex_w = fw; tex_h = fh;
+        }
+        SDL_UpdateTexture(tex, NULL, px, fw * 4);
+        cg_flow_layout(&flow, &s, &ox, &oy);
+        dst.x = (int)(ox < 0 ? 0 : ox + 0.5);
+        dst.y = (int)(oy < 0 ? 0 : oy + 0.5);
+        dst.w = (int)((double)(fw / xd) * s);
+        dst.h = (int)((double)fh * s);
+        SDL_RenderCopy(ren, tex, NULL, &dst);
+    }
+    SDL_RenderPresent(ren);
+}
+
+/* the window's ratio stays ASPECT_W : ASPECT_H. macOS: the window itself keeps it while it is dragged
+ * (NSWindow contentAspectRatio, SDL2 has no call for it); elsewhere the size is corrected after a resize. */
+static void lock_aspect(void)
+{
+#ifdef __APPLE__
+    SDL_SysWMinfo info;
+    typedef struct { double w, h; } Size;   /* NSSize (CGFloat = double) */
+    Size sz;
+    SDL_VERSION(&info.version);
+    if (!SDL_GetWindowWMInfo(window, &info) || info.subsystem != SDL_SYSWM_COCOA) return;
+    sz.w = ASPECT_W; sz.h = ASPECT_H;
+    ((void (*)(id, SEL, Size))objc_msgSend)((id)info.info.cocoa.window, sel_registerName("setContentAspectRatio:"), sz);
+#endif
+}
+
+static void fix_aspect(void)
+{
+#ifndef __APPLE__
+    int w, h, nh;
+    if (SDL_GetWindowFlags(window) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) return;
+    SDL_GetWindowSize(window, &w, &h);
+    nh = (w * ASPECT_H + ASPECT_W / 2) / ASPECT_W;
+    if (nh != h) SDL_SetWindowSize(window, w, nh);
+#endif
+}
+
+/* ---------------------------------------------------------------- input */
+static int named_key(SDL_Keycode k)
+{
+    switch (k) {
+    case SDLK_ESCAPE: return CG_FK_ESCAPE;
+    case SDLK_RETURN: case SDLK_KP_ENTER: return CG_FK_ENTER;
+    case SDLK_SPACE: return CG_FK_SPACE;
+    case SDLK_BACKSPACE: case SDLK_DELETE: return CG_FK_BACKSPACE;
+    case SDLK_UP: return CG_FK_UP;
+    case SDLK_DOWN: return CG_FK_DOWN;
+    case SDLK_LEFT: return CG_FK_LEFT;
+    case SDLK_RIGHT: return CG_FK_RIGHT;
+    case SDLK_PAGEUP: return CG_FK_PAGEUP;
+    case SDLK_PAGEDOWN: return CG_FK_PAGEDOWN;
+    case SDLK_HOME: return CG_FK_HOME;
+    case SDLK_END: return CG_FK_END;
+    default: return -1;
+    }
+}
+
+/* Character keys: the character comes from the text input event that follows the key event (with Shift and the
+ * keyboard layout: '?', '='), the key up from the key event; without a text event (Ctrl) the key's own character. */
+static int held[SDL_NUM_SCANCODES];   /* the character sent for a pressed key */
+static int pend_sc = -1, pend_ch, pend_rep;
+
+static void char_down(int sc, int ch, int rep)
+{
+    held[sc] = ch;
+    cg_flow_key(&flow, CG_FK_CHAR, ch, 1, rep);
+    feed_mixer();
+}
+
+static void flush_pending(void)
+{
+    if (pend_sc >= 0) char_down(pend_sc, pend_ch, pend_rep);
+    pend_sc = -1;
+}
+
+static int utf8_first(const char *s)
+{
+    const unsigned char *p = (const unsigned char *)s;
+    if (p[0] < 0x80) return p[0];
+    if ((p[0] & 0xe0) == 0xc0) return (p[0] & 0x1f) << 6 | (p[1] & 0x3f);
+    if ((p[0] & 0xf0) == 0xe0) return (p[0] & 0x0f) << 12 | (p[1] & 0x3f) << 6 | (p[2] & 0x3f);
+    return (p[0] & 0x07) << 18 | (p[1] & 0x3f) << 12 | (p[2] & 0x3f) << 6 | (p[3] & 0x3f);
+}
+
+static int pointer_button(int b)
+{
+    return b == SDL_BUTTON_LEFT ? CG_PB_LEFT : b == SDL_BUTTON_RIGHT ? CG_PB_RIGHT : b == SDL_BUTTON_MIDDLE ? CG_PB_MIDDLE : -1;
+}
+
+static int handle(const SDL_Event *e)   /* 0: quit */
+{
+    int k, sc;
+    if (e->type != SDL_TEXTINPUT) flush_pending();
+    switch (e->type) {
+    case SDL_QUIT: return 0;
+    case SDL_WINDOWEVENT:
+        if (e->window.event == SDL_WINDOWEVENT_RESIZED) fix_aspect();
+        if (e->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) viewport();
+        break;
+    case SDL_MOUSEMOTION:
+        cg_flow_pointer(&flow, e->motion.x * pixel_ratio, e->motion.y * pixel_ratio);
+        /* raw movement: the hall of fame list scrolls with it (JOY0DAT), Herby walks with it in the coconut game */
+        cg_flow_mouse_motion(&flow, e->motion.xrel * pixel_ratio, e->motion.yrel * pixel_ratio);
+        break;
+    case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP:
+        if ((k = pointer_button(e->button.button)) < 0) break;
+        cg_flow_pointer(&flow, e->button.x * pixel_ratio, e->button.y * pixel_ratio);
+        cg_flow_button(&flow, k, e->type == SDL_MOUSEBUTTONDOWN);
+        feed_mixer();
+        break;
+    case SDL_MOUSEWHEEL:   /* browser deltaY: positive = down, about 100 px per wheel notch */
+        cg_flow_wheel(&flow, -(double)e->wheel.preciseY * 100.0);
+        break;
+    case SDL_KEYDOWN: case SDL_KEYUP: {
+        int down = e->type == SDL_KEYDOWN;
+        SDL_Keycode kc = e->key.keysym.sym;
+        sc = e->key.keysym.scancode;
+        if ((k = named_key(kc)) >= 0) {
+            cg_flow_key(&flow, k, 0, down, e->key.repeat != 0);
+            feed_mixer();
+        } else if (!down) {
+            if (held[sc]) {
+                cg_flow_key(&flow, CG_FK_CHAR, held[sc], 0, 0);
+                held[sc] = 0;
+            }
+        } else if (kc >= SDLK_KP_1 && kc <= SDLK_KP_0) {   /* keypad digits: the paddle size keys */
+            char_down(sc, kc == SDLK_KP_0 ? '0' : '1' + (int)(kc - SDLK_KP_1), e->key.repeat != 0);
+        } else if (kc >= 0x21 && kc < 0x110000 && !(kc & SDLK_SCANCODE_MASK)) {
+            pend_sc = sc; pend_ch = (int)kc; pend_rep = e->key.repeat != 0;
+        }
+        break;
+    }
+    case SDL_TEXTINPUT:
+        if (pend_sc >= 0) {
+            int ch = utf8_first(e->text.text);
+            if (ch > ' ') pend_ch = ch;
+            flush_pending();
+        }
+        break;
+    }
+    return 1;
+}
+
+/* ---------------------------------------------------------------- the program */
+static double now_ms(void)
+{
+    return (double)SDL_GetPerformanceCounter() * 1000.0 / (double)SDL_GetPerformanceFrequency();
+}
+
+static void step(void)
+{
+    const CgHiEntry *saved;
+    int show;
+    cg_flow_step(&flow);
+    feed_mixer();
+    if ((saved = cg_flow_take_saved(&flow))) save_hiscore(saved);
+    show = cg_flow_cursor_visible(&flow);
+    if (show != cursor_shown) {
+        SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE);   /* the system pointer is only used in the menu */
+        cursor_shown = show;
+    }
+}
+
+static const char *HELP =
+    "crack [--start intro1|intro2|menu|game|demo|hiscore|coconut] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--cheat] [--mute] [--resethi]\n"
+    "Intros: click (intro 1 also Esc/Space/Enter) skips.\n"
+    "Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, C or click on the title coconut game, click bottom right = name entry test, right/left button on STAGE = next/previous stage, Esc quit;\n"
+    "idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n"
+    "Hall of fame: mouse/wheel/arrows/PgUp/PgDn/Home/End scroll, H hidden credits, Esc close.\n"
+    "Coconut game: mouse or Left/Right walk, button/Space/Up jump, P pause, Esc leave.\n"
+    "Game: Esc end, Space pause, Enter/click launch, mouse = paddle, R restart, S sound, E/N paddle size, 0-5 size, D lose life, L door, C cheat (X next / Y previous level)\n";
+
+int main(int argc, char **argv)
+{
+    static const char *starts[] = {"intro1", "intro2", "menu", "game", "demo", "hiscore", "coconut"};
+    static CgHiEntry stored[100];
+    CgFlowData d;
+    CgOptions o;
+    int start = CG_START_INTRO1, mute = 0, reset_hi = 0, i, running = 1;
+    double next;
+    SDL_Event ev;
+
+    memset(&o, 0, sizeof o);
+    o.stage = 'A'; o.level = 1; o.pic = 1; o.coconut = 1;
+    o.seed = (cg_u32)time(NULL) ^ (cg_u32)SDL_GetPerformanceCounter();
+    for (i = 1; i < argc; i++) {
+        const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
+        if (!strcmp(a, "--stage")) { o.stage = (char)(v[0] >= 'a' && v[0] <= 'z' ? v[0] - 32 : v[0] ? v[0] : 'A'); i++; }
+        else if (!strcmp(a, "--level")) { o.level = atoi(v) > 0 ? atoi(v) : 1; i++; }
+        else if (!strcmp(a, "--pic")) { o.pic = atoi(v) > 0 ? atoi(v) : 1; i++; }
+        else if (!strcmp(a, "--seed")) { o.seed = (cg_u32)strtoul(v, NULL, 10); i++; }
+        else if (!strcmp(a, "--cheat")) o.cheat = 1;
+        else if (!strcmp(a, "--mute")) mute = 1;
+        else if (!strcmp(a, "--resethi")) reset_hi = 1;
+        else if (!strcmp(a, "--start")) {
+            int k;
+            start = CG_START_INTRO1;
+            for (k = 0; k < 7; k++) if (!strcmp(v, starts[k])) start = k;
+            i++;
+        } else if (!strcmp(a, "-h") || !strcmp(a, "--help")) { fputs(HELP, stdout); return 0; }
+    }
+    o.demo = (cg_u8)(start == CG_START_DEMO);
+    if (reset_hi) {   /* back to the original hall of fame (HTML: ?resethi=1) */
+        char dir[1024], path[1100];
+        if (hiscore_path(dir, path, sizeof dir)) remove(path);
+    }
+
+    memset(&d, 0, sizeof d);
+    for (i = 0; i < 15; i++) d.stages[i] = asset_data[i];
+    d.bahn = asset_data[15]; d.enemy = asset_data[16];
+    d.gfx = asset_data[17]; d.gfx_len = asset_len[17];
+    d.intro1 = asset_data[18]; d.intro2 = asset_data[19]; d.menu = asset_data[20];
+    d.hiscore = asset_data[21]; d.coconut = asset_data[22];
+    if (!cg_flow_init(&flow, &d, &o, start, load_hiscore(stored) ? stored : 0)) {
+        fprintf(stderr, "the data is not readable\n");
+        return 1;
+    }
+
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
+        fprintf(stderr, "SDL: %s\n", SDL_GetError());
+        return 1;
+    }
+    window = SDL_CreateWindow("CRACK", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 3 * ASPECT_W, 3 * ASPECT_H,
+                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+    if (!window || !(ren = SDL_CreateRenderer(window, -1, 0))) {
+        fprintf(stderr, "SDL: %s\n", SDL_GetError());
+        return 1;
+    }
+    SDL_SetWindowMinimumSize(window, ASPECT_W, ASPECT_H);
+    lock_aspect();
+    if (!mute) audio_open();
+    viewport();
+    feed_mixer();   /* requests made by cg_flow_init (the intro music) */
+
+    next = now_ms();
+    while (running) {
+        double t;
+        int n = 0;
+        while (running && SDL_PollEvent(&ev)) running = handle(&ev);
+        flush_pending();
+        t = now_ms();
+        while (t >= next && n < 5) { step(); next += FRAME_MS; n++; }
+        if (t >= next) next = t + FRAME_MS;   /* too far behind: skip */
+        if (cg_flow_quit_requested(&flow)) break;
+        if (n > 0) draw();
+        t = now_ms();
+        if (running && next > t && SDL_WaitEventTimeout(&ev, (int)(next - t) + 1)) running = handle(&ev);
+    }
+    if (audio_dev) SDL_CloseAudioDevice(audio_dev);
+    SDL_Quit();
+    return 0;
+}
