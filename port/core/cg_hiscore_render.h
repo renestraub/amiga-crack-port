@@ -1,7 +1,8 @@
 /* Software renderer of the hall of fame (cg_hiscore.h): desktop, iOS, web. Output 320 x 200, 0x00RRGGBB. Data:
  * port/assets/hiscore/bin/hiscore.bin (make_hiscore.py): 0 anim (for cg_hiscore_init), 1 picture 320 x 200, 2 initial
  * colours 32 words, 3 copper events (count, then line, register, value words), 4 list window mask 22 x 160, 5 font,
- * 6 Herby's 23 frames of 64 x 72 (colour index, + 0x80 = drawn). */
+ * 6 Herby's 23 frames of 64 x 72 (colour index, + 0x80 = drawn), 7 the default list (100 x 8 name characters + score / 10
+ * as a big-endian long). */
 #ifndef CG_HISCORE_RENDER_H
 #define CG_HISCORE_RENDER_H
 #include "cg_hiscore.h"

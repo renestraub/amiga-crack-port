@@ -15,6 +15,8 @@ reference.
   brick cells changed since the platform last drew them: `dirty`, `dirty_n`, `dirty_all`) and reports sound
   events. State fields are 16-bit where the values allow it (32-bit: scores, pointer positions, seed, frame,
   `waiter`, ShapCNT); on the 68000 a 32-bit access costs two bus cycles.
+- `port/core/cg_flow.c/.h`, `cg_mixer.c/.h`: the screen flow and the sound output of the desktop, iOS and web
+  versions, see "Flow and mixer in C".
 - `port/core/cg_intro1`, `cg_intro2`, `cg_menu`, `cg_hiscore`, `cg_coconut` (`.c/.h`, each with `_render.c/.h`),
   `cg_topaz`: the other screens, see "The screens in C".
 - `port/core/cg_render.h`, `cg_render.c`: the software renderer of the game screen (desktop, iOS, web; not the Amiga),
@@ -128,6 +130,33 @@ machine68k (68000 emulator, `.tools/venv`) for the emulator test below.
 - Intro 2's music starts as in intro2.S (the VBlankInt with Counter is added after CopyToScr, ticks from Counter > 465,
   song B from Counter > 1050); the ports compare after counting up, one frame earlier. René (2026-12-05) found it
   early by ear; not compared with the shipped disk yet (see TODO).
+
+## Flow and mixer in C (step 3, 2026-12-05, confirmed by René on the desktop)
+- `cg_mixer.c`: the sound output of the desktop, iOS and web versions, port of the former Rust mixer.rs / music.rs:
+  the effect voices (4 Paula-like channels, cut after N frames, a new effect restarts the channel, the looping score
+  sound), the music (the C player `cg_music.c` on the Paula model with the audio interrupt, ticked every 1/50 s of
+  output); it reads the effect WAV files itself. Checked against the Rust mixer: about 54 million stereo samples (four
+  output rates, random effect and music requests, random block sizes), identical bit for bit.
+- `cg_flow.c`: the screen flow of the desktop, iOS and web versions (not the Amiga: `main.c`), port of the former Rust
+  flow.rs: the screen order, the loading pauses, the decisions (menu choice, DoHiScore, the idle toggle, HiStufe, the
+  cheat flag, the game parked for the coconut game), the layout (letterbox) and the input routing, including what the
+  Rust screen interfaces did with the input (the game pointer in 1/256 pixels, the menu pointer rounded down, the
+  hall of fame's mouse counts accumulated, the name characters, the coconut mouse in 1/65536 pixels). It drives the C
+  screens directly and gives the picture (in its own 712 x 284 buffer), the layout, the sound and music requests
+  (queues of 256: a fade sends one per frame), the saved list and the flags. The hall of fame default list is
+  section 7 of `hiscore.bin` (the game's and the hall of fame's default lists were the same). Checked against the
+  Rust flow: about 620,000 frames, 81 runs with random input (start screens, options, stored lists, viewport sizes,
+  pointer, buttons, keys with auto repeat, name entry incl. AMIGA 88, wheel, drags, mouse, stage letters; every
+  screen incl. the demo and the coconut game in a game): every frame the screen, every pixel, the layout, the requests,
+  the saved list and the flags identical.
+- Floating point (host-only modules: flow layout and pointer coordinates in doubles, the mixer's resampling): the same
+  operations in the same order as Rust and `-ffp-contract=off` (no fused multiply-add; Clang contracts by default)
+  give bit-identical results; no `<math.h>` (also for WebAssembly without a C library): rounding and floor in cg_flow.c.
+- Rust is left with the front ends (`crack-app`: window, audio, files; `crack-ffi`: the iOS bridge), the interfaces
+  `flow.rs` / `mixer.rs` and `assets.rs`; the old screen interfaces (`game.rs`, `intro1.rs` ...) are only used by
+  the tests and the headless example (step 5 removes them).
+- The coconut game's counters are white as in the original (copperlCCN: colours 21 / 25 $fff from line $10, $666 / $ddd
+  from line $40, 27 $00c for the whole picture), now also in the software renderer (René, 2026-12-05).
 
 ## Amiga screens and flow (`port/amiga/game/main.c`, 2026-12-03)
 Intros, menu, game, demo and hall of fame run on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed by
@@ -594,9 +623,9 @@ Technical:
 - The 16-bit state (see Layout) and the changed-cell list came later; both comparisons still identical (2026-12-02).
 
 ## Next (to decide)
-0. Moving everything to the C core: steps 1 (game screen) and 2 (the other screens) done 2026-12-05; next step 3,
-   the flow (`flow.rs`) and the mixer with the Paula model in C (Rust only a thin front end), then step 4, the web
-   version on WebAssembly, and step 5, the clean-up.
+0. Moving everything to the C core: steps 1 (game screen), 2 (the other screens) and 3 (flow and mixer) done
+   2026-12-05; next step 4, the web version on WebAssembly, then step 5, the clean-up (the Rust screen interfaces, the
+   tests on the flow). Open decision: the desktop and iOS front ends in plain C (SDL / Xcode) instead of Rust.
 1. The rest of the Amiga version: the reload after the coconut game (T3 memory done 2026-12-05).
    Reload after the coconut game (René on vAmiga, 2026-12-04): 10 s with the pictures in the game block; 8 s with
    the pictures as separate files (level change 1-2 s); 6 s with the motor on between the reads (`disk_keep`). Estimates per step: game block 84 KB packed about 3 s (at most about 27 KB/s from the disk),

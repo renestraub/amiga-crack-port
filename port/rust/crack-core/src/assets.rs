@@ -9,51 +9,15 @@ macro_rules! asset {
     };
 }
 
-/// 8 bit PCM mono sample (Paula) with its sample rate.
-pub struct Wav {
-    pub rate: u32,
-    pub data: Vec<u8>,
-}
-
-pub struct Sounds {
-    pub plopp: Wav,      // SpritePlopp (enemy hit by the ball / touches the paddle)
-    pub brick: Wav,      // BallStein
-    pub wall: Wav,       // BallHolz
-    pub paddle: Wav,     // BallStock
-    pub explosion: Wav,  // StockZerfall
-    pub fanfare: Wav,    // Harve (bonus caught, level end)
-    pub shot: Wav,       // Schuss
-    pub score: Wav,      // ScoreSound (count after the coconut game)
-}
-
-/// The game screen (C core `cg_game.c` + `cg_render.c`) and the sound effects.
+/// The game screen (C core `cg_game.c` + `cg_render.c`) and the sound effects (for the C mixer `cg_mixer.c`).
 pub struct Assets {
     pub hiscore: Vec<(String, i64)>, // the default hall of fame list (the game shows place and points from it)
     pub font: Vec<u8>,               // 8x10 font, 10 bytes per char from ' '
     pub stages: Vec<&'static [u8]>,  // A..O, 32 levels x 190 bytes
-    pub sounds: Sounds,
+    pub wavs: [&'static [u8]; 8], // the same as WAV files for the C mixer, in Snd order (Brick .. Plopp)
     pub bahn: &'static [u8],      // Datas/Bahn: flight path points (x,y bytes)
     pub enemy_bin: &'static [u8], // the enemy data for the C core (game/bin/enemy.bin)
     pub gfx: &'static [u8],       // the graphics for the C renderer (game/bin/gfx.bin)
-}
-
-fn wav(bytes: &[u8]) -> Wav {
-    // minimal RIFF parser: 8 bit PCM, chunk 'fmt ' (rate at +4) and 'data'
-    let mut p = 12;
-    let mut rate = 0;
-    while p + 8 <= bytes.len() {
-        let id = &bytes[p..p + 4];
-        let n = u32::from_le_bytes(bytes[p + 4..p + 8].try_into().unwrap()) as usize;
-        if id == b"fmt " {
-            rate = u32::from_le_bytes(bytes[p + 12..p + 16].try_into().unwrap());
-        }
-        if id == b"data" {
-            let end = (p + 8 + n).min(bytes.len());
-            return Wav { rate, data: bytes[p + 8..end].to_vec() };
-        }
-        p += 8 + n + (n & 1);
-    }
-    panic!("bad WAV");
 }
 
 impl Assets {
@@ -69,19 +33,14 @@ impl Assets {
                 asset!("game/stages/Stage_J.raw"), asset!("game/stages/Stage_K.raw"), asset!("game/stages/Stage_L.raw"),
                 asset!("game/stages/Stage_M.raw"), asset!("game/stages/Stage_N.raw"), asset!("game/stages/Stage_O.raw"),
             ],
+            wavs: [
+                asset!("game/sound/BallStein.wav"), asset!("game/sound/BallHolz.wav"), asset!("game/sound/BallStock.wav"),
+                asset!("game/sound/StockZerfall.wav"), asset!("game/sound/Harve.wav"), asset!("game/sound/Schuss.wav"),
+                asset!("game/sound/ScoreSound.wav"), asset!("game/sound/SpritePlopp.wav"),
+            ],
             bahn: asset!("game/bin/Bahn.raw"),
             enemy_bin: asset!("game/bin/enemy.bin"),
             gfx: asset!("game/bin/gfx.bin"),
-            sounds: Sounds {
-                brick: wav(asset!("game/sound/BallStein.wav")),
-                wall: wav(asset!("game/sound/BallHolz.wav")),
-                paddle: wav(asset!("game/sound/BallStock.wav")),
-                explosion: wav(asset!("game/sound/StockZerfall.wav")),
-                fanfare: wav(asset!("game/sound/Harve.wav")),
-                shot: wav(asset!("game/sound/Schuss.wav")),
-                score: wav(asset!("game/sound/ScoreSound.wav")),
-                plopp: wav(asset!("game/sound/SpritePlopp.wav")),
-            },
         }
     }
 }

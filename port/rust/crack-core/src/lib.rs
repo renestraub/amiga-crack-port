@@ -11,6 +11,5 @@ pub mod intro1;
 pub mod intro2;
 pub mod menu;
 pub mod mixer;
-pub mod music;
 
 pub use game::{Game, GameEnd, Key, Options, Phase, Snd, SoundEvent, H, W};

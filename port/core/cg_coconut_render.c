@@ -24,6 +24,8 @@ static void bob(cg_u8 *dst, const cg_u8 *src, int w, int h, int fr, int x, int y
     }
 }
 
+static cg_u32 rgb(int v) { return (cg_u32)((v >> 8) & 15) * 17 << 16 | (cg_u32)((v >> 4) & 15) * 17 << 8 | (cg_u32)(v & 15) * 17; }
+
 static void spr(cg_u8 *dst, const cg_u16 *lines, int x, cg_u8 col)   /* sprite lines at y 8 */
 {
     int r, b;
@@ -46,11 +48,15 @@ void cg_coconut_render(const CgCoconut *c, const cg_u8 *bin, CgCoconutRender *rr
     spr(rr->scr, s->spr[1], 23, 21);
     spr(rr->scr, s->spr[2], 211, 25);   /* sprites 4/5: register 25 */
     spr(rr->scr, s->spr[3], 223, 25);
-    for (i = 0; i < 32; i++) {
-        int v = s->col[i];
-        pal[i] = (cg_u32)((v >> 8) & 15) * 17 << 16 | (cg_u32)((v >> 4) & 15) * 17 << 8 | (cg_u32)(v & 15) * 17;
+    for (i = 0; i < 32; i++) pal[i] = rgb(s->col[i]);
+    /* the copper list (copperlCCN): from line $10, above the picture, colours 21 and 25 white (the time and the count:
+     * sprites at rows 8..23) and 27 $00c (for the whole picture); from line $40 (row 24) 21 / 25 = $666 / $ddd */
+    pal[27] = rgb(0x00c);
+    for (i = 0; i < W * H; i++) {
+        if (i == 24 * W) { pal[21] = rgb(0x666); pal[25] = rgb(0xddd); }
+        else if (i == 0) { pal[21] = rgb(0xfff); pal[25] = rgb(0xfff); }
+        out[i] = pal[rr->scr[i] & 31];
     }
-    for (i = 0; i < W * H; i++) out[i] = pal[rr->scr[i] & 31];
     if (c->paused) {   /* not in the original: the pause text */
         static const char T[] = "GAME PAUSED";
         int n, r, k;

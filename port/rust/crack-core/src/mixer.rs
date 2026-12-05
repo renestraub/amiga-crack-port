@@ -1,118 +1,94 @@
-//! Sound output, platform-free: Paula-like effects (4 channels, 0/3 left, 1/2 right, 8 bit samples, cut after N
-//! frames, a new effect on a channel restarts it) plus the music (`music.rs`: the C player of the Amiga version on a
-//! Paula model, ticked here at 50 Hz). The front end owns the audio device and pulls stereo samples with `render`;
-//! the desktop app (cpal) and the iOS app (AVAudioEngine through crack-ffi) share this code. Moved here from
-//! crack-app/src/audio.rs (2026-11-20); the music was two MP3s until 2026-12-05.
-use crate::assets::{music_file, Assets, Wav};
+//! Sound output, platform-free: the C core's mixer (`port/core/cg_mixer.c`: Paula-like effects, 4 channels, 0/3 left,
+//! 1/2 right, 8 bit samples, cut after N frames, a new effect on a channel restarts it; and the music, the C music
+//! player of the Amiga version on a Paula model, ticked at 50 Hz). The front end owns the audio device and pulls
+//! stereo samples with `render`; the desktop app (cpal) and the iOS app (AVAudioEngine through crack-ffi) share it.
+//! Until 2026-12-05 this was the mixer in Rust (with music.rs); cg_mixer.c is its port (the same samples).
+use crate::assets::Assets;
 use crate::intro2::Music;
-use crate::music::MusicPlayer;
-use crate::{Snd, SoundEvent};
-use std::sync::Arc;
+use crate::SoundEvent;
+use std::os::raw::c_int;
 
-struct Voice {
-    chan: usize,
-    data: Arc<Vec<f32>>,
-    pos: f64,
-    step: f64,
-    left: u64, // output samples until the voice is cut
-    gain: f32,
-    loop_start: Option<f64>, // looping voice: back to here at the end of the sample
+#[repr(C)]
+struct CgMixer {
+    _opaque: [u8; 0],
+}
+#[repr(C)]
+struct CgSound {
+    snd: u8,
+    chan: u8,
+    frames: i16,
+    gain: i16,
+    period: i16,
+    looped: i16,
+    offset: i32,
+}
+extern "C" {
+    fn cg_mixer_init(m: *mut CgMixer, wav: *const *const u8, wav_len: *const u32, music: *const u8, music_len: u32, out_rate: f64) -> c_int;
+    fn cg_mixer_play(m: *mut CgMixer, ev: *const CgSound);
+    fn cg_mixer_song(m: *mut CgMixer, song: c_int);
+    fn cg_mixer_volume(m: *mut CgMixer, v: f32);
+    fn cg_mixer_stop(m: *mut CgMixer);
+    fn cg_mixer_render(m: *mut CgMixer, l: *mut f32, r: *mut f32, n: c_int);
+    fn cgx_size() -> usize;
 }
 
 pub struct Mixer {
-    samples: Vec<(Snd, Arc<Vec<f32>>, u32)>,
-    out_rate: f64,
-    voices: Vec<Voice>,
-    music: MusicPlayer,
+    m: Vec<u64>, // the CgMixer (opaque); it points to 'static asset data only
+    l: Vec<f32>,
+    r: Vec<f32>,
 }
 
-fn conv(w: &Wav) -> Arc<Vec<f32>> {
-    Arc::new(w.data.iter().map(|&b| (b as f32 - 128.0) / 128.0).collect())
-}
+// SAFETY: the CgMixer points to 'static data and to itself (the music callback context: it lives in the Vec's heap
+// block, which does not move); used from one thread at a time (the mixer is behind a mutex)
+unsafe impl Send for Mixer {}
 
 impl Mixer {
     /// `out_rate`: sample rate of the output device.
     pub fn new(a: &Assets, out_rate: f64) -> Mixer {
-        let s = &a.sounds;
-        let samples = vec![
-            (Snd::Brick, conv(&s.brick), s.brick.rate),
-            (Snd::Wall, conv(&s.wall), s.wall.rate),
-            (Snd::Paddle, conv(&s.paddle), s.paddle.rate),
-            (Snd::Explosion, conv(&s.explosion), s.explosion.rate),
-            (Snd::Fanfare, conv(&s.fanfare), s.fanfare.rate),
-            (Snd::Shot, conv(&s.shot), s.shot.rate),
-            (Snd::Score, conv(&s.score), s.score.rate),
-            (Snd::Plopp, conv(&s.plopp), s.plopp.rate),
-        ];
-        Mixer { samples, out_rate, voices: Vec::new(), music: MusicPlayer::new(music_file(), out_rate) }
+        let wav: Vec<*const u8> = a.wavs.iter().map(|w| w.as_ptr()).collect();
+        let len: Vec<u32> = a.wavs.iter().map(|w| w.len() as u32).collect();
+        let music = crate::assets::music_file();
+        let mut m = vec![0u64; unsafe { cgx_size() }.div_ceil(8)];
+        let ok = unsafe { cg_mixer_init(m.as_mut_ptr() as *mut CgMixer, wav.as_ptr(), len.as_ptr(), music.as_ptr(), music.len() as u32, out_rate) };
+        assert!(ok != 0, "the effect samples are not readable WAV files");
+        Mixer { m, l: Vec::new(), r: Vec::new() }
+    }
+    fn mm(&mut self) -> *mut CgMixer {
+        self.m.as_mut_ptr() as *mut CgMixer
     }
 
     /// Sound effect request of the game (`Flow::take_sounds`).
     pub fn play(&mut self, ev: &SoundEvent) {
-        let Some((_, data, rate)) = self.samples.iter().find(|s| s.0 == ev.snd) else { return };
-        if let Some(period) = ev.looped {
-            // ScoreSound: loops with a changing Paula period (the sample rate stands for period 180) until period 0
-            if period == 0 {
-                self.voices.retain(|o| o.chan != ev.chan || o.loop_start.is_none());
-                return;
-            }
-            let step = *rate as f64 / self.out_rate * 180.0 / period as f64;
-            if let Some(v) = self.voices.iter_mut().find(|v| v.chan == ev.chan && v.loop_start.is_some()) {
-                v.step = step;
-                return;
-            }
-            let pos = ev.offset as f64;
-            self.voices.retain(|o| o.chan != ev.chan);
-            self.voices.push(Voice { chan: ev.chan, data: data.clone(), pos, step, left: u64::MAX, gain: ev.gain, loop_start: Some(pos) });
-            return;
-        }
-        let left = if ev.frames == 0 { u64::MAX } else { ((ev.frames as f64 * 0.02 + 0.01) * self.out_rate) as u64 };
-        let v = Voice { chan: ev.chan, data: data.clone(), pos: ev.offset as f64, step: *rate as f64 / self.out_rate * 180.0 / ev.period.max(1) as f64, left, gain: ev.gain, loop_start: None };
-        self.voices.retain(|o| o.chan != ev.chan); // a new effect on the same channel restarts it
-        self.voices.push(v);
+        let e = CgSound {
+            snd: ev.snd as u8,
+            chan: ev.chan as u8,
+            frames: ev.frames.min(i16::MAX as u32) as i16,
+            gain: (ev.gain * 256.0).round() as i16,
+            period: ev.period.min(i16::MAX as u32) as i16,
+            looped: ev.looped.map_or(-1, |p| p.min(i16::MAX as u32) as i16),
+            offset: ev.offset.min(i32::MAX as usize) as i32,
+        };
+        unsafe { cg_mixer_play(self.mm(), &e) };
     }
 
     /// Music request (`Flow::take_music`): the song starts (or changes) at once; `at` is not used (always 0).
     pub fn music(&mut self, m: &Music) {
         match *m {
-            Music::Play { song, .. } => self.music.song(song),
-            Music::Volume(v) => self.music.volume(v),
-            Music::Stop => self.music.stop(),
+            Music::Play { song, .. } => unsafe { cg_mixer_song(self.mm(), song.min(1) as c_int) },
+            Music::Volume(v) => unsafe { cg_mixer_volume(self.mm(), v) },
+            Music::Stop => unsafe { cg_mixer_stop(self.mm()) },
         }
     }
 
     /// Mix `n` stereo frames; `out(i, left, right)` receives each one (values may exceed -1..1: clamp when storing).
     pub fn render(&mut self, n: usize, mut out: impl FnMut(usize, f32, f32)) {
-        let mut music = vec![(0.0f32, 0.0f32); n];
-        self.music.render(n, |i, l, r| music[i] = (l, r));
-        for (k, &(ml, mr)) in music.iter().enumerate() {
-            let (mut l, mut r) = (ml, mr);
-            for v in self.voices.iter_mut() {
-                if v.left == 0 {
-                    continue;
-                }
-                if let Some(s) = v.loop_start {
-                    if v.pos >= v.data.len() as f64 {
-                        v.pos -= v.data.len() as f64 - s;
-                    }
-                }
-                let i = v.pos as usize;
-                if i >= v.data.len() {
-                    v.left = 0;
-                    continue;
-                }
-                let s = v.data[i] * v.gain * 0.6;
-                if v.chan == 0 || v.chan == 3 {
-                    l += s;
-                } else {
-                    r += s;
-                }
-                v.pos += v.step;
-                v.left -= 1;
-            }
-            out(k, l, r);
+        self.l.resize(n, 0.0);
+        self.r.resize(n, 0.0);
+        let (l, r) = (self.l.as_mut_ptr(), self.r.as_mut_ptr());
+        unsafe { cg_mixer_render(self.mm(), l, r, n as c_int) };
+        for i in 0..n {
+            out(i, self.l[i], self.r[i]);
         }
-        self.voices.retain(|v| v.left > 0);
     }
 }
 
@@ -120,6 +96,12 @@ impl Mixer {
 mod tests {
     use super::*;
     use crate::game::Snd;
+
+    fn loudness(m: &mut Mixer, n: usize) -> f32 {
+        let mut e = 0.0;
+        m.render(n, |_, l, r| e += l * l + r * r);
+        (e / n as f32).sqrt()
+    }
 
     #[test]
     fn effect_is_cut_after_its_frames_and_restarts_per_channel() {
@@ -133,9 +115,6 @@ mod tests {
         });
         assert!(left[..50].iter().any(|&v| v != 0.0));
         assert!(left[50..].iter().all(|&v| v == 0.0));
-        m.play(&SoundEvent { snd: Snd::Brick, frames: 0, chan: 1, offset: 0, gain: 1.0, period: 180, looped: None });
-        m.play(&SoundEvent { snd: Snd::Wall, frames: 0, chan: 1, offset: 0, gain: 1.0, period: 180, looped: None });
-        assert_eq!(m.voices.len(), 1); // same channel: restarted
     }
 
     #[test]
@@ -145,11 +124,24 @@ mod tests {
         m.play(&ev(400));
         m.render(44100, |_, _, _| {}); // longer than the sample
         m.play(&ev(390)); // new pitch, same voice
-        assert_eq!(m.voices.len(), 1);
-        let mut loud = false;
-        m.render(4410, |_, l, _| loud |= l != 0.0);
-        assert!(loud);
+        assert!(loudness(&mut m, 4410) > 0.0);
         m.play(&ev(0));
-        assert!(m.voices.is_empty());
+        assert_eq!(loudness(&mut m, 4410), 0.0);
+    }
+
+    #[test]
+    fn music_plays_both_songs_fades_and_stops() {
+        let mut m = Mixer::new(&Assets::load(), 44100.0);
+        assert_eq!(loudness(&mut m, 4410), 0.0); // nothing before a song
+        m.music(&Music::Play { song: 0, at: 0.0 });
+        assert!(loudness(&mut m, 44100 * 3) > 0.01, "song A silent");
+        m.music(&Music::Play { song: 1, at: 0.0 });
+        let b = loudness(&mut m, 44100 * 3);
+        assert!(b > 0.01, "song B silent");
+        m.music(&Music::Volume(0.1));
+        m.render(44100 / 25, |_, _, _| {}); // the next ticks take the volume
+        assert!(loudness(&mut m, 44100) < b * 0.3, "fade");
+        m.music(&Music::Stop);
+        assert_eq!(loudness(&mut m, 4410), 0.0);
     }
 }

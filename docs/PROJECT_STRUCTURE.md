@@ -174,9 +174,8 @@ packages and ffmpeg.
 | `port/rust/crack-core/src/` | the whole game, without platform code |
 | - `game.rs` | main game: the C core (`port/core/cg_game.c`, `cg_render.c`) behind a Rust interface |
 | - `intro1.rs`, `intro2.rs`, `menu.rs`, `hiscore.rs`, `coconut.rs` | the other screens: the C core's modules behind a Rust interface |
-| - `flow.rs` | order of the screens, input routing |
-| - `mixer.rs` | sound mixer |
-| - `music.rs` | the music: the C player (`port/core/cg_music.c`) on a Paula model |
+| - `flow.rs` | order of the screens, input routing: the C core's `cg_flow.c` behind a Rust interface |
+| - `mixer.rs` | sound output (effects and music): the C core's `cg_mixer.c` behind a Rust interface |
 | `port/rust/crack-core/build.rs`, `csrc/glue.c` | compiles the C core (game, renderer, music) into the crate (`cc` crate) |
 | - `assets.rs` | embeds the files from `port/assets` |
 | `port/rust/crack-app/src/` | desktop program: window, sound output, keyboard and mouse |
@@ -187,6 +186,7 @@ packages and ffmpeg.
 | Path | Content |
 |---|---|
 | `port/core/cg_game.c/.h` | the game screen logic (all platforms) |
+| `port/core/cg_flow.c/.h`, `cg_mixer.c/.h` | screen flow and sound output (desktop, iOS, later web) |
 | `port/core/cg_render.c/.h` | software renderer of the game screen (desktop, iOS, later web) |
 | `port/core/cg_intro1`, `cg_intro2`, `cg_menu`, `cg_hiscore`, `cg_coconut` | the other screens (logic, all platforms) and their software renderers (`*_render.c`); `cg_topaz.c` the intros' copyright lines |
 | `port/assets/<screen>/bin/<screen>.bin` | the screens' data for the C renderers (the generators, "CGFX" container) |

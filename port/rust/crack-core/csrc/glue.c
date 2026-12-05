@@ -11,6 +11,8 @@
 #include "cg_intro2_render.h"
 #include "cg_hiscore_render.h"
 #include "cg_coconut_render.h"
+#include "cg_mixer.h"
+#include "cg_flow.h"
 
 /* ---- music */
 size_t cmg_size(void) { return sizeof(CmPlayer); }
@@ -49,6 +51,12 @@ size_t cgcr_size(void) { return sizeof(CgCoconutRender); }
 int cgc_nuts(const CgCoconut *c) { return c->nut_counter; }
 int cgc_paused(const CgCoconut *c) { return c->paused; }
 void cgc_probe(const CgCoconut *c, int *o) { o[0] = c->h.x; o[1] = c->h.img; o[2] = c->n.x; o[3] = c->n.img; }
+
+/* ---- flow */
+size_t cgf_size(void) { return sizeof(CgFlow); }
+
+/* ---- mixer */
+size_t cgx_size(void) { return sizeof(CgMixer); }
 
 /* ---- game */
 size_t cgg_size(void) { return sizeof(CgGame); }

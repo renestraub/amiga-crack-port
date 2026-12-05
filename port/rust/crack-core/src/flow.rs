@@ -1,7 +1,8 @@
-//! Screen flow, free of platform code (shared by the desktop app and a later iOS app).
+//! Screen flow: the C core's flow (`port/core/cg_flow.c`) behind a Rust interface for the desktop app and crack-ffi.
 //! Like `web/index.html`: intro 1 -> intro 2 -> menu -> game -> hall of fame (only when the score makes the list,
 //! DoHiScore; name entry) -> menu, with a short black loading pause between the screens (the Amiga loaded each part
 //! from floppy). An idle menu shows the demo and the hall of fame in turns.
+//! Until 2026-12-05 this file was the flow in Rust; cg_flow.c is its port (checked side by side).
 //!
 //! The platform front end:
 //! * calls `step()` 50 times per second and `frame()` to get the picture (`Frame`: pixels, size, hires factor),
@@ -11,12 +12,9 @@
 //! * plays `take_sounds()` / `take_music()`, stores `take_saved()` (the hall of fame list) and passes the stored list
 //!   back to `Flow::new`; shows the system pointer when `cursor_visible()`; ends when `quit_requested()`.
 use crate::assets::{Assets, CoconutAssets, HiscoreAssets, Intro1Assets, Intro2Assets, MenuAssets};
-use crate::coconut::{self, Coconut};
-use crate::game::{Game, GameEnd, Key, Options, Phase, SoundEvent};
-use crate::hiscore::{self, HiKey, Hiscore};
-use crate::intro1::{self, Intro1};
-use crate::intro2::{self, Intro2, Music};
-use crate::menu::{self, Button, Choice, Menu, MenuKey, MenuOptions};
+use crate::game::{Options, Snd, SoundEvent};
+use crate::intro2::Music;
+use std::os::raw::{c_char, c_int};
 use std::sync::Arc;
 
 /// Black pause between the screens (web/index.html: LOADMS = 800 ms).
@@ -49,6 +47,16 @@ pub enum ScreenKind {
     Loading,
     Coconut,
 }
+const KINDS: [ScreenKind; 8] = [
+    ScreenKind::Intro1,
+    ScreenKind::Intro2,
+    ScreenKind::Menu,
+    ScreenKind::Game,
+    ScreenKind::Demo,
+    ScreenKind::Hiscore,
+    ScreenKind::Loading,
+    ScreenKind::Coconut,
+];
 
 /// Mouse buttons (touch: Left).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -84,109 +92,168 @@ pub struct Frame<'a> {
     pub xdiv: usize,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Next {
-    Intro2,
-    Menu,
-    Game,
-    Demo,
-    Hiscore(hiscore::Mode),
-    Coconut,
+#[repr(C)]
+struct CgFlowData {
+    stages: [*const u8; 15],
+    bahn: *const u8,
+    enemy: *const u8,
+    gfx: *const u8,
+    gfx_len: u32,
+    intro1: *const u8,
+    intro2: *const u8,
+    menu: *const u8,
+    hiscore: *const u8,
+    coconut: *const u8,
+}
+#[repr(C)]
+struct CgOptions {
+    stage: c_char,
+    level: i32,
+    pic: i32,
+    seed: u32,
+    cheat: u8,
+    demo: u8,
+    coconut: u8,
+    lgame: i32,
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct CgHiEntry {
+    name: [u8; 8],
+    score: i32,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct CgSound {
+    snd: u8,
+    chan: u8,
+    frames: i16,
+    gain: i16,
+    period: i16,
+    looped: i16,
+    offset: i32,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct CgFlowMusic {
+    ev: c_int,
+    song: c_int,
+    vol: f32,
+}
+#[repr(C)]
+struct CgFlow {
+    _opaque: [u8; 0],
+}
+extern "C" {
+    fn cg_flow_init(f: *mut CgFlow, d: *const CgFlowData, opt: *const CgOptions, start: c_int, stored: *const CgHiEntry) -> c_int;
+    fn cg_flow_step(f: *mut CgFlow);
+    fn cg_flow_frame(f: *mut CgFlow, w: *mut c_int, h: *mut c_int, xdiv: *mut c_int) -> *const u32;
+    fn cg_flow_set_viewport(f: *mut CgFlow, w: f64, h: f64);
+    fn cg_flow_layout(f: *const CgFlow, s: *mut f64, ox: *mut f64, oy: *mut f64);
+    fn cg_flow_pointer(f: *mut CgFlow, x: f64, y: f64);
+    fn cg_flow_pointer_move(f: *mut CgFlow, dx: f64);
+    fn cg_flow_button(f: *mut CgFlow, b: c_int, down: c_int);
+    fn cg_flow_wheel(f: *mut CgFlow, dy: f64);
+    fn cg_flow_drag_begin(f: *mut CgFlow, x: f64, y: f64);
+    fn cg_flow_drag(f: *mut CgFlow, dy: f64);
+    fn cg_flow_mouse_motion(f: *mut CgFlow, dx: f64, dy: f64);
+    fn cg_flow_key(f: *mut CgFlow, key: c_int, ch: c_int, down: c_int, repeat: c_int);
+    fn cg_flow_set_menu_stage(f: *mut CgFlow, letter: c_int);
+    fn cg_flow_take_sounds(f: *mut CgFlow, out: *mut CgSound, max: c_int) -> c_int;
+    fn cg_flow_take_music(f: *mut CgFlow, out: *mut CgFlowMusic, max: c_int) -> c_int;
+    fn cg_flow_take_saved(f: *mut CgFlow) -> *const CgHiEntry;
+    fn cg_flow_screen(f: *const CgFlow) -> c_int;
+    fn cg_flow_quit_requested(f: *const CgFlow) -> c_int;
+    fn cg_flow_cursor_visible(f: *const CgFlow) -> c_int;
+    fn cg_flow_esc_enabled(f: *const CgFlow) -> c_int;
+    fn cg_flow_name_entry(f: *const CgFlow) -> c_int;
+    fn cg_flow_game_paused(f: *const CgFlow) -> c_int;
+    fn cg_flow_hi_level(f: *const CgFlow) -> c_int;
+    fn cg_flow_hiscore_list_pos(f: *const CgFlow) -> c_int;
+    fn cgf_size() -> usize;
 }
 
-enum Screen {
-    Intro1(Intro1),
-    Intro2(Intro2),
-    Menu(Menu),
-    Game(Game),
-    Hiscore(Hiscore),
-    Coconut(Coconut),
-    Load(u32, Next),
-}
+const SNDS: [Snd; 8] = [Snd::Brick, Snd::Wall, Snd::Paddle, Snd::Explosion, Snd::Fanfare, Snd::Shot, Snd::Score, Snd::Plopp];
 
-impl Screen {
-    /// Render buffer size and pixels per lores pixel horizontally (the intros render hires).
-    fn dims(&self) -> Option<(usize, usize, usize)> {
-        match self {
-            Screen::Intro1(_) => Some((intro1::FB_W, intro1::H, 2)),
-            Screen::Intro2(_) => Some((intro2::FB_W, intro2::H, 2)),
-            Screen::Menu(_) => Some((menu::W, menu::H, 1)),
-            Screen::Game(_) => Some((crate::game::W, crate::game::H, 1)),
-            Screen::Hiscore(_) => Some((hiscore::W, hiscore::H, 1)),
-            Screen::Coconut(_) => Some((coconut::W, coconut::H, 1)),
-            Screen::Load(..) => None, // black, keeps the size of the previous screen
-        }
-    }
+fn entries(list: &[(String, i64)]) -> Vec<CgHiEntry> {
+    list.iter()
+        .map(|(n, s)| {
+            let mut name = [b' '; 8];
+            for (d, c) in name.iter_mut().zip(n.bytes()) {
+                *d = c;
+            }
+            CgHiEntry { name, score: (*s).clamp(i32::MIN as i64, i32::MAX as i64) as i32 }
+        })
+        .collect()
 }
 
 pub struct Flow {
-    screen: Screen,
     assets: Arc<Assets>,
-    intro2_assets: Arc<Intro2Assets>,
-    menu_assets: Arc<MenuAssets>,
-    hi_assets: Arc<HiscoreAssets>,
-    ccn_assets: Arc<CoconutAssets>,
-    ccn_count: u32,       // coconut games so far (random numbers differ from game to game)
-    parked: Option<Game>, // the game that waits for the coconut game
-    opt: Options,
-    menu_opt: MenuOptions,
-    stored: Option<Vec<(String, i64)>>, // the hall of fame (None = default list)
-    hi_level: i32,                      // HiStufe: best level reached (the demo starts there)
-    fb_dims: (usize, usize, usize),
-    fb: Vec<u32>,
-    viewport: (f64, f64),
-    layout: (f64, f64, f64),    // scale, offset x, offset y
-    cursor: Option<(f64, f64)>, // last pointer position in viewport coordinates
-    sounds: Vec<SoundEvent>,
-    music: Vec<Music>,
-    hi_fade: Option<i32>, // the hall of fame has ended: FadeSound, the master volume ($80 = full) going down
-    saved: Option<Vec<(String, i64)>>,
-    quit: bool,
-    drag_ok: bool, // the current touch drag scrolls the hall of fame (started on the list)
+    _keep: (Arc<Intro1Assets>, Arc<Intro2Assets>, Arc<MenuAssets>, Arc<HiscoreAssets>, Arc<CoconutAssets>),
+    f: Vec<u64>, // the CgFlow (opaque, about 1.5 MB); it points to 'static asset data only
 }
+
+// SAFETY: the CgFlow points to 'static asset data and into itself (its heap block does not move)
+unsafe impl Send for Flow {}
 
 impl Flow {
     /// `opt`: game options (stage, level, seed, cheat ...); `stored`: the saved hall of fame (100 x (name, score/10)).
     pub fn new(opt: Options, start: Start, stored: Option<Vec<(String, i64)>>) -> Flow {
         let assets = Arc::new(Assets::load());
-        let intro2_assets = Arc::new(Intro2Assets::load());
-        // idle menu: demo first, then hall of fame, in turns (web/index.html: idleNext 'DEMO')
-        let menu_opt = MenuOptions { stage: opt.stage, idle_next: Choice::Demo, ..Default::default() };
-        let mut f = Flow {
-            screen: Screen::Load(1, Next::Menu),
-            assets,
-            intro2_assets,
-            menu_assets: Arc::new(MenuAssets::load()),
-            hi_assets: Arc::new(HiscoreAssets::load()),
-            ccn_assets: Arc::new(CoconutAssets::load()),
-            ccn_count: 0,
-            parked: None,
-            opt,
-            menu_opt,
-            stored: stored.filter(|l| l.len() == 100),
-            hi_level: 1,
-            fb_dims: (0, 0, 1), // set by the first screen
-            fb: Vec::new(),
-            viewport: (960.0, 600.0),
-            layout: (3.0, 0.0, 0.0),
-            cursor: None,
-            sounds: Vec::new(),
-            music: Vec::new(),
-            hi_fade: None,
-            saved: None,
-            quit: false,
-            drag_ok: false,
-        };
-        match start {
-            Start::Intro1 => f.set_screen(Screen::Intro1(Intro1::new(Arc::new(Intro1Assets::load())))),
-            Start::Intro2 => f.next_screen(Next::Intro2),
-            Start::Menu => f.next_screen(Next::Menu),
-            Start::Game => f.next_screen(Next::Game),
-            Start::Demo => f.next_screen(Next::Demo),
-            Start::Coconut => f.next_screen(Next::Coconut),
-            Start::Hiscore => f.next_screen(Next::Hiscore(hiscore::Mode::Browse)),
+        let keep = (
+            Arc::new(Intro1Assets::load()),
+            Arc::new(Intro2Assets::load()),
+            Arc::new(MenuAssets::load()),
+            Arc::new(HiscoreAssets::load()),
+            Arc::new(CoconutAssets::load()),
+        );
+        let mut stages = [std::ptr::null(); 15];
+        for (d, s) in stages.iter_mut().zip(&assets.stages) {
+            *d = s.as_ptr();
         }
-        f
+        let d = CgFlowData {
+            stages,
+            bahn: assets.bahn.as_ptr(),
+            enemy: assets.enemy_bin.as_ptr(),
+            gfx: assets.gfx.as_ptr(),
+            gfx_len: assets.gfx.len() as u32,
+            intro1: keep.0.bin.as_ptr(),
+            intro2: keep.1.bin.as_ptr(),
+            menu: keep.2.bin.as_ptr(),
+            hiscore: keep.3.bin.as_ptr(),
+            coconut: keep.4.bin.as_ptr(),
+        };
+        let o = CgOptions {
+            stage: opt.stage as u8 as c_char,
+            level: opt.level,
+            pic: opt.pic,
+            seed: opt.seed,
+            cheat: opt.cheat as u8,
+            demo: opt.demo as u8,
+            coconut: opt.coconut as u8,
+            lgame: opt.lgame,
+        };
+        let st = match start {
+            Start::Intro1 => 0,
+            Start::Intro2 => 1,
+            Start::Menu => 2,
+            Start::Game => 3,
+            Start::Demo => 4,
+            Start::Hiscore => 5,
+            Start::Coconut => 6,
+        };
+        let stored = stored.filter(|l| l.len() == 100).map(|l| entries(&l));
+        let sp = stored.as_ref().map_or(std::ptr::null(), |l| l.as_ptr());
+        let mut f = vec![0u64; unsafe { cgf_size() }.div_ceil(8)];
+        let ok = unsafe { cg_flow_init(f.as_mut_ptr() as *mut CgFlow, &d, &o, st, sp) };
+        assert!(ok != 0, "hiscore/bin/hiscore.bin without the default list");
+        Flow { assets, _keep: keep, f }
+    }
+    fn fp(&self) -> *const CgFlow {
+        self.f.as_ptr() as *const CgFlow
+    }
+    fn fm(&mut self) -> *mut CgFlow {
+        self.f.as_mut_ptr() as *mut CgFlow
     }
 
     // ---------------------------------------------------------------- outputs
@@ -195,460 +262,164 @@ impl Flow {
         &self.assets
     }
     pub fn take_sounds(&mut self) -> Vec<SoundEvent> {
-        std::mem::take(&mut self.sounds)
+        let mut s = [CgSound::default(); 256];
+        let n = unsafe { cg_flow_take_sounds(self.fm(), s.as_mut_ptr(), 256) }.max(0) as usize;
+        s[..n]
+            .iter()
+            .map(|e| SoundEvent {
+                snd: SNDS[e.snd as usize & 7],
+                frames: e.frames.max(0) as u32,
+                chan: e.chan as usize,
+                offset: e.offset.max(0) as usize,
+                gain: e.gain as f32 / 256.0,
+                period: e.period.max(0) as u32,
+                looped: if e.looped < 0 { None } else { Some(e.looped as u32) },
+            })
+            .collect()
     }
     pub fn take_music(&mut self) -> Vec<Music> {
-        std::mem::take(&mut self.music)
+        let mut m = [CgFlowMusic::default(); 256];
+        let n = unsafe { cg_flow_take_music(self.fm(), m.as_mut_ptr(), 256) }.max(0) as usize;
+        m[..n]
+            .iter()
+            .map(|e| match e.ev {
+                0 => Music::Play { song: e.song.max(0) as usize, at: 0.0 },
+                1 => Music::Volume(e.vol),
+                _ => Music::Stop,
+            })
+            .collect()
     }
     /// The hall of fame list after a name entry: to be stored by the platform (SaveHiScore).
     pub fn take_saved(&mut self) -> Option<Vec<(String, i64)>> {
-        self.saved.take()
+        let p = unsafe { cg_flow_take_saved(self.fm()) };
+        if p.is_null() {
+            return None;
+        }
+        let e = unsafe { std::slice::from_raw_parts(p, 100) };
+        Some(e.iter().map(|x| (String::from_utf8_lossy(&x.name).into_owned(), x.score as i64)).collect())
     }
     /// Esc in the menu (not in the original): the program should end.
     pub fn quit_requested(&self) -> bool {
-        self.quit
+        unsafe { cg_flow_quit_requested(self.fp()) != 0 }
     }
     /// The system pointer is only used in the menu.
     pub fn cursor_visible(&self) -> bool {
-        matches!(self.screen, Screen::Menu(_))
+        unsafe { cg_flow_cursor_visible(self.fp()) != 0 }
     }
     pub fn screen(&self) -> ScreenKind {
-        match &self.screen {
-            Screen::Intro1(_) => ScreenKind::Intro1,
-            Screen::Intro2(_) => ScreenKind::Intro2,
-            Screen::Menu(_) => ScreenKind::Menu,
-            Screen::Game(g) if g.is_demo() => ScreenKind::Demo,
-            Screen::Game(_) => ScreenKind::Game,
-            Screen::Hiscore(_) => ScreenKind::Hiscore,
-            Screen::Coconut(_) => ScreenKind::Coconut,
-            Screen::Load(..) => ScreenKind::Loading,
-        }
+        KINDS[unsafe { cg_flow_screen(self.fp()) } as usize % 8]
     }
     /// Esc has an effect now: always in the game and the coconut game, in the hall of fame only when it closes it
     /// (touch front end: the close button is dimmed otherwise).
     pub fn esc_enabled(&self) -> bool {
-        match &self.screen {
-            Screen::Game(g) => !g.is_demo(),
-            Screen::Coconut(_) => true,
-            Screen::Hiscore(h) => h.can_close(),
-            _ => false,
-        }
+        unsafe { cg_flow_esc_enabled(self.fp()) != 0 }
     }
     /// New high score: Herby stands in front of the list and the name can be typed (touch front end: soft keyboard).
     pub fn name_entry(&self) -> bool {
-        matches!(&self.screen, Screen::Hiscore(h) if h.entering_name())
+        unsafe { cg_flow_name_entry(self.fp()) != 0 }
     }
     /// Touch front end: set the menu's stage letter (A..O); ignored when the menu is not shown.
     pub fn set_menu_stage(&mut self, letter: char) {
-        if let Screen::Menu(m) = &mut self.screen {
-            m.set_stage(letter);
-        }
+        unsafe { cg_flow_set_menu_stage(self.fm(), letter as u32 as c_int) };
     }
     /// Read-only: the real game (not the demo) or the coconut game is shown and paused.
     pub fn game_paused(&self) -> bool {
-        match &self.screen {
-            Screen::Game(g) => !g.is_demo() && g.is_paused(),
-            Screen::Coconut(c) => c.is_paused(),
-            _ => false,
-        }
+        unsafe { cg_flow_game_paused(self.fp()) != 0 }
     }
     /// HiStufe: the level the demo starts at.
     pub fn hi_level(&self) -> i32 {
-        self.hi_level
+        unsafe { cg_flow_hi_level(self.fp()) }
     }
     /// Scale and offset (x, y) of a lores pixel in the viewport (letterboxed, centred).
     pub fn layout(&self) -> (f64, f64, f64) {
-        self.layout
+        let (mut s, mut x, mut y) = (0.0, 0.0, 0.0);
+        unsafe { cg_flow_layout(self.fp(), &mut s, &mut x, &mut y) };
+        (s, x, y)
     }
-
     /// Render the current screen.
     pub fn frame(&mut self) -> Frame<'_> {
-        match &mut self.screen {
-            Screen::Intro1(s) => s.render(&mut self.fb),
-            Screen::Intro2(s) => s.render(&mut self.fb),
-            Screen::Menu(m) => m.render(&mut self.fb),
-            Screen::Game(g) => g.render(&mut self.fb),
-            Screen::Hiscore(h) => h.render(&mut self.fb),
-            Screen::Coconut(c) => c.render(&mut self.fb),
-            Screen::Load(..) => self.fb.fill(0),
-        }
-        let (w, h, xdiv) = self.fb_dims;
-        Frame { pixels: &self.fb, w, h, xdiv }
+        let (mut w, mut h, mut xdiv) = (0 as c_int, 0 as c_int, 0 as c_int);
+        let p = unsafe { cg_flow_frame(self.fm(), &mut w, &mut h, &mut xdiv) };
+        let (w, h) = (w.max(0) as usize, h.max(0) as usize);
+        let pixels = unsafe { std::slice::from_raw_parts(p, w * h) };
+        Frame { pixels, w, h, xdiv: xdiv.max(1) as usize }
     }
 
-    // ---------------------------------------------------------------- layout
+    // ---------------------------------------------------------------- layout and screens
     /// Size of the area the picture is shown in (same units as the pointer coordinates).
     pub fn set_viewport(&mut self, w: f64, h: f64) {
-        self.viewport = (w.max(1.0), h.max(1.0));
-        self.compute_layout();
+        unsafe { cg_flow_set_viewport(self.fm(), w, h) };
     }
-
-    fn compute_layout(&mut self) {
-        let (fw, fh, xd) = self.fb_dims;
-        if fw == 0 {
-            return;
-        }
-        let (w, h) = self.viewport;
-        let (lw, lh) = ((fw / xd) as f64, fh as f64);
-        let s = (w / lw).min(h / lh);
-        self.layout = (s, (w - lw * s) / 2.0, (h - lh * s) / 2.0);
-    }
-
-    /// Viewport coordinates -> lores screen pixels.
-    fn to_screen(&self, x: f64, y: f64) -> (f64, f64) {
-        let (s, ox, oy) = self.layout;
-        ((x - ox) / s, (y - oy) / s)
-    }
-
-    // ---------------------------------------------------------------- screens
-    fn set_screen(&mut self, screen: Screen) {
-        self.screen = screen;
-        if let Some(d) = self.screen.dims() {
-            if d != self.fb_dims {
-                self.fb_dims = d;
-                self.fb = vec![0; d.0 * d.1];
-                self.compute_layout();
-            }
-        }
-        if let Some((cx, cy)) = self.cursor {
-            let (x, y) = self.to_screen(cx, cy);
-            match &mut self.screen {
-                Screen::Game(g) => g.pointer(x), // the paddle starts under the pointer (flow: ?px=)
-                Screen::Menu(m) => m.pointer(x, y),
-                _ => {}
-            }
-        }
-    }
-
-    fn next_screen(&mut self, n: Next) {
-        let s = match n {
-            Next::Intro2 => Screen::Intro2(Intro2::new(self.intro2_assets.clone())),
-            Next::Menu => {
-                // the menu plays song B (the shipped disk, and the Amiga C version; the 1995 source has it
-                // commented out), from its start each time the menu appears
-                self.music.push(Music::Play { song: 1, at: 0.0 });
-                Screen::Menu(Menu::new(self.menu_assets.clone(), self.menu_opt))
-            }
-            Next::Game | Next::Demo => {
-                let mut o = self.opt.clone();
-                o.stage = self.menu_opt.stage;
-                o.hiscore = self.stored.as_ref().map(|l| l.iter().map(|e| e.1).collect());
-                o.coconut = self.menu_opt.coconut;
-                if n == Next::Demo {
-                    // Demo: Auto paddle, starts at HiStufe (web/index.html: ?demo=1&level=hiLevel&coconut=0)
-                    o.demo = true;
-                    o.level = self.hi_level;
-                    o.cheat = false;
-                    o.coconut = false;
-                }
-                Screen::Game(Game::new(self.assets.clone(), o))
-            }
-            Next::Coconut => {
-                self.ccn_count += 1;
-                let seed = self.opt.seed.wrapping_add(self.ccn_count.wrapping_mul(0x9E37_79B9));
-                Screen::Coconut(Coconut::new(self.ccn_assets.clone(), &self.assets.font, seed))
-            }
-            Next::Hiscore(mode) => {
-                self.music.push(Music::Play { song: 1, at: 0.0 }); // the hall of fame plays song B too
-                Screen::Hiscore(Hiscore::new(self.hi_assets.clone(), self.stored.clone(), mode, self.opt.seed))
-            }
-        };
-        self.set_screen(s);
-    }
-
     /// One 50 Hz frame of the current screen, then the flow.
     pub fn step(&mut self) {
-        let load = |n| Some(Screen::Load(LOAD_FRAMES, n));
-        let mut next = None;
-        let mut coconut = None; // Some(nuts): the coconut game has ended
-        match &mut self.screen {
-            Screen::Intro1(s) => {
-                s.step();
-                if s.done() {
-                    next = load(Next::Intro2);
-                }
-            }
-            Screen::Intro2(s) => {
-                s.step();
-                self.music.extend(s.take_music());
-                if s.done() {
-                    next = load(Next::Menu);
-                }
-            }
-            Screen::Menu(m) => {
-                m.step();
-                if let Some(r) = m.result() {
-                    self.music.push(Music::Stop); // the menu ends: its music stops at once (no fade)
-                    self.menu_opt.stage = r.stage;
-                    self.menu_opt.joystick = r.joystick;
-                    self.menu_opt.coconut = r.coconut;
-                    if r.idle {
-                        // MenuCnt ran out: FromMenu toggles, demo and hall of fame in turns
-                        self.menu_opt.idle_next = if r.choice == Choice::Demo { Choice::Hisc } else { Choice::Demo };
-                    }
-                    next = load(match r.choice {
-                        Choice::One | Choice::Two | Choice::Battle => Next::Game, // TWO PLAYER / BATTLE: the single-player game, as in the HTML flow
-                        Choice::Demo => Next::Demo,
-                        Choice::Hisc if r.idle => Next::Hiscore(hiscore::Mode::Attract), // idle: closed again after 15 s
-                        Choice::Hisc => Next::Hiscore(hiscore::Mode::Browse),
-                        Choice::Coconut => Next::Coconut, // C: the coconut game on its own (not in the original)
-                        Choice::HiTest => {
-                            // test area: the score of entry 99, the lowest that makes the list -> name entry
-                            let list = self.stored.as_deref().unwrap_or(Hiscore::default_list(&self.hi_assets));
-                            Next::Hiscore(hiscore::Mode::NewScore(list[98].1 * 10))
-                        }
-                        Choice::Edit => Next::Menu,       // not ported
-                    });
-                }
-            }
-            Screen::Game(g) => {
-                g.step();
-                self.sounds.extend(g.take_sounds());
-                match g.result() {
-                    Some(GameEnd::Quit) => next = load(Next::Menu), // cheat mode: no hall of fame
-                    Some(GameEnd::DemoEnd { hi_level }) => {
-                        // demo over (by itself or by a click): always back to the menu, no hall of fame
-                        self.hi_level = self.hi_level.max(hi_level.unwrap_or(0));
-                        next = load(Next::Menu);
-                    }
-                    Some(GameEnd::Over { score, hi_level, .. }) => {
-                        self.hi_level = self.hi_level.max(hi_level.unwrap_or(0));
-                        // DoHiScore: a score that does not make the list goes straight back to the menu
-                        let list = self.stored.as_deref().unwrap_or(Hiscore::default_list(&self.hi_assets));
-                        next = load(if hiscore::qualifies(list, score) { Next::Hiscore(hiscore::Mode::NewScore(score)) } else { Next::Menu });
-                    }
-                    None => {}
-                }
-            }
-            Screen::Hiscore(h) => {
-                if let Some(v) = self.hi_fade {
-                    // FadeSound (Amiga hiscore.c): the picture stays, the volume - 2 per frame from $7E; below 0 the
-                    // music stops, then the menu loads
-                    if v >= 0 {
-                        self.music.push(Music::Volume(v as f32 / 128.0));
-                        self.hi_fade = Some(v - 2);
-                    } else {
-                        self.music.push(Music::Stop);
-                        self.hi_fade = None;
-                        next = load(Next::Menu);
-                    }
-                } else {
-                    h.step();
-                    if let Some(list) = h.take_saved() {
-                        self.stored = Some(list.clone());
-                        self.saved = Some(list);
-                    }
-                    if h.cheat() {
-                        self.opt.cheat = true; // name AMIGA 88 -> Cheat=1
-                    }
-                    if h.result().is_some() {
-                        self.hi_fade = Some(0x80 - 2);
-                    }
-                }
-            }
-            Screen::Coconut(c) => {
-                c.step();
-                if let Some(g) = self.parked.as_mut().filter(|_| !c.is_paused()) {
-                    g.step(); // the HTML game page keeps stepping behind the coconut page (colour cycling)
-                }
-                coconut = c.result();
-            }
-            Screen::Load(n, to) => {
-                if *n <= 1 {
-                    let to = *to;
-                    self.next_screen(to);
-                } else {
-                    *n -= 1;
-                }
-            }
-        }
-        if let Some(nuts) = coconut {
-            next = match self.parked.take() {
-                Some(mut g) => {
-                    g.coconut_done(nuts);
-                    Some(Screen::Game(g))
-                }
-                None => load(Next::Menu), // started from the menu
-            };
-        }
-        if let Some(s) = next {
-            self.set_screen(s);
-        }
-        if matches!(&self.screen, Screen::Game(g) if g.phase() == Phase::Coconut) {
-            // every 3rd level change: the game waits, the coconut game takes over at once
-            if let Screen::Game(mut g) = std::mem::replace(&mut self.screen, Screen::Load(1, Next::Menu)) {
-                g.button(false);
-                self.parked = Some(g);
-            }
-            self.next_screen(Next::Coconut);
-        }
+        unsafe { cg_flow_step(self.fm()) };
     }
 
     // ---------------------------------------------------------------- input
     /// Pointer moved (viewport coordinates).
     pub fn pointer(&mut self, x: f64, y: f64) {
-        self.cursor = Some((x, y));
-        let (sx, sy) = self.to_screen(x, y);
-        match &mut self.screen {
-            Screen::Game(g) => g.pointer(sx),
-            Screen::Menu(m) => m.pointer(sx, sy),
-            _ => {}
-        }
+        unsafe { cg_flow_pointer(self.fm(), x, y) };
     }
-
     /// Relative pointer movement, horizontal, in viewport units (touch control in the game: the paddle moves by the
     /// finger's movement, wherever the finger is). Other screens ignore it.
     pub fn pointer_move(&mut self, dx: f64) {
-        let s = self.layout.0;
-        if let Screen::Game(g) = &mut self.screen {
-            g.pointer_rel(dx / s);
-        }
+        unsafe { cg_flow_pointer_move(self.fm(), dx) };
     }
-
     /// Mouse button (touch: Left) at the last pointer position.
     pub fn button(&mut self, b: PointerButton, down: bool) {
-        let (x, y) = self.cursor.map(|(cx, cy)| self.to_screen(cx, cy)).unwrap_or((-1.0, -1.0));
-        match (&mut self.screen, b) {
-            (Screen::Game(g), _) if g.is_demo() => g.button(down), // demo: any mouse button ends it
-            (Screen::Game(g), PointerButton::Left) => g.button(down),
-            (Screen::Intro1(s), PointerButton::Left) => s.button(down), // ends the animation / the final wait (intro1.S)
-            (Screen::Intro2(s), PointerButton::Left) if down => s.click(), // left mouse button: fade out
-            (Screen::Coconut(c), PointerButton::Left) => c.button(down), // jump
-            (Screen::Hiscore(h), _) if down => h.mouse_down(),
-            (Screen::Menu(m), b) => {
-                let b = match b {
-                    PointerButton::Left => Button::Left,
-                    PointerButton::Right => Button::Right,
-                    PointerButton::Middle => Button::Middle,
-                };
-                if down {
-                    m.mouse_down(b, x, y);
-                } else {
-                    m.mouse_up(b);
-                }
-            }
-            _ => {}
-        }
+        let b = match b {
+            PointerButton::Left => 0,
+            PointerButton::Middle => 1,
+            PointerButton::Right => 2,
+        };
+        unsafe { cg_flow_button(self.fm(), b, down as c_int) };
     }
-
     /// Wheel, in browser `deltaY` pixels (positive = down, about 100 per notch): scrolls the hall of fame.
     pub fn wheel(&mut self, dy: f64) {
-        if let Screen::Hiscore(h) = &mut self.screen {
-            h.wheel(dy);
-        }
+        unsafe { cg_flow_wheel(self.fm(), dy) };
     }
-
     /// Touch start (viewport units): the following drags scroll the hall of fame only if it starts on the list
     /// window plus `DRAG_MARGIN` lores pixels (to the right without limit: the window ends at the picture edge).
     pub fn drag_begin(&mut self, x: f64, y: f64) {
-        let (sx, sy) = self.to_screen(x, y);
-        let (lx, ly, _, lh) = hiscore::LIST_RECT;
-        self.drag_ok = matches!(self.screen, Screen::Hiscore(_)) && sx >= lx - DRAG_MARGIN && sy >= ly - DRAG_MARGIN && sy <= ly + lh + DRAG_MARGIN;
+        unsafe { cg_flow_drag_begin(self.fm(), x, y) };
     }
-
     /// Touch drag, vertical, in viewport units (positive = finger down): the hall of fame list follows the finger,
     /// if the touch started on the list (`drag_begin`).
     pub fn drag(&mut self, dy: f64) {
-        let s = self.layout.0;
-        if let (Screen::Hiscore(h), true) = (&mut self.screen, self.drag_ok) {
-            h.drag(dy / s);
-        }
+        unsafe { cg_flow_drag(self.fm(), dy) };
     }
-
     /// Scroll position of the hall of fame list (None on other screens), for tests.
     #[doc(hidden)]
     pub fn hiscore_list_pos(&self) -> Option<i32> {
-        match &self.screen {
-            Screen::Hiscore(h) => Some(h.list_pos()),
-            _ => None,
+        let p = unsafe { cg_flow_hiscore_list_pos(self.fp()) };
+        if p < 0 {
+            None
+        } else {
+            Some(p)
         }
     }
-
     /// Raw mouse movement (also outside the window, JOY0DAT counter): vertical scrolls the hall of fame, horizontal
     /// moves Herby in the coconut game.
     pub fn mouse_motion(&mut self, dx: f64, dy: f64) {
-        match &mut self.screen {
-            Screen::Hiscore(h) => h.mouse_motion(dy),
-            Screen::Coconut(c) => c.mouse_motion(dx),
-            _ => {}
-        }
+        unsafe { cg_flow_mouse_motion(self.fm(), dx, dy) };
     }
-
     /// Key press / release; `repeat` = auto repeat.
     pub fn key(&mut self, k: FlowKey, down: bool, repeat: bool) {
-        match &mut self.screen {
-            Screen::Game(g) => Self::game_key(g, k, down, repeat),
-            Screen::Hiscore(h) if down => {
-                if repeat && h.entering_name() {
-                    return; // the name entry ignores auto repeat
-                }
-                h.key(match k {
-                    FlowKey::Escape => HiKey::Esc,
-                    FlowKey::Enter => HiKey::Enter,
-                    FlowKey::Backspace => HiKey::Backspace,
-                    FlowKey::Up => HiKey::Up,
-                    FlowKey::Down => HiKey::Down,
-                    FlowKey::Left | FlowKey::Right => HiKey::Other,
-                    FlowKey::PageUp => HiKey::PageUp,
-                    FlowKey::PageDown => HiKey::PageDown,
-                    FlowKey::Home => HiKey::Home,
-                    FlowKey::End => HiKey::End,
-                    FlowKey::Space => HiKey::Char(' '),
-                    FlowKey::Char(c) => HiKey::Char(c),
-                });
-            }
-            Screen::Menu(m) if down => match k {
-                FlowKey::Down => m.key(MenuKey::Down),
-                FlowKey::Up => m.key(MenuKey::Up),
-                FlowKey::Space | FlowKey::Char('h' | 'H') => m.key(MenuKey::Hisc), // SPACE (original) or H = hall of fame
-                FlowKey::Enter => m.key(MenuKey::Enter),
-                FlowKey::Escape => self.quit = true, // not in the original: leaves the program
-                FlowKey::Char('c' | 'C') => m.key(MenuKey::Coconut), // not in the original
-                _ => {}
-            },
-            Screen::Coconut(c) => match k {
-                FlowKey::Left | FlowKey::Char('a' | 'A') => c.key(coconut::Key::Left, down),
-                FlowKey::Right | FlowKey::Char('d' | 'D') => c.key(coconut::Key::Right, down),
-                FlowKey::Space | FlowKey::Up => c.key(coconut::Key::Jump, down),
-                FlowKey::Char('p' | 'P') if down && !repeat => c.toggle_pause(),
-                FlowKey::Escape if down && !repeat => c.quit(),
-                _ => {}
-            },
-            // intro 1: Esc, Space or Enter act like a click; intro 2 reacts to the mouse button only (as on the Amiga)
-            Screen::Intro1(s) if down && matches!(k, FlowKey::Escape | FlowKey::Space | FlowKey::Enter) => s.click(),
-            _ => {}
-        }
-    }
-
-    fn game_key(game: &mut Game, k: FlowKey, down: bool, repeat: bool) {
-        if k == FlowKey::Enter {
-            if !repeat {
-                game.button(down);
-            }
-            return;
-        }
-        if !down || repeat {
-            return;
-        }
-        let k = match k {
-            FlowKey::Escape => Key::Quit,
-            FlowKey::Space => Key::Pause,
-            FlowKey::Char(c) => match c.to_ascii_lowercase() {
-                'd' => Key::LoseLife,
-                'k' => Key::Enemy,
-                'e' => Key::Enlarge,
-                'n' => Key::Normal,
-                'r' => Key::Restart,
-                's' => Key::Sound,
-                'l' => Key::Door,
-                'c' => Key::Cheat,
-                'x' => Key::NextLevel,
-                'y' | 'z' => Key::PrevLevel,
-                d @ '0'..='5' => Key::Size(d as u8 - b'0'),
-                _ => return,
-            },
-            _ => return,
+        let (key, ch) = match k {
+            FlowKey::Escape => (0, 0),
+            FlowKey::Enter => (1, 0),
+            FlowKey::Space => (2, 0),
+            FlowKey::Backspace => (3, 0),
+            FlowKey::Up => (4, 0),
+            FlowKey::Down => (5, 0),
+            FlowKey::Left => (6, 0),
+            FlowKey::Right => (7, 0),
+            FlowKey::PageUp => (8, 0),
+            FlowKey::PageDown => (9, 0),
+            FlowKey::Home => (10, 0),
+            FlowKey::End => (11, 0),
+            FlowKey::Char(c) => (12, c as u32 as c_int),
         };
-        game.key(k);
+        unsafe { cg_flow_key(self.fm(), key, ch, down as c_int, repeat as c_int) };
     }
 }
