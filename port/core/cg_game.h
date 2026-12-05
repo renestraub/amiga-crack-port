@@ -73,6 +73,30 @@ typedef struct {
 #define CG_MAXSND 16
 #define CG_MAXDIRTY 24
 
+/* CG_VIEW 1: the core keeps a snapshot of what is drawn (CgView) at the points where the Rust core composed its
+ * picture, for the software renderer (cg_render.c: desktop, iOS, web); 0: none (the Amiga draws from the state, game.c;
+ * the copy would cost cycles). Default: 0 for vbcc on the 68000, else 1; -DCG_VIEW=0/1 overrides it (the same for all
+ * files of a program: it changes CgGame). */
+#ifndef CG_VIEW
+#if defined(__VBCC__) && defined(__M68K__)
+#define CG_VIEW 0
+#else
+#define CG_VIEW 1
+#endif
+#endif
+
+/* what the picture shows (compose of the Rust core): taken at the compose points, so a renderer called after the step
+ * draws the state the Rust core drew (the explosion frame before exp_k counts on, the slide before slide_x moves ...).
+ * The colours (palette, fades, power tower, colour cycling) are taken from CgGame when rendering, as in Rust. */
+typedef struct {
+    cg_s16 phase, slide_x, pad_x, size, fh, fv, fcnt, shot_v, shot_h;
+    cg_s16 en_v, en_h, en_t, en_data_t, en_data_f, bx, by, b2x, b2y, exp_k, exp_x, lives, cur_d0, hole_frame;
+    cg_s16 level_no, pic_no;
+    cg_u8 lv_slide, twoschl, fall, en_on, en_data_on, twoball, game_paused;
+    cg_s32 points, score, hi_score, place;
+    cg_u8 z[176], fkeep[176];      /* the brick cells (z[14..189] of CgGame) and their kept flash frames */
+} CgView;
+
 typedef struct {
     cg_s16 v, h, t, path, ps;
     cg_s32 scnt;                   /* & 0xffff compared with Speed: keep the full range */
@@ -126,6 +150,9 @@ typedef struct {
     /* sound events since the last cg_take_sounds */
     CgSound snd[CG_MAXSND];
     cg_s16 nsnd;
+#if CG_VIEW
+    CgView view;                   /* the last composed picture */
+#endif
 } CgGame;
 /* 16-bit fields where the values allow it (bytes, small counters): on the 68000 a 32-bit access costs two bus
  * cycles, and every access to chip RAM can be delayed by the display DMA. 32 bits: scores, pointer positions,
@@ -140,5 +167,8 @@ void cg_key(CgGame *g, int key);
 void cg_coconut_done(CgGame *g, cg_s32 nuts);
 int cg_result(const CgGame *g, cg_s32 *score, int *finished, cg_s32 *hi_level);   /* CG_END_* */
 cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max);
+#if CG_VIEW
+void cg_view(const CgGame *g, CgView *v);         /* the drawn state now (also used for g->view at compose) */
+#endif
 
 #endif

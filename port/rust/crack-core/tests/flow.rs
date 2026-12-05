@@ -277,11 +277,12 @@ fn coconut_bonus_count() {
     assert_eq!((g.phase(), g.score()), (crack_core::Phase::Coconut, s0));
     g.take_sounds();
     g.coconut_done(3);
+    let mut snd = Vec::new();
     while g.phase() == crack_core::Phase::CcnBonus {
         g.step();
+        snd.extend(g.take_sounds()); // every frame, as a front end does (the C core keeps up to 16 requests)
     }
     assert_eq!(g.score() - s0, 3 * 1250);
     assert_eq!((g.phase(), g.level_no()), (crack_core::Phase::Hell, level));
-    let snd = g.take_sounds();
     assert!(snd.iter().any(|e| e.looped == Some(400)) && snd.last().unwrap().looped == Some(0));
 }

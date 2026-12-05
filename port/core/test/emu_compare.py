@@ -37,7 +37,7 @@ def build():
         base = f'{W}/m68k_' + os.path.basename(src)[:-2]
         run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', src])
         objs.insert(0 if src.endswith('start.s') else len(objs), f'{base}.o')
-    run([f'{T}/vlink/vlink', '-brawbin1', '-Ttext', hex(LOAD), '-o', f'{W}/emu_trace.bin'] + objs)
+    run([f'{T}/vlink/vlink', '-brawbin1', '-T', f'{ROOT}/port/amiga/link.ld', '-o', f'{W}/emu_trace.bin'] + objs)
     return hi
 
 
@@ -53,7 +53,7 @@ def profile_build():
         run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
         objs.append(f'{base}.o')
     objs.append(f'{W}/m68k_runtime.o')
-    mp = subprocess.run([f'{T}/vlink/vlink', '-brawbin1', '-Ttext', hex(LOAD), '-M', '-o', f'{W}/prof.bin'] + objs,
+    mp = subprocess.run([f'{T}/vlink/vlink', '-brawbin1', '-T', f'{ROOT}/port/amiga/link.ld', '-M', '-o', f'{W}/prof.bin'] + objs,
                         check=True, cwd=ROOT, capture_output=True, text=True).stdout
     return sorted((int(a, 16), n) for a, n in re.findall(r'^\s+0x([0-9a-f]+) (_[A-Za-z_0-9]+): global', mp, re.M))
 

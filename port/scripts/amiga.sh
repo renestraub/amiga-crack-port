@@ -33,6 +33,7 @@ cc68() {
 
 asm68 port/amiga/start.s
 asm68 port/amiga/runtime.s
+asm68 port/amiga/music_irq.s
 cc68 port/amiga/test/colours.c
 # link with port/amiga/link.ld (code + data at $12000, BSS at $78000); rawbin1 pads up to the BSS: cut at the data end
 link() {   # link <name> <objects...>: $W/<name>.bin, $W/<name>.map; sets dend / bend (ends of data and BSS)
@@ -56,7 +57,7 @@ for f in main hw game menu hiscore intro1 intro2 coconut; do
     cc68 "port/amiga/game/$f.c"
     objs+=("$W/$f.o")
 done
-link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" "$W/runtime.o"
+link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" "$W/runtime.o" "$W/music_irq.o"
 printf 'code + data: $12000 .. $%X (limit $24000), BSS: $78000 .. $%X (limit $7BF00)\n' $dend $bend
 (( dend <= 0x24000 )) || { echo "code + data reach the screens' memory at \$24000" >&2; exit 1; }
 (( bend <= 0x7bf00 )) || { echo "BSS beyond \$7BF00 (time measurement of the intros)" >&2; exit 1; }

@@ -8,13 +8,15 @@ reference.
 ## Layout
 - `port/core/cg_game.h`, `cg_game.c`: the game screen logic (all phases, ball, bricks, bonuses, laser, enemies,
   power tower, lives, level change, coconut game hand-over), translated function by function from
-  `port/rust/crack-core/src/game.rs`. C99, no system headers, no `malloc`, no floating point (pointer positions in
+  `port/rust/crack-core/src/game.rs` (which now wraps it). C99, no system headers, no `malloc`, no floating point (pointer positions in
   1/256 pixel, rounded like Rust's `f64::round`). The state is one struct (`CgGame`), the data is passed in as memory
   blocks (`CgAssets`: stage files, `Bahn.raw`, `enemy.bin`, hall of fame scores). No drawing: the core keeps the
   display model (grid, flash frames, sprite positions, power tower colours, hole frame, counters, a list of the
   brick cells changed since the platform last drew them: `dirty`, `dirty_n`, `dirty_all`) and reports sound
   events. State fields are 16-bit where the values allow it (32-bit: scores, pointer positions, seed, frame,
   `waiter`, ShapCNT); on the 68000 a 32-bit access costs two bus cycles.
+- `port/core/cg_render.h`, `cg_render.c`: the software renderer of the game screen (desktop, iOS, web; not the Amiga),
+  see "Software renderer". `cg_game.h`: `CgView`, the snapshot of what is drawn (`CG_VIEW`, off on the Amiga).
 - `port/core/cg_music.h`, `cg_music.c`: the music player in C (intro 2, menu, hall of fame), a port of
   `port/amiga/music/player.s`, see "Music player in C". `cg_game.h` also gives the byte order of the target,
   `CG_BIG_ENDIAN` (from `__BYTE_ORDER__` of GCC / Clang; vbcc has no such macro, its `__M68K__` means big-endian;
@@ -59,13 +61,11 @@ drop `static`, so function names must be unique over all files (prefixes `menu_`
 machine68k (68000 emulator, `.tools/venv`) for the emulator test below.
 
 ## Tests
-- `port/core/test/compare_trace.sh [--seed N --frames N --script follow|wave|catch|catch-even --keys f:k,...
-  --coconut --demo --stage X --level N]`: C core (Mac build) against the Rust core, one state line per frame
-  (`trace.c` / `crack-core/examples/trace.rs`, Rust `Game::trace()`), including sound events.
-  Result 2026-12-02: identical in all runs, about 280,000 frames: stages A, C, F, O; follow/wave/catch scripts;
-  demo; the bonus test row (`CRACK_TEST_BONUS=all`: bonuses 9, 11, 12, 17 caught, laser); keys (cheat, next and
-  previous level, pause, lose life, sizes, door, enemy, sound, restart, quit); coconut game with bonus count.
-  Covered: 205 enemies, level changes, slide-outs, game over, every phase.
+- Until 2026-12-05 `port/core/test/compare_trace.sh` compared the C core (Mac build, `trace.c`) with the Rust core
+  (`crack-core/examples/trace.rs`) frame by frame, including sound events: identical in all runs, about 280,000
+  frames (stages A, C, F, O; follow/wave/catch scripts; demo; the bonus test row; all keys; coconut game). Then the
+  C core with its renderer against the Rust core picture by picture (about 246,000 frames, identical), and the Rust
+  game logic was removed (the Rust apps run the C core now); the trace tools went with it.
 - `port/core/test/emu_compare.py [--seed --frames --script 0|1|2 --stage --level --demo]`: the same C code compiled
   with vbcc runs in the 68000 emulator and is compared with the Mac build (32 values per frame,
   `test/emu_trace.c`). Result: identical (3000 frames, seed 7). `__divs` checked against Python: 20,013 cases.
@@ -76,6 +76,26 @@ machine68k (68000 emulator, `.tools/venv`) for the emulator test below.
   per routine and the most expensive ticks, `--original` the original player.
 - `port/core/test/test_div128.py`: the player's `DIV128` (v / 128 without a division) against the real division,
   Mac and 68000 (`test/div128_test.c`).
+
+## Software renderer (`port/core/cg_render.c`, 2026-12-05)
+- The plan (René, 2026-12-05: "it's time to move everything to the C core"): 1. the game screen on the C core in the
+  Rust apps, with a renderer in C; 2. the other screens (intros, menu, hall of fame, coconut game) as portable C
+  modules, the Amiga screens on the same logic; 3. the flow and the mixer (Paula model) in C, Rust only a thin front
+  end; 4. the web version on the C core as WebAssembly (clang's wasm32 target, linked with rust-lld); 5. the Rust
+  screens go, the HTML pages stay as the reference. Step 1 done.
+- The Rust core composed its indexed picture at fixed points inside a step (before `exp_k` counts on in the explosion,
+  before `slide_x` moves ...) and coloured it at render time. The C core has an empty `compose(g)` at the same points;
+  with `CG_VIEW` (default except vbcc on the 68000) it copies what is drawn into `g->view` (`CgView`: positions,
+  frames, HUD values, the brick cells and kept flash frames). `cg_render` draws that view (`build_base` = load_level's
+  background with the level number, `build_layer` = bricks + ShadowAll, rebuilt when a cell changed; `compose`: HUD,
+  hole, drops, paddles, bonus, shot, enemy, balls, explosion, life icons, GAME PAUSED) and colours it from the state at
+  render time (frame colours, level colours from z[2..13], the picture's palette, enemy colours 21/22, colour cycling
+  from the cycle counters, the copper events per line with the power tower, fades); while paused it takes the view
+  anew, as Rust did. Output 320x200 0x00RRGGBB. `CgRender` holds three 64,000-byte index buffers.
+- Graphics: `port/assets/game/bin/gfx.bin` (432 KB, `make_game.py`): "CGFX", version, 15 section offsets; frame picture,
+  background pictures, palettes, initial colours, copper events, cycle lists, brick tiles, flash frames, drops, paddles,
+  life icon, explosion, falling bonus, hole frames, font (layout in make_game.py). Enemy sprites from `enemy.bin`.
+- Check: see Tests (C core with renderer = Rust core, every pixel, about 246,000 frames).
 
 ## Amiga screens and flow (`port/amiga/game/main.c`, 2026-12-03)
 Intros, menu, game, demo and hall of fame run on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed by
@@ -560,5 +580,6 @@ Technical:
    player as WebAssembly would make it the same everywhere).
    Options for the peak ticks if needed: `do_patterns` itself, instrument numbers (a jump table; needs a song
    format change, not wanted for now).
-3. Switching the desktop / iOS apps (and maybe the web version as WebAssembly) to the C core, with a software
+3. Done for the game screen (2026-12-05, see "Software renderer"); next: the other screens in portable C (step 2),
+   the flow and the mixer (step 3), the web version as WebAssembly (step 4). Before: switching the desktop / iOS apps (and maybe the web version as WebAssembly) to the C core, with a software
    renderer for the display model; the pixel comparison against the Rust core decides.

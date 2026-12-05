@@ -1,4 +1,7 @@
-# Rust core vs HTML port: pixel comparison
+# Rust apps vs HTML port: pixel comparison
+
+The game screen of the Rust apps is the C core since 2026-12-05 (`port/core/cg_game.c` + `cg_render.c`, wrapped by
+`crack-core/src/game.rs`): `compare_game.py` compares it with the HTML page.
 
 The scripts read the HTML version from `build/web`: run `make web-build` first.
 

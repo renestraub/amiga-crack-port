@@ -91,6 +91,8 @@ pub struct Assets {
     pub sounds: Sounds,
     pub enemy: EnemyData,
     pub bahn: &'static [u8], // Datas/Bahn: flight path points (x,y bytes)
+    pub enemy_bin: &'static [u8], // the enemy data for the C core (game/bin/enemy.bin)
+    pub gfx: &'static [u8],       // the graphics for the C renderer (game/bin/gfx.bin)
 }
 
 /// One enemy type (sp1, sp2, sp8, sp3, sp6 of game.s): header words and the animation frames (`height` rows of sprite words A,B).
@@ -383,6 +385,8 @@ impl Assets {
             back_pics,
             enemy: serde_json::from_slice(asset!("game/data/enemy.json")).expect("enemy"),
             bahn: asset!("game/bin/Bahn.raw"),
+            enemy_bin: asset!("game/bin/enemy.bin"),
+            gfx: asset!("game/bin/gfx.bin"),
             sounds: Sounds {
                 brick: wav(asset!("game/sound/BallStein.wav")),
                 wall: wav(asset!("game/sound/BallHolz.wav")),

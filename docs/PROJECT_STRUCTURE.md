@@ -172,17 +172,27 @@ packages and ffmpeg.
 | Path | Content |
 |---|---|
 | `port/rust/crack-core/src/` | the whole game, without platform code |
-| - `game.rs` | main game: ball, bricks, paddle, bonuses, levels, drawing |
+| - `game.rs` | main game: the C core (`port/core/cg_game.c`, `cg_render.c`) behind a Rust interface |
 | - `intro1.rs`, `intro2.rs`, `menu.rs`, `hiscore.rs`, `coconut.rs` | the other screens |
 | - `flow.rs` | order of the screens, input routing |
 | - `mixer.rs` | sound mixer |
 | - `music.rs` | the music: the C player (`port/core/cg_music.c`) on a Paula model |
-| `port/rust/crack-core/build.rs`, `csrc/cm_glue.c` | compiles the C music player into the core (`cc` crate) |
+| `port/rust/crack-core/build.rs`, `csrc/glue.c` | compiles the C core (game, renderer, music) into the crate (`cc` crate) |
 | - `assets.rs` | embeds the files from `port/assets` |
 | - `topaz.rs` | Amiga system font for the intros |
 | `port/rust/crack-app/src/` | desktop program: window, sound output, keyboard and mouse |
 | `port/rust/crack-ffi/` | C interface for Swift (`src/lib.rs`, `include/crack.h`) |
 | `port/rust/*/tests/`, `port/rust/tools/` | tests; pixel comparison Rust against HTML |
+
+### C core (`port/core`) and the new Amiga version (`port/amiga`)
+| Path | Content |
+|---|---|
+| `port/core/cg_game.c/.h` | the game screen logic (all platforms) |
+| `port/core/cg_render.c/.h` | software renderer of the game screen (desktop, iOS, later web) |
+| `port/core/cg_music.c/.h` | the music player (all platforms) |
+| `port/core/test/` | comparisons: 68000 vs Mac build, music against the original, benchmarks |
+| `port/amiga/` | the Amiga program (see `docs/C_CORE.md`); `music_irq.s` = the music's level 4 handler |
+| `port/assets/game/bin/gfx.bin` | the game screen's graphics for `cg_render.c` (`make_game.py`) |
 
 ### iOS
 | Path | Content |
@@ -207,10 +217,10 @@ packages and ffmpeg.
 | `intro1.S` | `intro1/index.html` | `intro1.rs` |
 | `intro2.S` | `intro2/index.html` | `intro2.rs` |
 | `game.s`: menu | `menu/index.html` | `menu.rs` |
-| `game.s`: game | `game/game_demo.html` | `game.rs` |
+| `game.s`: game | `game/game_demo.html` | `port/core/cg_game.c` (Rust `game.rs` wraps it) |
 | `game.s`: hall of fame | `hiscore/index.html` | `hiscore.rs` |
 | `game.s`: coconut game (`CCNut`, `CCNInt`) | `coconut/index.html` | `coconut.rs` |
-| `game.s`: enemies (`DoLoch`) | `game/game_demo.html` | `game.rs` |
+| `game.s`: enemies (`DoLoch`) | `game/game_demo.html` | `port/core/cg_game.c` |
 | `constr.s` (level editor) | not ported | not ported |
 
 The HTML version was made first from the assembly source and is the reference; the Rust code follows it function by function.
@@ -218,7 +228,7 @@ The HTML version was made first from the assembly source and is the reference; t
 ## Where do I change ...?
 | I want to change | File | Then |
 |---|---|---|
-| game behaviour | `port/web/game/game_demo.html` **and** `port/rust/crack-core/src/game.rs` | `make web-build`, compare (`port/rust/tools/README.md`) |
+| game behaviour | `port/web/game/game_demo.html` **and** `port/core/cg_game.c` (Amiga and Rust apps) | `make web-build`, compare (`port/rust/tools/README.md`), Amiga: `port/scripts/amiga.sh` |
 | touch control, iOS layout | `port/ios/Crack/*.swift` | `make ios-device` |
 | desktop window, keys | `port/rust/crack-app/src/main.rs` | `make desktop` |
 | an image, sound or table | its generator or converter in `port/tools/` | `make web-build`, then rebuild Rust |

@@ -39,7 +39,13 @@ static const cg_u8 *etype(const CgGame *g, cg_s32 t) { return g->a->enemy + 2 + 
 static cg_s32 epath(const CgGame *g, cg_s32 k) { return rdu16(g->a->enemy + 2 + 2 * k); }
 static cg_s32 ekind(const CgGame *g, cg_s32 k, cg_s32 i) { return g->a->enemy[2 + 32 + 8 * k + i]; }
 
-#define compose(g)   /* drawing is the platform's job (Rust: compose() after state changes) */
+/* drawing is the platform's job; at the points where the Rust core composed its picture, the snapshot for the
+ * software renderer (CgView, cg_render.c) */
+#if CG_VIEW
+#define compose(g) cg_view((g), &(g)->view)
+#else
+#define compose(g)
+#endif
 static void die(CgGame *g);
 static void start_slide(CgGame *g, cg_s32 d);
 static void set_raw(CgGame *g, cg_s32 v);
@@ -855,6 +861,23 @@ int cg_result(const CgGame *g, cg_s32 *score, int *finished, cg_s32 *hi_level)
     if (g->cheat) return CG_END_QUIT;
     return CG_END_OVER;
 }
+#if CG_VIEW
+void cg_view(const CgGame *g, CgView *v)
+{
+    int i;
+    v->phase = g->phase; v->lv_slide = g->lv_slide; v->slide_x = g->slide_x; v->pad_x = g->pad_x; v->size = g->size;
+    v->twoschl = g->twoschl; v->fall = g->fall; v->fh = g->fh; v->fv = g->fv; v->fcnt = g->fcnt;
+    v->shot_v = g->shot_v; v->shot_h = g->shot_h;
+    v->en_on = g->en_on; v->en_v = g->en.v; v->en_h = g->en.h; v->en_t = g->en.t;
+    v->en_data_on = g->en_data_on; v->en_data_t = g->en_data_t; v->en_data_f = g->en_data_f;
+    v->bx = g->bx; v->by = g->by; v->twoball = g->twoball; v->b2x = g->b2x; v->b2y = g->b2y;
+    v->exp_k = g->exp_k; v->exp_x = g->exp_x; v->lives = g->lives; v->game_paused = g->game_paused;
+    v->cur_d0 = g->cur_d0; v->hole_frame = g->hole_frame;
+    v->points = g->points; v->score = g->score; v->hi_score = g->hi_score; v->place = g->place;
+    v->level_no = g->level_no; v->pic_no = g->pic_no;
+    for (i = 0; i < 176; i++) { v->z[i] = g->z[14 + i]; v->fkeep[i] = g->fkeep[i]; }
+}
+#endif
 cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max)
 {
     cg_s32 n = mini(g->nsnd, max), i;

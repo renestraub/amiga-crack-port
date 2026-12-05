@@ -137,4 +137,32 @@ for n in ['BallStein','BallHolz','BallStock','StockZerfall','Harve','Schuss','Sc
     P.bin('sound.'+n,open(f'{root}/converted/sound/effects/{n}.wav','rb').read(),f'{n}.wav','sound')
 P.json('frame_data',None,'frame_data.json',raw=open(f'{s}/frame_data.json').read())
 P.png('frame_index',open(f'{s}/frame_index.png','rb').read(),'frame_index.png')
+# --- the game screen's graphics for the C renderer (port/core/cg_render.c), one file: "CGFX", version, section count
+# (16-bit), then the 32-bit offsets of the sections; words big-endian, pixels as colour indices (one byte each):
+#  0 frame picture 320x200 | 1 background pictures 8 x 208x194 | 2 their palettes 8 x 32 words | 3 initial colours
+#  32 words | 4 copper events: count, then line (word), register, tag (0, 1 = c1, 2 = c2), tag index, 0, value (word)
+#  | 5 colour cycling: n1, end1, n2, end2, list1, list2 (words) | 6 brick tiles 10 x 16x8 | 7 flash frames 7 + 7 x 16x8
+#  | 8 drops: mask right 15, left 14 words, textures right, left 5 planes x 47 words | 9 paddles: colours, masks,
+#  shadows 6 sizes x 48x8 each | 10 life icon: colours, mask 16x8 | 11 explosion 18 x (colours, mask 48x16) | 12 falling
+#  bonus 11 frames x 13 rows x 2 words | 13 enemy hole 11 x 48x7 | 14 font (10 bytes per character from ' ')
+fd=json.load(open(f'{s}/frame_data.json'))
+fi=np.array(Image.open(f'{s}/frame_index.png').convert('L'),np.uint8); assert fi.shape==(200,320)
+w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
+TAGS={None:(0,0)}
+evb=struct.pack('>H',len(fd['events']))
+for e in fd['events']:
+    t,ti=(0,0) if e['tag'] is None else ({'c1':1,'c2':2}[e['tag'][0]],e['tag'][1])
+    evb+=struct.pack('>HBBBBH',e['line'],e['reg'],t,ti,0,e['val']&0xffff)
+secs=[fi.tobytes(), np.vstack(rows).astype(np.uint8).tobytes(), w16(v for p_ in pals for v in p_), w16(fd['init'][:32]), evb,
+      struct.pack('>4H',len(fd['list1']),fd['end1'],len(fd['list2']),fd['end2'])+w16(fd['list1'])+w16(fd['list2']),
+      bytes(v for t in fd['tiles'] for v in t), bytes(v for k in 'ab' for fr in [flash_frame(d) for d in (range(2,9) if k=='a' else range(150,157))] for v in fr),
+      w16(drop['mR'])+w16(drop['mL'])+w16(v for p_ in drop['tR'] for v in p_)+w16(v for p_ in drop['tL'] for v in p_),
+      bytes(v for k in ('col','mask','shadow') for sz in pad[k] for v in sz), bytes(icon['col']+icon['mask']),
+      bytes(v for e in expl for v in e['col']+e['mask']), w16(v for fr in bframes for r in fr for v in r),
+      bytes(v for fr in hole for v in fr), open(f'{root}/converted/data/font.bin','rb').read()]
+assert len(secs[1])==8*194*208 and len(secs[6])==1280 and len(secs[13])==11*336
+gfx=bytearray(b'CGFX'+struct.pack('>HH',1,len(secs))); o=len(gfx)+4*len(secs); offs=[]
+for d in secs: offs.append(o); o+=len(d)
+gfx+=b''.join(struct.pack('>I',v) for v in offs)+b''.join(secs)
+P._w('bin','gfx.bin',bytes(gfx))   # not in the manifest: the HTML page draws itself
 print(P.write())

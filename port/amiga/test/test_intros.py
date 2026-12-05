@@ -24,7 +24,7 @@ def run(cmd):
 def build():
     os.makedirs(W, exist_ok=True)
     objs = []
-    for src in ['port/amiga/start.s', 'port/amiga/runtime.s']:
+    for src in ['port/amiga/start.s', 'port/amiga/runtime.s', 'port/amiga/music_irq.s']:
         o = f'{W}/{os.path.basename(src)[:-2]}.o'
         run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
         objs.append(o)
