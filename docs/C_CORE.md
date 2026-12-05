@@ -503,12 +503,19 @@ Technical:
 - [x] T1 Disk access after the take-over: the OS gets the machine back for each transfer (`hw.c`).
 - [x] T2 Memory: one data block per screen, loaded when the screen starts. All blocks LZ-packed on disk
       (2026-12-04); the game's pictures and stages are separate packed files, read when needed.
-- [ ] T3 Inspect the memory use (2026-12-04: about 29 KB of $11000..$7C000 free in the game, about 18 KB in intro 2;
+- [x] T3 Inspect the memory use (2026-12-04: about 29 KB of $11000..$7C000 free in the game, about 18 KB in intro 2;
       largest free piece under 10 KB). Done: the game's pictures as separate files (the game has about 150 KB free,
       139 KB of it at $496B4..$6C400), the intro 2 Herby frames trimmed (86 KB -> 49.5 KB; intro 2 has about 39 KB
       free, mostly $59550..$5E800), the music player relocated to $24000 and the code limit raised to $24000 (code +
-      data end at $1F4FC: 19 KB free). Open: what uses $11000..$12000 (bootblock, stack?); if code space gets short
-      again: tables into the data blocks, code loaded per screen, 16-bit variables.
+      data end at $1F4FC: 19 KB free). $11000..$12000 (checked 2026-12-05): unused, 4 KB.
+      The bootblock reserves $11000..$7C000 like the original, whose bootblock loaded intro 1 to $11000 (intro 2
+      and the game to $12000); our program starts at $12000, the intro 1 block lies at $2A000. The stack is the
+      one the OS gave the boot code (start.s sets none); the AllocAbs of the range only succeeds when no part is
+      allocated, so it lies outside (the $11F00 of the emulator tests is their own). $100..$126 are used by the
+      emulator test builds only (HITEST, CCNTEST, PROFILE), $7C000 by the hall of fame test only. If code space
+      gets short again: start the program at $11000 (+4 KB: LOADADR, link.ld, the cut in amiga.sh, the test
+      harnesses), tables into the data blocks, code loaded per screen, 16-bit variables. Since the C music player
+      (2026-12-05) code + data end at $2099C: 13.9 KB free below $24000.
 
 ## Size and speed of the core (68000, vbcc -O=1)
 - Code of the core about 10.5 KB, state 2.3 KB.
@@ -530,7 +537,7 @@ Technical:
 - The 16-bit state (see Layout) and the changed-cell list came later; both comparisons still identical (2026-12-02).
 
 ## Next (to decide)
-1. The rest of the Amiga version: memory (T3), the reload after the coconut game.
+1. The rest of the Amiga version: the reload after the coconut game (T3 memory done 2026-12-05).
    Reload after the coconut game (René on vAmiga, 2026-12-04): 10 s with the pictures in the game block; 8 s with
    the pictures as separate files (level change 1-2 s); 6 s with the motor on between the reads (`disk_keep`). Estimates per step: game block 84 KB packed about 3 s (at most about 27 KB/s from the disk),
    stage about 0.5 s, picture about 1 s, motor spin-up about 0.5-1 s per read (now once), unpacking about 0.5 s.
