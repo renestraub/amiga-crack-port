@@ -296,6 +296,28 @@ René (intros 2026-12-04).
 - Code size: twice the original's, mostly `cm_init` (736 B: the original has these values as data), the
   instrument `switch` (488 B), the unrolled modulators (+670 B) and stack arguments in the instruments.
 - Not yet used by the Amiga program (it plays `player.s`) nor by the Rust / iOS mixer.
+- Interrupts (2026-12-05): the Amiga program takes the machine over with all interrupts off and calls the tick
+  from its main loop once per frame (`wait_line`, then the tick); song start, cleanup and the volume fade (master
+  volume, intro 2 and hall of fame) run in the same loop, so nothing interrupts a tick half-way. The original's VBL
+  server in the music file belongs to its stand-alone demo and is not used. The only interrupt is the audio
+  interrupt (level 4, the player enables it: INTENA $C780). It writes no player state: `cm_audio_irq` (original
+  `audio_int_work`) reads `irq_src`, `loop`, `looplen` and writes Paula registers only. Single fields are safe
+  (the 68000 takes interrupts between instructions; vbcc writes `loop` with one `move.l`). The player has no
+  mutable `static` data (reentrant, all state in `CmPlayer`).
+  - Inherited race, kept (faithful, the same write order as the original): an instrument writes `sample`, `loop`,
+    `len`, `looplen` one after the other; with a tied note (DMA still running) Paula takes the new values only at
+    the end of the current loop, which can fall into a later tick's `do_patterns`, so the interrupt can give Paula
+    a new loop with the old loop length for one pass. In `do_paula`, between the INTREQ clear and the LC write, the
+    end of a running loop delivers the loop part too early and the interrupt turns itself off (the new sample then
+    repeats whole). At most a rare wrong loop or click; closing it (the channel's audio interrupt off around the
+    instrument change) would change the Paula write sequence.
+  - For the C player on the Amiga: a level 4 stub in assembler (saves d0/d1/a0/a1, the channel from INTREQR, calls
+    `cm_audio_irq` with a global `CmPlayer *`, `rte`), the vector at $70 set before `cm_song` (it enables the
+    interrupts). If the tick ever moves into the VBL interrupt: `cm_song` / `cm_cleanup` from the main loop need
+    VERTB off around them or a request flag; the master volume (one `move.w`) stays safe; a main loop waiting for
+    something the interrupt changes needs `volatile` (vbcc folds such loops).
+  - Desktop / iOS (callback): the mixer calls `cm_tick` and `cm_audio_irq` on its audio thread one after the other
+    (no race); song changes from the UI thread go through the mixer (lock or message), not straight into `CmPlayer`.
 
 ### Coconut game (`coconut.c`, logic of `coconut.rs`, 2026-12-04)
 - Display as copperlCCN: 320 x 256, 5 planes of 10880 bytes (256 rows + 16 rows for bobs below the bottom),
