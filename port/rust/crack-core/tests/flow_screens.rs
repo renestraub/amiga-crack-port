@@ -56,7 +56,8 @@ fn intros_to_menu_with_music() {
     assert!(music.contains(&Music::Play { song: 0, at: 0.0 }), "{music:?}");
     click(&mut f, PointerButton::Left); // fade-out
     run_until(&mut f, ScreenKind::Menu, 200);
-    assert_eq!(f.take_music().last(), Some(&Music::Stop));
+    let music = f.take_music();
+    assert!(music.ends_with(&[Music::Stop, Music::Play { song: 1, at: 0.0 }]), "intro 2 stops, the menu plays song B: {music:?}");
     let fr = f.frame();
     assert_eq!((fr.w, fr.h, fr.xdiv), (320, 256, 1));
     assert!(f.cursor_visible());
@@ -65,13 +66,21 @@ fn intros_to_menu_with_music() {
 #[test]
 fn menu_h_hall_of_fame_and_back() {
     let mut f = Flow::new(Options::default(), Start::Menu, None);
+    assert_eq!(f.take_music(), [Music::Play { song: 1, at: 0.0 }]); // the menu's music
     key(&mut f, FlowKey::Char('h'));
     run_until(&mut f, ScreenKind::Hiscore, 200); // wipe 64 + loading 40
+    assert_eq!(f.take_music(), [Music::Stop, Music::Play { song: 1, at: 0.0 }]); // menu off at once, hall of fame on
     assert!(!f.cursor_visible());
     key(&mut f, FlowKey::Char('h')); // inside the hall of fame: hidden credits, stays
     steps(&mut f, 5);
     assert_eq!(f.screen(), ScreenKind::Hiscore);
     key(&mut f, FlowKey::Escape);
+    run_until(&mut f, ScreenKind::Loading, 100); // FadeSound first: the hall of fame stays 64 frames
+    let music = f.take_music();
+    let vols: Vec<f32> = music.iter().filter_map(|m| if let Music::Volume(v) = m { Some(*v) } else { None }).collect();
+    assert_eq!(vols.len(), 64);
+    assert_eq!((vols[0], vols[63]), (126.0 / 128.0, 0.0)); // $7E down to 0 in steps of 2
+    assert_eq!(music.last(), Some(&Music::Stop));
     run_until(&mut f, ScreenKind::Menu, 100);
     key(&mut f, FlowKey::Escape); // Esc in the menu ends the program
     assert!(f.quit_requested());

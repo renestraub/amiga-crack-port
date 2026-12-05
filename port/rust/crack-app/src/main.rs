@@ -264,7 +264,7 @@ fn main() {
         }
     }
     let flow = Flow::new(opt, start, load_hiscore());
-    let audio = audio::Audio::new(flow.assets(), flow.music_tracks(), mute);
+    let audio = audio::Audio::new(flow.assets(), mute);
     let mut app = App { flow, audio, window: None, context: None, surface: None, next: Instant::now(), cursor_shown: None };
     let el = EventLoop::new().expect("event loop");
     el.run_app(&mut app).expect("run");

@@ -303,7 +303,9 @@ René (intros 2026-12-04).
   goes on from screen to screen as the original's did in its file. `compare_music.py --c-music
   build/work/amiga/music.bin --c-base 0x24000`: identical to the original. Code + data now end at $2099C (+5.3 KB),
   the player state is 572 bytes of BSS. Later, if wanted: a music file without the code (needs a converter for the
-  file offsets `cg_music.c` uses). Not yet in the Rust / iOS mixer.
+  file offsets `cg_music.c` uses).
+- In the Rust / iOS mixer since 2026-12-05 (callback output, a Paula model, the menu and hall of fame music too):
+  see RUST_PORT.md, Music.
 - Interrupts (2026-12-05): the Amiga program takes the machine over with all interrupts off and calls the tick
   from its main loop once per frame (`wait_line`, then the tick); song start, cleanup and the volume fade (master
   volume, intro 2 and hall of fame) run in the same loop, so nothing interrupts a tick half-way. The original's VBL
@@ -554,7 +556,8 @@ Technical:
      (54 KB): the background loaded straight into a page and copied into the other.
    - Disk layout: the game block, stage files and pictures next to each other (fewer seeks; small gain).
    - An own MFM track loader instead of trackdisk.device (full tracks, no OS hand-over): the fastest, much work.
-2. The C music player in the desktop / iOS mixer through the callback (on the Amiga since 2026-12-05).
+2. The C music player: on the Amiga and in the desktop / iOS mixer since 2026-12-05; HTML still plays MP3s (the
+   player as WebAssembly would make it the same everywhere).
    Options for the peak ticks if needed: `do_patterns` itself, instrument numbers (a jump table; needs a song
    format change, not wanted for now).
 3. Switching the desktop / iOS apps (and maybe the web version as WebAssembly) to the C core, with a software

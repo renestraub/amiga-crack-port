@@ -220,14 +220,18 @@ pub struct Intro2Tables {
     pub mov: std::collections::HashMap<String, Vec<i32>>,
 }
 
-/// Intro 2 (Herby carves the logo): `port/assets/intro2`. The music stays MP3 (decoded by the front end).
+/// The original music file (player + songs, pointers for $20000) for the C music player (`music.rs`):
+/// `port/assets/intro2/sound/music.bin`.
+pub fn music_file() -> &'static [u8] {
+    asset!("intro2/sound/music.bin")
+}
+
+/// Intro 2 (Herby carves the logo): `port/assets/intro2`. The music: see `music_file` (the MP3s are for HTML).
 pub struct Intro2Assets {
     pub tables: Intro2Tables,
     pub bg: IdxImg,    // 320x230
     pub stone: IdxImg, // 144x36
     pub bobs: IdxImg,  // 25 frames of 64x72 side by side
-    pub music_a: &'static [u8],
-    pub music_b: &'static [u8],
 }
 
 impl Intro2Assets {
@@ -237,8 +241,6 @@ impl Intro2Assets {
             bg: idx_png(asset!("intro2/img/background.png")),
             stone: idx_png(asset!("intro2/img/stone.png")),
             bobs: idx_png(asset!("intro2/img/herby_sheet.png")),
-            music_a: asset!("intro2/sound/music_songA.mp3"),
-            music_b: asset!("intro2/sound/music_songB.mp3"),
         }
     }
 }

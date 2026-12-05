@@ -11,7 +11,7 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use crack_core::flow::{Flow, FlowKey, PointerButton, ScreenKind, Start};
-use crack_core::mixer::{decode_mp3, Mixer};
+use crack_core::mixer::Mixer;
 use crack_core::Options;
 use std::ffi::{c_char, CStr, CString};
 use std::sync::{Arc, Mutex};
@@ -325,23 +325,13 @@ pub extern "C" fn crack_string_free(s: *mut c_char) {
     }
 }
 
-/// Sound for this flow: a mixer at the output's sample rate. The intro 2 songs are decoded in a background thread
-/// (they play once ready). Call once, before starting the audio output; free with `crack_audio_free`.
+/// Sound for this flow: a mixer at the output's sample rate (effects and the music: the C music player of the Amiga
+/// version, ticked in the audio thread). Call once, before starting the audio output; free with `crack_audio_free`.
 #[no_mangle]
 pub extern "C" fn crack_audio_new(f: *mut CrackFlow, sample_rate: f64) -> *mut CrackAudio {
     let Some(h) = handle(f) else { return std::ptr::null_mut() };
     let mixer = Arc::new(Mutex::new(Mixer::new(h.flow.assets(), sample_rate.max(1.0))));
     h.audio = Some(mixer.clone());
-    let (m, songs) = (mixer.clone(), h.flow.music_tracks());
-    std::thread::spawn(move || {
-        for (i, bytes) in songs.into_iter().enumerate() {
-            if let Some(s) = decode_mp3(bytes) {
-                if let Ok(mut mx) = m.lock() {
-                    mx.set_song(i, s);
-                }
-            }
-        }
-    });
     Box::into_raw(Box::new(CrackAudio { mixer }))
 }
 

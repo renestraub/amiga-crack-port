@@ -13,4 +13,4 @@ cpal = { version = "0.15", optional = true }
 
 [features]
 default = ["audio"]
-audio = ["dep:cpal", "crack-core/mp3"]
+audio = ["dep:cpal"]

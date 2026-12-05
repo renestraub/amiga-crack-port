@@ -139,6 +139,7 @@ pub struct Flow {
     cursor: Option<(f64, f64)>, // last pointer position in viewport coordinates
     sounds: Vec<SoundEvent>,
     music: Vec<Music>,
+    hi_fade: Option<i32>, // the hall of fame has ended: FadeSound, the master volume ($80 = full) going down
     saved: Option<Vec<(String, i64)>>,
     quit: bool,
     drag_ok: bool, // the current touch drag scrolls the hall of fame (started on the list)
@@ -171,6 +172,7 @@ impl Flow {
             cursor: None,
             sounds: Vec::new(),
             music: Vec::new(),
+            hi_fade: None,
             saved: None,
             quit: false,
             drag_ok: false,
@@ -191,10 +193,6 @@ impl Flow {
     /// The game data (sound samples for the audio front end).
     pub fn assets(&self) -> &Arc<Assets> {
         &self.assets
-    }
-    /// The two intro 2 songs (MP3).
-    pub fn music_tracks(&self) -> [&'static [u8]; 2] {
-        [self.intro2_assets.music_a, self.intro2_assets.music_b]
     }
     pub fn take_sounds(&mut self) -> Vec<SoundEvent> {
         std::mem::take(&mut self.sounds)
@@ -325,7 +323,12 @@ impl Flow {
     fn next_screen(&mut self, n: Next) {
         let s = match n {
             Next::Intro2 => Screen::Intro2(Intro2::new(self.intro2_assets.clone())),
-            Next::Menu => Screen::Menu(Menu::new(self.menu_assets.clone(), self.menu_opt)),
+            Next::Menu => {
+                // the menu plays song B (the shipped disk, and the Amiga C version; the 1995 source has it
+                // commented out), from its start each time the menu appears
+                self.music.push(Music::Play { song: 1, at: 0.0 });
+                Screen::Menu(Menu::new(self.menu_assets.clone(), self.menu_opt))
+            }
             Next::Game | Next::Demo => {
                 let mut o = self.opt.clone();
                 o.stage = self.menu_opt.stage;
@@ -345,7 +348,10 @@ impl Flow {
                 let seed = self.opt.seed.wrapping_add(self.ccn_count.wrapping_mul(0x9E37_79B9));
                 Screen::Coconut(Coconut::new(self.ccn_assets.clone(), &self.assets.font, seed))
             }
-            Next::Hiscore(mode) => Screen::Hiscore(Hiscore::new(self.hi_assets.clone(), self.stored.clone(), mode, self.opt.seed)),
+            Next::Hiscore(mode) => {
+                self.music.push(Music::Play { song: 1, at: 0.0 }); // the hall of fame plays song B too
+                Screen::Hiscore(Hiscore::new(self.hi_assets.clone(), self.stored.clone(), mode, self.opt.seed))
+            }
         };
         self.set_screen(s);
     }
@@ -372,6 +378,7 @@ impl Flow {
             Screen::Menu(m) => {
                 m.step();
                 if let Some(r) = m.result() {
+                    self.music.push(Music::Stop); // the menu ends: its music stops at once (no fade)
                     self.menu_opt.stage = r.stage;
                     self.menu_opt.joystick = r.joystick;
                     self.menu_opt.coconut = r.coconut;
@@ -414,16 +421,29 @@ impl Flow {
                 }
             }
             Screen::Hiscore(h) => {
-                h.step();
-                if let Some(list) = h.take_saved() {
-                    self.stored = Some(list.clone());
-                    self.saved = Some(list);
-                }
-                if h.cheat() {
-                    self.opt.cheat = true; // name AMIGA 88 -> Cheat=1
-                }
-                if h.result().is_some() {
-                    next = load(Next::Menu);
+                if let Some(v) = self.hi_fade {
+                    // FadeSound (Amiga hiscore.c): the picture stays, the volume - 2 per frame from $7E; below 0 the
+                    // music stops, then the menu loads
+                    if v >= 0 {
+                        self.music.push(Music::Volume(v as f32 / 128.0));
+                        self.hi_fade = Some(v - 2);
+                    } else {
+                        self.music.push(Music::Stop);
+                        self.hi_fade = None;
+                        next = load(Next::Menu);
+                    }
+                } else {
+                    h.step();
+                    if let Some(list) = h.take_saved() {
+                        self.stored = Some(list.clone());
+                        self.saved = Some(list);
+                    }
+                    if h.cheat() {
+                        self.opt.cheat = true; // name AMIGA 88 -> Cheat=1
+                    }
+                    if h.result().is_some() {
+                        self.hi_fade = Some(0x80 - 2);
+                    }
                 }
             }
             Screen::Coconut(c) => {

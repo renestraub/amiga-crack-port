@@ -1,5 +1,5 @@
-//! Audio output with cpal: the platform-free mixer of the core (`crack_core::mixer`: Paula-like effects + intro 2
-//! music) pulled by the output stream. The two MP3s are decoded in a background thread at start. Silent if no device.
+//! Audio output with cpal: the platform-free mixer of the core (`crack_core::mixer`: Paula-like effects + the music,
+//! the C player of the Amiga version) pulled by the output stream. Silent if no device.
 use crack_core::assets::Assets;
 use crack_core::intro2::Music;
 use crack_core::SoundEvent;
@@ -7,7 +7,7 @@ use crack_core::SoundEvent;
 #[cfg(feature = "audio")]
 mod imp {
     use super::*;
-    use crack_core::mixer::{decode_mp3, Mixer};
+    use crack_core::mixer::Mixer;
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use std::sync::{Arc, Mutex};
 
@@ -37,7 +37,7 @@ mod imp {
     }
 
     impl Audio {
-        pub fn new(a: &Assets, songs: [&'static [u8]; 2], mute: bool) -> Audio {
+        pub fn new(a: &Assets, mute: bool) -> Audio {
             let mut stream = None;
             let mut out_rate = 44100.0;
             let device = if mute { None } else { cpal::default_host().default_output_device() };
@@ -63,17 +63,6 @@ mod imp {
                     Err(e) => eprintln!("audio disabled: {e}"),
                 }
             }
-            if stream.is_some() {
-                let m = mixer.clone();
-                std::thread::spawn(move || {
-                    for (i, bytes) in songs.into_iter().enumerate() {
-                        match decode_mp3(bytes) {
-                            Some(s) => m.lock().unwrap().set_song(i, s),
-                            None => eprintln!("music {i}: MP3 decoding failed"),
-                        }
-                    }
-                });
-            }
             Audio { mixer, _stream: stream }
         }
 
@@ -95,7 +84,7 @@ mod imp {
     use super::*;
     pub struct Audio;
     impl Audio {
-        pub fn new(_a: &Assets, _songs: [&'static [u8]; 2], _mute: bool) -> Audio {
+        pub fn new(_a: &Assets, _mute: bool) -> Audio {
             Audio
         }
         pub fn play(&self, _ev: &SoundEvent) {}
@@ -104,18 +93,3 @@ mod imp {
 }
 
 pub use imp::Audio;
-
-#[cfg(all(test, feature = "audio"))]
-mod tests {
-    #[test]
-    fn intro_music_decodes() {
-        let a = crack_core::assets::Intro2Assets::load();
-        for (bytes, min_s) in [(a.music_a, 10.0), (a.music_b, 150.0)] {
-            let t = std::time::Instant::now();
-            let s = crack_core::mixer::decode_mp3(bytes).expect("decode");
-            let secs = s.data.len() as f64 / s.ch as f64 / s.rate;
-            println!("{} Hz, {} ch, {:.1} s, decoded in {:?}", s.rate, s.ch, secs, t.elapsed());
-            assert!(secs > min_s && s.data.iter().any(|&v| v != 0));
-        }
-    }
-}

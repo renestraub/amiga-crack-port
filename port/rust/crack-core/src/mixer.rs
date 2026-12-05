@@ -1,18 +1,13 @@
 //! Sound output, platform-free: Paula-like effects (4 channels, 0/3 left, 1/2 right, 8 bit samples, cut after N
-//! frames, a new effect on a channel restarts it) plus the intro 2 music (decoded PCM). The front end owns the audio
-//! device and pulls stereo samples with `render`; the desktop app (cpal) and the iOS app (AVAudioEngine through
-//! crack-ffi) share this code. Moved here from crack-app/src/audio.rs (2026-11-20), same output.
-use crate::assets::{Assets, Wav};
+//! frames, a new effect on a channel restarts it) plus the music (`music.rs`: the C player of the Amiga version on a
+//! Paula model, ticked here at 50 Hz). The front end owns the audio device and pulls stereo samples with `render`;
+//! the desktop app (cpal) and the iOS app (AVAudioEngine through crack-ffi) share this code. Moved here from
+//! crack-app/src/audio.rs (2026-11-20); the music was two MP3s until 2026-12-05.
+use crate::assets::{music_file, Assets, Wav};
 use crate::intro2::Music;
+use crate::music::MusicPlayer;
 use crate::{Snd, SoundEvent};
 use std::sync::Arc;
-
-/// Decoded song: interleaved 16 bit PCM.
-pub struct Song {
-    pub rate: f64,
-    pub ch: usize,
-    pub data: Vec<i16>,
-}
 
 struct Voice {
     chan: usize,
@@ -28,10 +23,7 @@ pub struct Mixer {
     samples: Vec<(Snd, Arc<Vec<f32>>, u32)>,
     out_rate: f64,
     voices: Vec<Voice>,
-    songs: [Option<Arc<Song>>; 2], // set by the front end once decoded
-    cur: Option<usize>,
-    pos: f64, // seconds; stays at its start value until the song is decoded
-    vol: f32,
+    music: MusicPlayer,
 }
 
 fn conv(w: &Wav) -> Arc<Vec<f32>> {
@@ -52,14 +44,7 @@ impl Mixer {
             (Snd::Score, conv(&s.score), s.score.rate),
             (Snd::Plopp, conv(&s.plopp), s.plopp.rate),
         ];
-        Mixer { samples, out_rate, voices: Vec::new(), songs: [None, None], cur: None, pos: 0.0, vol: 1.0 }
-    }
-
-    /// A decoded intro 2 song (0 = A, 1 = B).
-    pub fn set_song(&mut self, i: usize, s: Song) {
-        if i < 2 {
-            self.songs[i] = Some(Arc::new(s));
-        }
+        Mixer { samples, out_rate, voices: Vec::new(), music: MusicPlayer::new(music_file(), out_rate) }
     }
 
     /// Sound effect request of the game (`Flow::take_sounds`).
@@ -87,36 +72,21 @@ impl Mixer {
         self.voices.push(v);
     }
 
-    /// Intro 2 music request (`Flow::take_music`).
+    /// Music request (`Flow::take_music`): the song starts (or changes) at once; `at` is not used (always 0).
     pub fn music(&mut self, m: &Music) {
         match *m {
-            Music::Play { song, at } => {
-                self.cur = Some(song.min(1));
-                self.pos = at;
-                self.vol = 1.0;
-            }
-            Music::Volume(v) => self.vol = v,
-            Music::Stop => {
-                self.cur = None;
-                self.vol = 1.0;
-            }
+            Music::Play { song, .. } => self.music.song(song),
+            Music::Volume(v) => self.music.volume(v),
+            Music::Stop => self.music.stop(),
         }
     }
 
     /// Mix `n` stereo frames; `out(i, left, right)` receives each one (values may exceed -1..1: clamp when storing).
     pub fn render(&mut self, n: usize, mut out: impl FnMut(usize, f32, f32)) {
-        let dt = 1.0 / self.out_rate;
-        let song = self.cur.and_then(|i| self.songs[i].clone());
-        for k in 0..n {
-            let (mut l, mut r) = (0.0f32, 0.0f32);
-            if let Some(sg) = &song {
-                let i = (self.pos * sg.rate) as usize * sg.ch;
-                if i + sg.ch <= sg.data.len() {
-                    l += sg.data[i] as f32 / 32768.0 * self.vol;
-                    r += sg.data[i + sg.ch - 1] as f32 / 32768.0 * self.vol;
-                    self.pos += dt;
-                }
-            }
+        let mut music = vec![(0.0f32, 0.0f32); n];
+        self.music.render(n, |i, l, r| music[i] = (l, r));
+        for (k, &(ml, mr)) in music.iter().enumerate() {
+            let (mut l, mut r) = (ml, mr);
             for v in self.voices.iter_mut() {
                 if v.left == 0 {
                     continue;
@@ -144,43 +114,6 @@ impl Mixer {
         }
         self.voices.retain(|v| v.left > 0);
     }
-}
-
-/// MP3 -> PCM (feature `mp3`, symphonia; the two intro 2 songs: ~160 ms on a Mac, run it off the main thread).
-#[cfg(feature = "mp3")]
-pub fn decode_mp3(bytes: &[u8]) -> Option<Song> {
-    use symphonia::core::{audio::SampleBuffer, codecs::DecoderOptions, errors::Error, formats::FormatOptions, io::MediaSourceStream, meta::MetadataOptions, probe::Hint};
-    let mss = MediaSourceStream::new(Box::new(std::io::Cursor::new(bytes.to_vec())), Default::default());
-    let mut hint = Hint::new();
-    hint.with_extension("mp3");
-    let probed = symphonia::default::get_probe().format(&hint, mss, &FormatOptions::default(), &MetadataOptions::default()).ok()?;
-    let mut format = probed.format;
-    let track = format.default_track()?;
-    let tid = track.id;
-    let rate = track.codec_params.sample_rate? as f64;
-    let mut dec = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default()).ok()?;
-    let (mut data, mut ch) = (Vec::new(), 1);
-    loop {
-        let packet = match format.next_packet() {
-            Ok(p) => p,
-            Err(_) => break, // end of stream
-        };
-        if packet.track_id() != tid {
-            continue;
-        }
-        match dec.decode(&packet) {
-            Ok(buf) => {
-                let spec = *buf.spec();
-                ch = spec.channels.count();
-                let mut sb = SampleBuffer::<i16>::new(buf.capacity() as u64, spec);
-                sb.copy_interleaved_ref(buf);
-                data.extend_from_slice(sb.samples());
-            }
-            Err(Error::DecodeError(_)) => continue,
-            Err(_) => break,
-        }
-    }
-    Some(Song { rate, ch, data })
 }
 
 #[cfg(test)]

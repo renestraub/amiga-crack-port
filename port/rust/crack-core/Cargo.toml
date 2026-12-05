@@ -3,12 +3,12 @@ name = "crack-core"
 version = "0.1.0"
 edition = "2021"
 description = "Crack (Amiga, 1986) - game logic and software renderer, no platform dependencies"
+build = "build.rs"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 png = "0.17"
-symphonia = { version = "0.5.4", default-features = false, features = ["mp3"], optional = true }
 
-[features]
-mp3 = ["dep:symphonia"] # mixer::decode_mp3 (intro 2 music)
+[build-dependencies]
+cc = "1" # the C music player (port/core/cg_music.c), see build.rs

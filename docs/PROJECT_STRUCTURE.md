@@ -142,7 +142,8 @@ of `Crack.adf` are in `converted/disk/Crack`. A second image, `Crack2.adf`, diff
 | Output | Made from | Tool |
 |---|---|---|
 | `converted/sound/effects/*.wav` (9 effects) | `amiga/data/Sound/SoundFX`, cut into samples (8 bit, 19705 Hz, `Harve` 20864 Hz) | no script kept; positions in `docs/game_analysis.md` |
-| `port/assets/intro2/sound/*.mp3` (music) | `converted/disk/Crack/Music.raw` | `make_intro2.py`, only when the music changes (`music.sha256`): `render_music.py` runs the original player in a 68000 emulator (machine68k), ffmpeg encodes. The WAVs in between go to `build/work/audio` |
+| `port/assets/intro2/sound/*.mp3` (music, HTML) | `converted/disk/Crack/Music.raw` | `make_intro2.py`, only when the music changes (`music.sha256`): `render_music.py` runs the original player in a 68000 emulator (machine68k), ffmpeg encodes. The WAVs in between go to `build/work/audio` |
+| `port/assets/intro2/sound/music.bin` (music, Rust / iOS: the C player) | `converted/disk/Crack/Music.raw` (= `amiga/data/Sound/Music`) | `make_intro2.py`, copied unchanged |
 
 `NussFangen.wav` is converted but not used yet.
 
@@ -175,6 +176,8 @@ packages and ffmpeg.
 | - `intro1.rs`, `intro2.rs`, `menu.rs`, `hiscore.rs`, `coconut.rs` | the other screens |
 | - `flow.rs` | order of the screens, input routing |
 | - `mixer.rs` | sound mixer |
+| - `music.rs` | the music: the C player (`port/core/cg_music.c`) on a Paula model |
+| `port/rust/crack-core/build.rs`, `csrc/cm_glue.c` | compiles the C music player into the core (`cc` crate) |
 | - `assets.rs` | embeds the files from `port/assets` |
 | - `topaz.rs` | Amiga system font for the intros |
 | `port/rust/crack-app/src/` | desktop program: window, sound output, keyboard and mouse |
