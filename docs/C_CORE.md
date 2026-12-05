@@ -179,8 +179,9 @@ All apps for today's machines are now a thin front end around the C core; the Ru
 - The tests and tools moved to C in `port/core/test` (see Tests), each checked against the Rust original before it was
   removed; the pixel comparison scripts moved to `port/tools/compare` (they call `ctool.sh headless`), the Amiga
   coconut test and the web test (`test_wasm.py`) use the C tools.
-- The web version's linker: the build looks for `wasm-ld` on the PATH, else in an installed Rust toolchain (still
-  on René's Mac); a pinned wasi-sdk download in `make setup` is open (TODO).
+- The web version's compiler and linker: wasi-sdk 34 (clang + wasm-ld, pinned release, sha256 checked) in `.tools/`,
+  installed by `make setup` (`port/scripts/wasi.sh`, René 2026-12-05); no Rust toolchain needed. Same frames and audio as
+  the Mac build (`test_wasm.py`, starts 0/2/3/4/5, 8000 frames).
 
 ## Desktop app in C with SDL2 (`port/desktop`, 2026-12-05)
 The desktop front end is C now, replacing the Rust `crack-app` (winit, softbuffer, cpal; removed after René's check): `port/desktop/main.c`

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Crack</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #msg { position: fixed; left: 0; right: 0; top: 45%; text-align: center; color: #888; font: 14px sans-serif; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="msg">loading ...</div>
+<script>
+// The web version of Crack: the C core (port/core: the screens, the flow, the mixer with the music player) compiled to
+// WebAssembly (port/web/app/crack.c, built by port/tools/web/build_web.py), this page only shows the picture, passes the
+// input and plays the sound. The same code as the desktop and iOS apps (checked: port/web/app/test_wasm.py).
+// URL: ?start=intro1|intro2|menu|game|demo|hiscore|coconut, ?seed=N, ?stage=A..O, ?level=1..32, ?cheat=1
+'use strict';
+const FILES = [...'ABCDEFGHIJKLMNO'].map(c => `game/stages/Stage_${c}.raw`).concat([
+  'game/bin/Bahn.raw', 'game/bin/enemy.bin', 'game/bin/gfx.bin', 'intro1/bin/intro1.bin', 'intro2/bin/intro2.bin',
+  'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin', 'coconut/bin/coconut.bin'],
+  ['BallStein', 'BallHolz', 'BallStock', 'StockZerfall', 'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp'].map(n => `game/sound/${n}.wav`),
+  ['intro2/sound/music.bin']);
+const STARTS = ['intro1', 'intro2', 'menu', 'game', 'demo', 'hiscore', 'coconut'];
+const KEYS = {Escape: 0, Enter: 1, ' ': 2, Backspace: 3, Delete: 3, ArrowUp: 4, ArrowDown: 5, ArrowLeft: 6, ArrowRight: 7,
+              PageUp: 8, PageDown: 9, Home: 10, End: 11};
+const STORE = 'crack.c.hiscore.v1';   // the hall of fame list: 100 x (8 name characters, score / 10), base64
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d'), msg = document.getElementById('msg');
+const pic = document.createElement('canvas'), pctx = pic.getContext('2d');
+let w, mem, audio = null;
+
+const u8 = () => new Uint8Array(w.memory.buffer);
+
+async function main() {
+  const q = new URLSearchParams(location.search);
+  const mod = await WebAssembly.instantiateStreaming(fetch('crack.wasm'), {});
+  w = mod.instance.exports;
+  const files = await Promise.all(FILES.map(f => fetch(`../assets/${f}`).then(r => {
+    if (!r.ok) throw new Error(`${f}: ${r.status}`);
+    return r.arrayBuffer();
+  })));
+  files.forEach((buf, i) => {
+    const p = w.wa_alloc(buf.byteLength);
+    u8().set(new Uint8Array(buf), p);
+    w.wa_file(i, p, buf.byteLength);
+  });
+  let stored = 0;
+  try {
+    const s = localStorage.getItem(STORE);
+    if (s) {
+      const b = Uint8Array.from(atob(s), c => c.charCodeAt(0));
+      if (b.length === 1200) { stored = w.wa_alloc(1200); u8().set(b, stored); }
+    }
+  } catch (e) { /* no storage */ }
+  const start = Math.max(0, STARTS.indexOf(q.get('start') || 'intro1'));
+  const seed = q.has('seed') ? Number(q.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
+  const stage = (q.get('stage') || 'A').toUpperCase().charCodeAt(0);
+  if (!w.wa_init(start, seed, stage, Number(q.get('level') || 1), q.get('cheat') === '1' ? 1 : 0, stored))
+    throw new Error('the data is not readable');
+  msg.textContent = 'click or press a key for sound';
+  resize();
+  addEventListener('resize', resize);
+  input();
+  let last = performance.now(), acc = 0;
+  const frame = t => {
+    acc = Math.min(acc + (t - last), 200);   // after a pause in the background: no burst of catch-up steps
+    last = t;
+    while (acc >= 20) { w.wa_step(); acc -= 20; save(); }   // 50 Hz, as the Amiga
+    draw();
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+function resize() {
+  const dpr = devicePixelRatio || 1;
+  canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
+  w.wa_viewport(innerWidth, innerHeight);
+}
+
+function draw() {
+  const p = w.wa_frame(), fw = w.wa_frame_w(), fh = w.wa_frame_h(), xd = w.wa_frame_xdiv();
+  if (!fw) return;
+  if (pic.width !== fw || pic.height !== fh) { pic.width = fw; pic.height = fh; }
+  const src = new Uint32Array(w.memory.buffer, p, fw * fh), img = pctx.createImageData(fw, fh), d = new Uint32Array(img.data.buffer);
+  for (let i = 0; i < src.length; i++) {   // 0x00RRGGBB -> RGBA bytes (little-endian: 0xAABBGGRR)
+    const v = src[i];
+    d[i] = 0xFF000000 | (v & 0xFF) << 16 | (v & 0xFF00) | (v >> 16 & 0xFF);
+  }
+  pctx.putImageData(img, 0, 0);
+  const l = new Float64Array(w.memory.buffer, w.wa_layout(), 3), dpr = canvas.width / innerWidth;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(pic, l[1] * dpr, l[2] * dpr, fw / xd * l[0] * dpr, fh * l[0] * dpr);
+  canvas.style.cursor = w.wa_cursor_visible() ? 'default' : 'none';
+}
+
+function save() {
+  const p = w.wa_take_saved();
+  if (!p) return;
+  try { localStorage.setItem(STORE, btoa(String.fromCharCode(...u8().subarray(p, p + 1200)))); } catch (e) { /* no storage */ }
+}
+
+function startAudio() {   // browsers start the sound only after a user action
+  if (audio) return;
+  try {
+    audio = new (window.AudioContext || window.webkitAudioContext)();
+    w.wa_audio_init(audio.sampleRate);
+    const node = audio.createScriptProcessor(2048, 0, 2);
+    node.onaudioprocess = e => {
+      const n = e.outputBuffer.length;
+      w.wa_render(n);
+      const l = new Float32Array(w.memory.buffer, w.wa_out_l(), n), r = new Float32Array(w.memory.buffer, w.wa_out_r(), n);
+      const ol = e.outputBuffer.getChannelData(0), or = e.outputBuffer.getChannelData(1);
+      for (let i = 0; i < n; i++) { ol[i] = Math.max(-1, Math.min(1, l[i])); or[i] = Math.max(-1, Math.min(1, r[i])); }
+    };
+    node.connect(audio.destination);
+    msg.textContent = '';
+  } catch (e) { msg.textContent = 'no sound: ' + e.message; }
+}
+
+function input() {
+  const pos = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  canvas.addEventListener('mousemove', e => {
+    w.wa_pointer(...pos(e));
+    w.wa_mouse_motion(e.movementX, e.movementY);   // raw movement: the hall of fame list, Herby in the coconut game
+  });
+  canvas.addEventListener('mousedown', e => { startAudio(); w.wa_pointer(...pos(e)); w.wa_button([0, 1, 2][e.button] ?? 0, 1); e.preventDefault(); });
+  addEventListener('mouseup', e => w.wa_button([0, 1, 2][e.button] ?? 0, 0));
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('wheel', e => { w.wa_wheel(e.deltaMode === 1 ? e.deltaY * 100 : e.deltaY); e.preventDefault(); }, {passive: false});
+  const key = (e, down) => {
+    let k = KEYS[e.key], ch = 0;
+    if (k === undefined) {
+      if ([...e.key].length !== 1 || e.ctrlKey || e.metaKey) return;
+      k = 12; ch = e.key.codePointAt(0);
+    }
+    if (down) startAudio();
+    w.wa_key(k, ch, down ? 1 : 0, e.repeat ? 1 : 0);
+    e.preventDefault();
+  };
+  addEventListener('keydown', e => key(e, true));
+  addEventListener('keyup', e => key(e, false));
+  // touch: the finger is the pointer and the left button; moving it moves the paddle and scrolls the hall of fame
+  let tx = 0, ty = 0;
+  canvas.addEventListener('touchstart', e => {
+    startAudio();
+    const t = e.changedTouches[0], [x, y] = pos(t);
+    tx = x; ty = y;
+    w.wa_drag_begin(x, y); w.wa_pointer(x, y); w.wa_button(0, 1);
+    e.preventDefault();
+  }, {passive: false});
+  canvas.addEventListener('touchmove', e => {
+    const [x, y] = pos(e.changedTouches[0]);
+    w.wa_pointer_move(x - tx); w.wa_drag(y - ty);
+    tx = x; ty = y;
+    e.preventDefault();
+  }, {passive: false});
+  canvas.addEventListener('touchend', e => { w.wa_button(0, 0); e.preventDefault(); }, {passive: false});
+}
+
+main().catch(e => { msg.textContent = 'error: ' + e.message; console.error(e); });
+</script>
+</body>
+</html>

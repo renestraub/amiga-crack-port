@@ -3,8 +3,11 @@
     <page>/*.html + *.js   the page source split into HTML shell + asset loader and the page code
     assets/<component>/    copies of the files named in port/assets/<component>/manifest.json
     coconut/coconut_standalone.html   the coconut game as one file, opens from file:// without a server
-Plain Python, no packages. Files that do not belong to the build are removed from build/web."""
-import os, json, base64, shutil
+    app/index.html, app/crack.wasm   the web version on the C core (port/web/app/crack.c + port/core, WebAssembly) and
+                           the data files it fetches (assets/<screen>/bin/*.bin, stages, sounds, the music file)
+Plain Python, no packages (the WebAssembly build: clang and wasm-ld from wasi-sdk in .tools/, see wasi_sdk()).
+Files that do not belong to the build are removed from build/web."""
+import os, json, base64, shutil, subprocess
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 SRC, ASSETS, OUT = f'{root}/port/web', f'{root}/port/assets', f'{root}/build/web'
 PAGES = {'intro1': 'index', 'intro2': 'index', 'menu': 'index', 'game': 'game_demo', 'hiscore': 'index', 'coconut': 'index'}   # component: page name
@@ -75,13 +78,47 @@ window.ASSET={{
 <script>
 {js}</script>{tail}''')
 
+CORE = ['cg_game', 'cg_render', 'cg_intro1', 'cg_intro1_render', 'cg_intro2', 'cg_intro2_render', 'cg_menu', 'cg_menu_render',
+        'cg_hiscore', 'cg_hiscore_render', 'cg_coconut', 'cg_coconut_render', 'cg_topaz', 'cg_music', 'cg_mixer', 'cg_flow']
+APP_FILES = ([f'game/stages/Stage_{c}.raw' for c in 'ABCDEFGHIJKLMNO'] + ['game/bin/Bahn.raw', 'game/bin/enemy.bin',
+             'game/bin/gfx.bin', 'intro1/bin/intro1.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin',
+             'coconut/bin/coconut.bin'] + [f'game/sound/{n}.wav' for n in ('BallStein', 'BallHolz', 'BallStock', 'StockZerfall',
+             'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp')] + ['intro2/sound/music.bin'])   # = FILES of app/index.html
+
+WASI_VERSION = '34.0'   # = port/scripts/wasi.sh
+
+def wasi_sdk():
+    """clang and wasm-ld of the pinned wasi-sdk (installed by make setup / port/scripts/wasi.sh), None when missing"""
+    d = f'{root}/.tools/wasi-sdk-{WASI_VERSION}/bin'
+    ok = all(os.access(f'{d}/{t}', os.X_OK) for t in ('clang', 'wasm-ld'))
+    return (f'{d}/clang', f'{d}/wasm-ld') if ok else None
+
+def app():
+    """the web version on the C core: the C sources compiled for wasm32 (no C library: -mbulk-memory turns the memory
+    copies into WebAssembly instructions; -ffp-contract=off: the same floating point as the desktop / iOS apps)"""
+    tools, work = wasi_sdk(), f'{root}/build/work/wasm'
+    if not tools:
+        print(f'app: wasi-sdk {WASI_VERSION} missing (make setup): the WebAssembly version is not built'); return
+    cc, ld = tools
+    os.makedirs(work, exist_ok=True)
+    objs = []
+    for src in [f'{root}/port/core/{c}.c' for c in CORE] + [f'{SRC}/app/crack.c']:
+        o = f'{work}/{os.path.basename(src)[:-2]}.o'
+        subprocess.run([cc, '--target=wasm32', '-O2', '-std=c99', '-ffp-contract=off', '-mbulk-memory', '-nostdlib',
+                        '-Wall', '-Wextra', f'-I{root}/port/core', '-c', src, '-o', o], check=True)
+        objs.append(o)
+    subprocess.run([ld, '--no-entry', '-z', 'stack-size=262144', '--initial-memory=8388608', '-o', f'{work}/crack.wasm'] + objs, check=True)
+    with open(f'{work}/crack.wasm', 'rb') as h: put('app/crack.wasm', h.read())
+    for path in APP_FILES: put(f'assets/{path}', asset(path))
+
 for c in PAGES: page(c)
+app()
 coconut_standalone()
 sources = {f'{c}/{n}.html' for c, n in PAGES.items()}
 for d, _, files in os.walk(SRC):   # everything else in port/web is copied as it is
     for f in files:
         rel = os.path.relpath(f'{d}/{f}', SRC).replace(os.sep, '/')
-        if rel not in sources and not f.startswith('.'):
+        if rel not in sources and not f.startswith('.') and not f.endswith(('.c', '.py', '.pyc')):   # app: crack.c, test_wasm.py
             with open(f'{d}/{f}', 'rb') as h: put(rel, h.read())
 for d, _, files in os.walk(OUT, topdown=False):   # left over from an earlier build
     for f in files:

@@ -33,6 +33,8 @@ if [[ -x ../.tools/venv/bin/python ]] && v=$(../.tools/venv/bin/python -I -c 'im
 else
     miss "Python packages" "numpy + pillow in .tools/venv: port/scripts/web.sh --setup (make web does it when needed)"
 fi
+if [[ -x ../.tools/wasi-sdk-34.0/bin/clang && -x ../.tools/wasi-sdk-34.0/bin/wasm-ld ]]; then ok wasi-sdk "34.0 in .tools/ (web version on WebAssembly)"
+else miss wasi-sdk "clang + wasm-ld for the web version on WebAssembly: make setup (port/scripts/wasi.sh)"; fi
 if ! has ffmpeg; then opt ffmpeg "only when the intro 2 music changes: brew install ffmpeg (and machine68k in .tools/venv)"
 elif ffmpeg -hide_banner -encoders 2>/dev/null </dev/null | grep -q libmp3lame; then ok ffmpeg "$(command -v ffmpeg)"
 else opt "ffmpeg MP3" "only when the intro 2 music changes: this ffmpeg has no MP3 encoder (libmp3lame)"; fi

@@ -5,6 +5,7 @@
 #   iOS simulator    downloaded with xcodebuild if no iOS runtime is installed (several GB)
 #   Python venv      .tools/venv with numpy + pillow for the HTML page generators (scripts/web.sh)
 #   SDL2             built from source into .tools/ for the desktop app (scripts/sdl.sh, pinned, no Homebrew)
+#   wasi-sdk         clang + wasm-ld for the web version on WebAssembly (scripts/wasi.sh, pinned release in .tools/)
 # Used by `make setup` and by the GitHub workflow.
 set -euo pipefail
 cd "$(dirname "$0")/.." # port/
@@ -18,13 +19,16 @@ say "Xcode"
 dev=$(xcode-select -p 2>/dev/null || true)
 [[ "$dev" == *Xcode*.app/Contents/Developer ]] || fail "Xcode not selected (xcode-select -p = '${dev:-none}'). Install Xcode, then: sudo xcode-select -s /Applications/Xcode.app"
 xcodebuild -checkFirstLaunchStatus >/dev/null 2>&1 || fail "Xcode needs its first-launch setup: sudo xcodebuild -runFirstLaunch (accepts the license)"
-xcodebuild -version | head -1
+xcodebuild -version | sed -n 1p # sed reads all: head would end the pipe early (SIGPIPE under pipefail)
 
 say "Python for the HTML page generators"
 scripts/web.sh --setup
 
 say "SDL2 for the desktop app"
 scripts/sdl.sh
+
+say "wasi-sdk for the web version (WebAssembly)"
+scripts/wasi.sh
 
 say "XcodeGen"
 # pinned release, kept in the project (.tools/, git-ignored): no Homebrew needed, same version on every machine.

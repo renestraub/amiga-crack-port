@@ -234,7 +234,7 @@ The HTML version was made first from the assembly source and is the reference; t
 |---|---|
 | `_backup/` | contents of the old disks and loose files. **Never delete anything here** |
 | `Kickstarts/` | Amiga ROMs (copyrighted) |
-| `.tools/` | XcodeGen, Python environment (`make setup`) |
+| `.tools/` | XcodeGen, SDL2, wasi-sdk, Python environment (`make setup`) |
 | `build/`, `port/ios/Crack.xcodeproj` | build output (`make clean` removes it) |
 | `port/ios/Local.xcconfig` | personal signing settings |
 

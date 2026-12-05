@@ -30,6 +30,8 @@ make setup
 `make setup` installs only what is missing and can be run again at any time. It:
 - checks that Xcode is selected and set up;
 - builds **SDL2** from its pinned source release into `.tools/` (for the desktop app, `port/scripts/sdl.sh`);
+- downloads **wasi-sdk** 34 (clang + wasm-ld for the web version on WebAssembly, pinned, checksum-verified, about
+  180 MB) into `.tools/` (`port/scripts/wasi.sh`; on Linux run it by hand);
 - downloads **XcodeGen** (a pinned version, checksum-verified) into `.tools/`. Homebrew is not needed;
 - downloads the **iOS simulator** if none is installed (about 8 GB; this takes a while);
 - generates the Xcode project `port/ios/Crack.xcodeproj`.
@@ -188,7 +190,7 @@ port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack 
 | `port/ios/CrackCore` | C interface for Swift (`crack.h`, `crack.c`; `import CrackCore`) |
 | `port/ios/project.yml`, `port/ios/Crack/` | iOS project description and Swift code |
 | `port/scripts/` | setup, build and run scripts (called by `make`) |
-| `.tools/` | Downloaded tools such as XcodeGen, SDL2 built from source (git-ignored) |
+| `.tools/` | Downloaded tools such as XcodeGen and wasi-sdk, SDL2 built from source (git-ignored) |
 | `port/assets/` | Graphics, sound and tables of all apps, generated, in git |
 | `build/web`, `build/macos` (`linux`, `windows`), `build/ios` | Finished builds (git-ignored) |
 | `build/work/` | Temporary files: C objects, test tools, Xcode (git-ignored) |
@@ -206,6 +208,9 @@ Saved hall of fame:
 - **No iPhone simulator found**: run `make setup`, which downloads one. Alternatively, use Xcode → Settings → Components.
 - **Changing the SDL2 version**: edit `SDL_VERSION` and `SDL_SHA256` in `port/scripts/sdl.sh` (and the path in
   `port/scripts/desktop.sh`), then `make desktop`.
+- **Changing the wasi-sdk version**: edit `WASI_VERSION` and the per-platform sha256 in `port/scripts/wasi.sh` and
+  `WASI_VERSION` in `port/tools/web/build_web.py` (and the path in `port/scripts/check_tools.sh`), then `make setup`.
+- **"wasi-sdk missing"** in the web build: run `make setup` (without it the WebAssembly version is skipped).
 - **Changing the XcodeGen version**: edit `XCODEGEN_VERSION` and `XCODEGEN_SHA256` in `port/scripts/setup.sh`,
   delete `.tools/xcodegen`, then run `make setup`.
 - **"no team in port/ios/Local.xcconfig"**: see "iOS app on your iPhone/iPad" above.

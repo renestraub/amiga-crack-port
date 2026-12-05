@@ -1,0 +1,135 @@
+/* The web version (WebAssembly): the C core's flow and mixer for the JS front end (port/web/app/index.html).
+ * Built by port/tools/web/build_web.py with clang --target=wasm32 (no C library: -mbulk-memory makes the memory copies
+ * WebAssembly instructions) and wasm-ld, both from wasi-sdk in .tools/ (make setup). JS loads the data files into memory taken with wa_alloc, hands them over with
+ * wa_file, then calls wa_init; per 50 Hz frame wa_step (the sound and music requests go straight into the mixer) and
+ * wa_frame; the audio callback calls wa_render. */
+#include "cg_flow.h"
+#include "cg_mixer.h"
+
+#define EXPORT(name) __attribute__((export_name(name)))
+
+static CgFlow flow;     /* about 1.5 MB */
+static CgMixer mixer;
+static int mixer_ok;
+static CgFlowData data;
+static const cg_u8 *wav[8], *music;
+static cg_u32 wav_len[8], music_len;
+static float out_l[4096], out_r[4096];
+static int fw, fh, fx;
+static double lay[3];
+
+/* ---- memory for the data files: a bump allocator on top of the program's memory */
+extern unsigned char __heap_base;
+static unsigned long heap_top;
+
+EXPORT("wa_alloc") void *wa_alloc(unsigned long n)
+{
+    unsigned long p, end, have;
+    if (!heap_top) heap_top = (unsigned long)&__heap_base;
+    p = (heap_top + 15) & ~15ul;
+    end = p + n;
+    have = __builtin_wasm_memory_size(0) * 65536ul;
+    if (end > have && __builtin_wasm_memory_grow(0, (end - have + 65535) / 65536) == (unsigned long)-1) return 0;
+    heap_top = end;
+    return (void *)p;
+}
+
+/* file id: 0..14 the stages A..O, 15 Bahn, 16 enemy.bin, 17 gfx.bin, 18 intro1, 19 intro2, 20 menu, 21 hiscore,
+ * 22 coconut (.bin), 23..30 the effect WAVs (CG_SND_* order), 31 the music file */
+EXPORT("wa_file") void wa_file(int id, const cg_u8 *p, cg_u32 len)
+{
+    if (id >= 0 && id < 15) data.stages[id] = p;
+    else if (id == 15) data.bahn = p;
+    else if (id == 16) data.enemy = p;
+    else if (id == 17) { data.gfx = p; data.gfx_len = len; }
+    else if (id == 18) data.intro1 = p;
+    else if (id == 19) data.intro2 = p;
+    else if (id == 20) data.menu = p;
+    else if (id == 21) data.hiscore = p;
+    else if (id == 22) data.coconut = p;
+    else if (id >= 23 && id < 31) { wav[id - 23] = p; wav_len[id - 23] = len; }
+    else if (id == 31) { music = p; music_len = len; }
+}
+
+/* stored: 0 or 100 entries of 12 bytes (8 name characters, the score / 10 as a 32-bit little-endian number) */
+EXPORT("wa_init") int wa_init(int start, cg_u32 seed, int stage, int level, int cheat, const CgHiEntry *stored)
+{
+    CgOptions o;
+    o.stage = (char)stage; o.level = level; o.pic = 1; o.seed = seed; o.cheat = (cg_u8)cheat; o.demo = (cg_u8)(start == CG_START_DEMO);
+    o.coconut = 1; o.lgame = 0;
+    return cg_flow_init(&flow, &data, &o, start, stored);
+}
+
+EXPORT("wa_audio_init") int wa_audio_init(double rate)
+{
+    mixer_ok = cg_mixer_init(&mixer, wav, wav_len, music, music_len, rate);
+    return mixer_ok;
+}
+
+static void feed_mixer(void)
+{
+    CgSound s[64];
+    CgFlowMusic m[64];
+    int n, i;
+    while ((n = cg_flow_take_sounds(&flow, s, 64)) > 0)
+        for (i = 0; i < n; i++) if (mixer_ok) cg_mixer_play(&mixer, &s[i]);
+    while ((n = cg_flow_take_music(&flow, m, 64)) > 0)
+        for (i = 0; i < n && mixer_ok; i++) {
+            if (m[i].ev == CG_FM_PLAY) cg_mixer_song(&mixer, m[i].song);
+            else if (m[i].ev == CG_FM_VOLUME) cg_mixer_volume(&mixer, m[i].vol);
+            else cg_mixer_stop(&mixer);
+        }
+}
+
+EXPORT("wa_step") void wa_step(void) { cg_flow_step(&flow); feed_mixer(); }
+EXPORT("wa_frame") const cg_u32 *wa_frame(void) { return cg_flow_frame(&flow, &fw, &fh, &fx); }
+EXPORT("wa_frame_w") int wa_frame_w(void) { return fw; }
+EXPORT("wa_frame_h") int wa_frame_h(void) { return fh; }
+EXPORT("wa_frame_xdiv") int wa_frame_xdiv(void) { return fx; }
+EXPORT("wa_viewport") void wa_viewport(double w, double h) { cg_flow_set_viewport(&flow, w, h); }
+EXPORT("wa_layout") const double *wa_layout(void) { cg_flow_layout(&flow, &lay[0], &lay[1], &lay[2]); return lay; }
+EXPORT("wa_pointer") void wa_pointer(double x, double y) { cg_flow_pointer(&flow, x, y); }
+EXPORT("wa_pointer_move") void wa_pointer_move(double dx) { cg_flow_pointer_move(&flow, dx); }
+EXPORT("wa_button") void wa_button(int b, int down) { cg_flow_button(&flow, b, down); feed_mixer(); }
+EXPORT("wa_wheel") void wa_wheel(double dy) { cg_flow_wheel(&flow, dy); }
+EXPORT("wa_drag_begin") void wa_drag_begin(double x, double y) { cg_flow_drag_begin(&flow, x, y); }
+EXPORT("wa_drag") void wa_drag(double dy) { cg_flow_drag(&flow, dy); }
+EXPORT("wa_mouse_motion") void wa_mouse_motion(double dx, double dy) { cg_flow_mouse_motion(&flow, dx, dy); }
+EXPORT("wa_key") void wa_key(int key, int ch, int down, int repeat) { cg_flow_key(&flow, key, ch, down, repeat); feed_mixer(); }
+EXPORT("wa_set_menu_stage") void wa_set_menu_stage(int letter) { cg_flow_set_menu_stage(&flow, letter); }
+EXPORT("wa_take_saved") const CgHiEntry *wa_take_saved(void) { return cg_flow_take_saved(&flow); }
+EXPORT("wa_screen") int wa_screen(void) { return cg_flow_screen(&flow); }
+EXPORT("wa_quit") int wa_quit(void) { return cg_flow_quit_requested(&flow); }
+EXPORT("wa_cursor_visible") int wa_cursor_visible(void) { return cg_flow_cursor_visible(&flow); }
+EXPORT("wa_paused") int wa_paused(void) { return cg_flow_game_paused(&flow); }
+
+/* n (up to 4096) stereo samples; then wa_out_l / wa_out_r */
+EXPORT("wa_render") void wa_render(int n)
+{
+    int i;
+    if (n > 4096) n = 4096;
+    if (mixer_ok) cg_mixer_render(&mixer, out_l, out_r, n);
+    else for (i = 0; i < n; i++) out_l[i] = out_r[i] = 0.0f;
+}
+EXPORT("wa_out_l") float *wa_out_l(void) { return out_l; }
+EXPORT("wa_out_r") float *wa_out_r(void) { return out_r; }
+
+/* ---- for the test (port/web/app/test_wasm.py): FNV-1a hashes as the Rust reference (examples/flow_trace.rs) */
+static cg_u32 bits(float v) { union { float f; cg_u32 u; } x; x.f = v; return x.u; }
+static unsigned long long fnv(unsigned long long h, cg_u32 v) { return (h ^ v) * 1099511628211ull; }
+EXPORT("wa_frame_hash") unsigned long long wa_frame_hash(void)
+{
+    const cg_u32 *p = cg_flow_frame(&flow, &fw, &fh, &fx);
+    unsigned long long h = fnv(fnv(fnv(14695981039346656037ull, (cg_u32)fw), (cg_u32)fh), (cg_u32)fx);
+    int i;
+    for (i = 0; i < fw * fh; i++) h = fnv(h, p[i]);
+    return h;
+}
+EXPORT("wa_audio_hash") unsigned long long wa_audio_hash(int n)
+{
+    unsigned long long h = 14695981039346656037ull;
+    int i;
+    wa_render(n);
+    for (i = 0; i < n; i++) h = fnv(fnv(h, bits(out_l[i])), bits(out_r[i]));
+    return h;
+}
