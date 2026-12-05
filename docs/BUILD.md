@@ -12,7 +12,9 @@ There are three versions of the game for today's machines, all built from this r
 No Rust and no Homebrew are needed (the Rust port was removed on 2026-12-05).
 
 All commands are run from the project root. The `Makefile` lists the entry points. The real work is in `port/scripts/`,
-which the later GitHub workflow will call as well.
+which the GitHub workflow `.github/workflows/build.yml` calls as well (macOS runner: `make setup`, `make build`,
+`make test`, `make check-assets` on pushes to `main`, pull requests and by hand; the results — Amiga disk, web build,
+macOS desktop app — can be downloaded from the run's page for 14 days).
 
 ## 1. Install (once)
 

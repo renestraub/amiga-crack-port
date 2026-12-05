@@ -1,0 +1,70 @@
+# Build and test everything on macOS, the same way as on a developer Mac (docs/BUILD.md):
+#   make setup          tools into .tools/ (pinned: SDL2, wasi-sdk, vasm/vlink/vbcc, XcodeGen, Python packages)
+#   make build          web pages + WebAssembly app, desktop app, Amiga disk, iOS simulator app
+#   make test           the C core's host tests
+#   make check-assets   the committed port/assets match their sources
+# Runs on pushes to main, on pull requests and by hand (Actions tab -> Build -> Run workflow). macOS minutes count
+# ten times against a private repo's allowance; a run takes about 5-10 minutes.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: # a newer push cancels the running build of the same branch
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # the generators' Python, as on the developer Mac (the packages are pinned in port/tools/requirements.txt)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Versions
+        run: |
+          xcodebuild -version
+          python3 --version
+          xcrun simctl list runtimes | grep -i ios || true
+
+      # the downloaded and built tools; the key changes when a pinned version changes. The Python environment is
+      # not cached (it belongs to the Python of the runner image; make setup recreates it in seconds).
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .tools
+            !.tools/venv
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('port/scripts/setup.sh', 'port/scripts/sdl.sh', 'port/scripts/wasi.sh', 'port/scripts/amiga_tools.sh') }}
+
+      - name: make setup
+        run: make setup
+
+      - name: make build
+        run: make build
+
+      - name: make test
+        run: make test
+
+      - name: make check-assets
+        run: make check-assets
+
+      - name: Keep the results
+        uses: actions/upload-artifact@v4
+        with:
+          name: crack-${{ github.sha }}
+          retention-days: 14
+          path: |
+            build/amiga/crack.adf
+            build/web
+            build/macos/crack
