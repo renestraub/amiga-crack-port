@@ -50,4 +50,15 @@ P.png('herbie',png(np.vstack([bobimg(i*l1,112,57) for i in range(26)])),'herbie_
 P.png('worm',png(np.vstack([bobimg(26*l1+i*l2,80,28) for i in range(7)])),'worm_index.png')        # 7 frames, 80x28
 nut=bobimg(26*l1+7*l2,32,16); P.png('nut',png(np.vstack([nut,np.full((16,32),255,np.uint8)])),'nut_index.png')   # image 33 = coconut, 34 = blank (Nut2+l3 is cleared)
 P.bin('digits',open(f'{A}/CCNDigits.raw','rb').read(),'digits.bin')          # 256 lines x 16 px, 1 plane: strip of digit blocks (16 lines each)
+# for the C core's coconut renderer (port/core/cg_coconut_render.c), not in the manifest: 0 hupf, 1 anim, 2 move,
+# 3 palette (big-endian words), 4 the digit strip, 5 background 320 x 256, 6 Herby 26 x 112 x 57, 7 snake 7 x 80 x 28,
+# 8 coconut + blank 2 x 32 x 16 (255 = transparent), 9 the game font (pause text)
+import struct, json
+from assetlib import cgfx
+w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
+tb=json.load(open(f'{root}/port/assets/coconut/data/tables.json'))
+herb=np.vstack([bobimg(i*l1,112,57) for i in range(26)]); worm=np.vstack([bobimg(26*l1+i*l2,80,28) for i in range(7)])
+P._w('bin','coconut.bin',cgfx([w16(tb['hupf']),w16(tb['anim']),w16(tb['mov'] if 'mov' in tb else tb['move']),w16(tb['palette']),
+    open(f'{A}/CCNDigits.raw','rb').read(),bg.tobytes(),herb.tobytes(),worm.tobytes(),np.vstack([nut,np.full((16,32),255,np.uint8)]).tobytes(),
+    open(f'{root}/port/assets/common/bin/font.bin','rb').read()]))
 print(P.write())

@@ -7,6 +7,18 @@ import os, json, re
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 ASSETS = f'{ROOT}/port/assets'
 
+def cgfx(sections):
+    """the container of the C core's screen data (port/core: cg_render.c, cg_menu_render.c, ...): "CGFX", version 1 and
+    the section count (16-bit big-endian), the 32-bit offsets of the sections, then the sections"""
+    import struct
+    head = b'CGFX' + struct.pack('>HH', 1, len(sections))
+    o, offs = len(head) + 4 * len(sections), []
+    for d in sections:
+        offs.append(o)
+        o += len(d)
+    return head + b''.join(struct.pack('>I', v) for v in offs) + b''.join(sections)
+
+
 def strip_jsonc(text):
     """JSONC -> JSON: removes // line comments and /* block comments */ (string aware) and trailing commas.
     Source data files with comments are *.jsonc; what goes into port/assets is always plain JSON (browsers' JSON.parse has no comments)."""

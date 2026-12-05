@@ -27,7 +27,7 @@ def build(frames, opt, lose=0, door=0):
         objs.append(o)
     for src in ['port/amiga/game/main.c', 'port/amiga/game/hw.c', 'port/amiga/game/game.c', 'port/amiga/game/menu.c',
                 'port/amiga/game/hiscore.c', 'port/amiga/game/intro1.c',
-                'port/amiga/game/intro2.c', 'port/amiga/game/coconut.c', 'port/core/cg_game.c', 'port/core/cg_music.c']:
+                'port/amiga/game/intro2.c', 'port/amiga/game/coconut.c', 'port/core/cg_game.c', 'port/core/cg_music.c', 'port/core/cg_menu.c', 'port/core/cg_intro1.c', 'port/core/cg_intro2.c', 'port/core/cg_hiscore.c', 'port/core/cg_coconut.c']:
         base = f'{W}/{os.path.basename(src)[:-2]}'
         txt = re.sub(r'^static ((const )?[A-Za-z0-9_ ]+\*? *[a-z0-9_]+\()', r'\1', open(f'{ROOT}/{src}').read(), flags=re.M)
         open(f'{base}.c', 'w').write(txt)

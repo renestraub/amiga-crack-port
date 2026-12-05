@@ -52,12 +52,17 @@ python3 port/tools/amiga/make_adf.py --program "$W/colours.bin" --out build/amig
 "$PY" port/tools/amiga/make_gamedata.py --out-dir "$W"
 cc68 port/core/cg_game.c
 cc68 port/core/cg_music.c
+cc68 port/core/cg_menu.c
+cc68 port/core/cg_intro1.c
+cc68 port/core/cg_intro2.c
+cc68 port/core/cg_hiscore.c
+cc68 port/core/cg_coconut.c
 objs=()
 for f in main hw game menu hiscore intro1 intro2 coconut; do
     cc68 "port/amiga/game/$f.c"
     objs+=("$W/$f.o")
 done
-link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" "$W/runtime.o" "$W/music_irq.o"
+link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" "$W/cg_menu.o" "$W/cg_intro1.o" "$W/cg_intro2.o" "$W/cg_hiscore.o" "$W/cg_coconut.o" "$W/runtime.o" "$W/music_irq.o"
 printf 'code + data: $12000 .. $%X (limit $24000), BSS: $78000 .. $%X (limit $7BF00)\n' $dend $bend
 (( dend <= 0x24000 )) || { echo "code + data reach the screens' memory at \$24000" >&2; exit 1; }
 (( bend <= 0x7bf00 )) || { echo "BSS beyond \$7BF00 (time measurement of the intros)" >&2; exit 1; }

@@ -1,4 +1,5 @@
 /* New Amiga version: the main menu (Menu of game.s; logic of port/rust/crack-core/src/menu.rs).
+ * The state and rules are the C core's (port/core/cg_menu.c); this file feeds the input and draws.
  * Screen 320 x 256, 5 planes, the picture of the menu block shown directly. Copper colour bars mark the selected
  * item; the stage letter is sprite 4. Mouse as in the original: the vertical mouse counter selects the item
  * (8 zones of 32 counts, zone 7 = 6), left / right button choose; on the STAGE item the buttons count the letter
@@ -88,44 +89,27 @@ static void menu_clear_row(cg_u8 *pic, int y)
     }
 }
 
-/* menu state (menu.rs) */
-static int mouse_pos, joy2, ccn, stage, menu_cnt, ended, wipe, toggle_lock, stage_active, verz, stage_timer, choice, was_idle;
-
-static void menu_report(int c, int idle)   /* EndMenu: sprite off, DelScrLine wipe, then the result */
-{
-    if (ended) return;
-    ended = 1; wipe = 0; choice = c; was_idle = idle;
-}
-
-static void menu_press(void)
-{
-    if (ended) return;
-    switch (mouse_pos) {
-    case 0: menu_report(M_EDIT, 0); break;
-    case 1: menu_report(M_ONE, 0); break;
-    case 2: menu_report(M_TWO, 0); break;
-    case 3: menu_report(M_BATTLE, 0); break;
-    case 4: if (!toggle_lock) { joy2 = !joy2; toggle_lock = 1; } break;
-    case 5: if (!toggle_lock) { ccn = !ccn; toggle_lock = 1; } break;
-    case 6: if (!stage_active) { stage_active = 1; verz = 5; stage_timer = verz + 1; } break;
-    }
-}
+/* the menu state and rules: the C core (port/core/cg_menu.c, shared with the Rust apps); here the input (the mouse
+ * counter zones of the original) and the display */
+static CgMenu m;
 
 int menu_run(MenuOpt *o, int *idle)
 {
     cg_u8 *pic;
     cg_u16 suber, oldm;
-    int lmb, rmb, i;
+    int lmb, rmb, i, wiped = 0, choice;
+    CgMenuOpt mo, res;
     disk_keep(1);
     music_load();
     if (load_block(MDATA, MENU_DISK, md, MD_COUNT)) halt(0xf00);
     disk_keep(0);
     pic = (cg_u8 *)md[MD_PIC];
-    mouse_pos = 0; joy2 = o->joy2; ccn = o->ccn; stage = o->stage; menu_cnt = 0; ended = 0; wipe = -1;
-    toggle_lock = 0; stage_active = 0; verz = 5; stage_timer = 0; choice = M_EDIT; was_idle = 0;
+    mo.stage = o->stage; mo.joystick = o->joy2; mo.coconut = o->ccn;
+    mo.idle_next = (cg_u8)(o->idle_demo ? CG_M_DEMO : CG_M_HISC); mo.idle_frames = IDLE_FRAMES;
+    cg_menu_init(&m, &mo);
     menu_copper(pic);
     for (i = 0; i < 11; i++) menu_label(i, 0);
-    set_letter(stage, 1);
+    set_letter(m.stage, 1);
     oldm = REG(JOY0DAT);
     suber = (cg_u16)(oldm - 64);   /* the start position is zone 0 */
     lmb = mouse_left(); rmb = mouse_right();   /* a button still held from the last screen does not count */
@@ -140,47 +124,41 @@ int menu_run(MenuOpt *o, int *idle)
         /* input */
         while ((k = read_key()) >= 0) {
             if (k & 0x80) continue;
-            menu_cnt = 0;
-            if (k == 0x40) menu_report(M_HISC, 0);                       /* Space: hall of fame */
-            else if (k == 0x4c) suber = (cg_u16)(suber + 0x2000);   /* cursor up: one zone up */
-            else if (k == 0x4d) suber = (cg_u16)(suber - 0x2000);   /* cursor down */
-            else if (k == 0x44 || k == 0x43) menu_press();               /* Return / Enter */
-            else if (k == 0x36) menu_report(M_HITEST, 0);                /* N: name entry test (not in the original) */
-            else if (k == 0x33) menu_report(M_COCONUT, 0);               /* C: the coconut game (not in the original) */
+            if (k == 0x40) cg_menu_key(&m, CG_MK_HISC);                     /* Space: hall of fame */
+            else if (k == 0x4c) { suber = (cg_u16)(suber + 0x2000); cg_menu_pointer(&m, -1, -1); }   /* cursor up: a zone up */
+            else if (k == 0x4d) { suber = (cg_u16)(suber - 0x2000); cg_menu_pointer(&m, -1, -1); }   /* cursor down */
+            else if (k == 0x44 || k == 0x43) cg_menu_key(&m, CG_MK_ENTER);  /* Return / Enter */
+            else if (k == 0x36) cg_menu_key(&m, CG_MK_HITEST);              /* N: name entry test (not in the original) */
+            else if (k == 0x33) cg_menu_key(&m, CG_MK_COCONUT);             /* C: the coconut game (not in the original) */
         }
         j = REG(JOY0DAT);
-        if (j != oldm) { menu_cnt = 0; oldm = j; }
+        if (j != oldm) { cg_menu_pointer(&m, -1, -1); oldm = j; }   /* moved: MenuCnt from 0 (no position) */
         l = mouse_left(); r = mouse_right();
-        if (!ended && !stage_active) {
+        if (!m.stage_active) {   /* the zone of the vertical mouse counter (8 of 32 counts, zone 7 = 6) */
             int z = (cg_u16)(j - suber) >> 13;
-            mouse_pos = z == 7 ? 6 : z;
+            cg_menu_select(&m, z == 7 ? 6 : z);
         }
-        if ((l && !lmb) || (r && !rmb)) { menu_cnt = 0; menu_press(); }
+        if (l && !lmb) cg_menu_down(&m, CG_MB_LEFT, -1, -1);
+        if (r && !rmb) cg_menu_down(&m, CG_MB_RIGHT, -1, -1);
+        if (!l && lmb) cg_menu_up(&m, CG_MB_LEFT);
+        if (!r && rmb) cg_menu_up(&m, CG_MB_RIGHT);
         lmb = l; rmb = r;
-        /* one frame (menu.rs step) */
-        if (!ended && wipe < 0 && ++menu_cnt >= IDLE_FRAMES) menu_report(o->idle_demo ? M_DEMO : M_HISC, 1);
-        if (wipe >= 0) {
-            int f = wipe++, y;
-            for (y = 2 * f; y < 2 * f + 2; y++) { menu_clear_row(pic, 2 * y); menu_clear_row(pic, 255 - 2 * y); }
-            set_letter(stage, 0);
-            if (wipe >= 64) break;
+        cg_menu_step(&m);
+        /* display */
+        if (m.wipe >= 0) {   /* DelScrLine: the rows the wipe has cleared since the last frame */
+            int y;
+            for (; wiped < m.wipe; wiped++)
+                for (y = 2 * wiped; y < 2 * wiped + 2; y++) { menu_clear_row(pic, 2 * y); menu_clear_row(pic, 255 - 2 * y); }
+            set_letter(m.stage, 0);
+            if (m.wipe_done) break;
             continue;
         }
-        if (toggle_lock && !l && !r) toggle_lock = 0;
-        if (stage_active && --stage_timer <= 0) {   /* 'updown' of game.s: wait verz+1 frames, step, speed up */
-            if (verz > 1) verz--;
-            if (l && stage > 'A') stage--;
-            if (r && stage < 'O') stage++;
-            stage_timer = verz + 1;
-            if (!l && !r) stage_active = 0;
-        }
-        /* display */
-        for (i = 0; i < 7; i++) menu_label(i, i == mouse_pos);
-        menu_label(7, !joy2); menu_label(8, joy2); menu_label(9, ccn); menu_label(10, !ccn);
-        set_letter(stage, 1);
+        for (i = 0; i < 7; i++) menu_label(i, i == m.mouse_pos);
+        menu_label(7, !m.joy2); menu_label(8, m.joy2); menu_label(9, m.ccn); menu_label(10, !m.ccn);
+        set_letter(m.stage, m.sprite);
     }
     music_stop();
-    o->stage = (char)stage; o->joy2 = (cg_u8)joy2; o->ccn = (cg_u8)ccn;
-    *idle = was_idle;
+    cg_menu_result(&m, &choice, &res, idle);
+    o->stage = res.stage; o->joy2 = res.joystick; o->ccn = res.coconut;
     return choice;
 }

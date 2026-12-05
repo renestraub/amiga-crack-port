@@ -15,6 +15,8 @@ reference.
   brick cells changed since the platform last drew them: `dirty`, `dirty_n`, `dirty_all`) and reports sound
   events. State fields are 16-bit where the values allow it (32-bit: scores, pointer positions, seed, frame,
   `waiter`, ShapCNT); on the 68000 a 32-bit access costs two bus cycles.
+- `port/core/cg_intro1`, `cg_intro2`, `cg_menu`, `cg_hiscore`, `cg_coconut` (`.c/.h`, each with `_render.c/.h`),
+  `cg_topaz`: the other screens, see "The screens in C".
 - `port/core/cg_render.h`, `cg_render.c`: the software renderer of the game screen (desktop, iOS, web; not the Amiga),
   see "Software renderer". `cg_game.h`: `CgView`, the snapshot of what is drawn (`CG_VIEW`, off on the Amiga).
 - `port/core/cg_music.h`, `cg_music.c`: the music player in C (intro 2, menu, hall of fame), a port of
@@ -97,6 +99,36 @@ machine68k (68000 emulator, `.tools/venv`) for the emulator test below.
   life icon, explosion, falling bonus, hole frames, font (layout in make_game.py). Enemy sprites from `enemy.bin`.
 - Check: see Tests (C core with renderer = Rust core, every pixel, about 246,000 frames).
 
+## The screens in C (step 2, 2026-12-05, confirmed by René on the desktop and on vAmiga)
+- Intro 1, intro 2, menu, hall of fame and coconut game are C modules shared by all platforms: `cg_intro1.c`,
+  `cg_intro2.c`, `cg_menu.c`, `cg_hiscore.c`, `cg_coconut.c` (state and rules, function-by-function ports of the
+  former Rust screens, which were ports of the HTML pages), each with a software renderer `cg_<screen>_render.c`
+  (desktop, iOS, later web; data `port/assets/<screen>/bin/<screen>.bin` from the generators, the "CGFX" container of
+  `assetlib.py`, not in the HTML manifests) and `cg_topaz.c` (the copyright lines of the intros). The Amiga screens
+  (`port/amiga/game/*.c`) feed the input and draw from the modules' state with copper, blitter and sprites.
+- The platform keeps its input conversion: the menu is chosen by pointer position (Rust, HTML behaviour) or by the
+  mouse counter zones (Amiga, `cg_menu_select`, the original); the hall of fame takes logical keys (the Amiga maps
+  its raw codes through `CodeTabelle`) and whole mouse counts (the Rust wrapper accumulates mouse / drag / wheel
+  distances); the coconut game takes the mouse movement (only its sign per frame counts) and button edges.
+- What a platform with its own pages needs from a step: intro 2 reports the reveal / fade row pair, the stone row, the
+  scroll and the letter, the music requests (`cg_intro2_take_music`); the hall of fame counts text page changes
+  (`text_gen`, the blank row) and builds the page for both platforms (`cg_hiscore_build_text`); the coconut game keeps
+  the picture of the last step (`cur`, as the Amiga's double buffering needed it). Snapshots only the software
+  renderer needs (intro 2's scroller buffer, the hall of fame's `CgHiView`) are under `CG_VIEW`.
+- Checked before the Rust screens were removed: Rust and C side by side with random input (pointer / mouse moves,
+  buttons, taps between frames, keys, typed names incl. AMIGA 88, pauses, resets, idle timers), every frame every
+  pixel and the screen's state: menu about 2 million frames (one difference found: the settings in the result are
+  taken when the menu ends), intro 1 124,000, intro 2 234,000 (22 runs to counter 10420, incl. the music requests),
+  hall of fame 618,000, coconut game 465,000; all identical. On the 68000: the intros end after 1907 frames with the
+  same Paula writes as before, the hall of fame runs a name entry to the jump, the coconut game ends with 12
+  coconuts after 1623 frames (the same counts as the Rust apps at 17 frames).
+- Changes on the Amiga: code + data end at $2162C (10.6 KB free), the BSS at $7B8C0 (the hall of fame list in the
+  core); the disk layout and the hall of fame copper list moved (see the memory map); a click that ends the pause of
+  the coconut game no longer makes Herby jump (as the Rust apps; the pause is not in the original).
+- Intro 2's music starts as in intro2.S (the VBlankInt with Counter is added after CopyToScr, ticks from Counter > 465,
+  song B from Counter > 1050); the ports compare after counting up, one frame earlier. René (2026-12-05) found it
+  early by ear; not compared with the shipped disk yet (see TODO).
+
 ## Amiga screens and flow (`port/amiga/game/main.c`, 2026-12-03)
 Intros, menu, game, demo and hall of fame run on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed by
 René (intros 2026-12-04).
@@ -137,16 +169,19 @@ René (intros 2026-12-04).
   - menu: music player $24000..$3F800 (its relocation table after it while it is patched), block $40000 (its
     picture is the screen), copper list $4D000;
   - hall of fame: music player $24000..$3F800, block $3FC00..$5E2F0, screen $5E400 (5 planes x 200 rows x 60
-    bytes), text page $6D000 (22 x 1700 bytes), copper list $76200, working list $76600..$76AB0;
+    bytes), text page $6D000..$76218 (22 x 1700 bytes), copper list $76300..$76620 (until 2026-12-05 at $76200, inside
+    the text page: harmless while only the name row was rewritten, a broken picture once the shared module rebuilt the
+    whole page after the name entry); the list itself is in the core's state (BSS) since then;
   - intro 1: block $2A000, two pages $53000 (5 x 64 x 232 each), copper list $77400, star sprite $77620;
   - intro 2: music player $24000..$3F800, copper list $3F800, vine sprite $3FA80, block $3FC80..$59550, scroller
     buffer $5E800, two pages $5F000..$77A00;
   - coconut game (inside the game: it overwrites the game's screen, block, picture and stage; the game reads its
     block, the stage and the picture again afterwards): two pages $24000 / $31500 (5 x 10880 each), block
     $3EA00..$6D798.
-  Disk (`disk.txt`, generated): program from $400, list $F000, game $10000, menu $24A00, hall of fame $2D600,
-  intro 1 $36400, intro 2 $3A400, coconut game $49E00, music $59C00, the 8 stage files from $70800, the 8 pictures
-  from $76200; used up to $9AA00 of $DC000.
+  Disk (`disk.txt`, generated): program from $400 up to $12400 (as much as it may take in memory, $12000..$24000;
+  until 2026-12-05 up to $F000, which the program outgrew), the hall of fame list $12400, the packed blocks from
+  $13000 (game, menu, hall of fame, intro 1, intro 2, coconut game, music, the 8 stage files, the 8 pictures); used up
+  to $9D600 of $DC000. A list saved on an older ADF (at $F000) is not taken over.
 - Copper lists are built at run time; `COP_END(p, list, n)` stops with a magenta screen if one is longer than its
   space (the hall of fame list once overwrote Herby's animation pointers).
 - Frame pacing: the screens wait for a raster line below the display (`wait_line`). The intros use `wait_frame`,
@@ -163,7 +198,7 @@ René (intros 2026-12-04).
   1051), 0 overruns, average 119, at most 294 lines (19 lines = 6 % to spare in the worst frame). The 1903-line spike
   is gone (it came with the overruns, not from the song B init alone). Kept for later checks: 24 bytes at $7BF00.
 
-### Intro 1 (`intro1.c`, logic of `intro1.rs`)
+### Intro 1 (`intro1.c`, logic since 2026-12-05 in `port/core/cg_intro1.c`)
 - Display as the copper list on the shipped ADF (the 1995 source has DIW $3881..$16c1 / DDFSTOP $dc, which cuts the
   big L of the picture at the right): page of 512 x 230 (64-byte rows), 5 planes, DIW $3871..$16c8, DDF $30..$df,
   modulo 20, the bitplane pointers 20 bytes into the rows. A bob at x >= 352 runs off the row and enters at the left
@@ -178,7 +213,7 @@ René (intros 2026-12-04).
 - Phases and deviations as the other ports (shorter wait after PRESENTS, fade to black). Left button, Esc, Space
   or Return: end the animation or the wait.
 
-### Intro 2 (`intro2.c`, logic of `intro2.rs`)
+### Intro 2 (`intro2.c`, logic since 2026-12-05 in `port/core/cg_intro2.c`)
 - Display as the original: pages of 48-byte rows (384 px) shown from byte 8 with modulo 8 (DIW $3881..$14c1, DDF
   $38..$d0); copper: COLOR00 $222 from line $38, the sky gradient in COLOR29, COLOR31 $950 from line $76, from line
   263 the hires copyright line ("(c) 1988-95 by René Straub").
@@ -353,7 +388,7 @@ René (intros 2026-12-04).
   - Desktop / iOS (callback): the mixer calls `cm_tick` and `cm_audio_irq` on its audio thread one after the other
     (no race); song changes from the UI thread go through the mixer (lock or message), not straight into `CmPlayer`.
 
-### Coconut game (`coconut.c`, logic of `coconut.rs`, 2026-12-04)
+### Coconut game (`coconut.c`, logic since 2026-12-05 in `port/core/cg_coconut.c`, 2026-12-04)
 - Display as copperlCCN: 320 x 256, 5 planes of 10880 bytes (256 rows + 16 rows for bobs below the bottom),
   DIW $2881..$28c1, DDF $38..$d0; colours 28..31 cycle (waterfall). Sprites 2/3 (colour 21) = the time as a
   scrolling digit strip at x 11 / 23, sprites 4/5 (colour 25) = the coconut counter at x 211 / 223, y 8. As in the
@@ -373,7 +408,7 @@ René (intros 2026-12-04).
   Its own copper list with one plane only for the 35-row band of the two lines ($76000, free in the game). No
   coconuts: straight to the next level.
 
-### Menu (`menu.c`, logic of `menu.rs`)
+### Menu (`menu.c`, logic since 2026-12-05 in `port/core/cg_menu.c`)
 - 320 x 256, 5 planes, the picture of the block shown directly; the copper bars of `copper.json` with value slots
   for the labelled registers (selected item, joystick / mouse, coconut on / off). Stage letter = sprite 4 (font glyph
   doubled in x and y, colour 27).
@@ -389,7 +424,7 @@ René (intros 2026-12-04).
   Shared with intro 2: `music_start` / `music_stop` in hw.c (volumes, the OS's level 4 vector).
 - The hall of fame plays song B as well (see there).
 
-### Hall of fame (`hiscore.c`, logic of `hiscore.rs`)
+### Hall of fame (`hiscore.c`, logic since 2026-12-05 in `port/core/cg_hiscore.c`)
 - Music (2026-12-04, confirmed on vAmiga) as on the shipped disk (René commented it out in the source later, tired
   of the music): every entry runs through DoHiScore -> ShowScore, which starts song B at its end (all modes:
   browse, attract, new score); HiscoreInt ticks the player; FMenu2 lowers the master volume by 2 per frame
@@ -559,6 +594,9 @@ Technical:
 - The 16-bit state (see Layout) and the changed-cell list came later; both comparisons still identical (2026-12-02).
 
 ## Next (to decide)
+0. Moving everything to the C core: steps 1 (game screen) and 2 (the other screens) done 2026-12-05; next step 3,
+   the flow (`flow.rs`) and the mixer with the Paula model in C (Rust only a thin front end), then step 4, the web
+   version on WebAssembly, and step 5, the clean-up.
 1. The rest of the Amiga version: the reload after the coconut game (T3 memory done 2026-12-05).
    Reload after the coconut game (René on vAmiga, 2026-12-04): 10 s with the pictures in the game block; 8 s with
    the pictures as separate files (level change 1-2 s); 6 s with the motor on between the reads (`disk_keep`). Estimates per step: game block 84 KB packed about 3 s (at most about 27 KB/s from the disk),

@@ -6,11 +6,49 @@
 #include "cg_game.h"
 #include "cg_render.h"
 #include "cg_music.h"
+#include "cg_menu.h"
+#include "cg_intro1_render.h"
+#include "cg_intro2_render.h"
+#include "cg_hiscore_render.h"
+#include "cg_coconut_render.h"
 
 /* ---- music */
 size_t cmg_size(void) { return sizeof(CmPlayer); }
 void cmg_volume(CmPlayer *p, unsigned v) { p->volume = (cg_u16)v; }
 int cmg_error(const CmPlayer *p) { return p->error; }
+
+/* ---- menu */
+size_t cgm_size(void) { return sizeof(CgMenu); }
+int cgm_selected(const CgMenu *m) { return m->mouse_pos; }
+
+/* ---- intro 1 */
+size_t cgi1_size(void) { return sizeof(CgIntro1); }
+size_t cgi1r_size(void) { return sizeof(CgIntro1Render); }
+int cgi1_phase(const CgIntro1 *s) { return s->phase; }
+
+/* ---- intro 2 */
+size_t cgi2_size(void) { return sizeof(CgIntro2); }
+size_t cgi2r_size(void) { return sizeof(CgIntro2Render); }
+int cgi2_phase(const CgIntro2 *s) { return s->phase; }
+int cgi2_counter(const CgIntro2 *s) { return s->counter; }
+
+/* ---- hall of fame */
+size_t cgh_size(void) { return sizeof(CgHiscore); }
+size_t cghr_size(void) { return sizeof(CgHiscoreRender); }
+int cgh_result(const CgHiscore *h) { return h->result; }
+int cgh_cheat(const CgHiscore *h) { return h->cheat; }
+int cgh_closed(const CgHiscore *h) { return h->closed; }
+int cgh_img_x(const CgHiscore *h) { return h->img_x; }
+void cgh_set_blink(CgHiscore *h, int on) { h->blink = (cg_u8)(on != 0); }
+int cgh_take_saved(CgHiscore *h) { int s = h->saved; h->saved = 0; return s; }
+const CgHiEntry *cgh_entries(const CgHiscore *h) { return h->entries; }
+
+/* ---- coconut game */
+size_t cgc_size(void) { return sizeof(CgCoconut); }
+size_t cgcr_size(void) { return sizeof(CgCoconutRender); }
+int cgc_nuts(const CgCoconut *c) { return c->nut_counter; }
+int cgc_paused(const CgCoconut *c) { return c->paused; }
+void cgc_probe(const CgCoconut *c, int *o) { o[0] = c->h.x; o[1] = c->h.img; o[2] = c->n.x; o[3] = c->n.img; }
 
 /* ---- game */
 size_t cgg_size(void) { return sizeof(CgGame); }

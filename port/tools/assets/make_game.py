@@ -2,7 +2,7 @@
 """Build port/assets/game/ (data, img, sound, stages) and common/bin/font.bin from converted/data/frame_data.json + frame_index.png (made by port/tools/convert/render_game.py, options: docs/PROJECT_STATE.md)."""
 import os, sys, json, re, io, struct
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from assetlib import Assets, load_jsonc
+from assetlib import Assets, load_jsonc, cgfx
 import numpy as np
 from PIL import Image
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -161,8 +161,5 @@ secs=[fi.tobytes(), np.vstack(rows).astype(np.uint8).tobytes(), w16(v for p_ in 
       bytes(v for e in expl for v in e['col']+e['mask']), w16(v for fr in bframes for r in fr for v in r),
       bytes(v for fr in hole for v in fr), open(f'{root}/converted/data/font.bin','rb').read()]
 assert len(secs[1])==8*194*208 and len(secs[6])==1280 and len(secs[13])==11*336
-gfx=bytearray(b'CGFX'+struct.pack('>HH',1,len(secs))); o=len(gfx)+4*len(secs); offs=[]
-for d in secs: offs.append(o); o+=len(d)
-gfx+=b''.join(struct.pack('>I',v) for v in offs)+b''.join(secs)
-P._w('bin','gfx.bin',bytes(gfx))   # not in the manifest: the HTML page draws itself
+P._w('bin','gfx.bin',cgfx(secs))   # not in the manifest: the HTML page draws itself
 print(P.write())

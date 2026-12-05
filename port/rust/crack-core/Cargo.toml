@@ -8,7 +8,9 @@ build = "build.rs"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-png = "0.17"
+
+[dev-dependencies]
+png = "0.17" # the PNG dumps of examples/headless
 
 [build-dependencies]
-cc = "1" # the C music player (port/core/cg_music.c), see build.rs
+cc = "1" # the C core (port/core: the screens, the renderers, the music player), see build.rs

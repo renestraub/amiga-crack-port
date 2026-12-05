@@ -33,7 +33,7 @@ def build():
              '-Iport/core', '-Iport/amiga/game', '-Ibuild/work/amiga', f'port/amiga/game/{src}.c', f'-o={base}.s'])
         run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
         objs.insert(1, f'{base}.o')
-    for core in ['cg_game', 'cg_music']:
+    for core in ['cg_game', 'cg_music', 'cg_menu', 'cg_intro1', 'cg_intro2', 'cg_hiscore', 'cg_coconut']:
         run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-Iport/core', f'port/core/{core}.c', f'-o={W}/{core}.s'])
         run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{W}/{core}.o', f'{W}/{core}.s'])
         objs.insert(1, f'{W}/{core}.o')
@@ -70,10 +70,9 @@ def main():
         cpu.execute(2000)
         if mem.r32(0x120) != f + 1:   # coconut.c asks for the input of frame f (request f + 1)
             continue
-        cc = mem.r32(0x10C)   # struct cc: h (x, y, img), w, n, ... (ints); nut_counter after 14 more ints
-        hx, himg, nx, nimg = s32(mem.r32(cc)), s32(mem.r32(cc + 8)), s32(mem.r32(cc + 24)), s32(mem.r32(cc + 32))
+        hx, himg, nx, nimg = (s32(mem.r32(0x130 + 4 * i)) for i in range(4))   # coconut.c: Herby x, image, coconut x, image
         if f % o.every == 0 or f == LAST:
-            nuts[f] = s32(mem.r32(cc + 4 * (9 + 5 + 6)))
+            nuts[f] = s32(mem.r32(0x140))
             print(f'frame {f:5d}: Herby x {hx:3d} image {himg:2d}, coconut x {nx:3d} image {nimg}, nuts {nuts[f]}')
         k = f // 70   # the formulas of headless.rs
         dr, mouse = (k * 7 + k * k) % 5, k % 3 == 2

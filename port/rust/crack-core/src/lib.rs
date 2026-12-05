@@ -12,6 +12,5 @@ pub mod intro2;
 pub mod menu;
 pub mod mixer;
 pub mod music;
-mod topaz;
 
 pub use game::{Game, GameEnd, Key, Options, Phase, Snd, SoundEvent, H, W};

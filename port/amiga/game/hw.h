@@ -75,7 +75,8 @@
 #define MUSIC ((cg_u8 *)MUSIC_ADDR)      /* the music player (disk.h): init song A +4, song B +8, tick +12, cleanup +20 */
 
 /* hall of fame entry as in the original file: 8 name characters, score / 10 (big-endian, as in memory) */
-typedef struct { char name[8]; cg_s32 score; } HiEntry;
+#include "cg_hiscore.h"
+typedef CgHiEntry HiEntry;   /* name[8], score / 10 (the core's list entry) */
 #define HILIST_BYTES 1536
 
 /* shared helpers (hw.c) */
@@ -134,7 +135,9 @@ void blit_clear(cg_u8 *d, int rows, int words, int mod);   /* D := 0 */
 
 /* the screens (each returns when it ends) */
 typedef struct { char stage; cg_u8 joy2, ccn, idle_demo; } MenuOpt;
-enum { M_EDIT, M_ONE, M_TWO, M_BATTLE, M_HISC, M_DEMO, M_HITEST, M_COCONUT };   /* key N: name entry test, C: coconut */
+#include "cg_menu.h"
+enum { M_EDIT = CG_M_EDIT, M_ONE = CG_M_ONE, M_TWO = CG_M_TWO, M_BATTLE = CG_M_BATTLE, M_HISC = CG_M_HISC,
+       M_DEMO = CG_M_DEMO, M_HITEST = CG_M_HITEST, M_COCONUT = CG_M_COCONUT };   /* key N: name entry test, C: coconut */
 int menu_run(MenuOpt *o, int *idle);
 enum { HI_BROWSE, HI_ATTRACT, HI_NEW };
 /* list: the hall of fame (100 entries used); returns 1 when a name was entered (list changed, to be saved);

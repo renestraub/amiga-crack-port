@@ -173,13 +173,12 @@ packages and ffmpeg.
 |---|---|
 | `port/rust/crack-core/src/` | the whole game, without platform code |
 | - `game.rs` | main game: the C core (`port/core/cg_game.c`, `cg_render.c`) behind a Rust interface |
-| - `intro1.rs`, `intro2.rs`, `menu.rs`, `hiscore.rs`, `coconut.rs` | the other screens |
+| - `intro1.rs`, `intro2.rs`, `menu.rs`, `hiscore.rs`, `coconut.rs` | the other screens: the C core's modules behind a Rust interface |
 | - `flow.rs` | order of the screens, input routing |
 | - `mixer.rs` | sound mixer |
 | - `music.rs` | the music: the C player (`port/core/cg_music.c`) on a Paula model |
 | `port/rust/crack-core/build.rs`, `csrc/glue.c` | compiles the C core (game, renderer, music) into the crate (`cc` crate) |
 | - `assets.rs` | embeds the files from `port/assets` |
-| - `topaz.rs` | Amiga system font for the intros |
 | `port/rust/crack-app/src/` | desktop program: window, sound output, keyboard and mouse |
 | `port/rust/crack-ffi/` | C interface for Swift (`src/lib.rs`, `include/crack.h`) |
 | `port/rust/*/tests/`, `port/rust/tools/` | tests; pixel comparison Rust against HTML |
@@ -189,6 +188,8 @@ packages and ffmpeg.
 |---|---|
 | `port/core/cg_game.c/.h` | the game screen logic (all platforms) |
 | `port/core/cg_render.c/.h` | software renderer of the game screen (desktop, iOS, later web) |
+| `port/core/cg_intro1`, `cg_intro2`, `cg_menu`, `cg_hiscore`, `cg_coconut` | the other screens (logic, all platforms) and their software renderers (`*_render.c`); `cg_topaz.c` the intros' copyright lines |
+| `port/assets/<screen>/bin/<screen>.bin` | the screens' data for the C renderers (the generators, "CGFX" container) |
 | `port/core/cg_music.c/.h` | the music player (all platforms) |
 | `port/core/test/` | comparisons: 68000 vs Mac build, music against the original, benchmarks |
 | `port/amiga/` | the Amiga program (see `docs/C_CORE.md`); `music_irq.s` = the music's level 4 handler |
@@ -214,12 +215,12 @@ packages and ffmpeg.
 ### Which original became which new code?
 | Amiga | HTML (`port/web`) | Rust (`crack-core/src`) |
 |---|---|---|
-| `intro1.S` | `intro1/index.html` | `intro1.rs` |
-| `intro2.S` | `intro2/index.html` | `intro2.rs` |
-| `game.s`: menu | `menu/index.html` | `menu.rs` |
+| `intro1.S` | `intro1/index.html` | `port/core/cg_intro1.c` (Rust `intro1.rs` wraps it) |
+| `intro2.S` | `intro2/index.html` | `port/core/cg_intro2.c` |
+| `game.s`: menu | `menu/index.html` | `port/core/cg_menu.c` |
 | `game.s`: game | `game/game_demo.html` | `port/core/cg_game.c` (Rust `game.rs` wraps it) |
-| `game.s`: hall of fame | `hiscore/index.html` | `hiscore.rs` |
-| `game.s`: coconut game (`CCNut`, `CCNInt`) | `coconut/index.html` | `coconut.rs` |
+| `game.s`: hall of fame | `hiscore/index.html` | `port/core/cg_hiscore.c` |
+| `game.s`: coconut game (`CCNut`, `CCNInt`) | `coconut/index.html` | `port/core/cg_coconut.c` |
 | `game.s`: enemies (`DoLoch`) | `game/game_demo.html` | `port/core/cg_game.c` |
 | `constr.s` (level editor) | not ported | not ported |
 

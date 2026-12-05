@@ -316,8 +316,8 @@ def main():
     for k, d in enumerate(pic_files()):
         files.append((f'pic{k}', d))
         open(f'{o.out_dir}/pic{k}.bin', 'wb').write(d)   # unpacked, for the emulator tests
-    # disk layout: program from $400 (below $F000), the list at $F000, the packed blocks from $10000
-    off, lay, hdr = 0x10000, [f'{o.out_dir}/hilist.bin@0xf000'], ['#define HILIST_DISK 0xf000',
+    # the program from $400 up to $12400: as much as it may take in memory ($12000..$24000, amiga.sh checks it)
+    off, lay, hdr = 0x13000, [f'{o.out_dir}/hilist.bin@0x12400'], ['#define HILIST_DISK 0x12400',
                                                                    f'#define MUSIC_ADDR {MUSIC_ADDR:#x}   /* the music player */',
                                                                    f'#define MUSIC_LEN {len(dict(files)["music"])}   /* its length */']
     stage_disk, pic_disk = [], []

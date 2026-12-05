@@ -31,7 +31,7 @@ def build(frames):
              '-Iport/core', '-Iport/amiga/game', '-Ibuild/work/amiga', f'port/amiga/game/{src}.c', f'-o={base}.s'])
         run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
         objs.insert(1, f'{base}.o')
-    for core in ['cg_game', 'cg_music']:
+    for core in ['cg_game', 'cg_music', 'cg_menu', 'cg_intro1', 'cg_intro2', 'cg_hiscore', 'cg_coconut']:
         run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-Iport/core', f'port/core/{core}.c', f'-o={W}/{core}.s'])
         run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{W}/{core}.o', f'{W}/{core}.s'])
         objs.insert(1, f'{W}/{core}.o')

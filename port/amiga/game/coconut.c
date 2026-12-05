@@ -1,5 +1,6 @@
-/* New Amiga version: the coconut game (CCNut / CCNInt of game.s, 1987 Christian Haller, graphics Orlando), logic of
- * port/rust/crack-core/src/coconut.rs function by function: Herby Stone catches falling coconuts for 1583 frames.
+/* New Amiga version: the coconut game (CCNut / CCNInt of game.s, 1987 Christian Haller, graphics Orlando): Herby Stone
+ * catches falling coconuts for 1583 frames. The state and rules are the C core's (port/core/cg_coconut.c, shared with
+ * the Rust apps); this file feeds the input and draws.
  *
  * Display as copperlCCN: 320 x 256 lores, 5 planes of 10880 bytes (256 rows + 16 rows for the bobs below the
  * bottom), DIW $2881..$28c1, DDF $38..$d0; colours 28..31 cycle (the waterfall). Sprites 2/3 (colour 21) = the time
@@ -16,6 +17,7 @@
  * jump. Not in the original (as the other ports): Esc ends the game (0 coconuts), P pauses. */
 #include "hw.h"
 #include "gamedata.h"
+#include "cg_coconut.h"
 
 #define CPL 10880                    /* plane stride */
 #define CPAGE_BYTES (5 * CPL)
@@ -29,20 +31,10 @@
 static const cg_u8 *cd[CD_COUNT];
 #define CW(i) ((const cg_s16 *)cd[i])
 
-typedef struct { int x, y, img; } Pos;
-static struct {
-    Pos h, w, n;                     /* Bob12 Herby, Bob22 snake, Bob32 coconut */
-    int w_ac, w_ai, w_mi, w_rem, w_bits;
-    int anim_counter, wait_counter, wait_lock, jump_lock, hupf_off, x_off, nut_counter, timer, stop_cnt, end_wait;
-    int done, quit, paused, nut22, y1, y2, flag1, cyc_cnt;
-    int dx, btn, key_l, key_r, key_j;
-    cg_u16 spr2[16], spr3[16], cnt1[16], cnt2[16];
-    cg_u16 colbuf[32];
-    cg_u32 seed;
-} cc;
+static CgCoconut cc;                 /* the state (C core) */
 
 /* what a page shows: the bob places of its last drawing (restored before the next one), sprite lines, colours */
-typedef struct { Pos b[3]; cg_u16 spr[4][16]; cg_u16 col[32]; } Snap;
+typedef CgCcnSnap Snap;
 static Snap snap[2];
 static int drawn[2];                 /* the page has bobs to restore */
 
@@ -50,177 +42,6 @@ static cg_u16 ccop[200];
 static cg_u16 *cbpl[5], *ccol[32];
 static cg_u16 cspr[4][2 + 2 * 16 + 2];   /* sprites 2..5: control words, 16 lines (data, 0), end */
 static const cg_u8 SPR_H[4] = {0x46, 0x4c, 170, 176};   /* CCNspr2, CCNspr3, CNTSpr2, CNTSpr1 */
-
-/* ---------------------------------------------------------------- logic (coconut.rs) */
-static int cc_rnd(void)
-{
-    cc.seed = cc.seed * 1664525u + 1013904223u;
-    return (int)(cc.seed >> 24);
-}
-static cg_u16 cc_dw(int i) { return ((const cg_u16 *)cd[CD_DIGITS])[i]; }   /* CCNDigits: 256 lines x 1 word */
-
-static void cc_bls(cg_u16 *a, int d) { int i; for (i = 0; i < 16; i++) a[i] = cc_dw(16 + 16 * d + i); }
-static void cc_dospr(cg_u16 *a, cg_u16 line)   /* one line down, the new line from the strip, line 14 cleared */
-{
-    int i;
-    for (i = 15; i > 0; i--) a[i] = a[i - 1];
-    a[0] = line;
-    a[14] = 0;
-}
-
-static void cc_do_the_sprite(void)
-{
-    if (cc.nut_counter != cc.nut22) {
-        int t = 0, u = cc.nut_counter;
-        cc.nut22 = cc.nut_counter;
-        while (u >= 10) { u -= 10; t++; }   /* no division on the 68000 without the runtime */
-        while (t >= 10) t -= 10;
-        cc_bls(cc.cnt1, u);
-        cc_bls(cc.cnt2, t);
-    }
-    if (--cc.y1 == 16) { cc.y1 = 176; cc.flag1 = 1; }
-    cc_dospr(cc.spr3, cc_dw(cc.y1));   /* units of the timer: one line per frame */
-    if (cc.flag1) {   /* tens: scroll for 16 frames after every wrap of the units */
-        if (--cc.y2 == 16) cc.y2 = 176;
-        if (++cc.flag1 == 17) cc.flag1 = 0;
-        cc_dospr(cc.spr2, cc_dw(cc.y2));
-    }
-}
-
-static void cc_fang(void) { cc.n.y = 0; cc.n.img = 34; }   /* the coconut gone (image 34 = nothing) */
-
-static void cc_logic(void)
-{
-    int right = cc.dx > 0 || cc.key_r, left = cc.dx < 0 || cc.key_l, fire = cc.btn || cc.key_j, move = 1;
-    Pos *h = &cc.h;
-    cc.dx = 0;
-    if (cc.wait_lock) {   /* caught: everything stands still for 5 frames */
-        if (--cc.wait_lock == 0) cc_fang();
-        return;
-    }
-    if (cc.jump_lock) {   /* jump: HupfTab2 (x offset, y), the image advances every 7th frame */
-        const cg_s16 *t = CW(CD_HUPF);
-        int d1 = t[cc.hupf_off];
-        move = 0;
-        if (d1 != -1) {
-            int x = (h->img > 22 ? d1 : 5 - d1) + cc.x_off;   /* the left jump mirrors the x offset */
-            if (x >= 200) x = 210;
-            if (x < 10) x = 5;
-            h->x = x;
-            h->y = t[cc.hupf_off + 1] + 37;
-            cc.hupf_off += 2;
-        }
-        if (++cc.anim_counter == 7) {
-            cc.anim_counter = 0;
-            if (++h->img == 26 || h->img == 23) {   /* EndJump / EndJump2 */
-                cc.jump_lock = 0; cc.hupf_off = 0; move = 1;
-                if (h->img == 26) { h->img = 19; cc.anim_counter = 3; }
-                else h->img = 0;
-            }
-        }
-    }
-    if (move) {
-        int d1 = h->img;
-        if (right) {
-            if (h->x <= 210) h->x += 2;
-            if (d1 <= 9) { h->x += 38; d1 = 10; }   /* turn from left to right: sprite offset */
-            else if (++cc.anim_counter == 4) { cc.anim_counter = 0; if (++d1 == 20) d1 = 10; }
-        }
-        if (left) {
-            if (h->x >= 3) h->x -= 2;
-            if (++cc.anim_counter == 4) {
-                cc.anim_counter = 0;
-                if (d1 >= 10) { h->x -= 38; if (h->x < 0) h->x = 0; }
-                if (++d1 >= 10) d1 = 0;
-            }
-        }
-        h->img = d1;
-        if (fire) { cc.x_off = h->x; h->img = h->img >= 10 ? 23 : 20; cc.jump_lock = 1; }   /* jump right / left */
-    }
-    /* the coconut */
-    if (cc.n.img == 34) {
-        if (++cc.wait_counter != 50) return;
-        cc.wait_counter = 0;
-    }
-    if (cc.n.y == 0) { cc.n.x = cc_rnd() + 20; cc.n.img = 33; }   /* TakeNewX */
-    if (!cc.jump_lock) {   /* caught only while Herby is on the ground */
-        int y0 = cc.h.y + 20, x0 = cc.h.x + 5 + (cc.h.img >= 10 ? 50 : 0);
-        if (cc.n.y >= y0 && cc.n.y <= y0 + 10 && cc.n.x >= x0 && cc.n.x <= x0 + 33) {
-            cc.nut_counter++;
-            cc.wait_lock = 5;
-            return;   /* (the SoundFX code is commented out in game.s) */
-        }
-    }
-    cc.n.y += 2 + (cc.nut_counter >= 4) + (cc.nut_counter >= 10) + (cc.nut_counter >= 15);
-    if (cc.n.y >= 256) cc_fang();   /* missed */
-}
-
-/* the rest of DrawBobs2: snake animation and movement (after drawing) */
-static void cc_worm_step(void)
-{
-    const cg_s16 *an = CW(CD_ANIM), *mv = CW(CD_MOVE);
-    if (++cc.w_ac == 8) {
-        cc.w_ac = 0;
-        if (an[cc.w_ai] == -1) cc.w_ai = 0;
-        cc.w.img = an[cc.w_ai++];
-    }
-    if (cc.w_rem == 0) {
-        int c = mv[cc.w_mi];
-        if (c == -1) { cc.w_mi = 0; return; }
-        cc.w_rem = c;
-        cc.w_bits = mv[cc.w_mi + 1];
-        cc.w_mi += 2;
-    }
-    cc.w_rem--;
-    cc.w.x += (cc.w_bits & 1) - ((cc.w_bits >> 1) & 1);
-    cc.w.y += ((cc.w_bits >> 2) & 1) - ((cc.w_bits >> 3) & 1);
-}
-
-static void cc_cycle(void)   /* Cycle: the water colours 28..31, every 5th frame */
-{
-    if (++cc.cyc_cnt == 5) {
-        cg_u16 c = cc.colbuf[31];
-        cc.cyc_cnt = 0;
-        cc.colbuf[31] = cc.colbuf[30]; cc.colbuf[30] = cc.colbuf[29]; cc.colbuf[29] = cc.colbuf[28]; cc.colbuf[28] = c;
-    }
-}
-
-static Snap cur;   /* the picture of the last step: drawn before the snake and the colours move on */
-static void cc_take_snap(void)
-{
-    int i;
-    cur.b[0] = cc.h; cur.b[1] = cc.w; cur.b[2] = cc.n;
-    for (i = 0; i < 16; i++) { cur.spr[0][i] = cc.spr2[i]; cur.spr[1][i] = cc.spr3[i]; cur.spr[2][i] = cc.cnt2[i]; cur.spr[3][i] = cc.cnt1[i]; }
-    for (i = 0; i < 32; i++) cur.col[i] = cc.colbuf[i];
-}
-
-/* one 50 Hz frame (one CCNInt call) */
-static void cc_step(void)
-{
-    if (cc.done || cc.paused) return;
-    if (cc.stop_cnt) { cc.done = ++cc.end_wait >= END_WAIT; return; }
-    cc_do_the_sprite();
-    cc.stop_cnt = ++cc.timer == TIMEOUT;
-    cc_logic();
-    cc_take_snap();
-    cc_worm_step();
-    cc_cycle();
-}
-
-static void cc_init(cg_u32 seed)
-{
-    int i;
-    const cg_u16 *pal = (const cg_u16 *)cd[CD_PAL];
-    for (i = 0; i < (int)sizeof(cc); i++) ((cg_u8 *)&cc)[i] = 0;
-    cc.seed = seed;
-    cc.h.y = 123;
-    cc.w.y = 150; cc.w.img = 29;
-    cc.n.img = 33;
-    cc.nut22 = 23; cc.y1 = 160; cc.y2 = 160;
-    for (i = 0; i < 16; i++) { cc.spr2[i] = cc_dw(cc.y2 + i); cc.spr3[i] = cc_dw(cc.y1 + i); }   /* WSpr */
-    for (i = 0; i < 32; i++) cc.colbuf[i] = pal[i];
-    cc_take_snap();
-}
 
 /* ---------------------------------------------------------------- drawing */
 static const struct { int data, nw, h, fbytes; } BOB[3] = {
@@ -269,7 +90,7 @@ static void cc_draw_page(int k)
     Snap *s = &snap[k];
     int i;
     if (drawn[k]) for (i = 0; i < 3; i++) cc_restore(pg, i, s->b[i].x, s->b[i].y);
-    *s = cur;
+    *s = cc.cur;
     for (i = 0; i < 3; i++)   /* list order: Herby, snake, coconut */
         if (!(i == 2 && s->b[2].img == 34)) cc_bob(pg, i, s->b[i].img, s->b[i].x, s->b[i].y);
     drawn[k] = 1;
@@ -332,10 +153,10 @@ int coconut_run(cg_u32 seed)
     music_gone();   /* the pages cover the music player */
     if (load_block(CDATA, CCN_DISK, cd, CD_COUNT)) halt(0xf00);
     cpage[0] = CPAGE0; cpage[1] = CPAGE1;
-    cc_init(seed);
+    cg_coconut_init(&cc, cd[CD_HUPF], cd[CD_ANIM], cd[CD_MOVE], cd[CD_PAL], cd[CD_DIGITS], seed);
     cc_copy_bg(cpage[0]); cc_copy_bg(cpage[1]);
     drawn[0] = drawn[1] = 0;
-    snap[0] = cur; snap[1] = cur;
+    snap[0] = cc.cur; snap[1] = cc.cur;
     cc_build_copper();
     cc_show(0);
     wait_line(CWORK);
@@ -352,31 +173,33 @@ int coconut_run(cg_u32 seed)
 #ifdef CCNTEST   /* port/amiga/test/test_coconut.py: request n at $120, the test answers n at $114, input at $124
                     (vbcc folds a read of a byte the program has just written: the program never writes $114) */
         {   static cg_u32 req;
-            *(volatile cg_u32 *)0x10c = (cg_u32)&cc;
+            *(volatile cg_s32 *)0x130 = cc.h.x; *(volatile cg_s32 *)0x134 = cc.h.img;   /* for the test: Herby, the coconut, */
+            *(volatile cg_s32 *)0x138 = cc.n.x; *(volatile cg_s32 *)0x13c = cc.n.img;   /* the count */
+            *(volatile cg_s32 *)0x140 = cc.nut_counter;
             *(volatile cg_u32 *)0x120 = ++req;
             while (*(volatile cg_u32 *)0x114 != req) (void)line(); }
-        cc.key_r = *(volatile cg_u8 *)0x124; cc.key_l = *(volatile cg_u8 *)0x125; cc.key_j = *(volatile cg_u8 *)0x126;
-        cc.dx = *(volatile signed char *)0x127;
+        cg_coconut_key(&cc, CG_CK_RIGHT, *(volatile cg_u8 *)0x124); cg_coconut_key(&cc, CG_CK_LEFT, *(volatile cg_u8 *)0x125);
+        cg_coconut_key(&cc, CG_CK_JUMP, *(volatile cg_u8 *)0x126);
+        cg_coconut_mouse(&cc, *(volatile signed char *)0x127);
 #else
         while ((k = read_key()) >= 0) {
             int dn = !(k & 0x80);
             switch (k & 0x7f) {
-            case 0x4f: cc.key_l = dn; break;                 /* cursor left */
-            case 0x4e: cc.key_r = dn; break;                 /* cursor right */
-            case 0x4c: case 0x40: cc.key_j = dn; break;      /* cursor up / Space: jump */
-            case 0x45: if (dn) cc.quit = 1; break;           /* Esc */
-            case 0x19: if (dn) cc.paused = !cc.paused; break;   /* P */
+            case 0x4f: cg_coconut_key(&cc, CG_CK_LEFT, dn); break;          /* cursor left */
+            case 0x4e: cg_coconut_key(&cc, CG_CK_RIGHT, dn); break;         /* cursor right */
+            case 0x4c: case 0x40: cg_coconut_key(&cc, CG_CK_JUMP, dn); break;   /* cursor up / Space: jump */
+            case 0x45: if (dn) cg_coconut_quit(&cc); break;                 /* Esc */
+            case 0x19: if (dn) cg_coconut_toggle_pause(&cc); break;         /* P */
             }
         }
         x = REG(JOY0DAT) & 0xff;
-        {   int d = (x - oldx) & 0xff; if (d >= 128) d -= 256; oldx = x; cc.dx = d; }   /* AskMouse: the direction */
+        {   int d = (x - oldx) & 0xff; if (d >= 128) d -= 256; oldx = x; cg_coconut_mouse(&cc, d); }   /* AskMouse */
         l = mouse_left();
-        if (cc.paused && l && !lmb) cc.paused = 0;   /* a click ends the pause */
-        cc.btn = l;
+        if (l != lmb) cg_coconut_button(&cc, l);   /* press: jump (or the end of a pause), release */
         lmb = l;
 #endif
-        cc_step();
-        while (--n > 0 && !cc.done) cc_step();
+        cg_coconut_step(&cc);
+        while (--n > 0 && !cc.done) cg_coconut_step(&cc);
         cc_draw_page(back);
 #ifdef PROFILE   /* emulator test: the state per frame */
         *(volatile cg_u32 *)0x100 += 1; *(volatile cg_u32 *)0x104 = (cg_u32)cc.timer; *(volatile cg_u32 *)0x108 = (cg_u32)cc.nut_counter;

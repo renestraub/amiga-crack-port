@@ -1,4 +1,4 @@
-/* New Amiga version: intro 2, Herby Stone carves the logo (intro2.S; logic of port/rust/crack-core/src/intro2.rs).
+/* New Amiga version: intro 2, Herby Stone carves the logo (intro2.S).
  *
  * Display as the original: pages of 48-byte rows (384 px), shown from byte 8 with modulo 8 (DIW $3881..$14c1,
  * DDF $38..$d0), so a bob at x >= 320 runs into the hidden margin and enters at the left edge of the next row.
@@ -7,10 +7,13 @@
  * Herbies: 64 x 72 blitter bobs (cookie cut, 4 words, the shifted-out bits dropped as in intro2.rs), clipped at
  * page row 209 (the lores picture ends at row 207). The vine is sprite 4 (3 px, colours 25-27). The scroller runs
  * from counter 900 in a 160 x 20 buffer, shown through the oval mask with the original's shift of 15.
- * Music: the original player (Music, at $20000): song A from counter 466, song B from 1051, ticked at 50 Hz.
+ * Music: the C player: song A from counter 466, song B from 1051, ticked at 50 Hz.
+ * The state and rules are the C core's (port/core/cg_intro2.c, shared with the Rust apps); this file draws them
+ * from the events of each step (reveal / fade rows, stone rows, scroller) into its double-buffered pages.
  * Left mouse button: fade out (as in the original main loop). */
 #include "hw.h"
 #include "gamedata.h"
+#include "cg_intro2.h"
 
 #define PW 48                       /* page row */
 #define PROWS 210                   /* rows 0..209 (bobs are clipped there) */
@@ -33,56 +36,9 @@ static const cg_u8 S_ORDER[36] = {1, 34, 2, 33, 4, 31, 6, 29, 8, 27, 10, 25, 12,
                                   13, 24, 11, 26, 9, 28, 7, 30, 5, 32, 3, 34, 1};
 static const cg_u16 GRAD[9] = {0xeee, 0xdde, 0xcce, 0xbbe, 0xaae, 0x99e, 0x77e, 0x55e, 0x33e};   /* lines 267..275 */
 
-enum { BOOT, REVEAL, MAIN, FADE, DONE };
-
-typedef struct { int x, y, img, speed, sc, ao, pi, pause, mc, n; const cg_s16 *seq, *mv; int nseq, nmv; } Bob;
-static Bob list[3], bob4;
-static int nlist, bob4_in_list;
-static int phase, pf, counter, stone_k, timer, tcnt, tp, vine_on, vine_d0, vine_stop;
-static struct { int x, y, img; } snap[3];
-static int nsnap;
-
-static void i2_mk_bob(Bob *b, int n, int x, int y, int img)
-{
-    const cg_s16 *a = (const cg_s16 *)d2[I2_ANIM];
-    int k;
-    b->x = x; b->y = y; b->img = img; b->speed = n == 4 ? 0 : 4; b->sc = 0; b->ao = 0; b->pi = 0; b->pause = 0;
-    b->mc = 0; b->n = n; b->seq = 0; b->nseq = 0;
-    for (k = 1; k <= 3; k++) { if (k == n) { b->nseq = a[0]; b->seq = a + 1; } a += 1 + a[0]; }
-    for (k = 1; k <= 4; k++) { if (k == n) { b->nmv = a[0]; b->mv = a + 1; } a += 1 + a[0]; }
-}
-
-static void i2_move_bob(Bob *b)
-{
-    const cg_s16 *m = b->mv;
-    int w0, w1;
-    if (++b->mc != 1) return;
-    b->mc = 0;   /* MoveSpeed 1 */
-    if (b->pi + 1 >= b->nmv) return;
-    w0 = m[b->pi]; w1 = m[b->pi + 1];
-    if (w0 == 0 && w1 == 0) return;
-    if (w0 == -2) { b->x = w1; b->y = m[b->pi + 2]; b->pi += 3; return; }
-    if (w0 == -1) { b->pi += 2; b->pause = w1; }
-    if (b->pause) { b->pause--; return; }
-    if (w0 == b->x && w1 == b->y) b->pi += 2;
-    if (w0 != b->x) b->x += w0 > b->x ? 1 : -1;
-    if (w1 != b->y) b->y += w1 > b->y ? 1 : -1;
-}
-
-static void i2_anim_bob(Bob *b)
-{
-    if (++b->sc != b->speed) return;
-    b->sc = 0;
-    if (!b->seq) return;
-    for (;;) {
-        int i = b->ao >> 1, d;
-        if (i >= b->nseq || b->seq[i] == -1) { b->ao = 0; continue; }
-        d = b->seq[i];
-        if (d == -3) return;
-        b->img = d; b->ao += 2;
-        return;
-    }
-}
+/* the state and rules: the C core */
+static CgIntro2 s;
+static int ticking;   /* the music runs (from counter 466) */
 
 /* ---------------------------------------------------------------- drawing */
 static cg_u8 *page[2];
@@ -225,24 +181,22 @@ static void i2_draw_page(void)
     }
     bwait();
     while (page_stone[back] < nstone) i2_stone_to_page(pg, stone_rows[page_stone[back]++]);
-    if (phase != MAIN) return;
-    for (k = 0; k < nsnap; k++) {
-        if (snap[k].img < 0) continue;
-        i2_draw_bob(pg, snap[k].x, snap[k].y, snap[k].img);
-        drawn[back][k].on = 1; drawn[back][k].x = snap[k].x; drawn[back][k].y = snap[k].y; drawn[back][k].img = snap[k].img;
+    if (s.phase != CG_I2_MAIN) return;
+    for (k = 0; k < s.nsnap; k++) {
+        if (s.snap[k].img < 0) continue;
+        i2_draw_bob(pg, s.snap[k].x, s.snap[k].y, s.snap[k].img);
+        drawn[back][k].on = 1; drawn[back][k].x = s.snap[k].x; drawn[back][k].y = s.snap[k].y; drawn[back][k].img = s.snap[k].img;
     }
-    if (counter >= 900) { i2_draw_scroll(pg); scroll_on[back] = 1; }
+    if (s.counter >= 900) { i2_draw_scroll(pg); scroll_on[back] = 1; }
 }
 
 /* ---------------------------------------------------------------- the scroller (Print / scroll / WriteLetter) */
-static void i2_print_tick(void)
+/* scroll: 3 px to the left as the original (A = words 1..9 shifted right by 13 -> D = words 0..8; word 9 stays,
+   plane 0 set = the background shifted in; the bits shifted into the left of row 0 come from the last blit,
+   hidden by the mask) */
+static void i2_scroll(void)
 {
-    const cg_s16 *t = (const cg_s16 *)d2[I2_SCROLL] + 1;
-    int p, r;
-    if (timer > 0) { timer--; return; }
-    /* scroll: 3 px to the left as the original (A = words 1..9 shifted right by 13 -> D = words 0..8; word 9 stays,
-       plane 0 set = the background shifted in; the bits shifted into the left of row 0 come from the last blit,
-       hidden by the mask) */
+    int p;
     bwait();
     REG(BLTCON0) = 0xd9f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
     REG(BLTAMOD) = 2; REG(BLTDMOD) = 2;
@@ -251,94 +205,60 @@ static void i2_print_tick(void)
         bptr(BLTAPTH, sbuf + p * 400 + 2); bptr(BLTDPTH, sbuf + p * 400);
         REG(BLTSIZE) = (20 << 6) | 9;
     }
-    if (++tcnt <= 1) return;
-    tcnt = 0;
-    if (t[tp] == 0) tp = 0;
-    if (t[tp] == -1) { timer = t[tp + 1]; tp += 2; return; }
-    bwait();   /* the letter goes in after the scroll blit */
-    {   const cg_u8 *g = d2[I2_FONT] + (t[tp] - 32) * 10;
-        cg_u8 *d = sbuf + 5 * 20 + 16;   /* row 5, x 128 */
-        tp++;
-        for (r = 0; r < 10; r++, d += 20) {
-            cg_u8 v = g[r];
-            d[0] |= v; d[400] |= v; d[800] |= v; d[1200] |= v; d[1600] |= v;
-        } }
 }
 
-/* ---------------------------------------------------------------- logic (intro2.rs) */
-static void i2_start_fade(void)
+static void i2_letter(int ch)   /* WriteLetter: the glyph at row 5, x 128 in all planes (colour 31) */
 {
-    phase = FADE; pf = 0;
-}
-
-static void i2_step_main(void)
-{
-    Bob *b4 = bob4_in_list ? &list[0] : &bob4;
-    int c = counter, k;
-    if (c > 10420) { i2_start_fade(); return; }
-    vine_d0 = b4->x + 4;   /* Liane: the vine follows bob 4 before it moves */
-    if (vine_d0 == 378) vine_d0 -= 20;
-    vine_d0 -= 246;
-    vine_stop = b4->y + 59 > 160 ? 160 : b4->y + 59;
-    vine_on = 1;
-    if (b4->x == 378) b4->img = 24;
-    if (c >= 365 && c <= 436) {   /* the stone rows (CopyListe) */
-        int a = S_ORDER[stone_k > 35 ? 35 : stone_k];
-        i2_stone_to_bg(a);
-        if (nstone < 36) stone_rows[nstone++] = a;
-        else { stone_rows[35] = a; page_stone[0] = page_stone[1] = 35; }
-        if ((c & 1) == 0) stone_k++;
-    }
-    nsnap = nlist;
-    for (k = 0; k < nlist; k++) { snap[k].x = list[k].x; snap[k].y = list[k].y; snap[k].img = list[k].img; }
-    for (k = 0; k < nlist; k++) i2_anim_bob(&list[k]);
-    for (k = 0; k < nlist; k++) i2_move_bob(&list[k]);
-    if (c >= 900) i2_print_tick();
-    counter++;
-    if (counter == 800) { list[0] = bob4; nlist = 1; bob4_in_list = 1; }
-    if (counter >= 466) {   /* the music (intro2.S: tick from Counter > 465, song B from Counter > 1050) */
-        if (counter == 1051) music_song(1);
-        music_tick();
+    const cg_u8 *g = d2[I2_FONT] + (ch - 32) * 10;
+    cg_u8 *d = sbuf + 5 * 20 + 16;
+    int r;
+    bwait();   /* after the scroll blit */
+    for (r = 0; r < 10; r++, d += 20) {
+        cg_u8 v = g[r];
+        d[0] |= v; d[400] |= v; d[800] |= v; d[1200] |= v; d[1600] |= v;
     }
 }
 
+/* the fade: the picture without bobs and scroller in both pages (as the software renderer) */
+static void i2_clean(void)
+{
+    int i, k;
+    for (k = 0; k < 2; k++) {
+        for (i = 0; i < 3; i++) if (drawn[k][i].on) { i2_restore_bob(page[k], drawn[k][i].x, drawn[k][i].y, drawn[k][i].img); drawn[k][i].on = 0; }
+        if (scroll_on[k]) { i2_restore_seg(page[k], 62, 82, 9, 17); scroll_on[k] = 0; }
+    }
+}
+
+/* one 50 Hz frame: the core's step, then its events into the pages and the music */
 static void i2_step(void)
 {
-    int i;
-    switch (phase) {
-    case BOOT:
-        if (++pf >= 40) { phase = REVEAL; pf = 0; }
-        break;
-    case REVEAL:   /* CopyToScr: two interlaced rows per iteration, two iterations per frame, into both pages */
-        for (i = 2 * pf; i <= 2 * pf + 1 && i < 104; i++) {
+    cg_s16 ev[CG_I2_MAXMUSIC][2];
+    int i, n;
+    cg_intro2_step(&s);
+    if (s.reveal_k >= 0)   /* CopyToScr: two interlaced rows per iteration, two iterations per frame, into both pages */
+        for (i = 2 * s.reveal_k; i <= 2 * s.reveal_k + 1 && i < 104; i++) {
             i2_copy_row(page[0], 1 + 2 * i); i2_copy_row(page[1], 1 + 2 * i);
             i2_copy_row(page[0], 206 - 2 * i); i2_copy_row(page[1], 206 - 2 * i);
         }
-        if (++pf >= 52) { phase = MAIN; pf = 0; }
-        break;
-    case MAIN:
-        i2_step_main();
-        if (phase == FADE) {   /* the frozen picture: the picture without bobs and scroller (as intro2.rs) */
-            int k;
-            for (k = 0; k < 2; k++) {
-                for (i = 0; i < 3; i++) if (drawn[k][i].on) { i2_restore_bob(page[k], drawn[k][i].x, drawn[k][i].y, drawn[k][i].img); drawn[k][i].on = 0; }
-                if (scroll_on[k]) { i2_restore_seg(page[k], 62, 82, 9, 17); scroll_on[k] = 0; }
-            }
-        }
-        break;
-    case FADE: {
-        int v = 128 - 2 * pf;
-        for (i = 2 * pf; i <= 2 * pf + 1 && i < 104; i++) {
+    if (s.stone_row >= 0) {   /* a stone row (CopyListe) into the picture, then into both pages */
+        i2_stone_to_bg(s.stone_row);
+        if (nstone < 36) stone_rows[nstone++] = s.stone_row;
+        else { stone_rows[35] = s.stone_row; page_stone[0] = page_stone[1] = 35; }
+    }
+    if (s.scrolled) i2_scroll();
+    if (s.letter) i2_letter(s.letter);
+    if (s.phase == CG_I2_FADE && !cleaned) { cleaned = 1; i2_clean(); }
+    if (s.clear_k >= 0)
+        for (i = 2 * s.clear_k; i <= 2 * s.clear_k + 1 && i < 104; i++) {
             i2_clear_row(page[0], 1 + 2 * i); i2_clear_row(page[1], 1 + 2 * i);
             i2_clear_row(page[0], 206 - 2 * i); i2_clear_row(page[1], 206 - 2 * i);
         }
-        if (v < 0) v = 0;
-        music_volume(v * v >> 7);   /* master volume, $80 = full */
-        if (counter >= 466) music_tick();
-        if (++pf >= 52) phase = DONE;
-        break;
+    n = cg_intro2_take_music(&s, ev, CG_I2_MAXMUSIC);   /* intro2.S: tick from Counter > 465, song B from Counter > 1050 */
+    for (i = 0; i < n; i++) {
+        if (ev[i][0] == CG_I2_PLAY) { if (ev[i][1]) music_song(1); else ticking = 1; }
+        else if (ev[i][0] == CG_I2_VOLUME) music_volume(ev[i][1] >> 7);   /* master volume, $80 = full */
     }
-    }
+    if (ticking) music_tick();
 }
 
 static void i2_build_copper(void)
@@ -386,7 +306,7 @@ static int col_state, vine_end;   /* colours in the copper list (-1 = none yet);
 static void i2_show(void)
 {
     const cg_u16 *pal = (const cg_u16 *)d2[I2_PAL];
-    int i, black = phase == BOOT || phase == DONE, st = black | (phase == BOOT) << 1;
+    int i, black = s.phase == CG_I2_BOOT || s.phase == CG_I2_DONE, st = black | (s.phase == CG_I2_BOOT) << 1;
     cg_u32 a;
     if (st != col_state) {   /* the colours change only with the phase */
         col_state = st;
@@ -394,15 +314,16 @@ static void i2_show(void)
         *c0_slot = black ? 0 : 0x222;
         *c31_slot = black ? 0 : 0x950;
         for (i = 0; i < 13; i++) *c29_slot[i] = black ? 0 : EV29[i];
-        for (i = 0; i < 9; i++) *grad_slot[i] = phase == BOOT ? 0 : GRAD[i];
+        for (i = 0; i < 9; i++) *grad_slot[i] = s.phase == CG_I2_BOOT ? 0 : GRAD[i];
     }
     a = (cg_u32)(page[back] + 8);
     for (i = 0; i < 5; i++, a += PPL) { bpl_slot[i][0] = (cg_u16)(a >> 16); bpl_slot[i][2] = (cg_u16)a; }
     /* the vine (Liane): VSTART 40, HSTART d0 / 2 (bit 0 into H0), VSTOP min(y + 59, 160); rows $2800 / $3000 */
-    if (vine_on && !black && (phase == MAIN || phase == FADE)) {
-        spr_vine[0] = (cg_u16)((40 << 8) | ((vine_d0 >> 1) & 255));
-        spr_vine[1] = (cg_u16)(((vine_stop & 255) << 8) | (vine_d0 & 1));
-        i = vine_stop - 40;
+    if (s.vine_on && !black && (s.phase == CG_I2_MAIN || s.phase == CG_I2_FADE)) {
+        int d0 = s.vine_col + 129;
+        spr_vine[0] = (cg_u16)((40 << 8) | ((d0 >> 1) & 255));
+        spr_vine[1] = (cg_u16)(((s.vine_stop & 255) << 8) | (d0 & 1));
+        i = s.vine_stop - 40;
         if (i < 0) i = 0;
         if (i != vine_end) {   /* the rows are $2800 / $3000 (filled at the start); move the end marker */
             if (vine_end >= 0) { spr_vine[2 + 2 * vine_end] = 0x2800; spr_vine[3 + 2 * vine_end] = 0x3000; }
@@ -431,11 +352,8 @@ void intro2_run(void)
     vine_end = -1; col_state = -1;
     for (i = 0; i < 5 * 400; i++) sbuf[i] = 0;
     for (i = 0; i < 400; i++) sbuf[i] = 0xff;   /* InitSource: plane 0 all ones */
-    nlist = 3;
-    for (k = 0; k < 3; k++) { i2_mk_bob(&list[k], k + 1, 0, 0, 0); list[k].x = list[k].mv[0]; list[k].y = list[k].mv[1]; list[k].pi = 2; }
-    i2_mk_bob(&bob4, 4, 720, 0, 23);
-    bob4_in_list = 0; nsnap = 0; nstone = 0; vine_on = 0;
-    phase = BOOT; pf = 0; counter = 0; stone_k = 0; timer = 0; tcnt = 0; tp = 0; back = 0;
+    cg_intro2_init(&s, d2[I2_ANIM], d2[I2_SCROLL], d2[I2_FONT]);
+    nstone = 0; back = 0; ticking = 0;
     music_start(0);   /* song A, ticked from counter 466; sets the audio interrupt (level 4, $70) */
     i2_build_copper();
     i2_show();
@@ -446,7 +364,7 @@ void intro2_run(void)
     cleaned = 0;
     TIMING[1].max = TIMING[1].over = 0; TIMING[1].frames = TIMING[1].sum = 0;
     wait_frame(WORK);
-    while (phase != DONE) {
+    while (s.phase != CG_I2_DONE) {
         int l, n, n0;
         n = n0 = wait_frame(WORK);   /* frames since the last pass (2 when the drawing overran one) */
         bwait();
@@ -454,21 +372,15 @@ void intro2_run(void)
         back ^= 1;
         while ((k = read_key()) >= 0) ;
         l = mouse_left();
-        if (l && !lmb && phase == MAIN) i2_start_fade();
+        if (l && !lmb) cg_intro2_click(&s);   /* in the main phase: the fade */
         lmb = l;
+        if (s.phase == CG_I2_FADE && !cleaned) { cleaned = 1; i2_clean(); }
         i2_step();
-        while (--n > 0 && phase != DONE) i2_step();   /* catch up: the same speed and music tempo as the original */
-        if (phase == FADE && !cleaned) {   /* the fade: the picture without bobs and scroller */
-            cleaned = 1;
-            for (k = 0; k < 2; k++) {
-                for (i = 0; i < 3; i++) if (drawn[k][i].on) { i2_restore_bob(page[k], drawn[k][i].x, drawn[k][i].y, drawn[k][i].img); drawn[k][i].on = 0; }
-                if (scroll_on[k]) { i2_restore_seg(page[k], 62, 82, 9, 17); scroll_on[k] = 0; }
-            }
-        }
+        while (--n > 0 && s.phase != CG_I2_DONE) i2_step();   /* catch up: the same speed and music tempo as the original */
         i2_draw_page();
-        if (phase == MAIN) timing_end(&TIMING[1], n0);
+        if (s.phase == CG_I2_MAIN) timing_end(&TIMING[1], n0);
 #ifdef PROFILE   /* emulator tests: the state per frame */
-        *(volatile cg_u32 *)0x100 += 1; *(volatile cg_u32 *)0x104 = (cg_u32)(16 + phase); *(volatile cg_u32 *)0x108 = (cg_u32)counter;
+        *(volatile cg_u32 *)0x100 += 1; *(volatile cg_u32 *)0x104 = (cg_u32)(16 + s.phase); *(volatile cg_u32 *)0x108 = (cg_u32)s.counter;
 #endif
     }
     i2_show();

@@ -40,4 +40,24 @@ P.json('hiscore_data',None,'hiscore_data.json',raw=open(f'{s}/hiscore_data.jsonc
 P.json('anim_tables',SEQ,'anim_tables.json')
 P.bin('bobs',bobs,'HiBobs_0-22.bin')
 P.png('pic',open(f'{s}/hi_index.png','rb').read(),'hi_index.png')
+# for the C core's hall of fame renderer (port/core/cg_hiscore_render.c), not in the manifest: 0 anim (seq1..3: count +
+# words, coord1/3: count + 3 words each; the Amiga block's layout), 1 picture 320 x 200, 2 initial colours, 3 copper
+# events (count + line, register, value), 4 window mask 22 x 160, 5 font, 6 Herby 23 x 64 x 72 (index + 0x80 = drawn)
+import struct
+from assetlib import cgfx, load_jsonc
+from PIL import Image
+w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
+hd=load_jsonc(f'{s}/hiscore_data.jsonc')
+anim=b''.join(w16([len(SEQ[k])]+SEQ[k]) for k in ('seq1','seq2','seq3'))+b''.join(w16([len(SEQ[k])]+[v for c in SEQ[k] for v in (list(c)+[0,0,0])[:3]]) for k in ('coord1','coord3'))
+hpic=Image.open(f'{s}/hi_index.png'); hpic=hpic.convert('RGB').tobytes()[0::3] if hpic.mode!='L' else hpic.tobytes()
+chunky=bytearray()
+for fr in range(23):
+    for y in range(72):
+        for bx in range(8):
+            o=fr*3456+y*8+bx; m=bobs[o+2880]
+            for k in range(8):
+                v=sum(((bobs[o+p*576]>>(7-k))&1)<<p for p in range(5))
+                chunky.append(v|0x80 if (m>>(7-k))&1 else v)
+P._w('bin','hiscore.bin',cgfx([anim,hpic,w16(hd['init']),w16([len(hd['events'])]+[v for e in hd['events'] for v in (e['y'],e['reg'],e['val'])]),
+                                bytes(hd['mask']),bytes(hd['font']),bytes(chunky)]))
 print(P.write(),{k:(len(v)) for k,v in SEQ.items()}, c1, c3[:2], c3[-2:], seq1[-3:], seq2[-3:], seq3[-3:])
