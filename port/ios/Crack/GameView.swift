@@ -495,7 +495,7 @@ final class GameView: UIView {
     private func keys(_ presses: Set<UIPress>, down: Bool) -> Bool {
         var used = false
         for p in presses {
-            if let k = p.key, let code = Self.code(k) {
+            if let k = p.key, !k.modifierFlags.contains(.command), let code = Self.code(k) { // Cmd+key: left to the system
                 crack_key(flow, code, down, false)
                 used = true
             }
@@ -635,21 +635,36 @@ private final class NameField: UITextField, UITextFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    override func insertText(_ text: String) {
-        for u in text.unicodeScalars {
-            if u.value >= 0x20 { onText?(u.value) }
+    // A hardware keyboard: its letter presses pass this field on to GameView, which sends them to the core as keys.
+    // Backspace and Return would go to the text system, which drops them on the empty field; key commands come
+    // first, so both go to the core as keys too. (The soft keyboard does not use key commands: its keys arrive in
+    // deleteBackward / textFieldShouldReturn below.)
+    override var keyCommands: [UIKeyCommand]? {
+        [UIKeyCommand(input: UIKeyCommand.inputDelete, modifierFlags: [], action: #selector(hardBackspace)),
+         UIKeyCommand(input: "\r", modifierFlags: [], action: #selector(hardReturn))].map {
+            $0.wantsPriorityOverSystemBehavior = true
+            return $0
         }
-        // the field itself stays empty
     }
 
+    @objc private func hardBackspace() { onText?(UInt32(CRACK_KEY_BACKSPACE)) }
+    @objc private func hardReturn() { onText?(UInt32(CRACK_KEY_ENTER)) }
+
+    override func insertText(_ text: String) { send(text) }
+
     override func deleteBackward() { onText?(UInt32(CRACK_KEY_BACKSPACE)) }
+
+    private func send(_ text: String) {
+        for u in text.unicodeScalars {
+            if u == "\n" || u == "\r" { onText?(UInt32(CRACK_KEY_ENTER)) }
+            else if u.value >= 0x20 { onText?(u.value) }
+        }
+    }
 
     // The iOS keyboard types through the text field's own editor, which does not call insertText above (that only
     // catches direct calls); the typed characters arrive here. The field itself stays empty.
     func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
-        for u in string.unicodeScalars {
-            if u.value >= 0x20 { onText?(u.value) }
-        }
+        if string.isEmpty && range.length > 0 { onText?(UInt32(CRACK_KEY_BACKSPACE)) } else { send(string) }
         return false
     }
 
