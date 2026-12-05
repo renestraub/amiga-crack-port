@@ -4,12 +4,12 @@ div128_test.c is built with cc and with vbcc (-O=1 as the Amiga build, linked wi
 runtime.s: its v / 128 calls __divs) and run in the machine68k emulator, which also times both forms.
 
     .tools/venv/bin/python port/core/test/test_div128.py
-Needs the tools in .tools/src (port/scripts/amiga.sh)."""
+Needs the Amiga tools in .tools/amiga (port/scripts/amiga_tools.sh)."""
 import os, subprocess, sys
 import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-T, W = f'{ROOT}/.tools/src', f'{ROOT}/build/work/div128'
+T, W = f'{ROOT}/.tools/amiga', f'{ROOT}/build/work/div128'
 SRC = f'{ROOT}/port/core/test/div128_test.c'
 LOAD, STACK, RET = 0x12000, 0x11F00, 0x11F80
 
@@ -29,12 +29,12 @@ def m68k():
     objs = []
     for src in ['port/amiga/start.s', 'port/amiga/runtime.s']:
         o = f'{W}/{os.path.basename(src)[:-2]}.o'
-        run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
+        run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
         objs.append(o)
-    run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-Iport/core', SRC, f'-o={W}/div128.s'])
-    run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{W}/div128.o', f'{W}/div128.s'])
+    run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-Iport/core', SRC, f'-o={W}/div128.s'])
+    run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{W}/div128.o', f'{W}/div128.s'])
     objs.insert(1, f'{W}/div128.o')
-    run([f'{T}/vlink/vlink', '-brawbin1', '-T', 'port/amiga/link.ld', '-o', f'{W}/div128.bin'] + objs)
+    run([f'{T}/vlink', '-brawbin1', '-T', 'port/amiga/link.ld', '-o', f'{W}/div128.bin'] + objs)
     mc = m.Machine(m.CPUType.M68000, 16384)
     mem, cpu = mc.mem, mc.cpu
     mem.w_block(LOAD, open(f'{W}/div128.bin', 'rb').read())

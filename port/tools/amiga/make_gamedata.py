@@ -288,7 +288,7 @@ def music_file(out_dir):
     """the music player with its songs (port/amiga/music/player.s, the reconstructed source of the original file)
     assembled for MUSIC_ADDR; also written as music.bin for the emulator tests"""
     out = f'{out_dir}/music.bin'
-    subprocess.run([f'{ROOT}/.tools/src/vasm/vasmm68k_mot', '-quiet', '-m68000', '-no-opt', '-Fbin',
+    subprocess.run([f'{ROOT}/.tools/amiga/vasmm68k_mot', '-quiet', '-m68000', '-no-opt', '-Fbin',
                     f'-DMUSIC=${MUSIC_ADDR:X}', '-o', out, 'port/amiga/music/player.s'], check=True, cwd=ROOT)
     return open(out, 'rb').read()
 

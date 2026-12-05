@@ -1,0 +1,5 @@
+# Python packages for the asset generators (port/tools/assets/make_*.py), installed into .tools/venv by
+# port/scripts/web.sh. Pinned: the generated files in port/assets must not change with a package update
+# (make check-assets rebuilds them and compares with the committed files). Bump on purpose, then run make check-assets.
+numpy==2.5.5
+pillow==13.0.0

@@ -32,6 +32,9 @@ make setup
 - builds **SDL2** from its pinned source release into `.tools/` (for the desktop app, `port/scripts/sdl.sh`);
 - downloads **wasi-sdk** 34 (clang + wasm-ld for the web version on WebAssembly, pinned, checksum-verified, about
   180 MB) into `.tools/` (`port/scripts/wasi.sh`; on Linux run it by hand);
+- builds the **Amiga tools** vasm 2.0f, vlink 0.17a and vbcc 0.9i from pinned, checksum-verified sources into
+  `.tools/` (`port/scripts/amiga_tools.sh`, a few seconds; links in `.tools/amiga/`);
+- creates the **Python environment** `.tools/venv` with the pinned packages of `port/tools/requirements.txt`;
 - downloads **XcodeGen** (a pinned version, checksum-verified) into `.tools/`. Homebrew is not needed;
 - downloads the **iOS simulator** if none is installed (about 8 GB; this takes a while);
 - generates the Xcode project `port/ios/Crack.xcodeproj`.
@@ -51,7 +54,10 @@ make setup
 ## 2. Build and run
 
 `make help` (or just `make`) lists all targets and their options.
-`make build` builds everything without running it: web pages, desktop app, iOS simulator app and iOS library.
+`make build` builds everything without running it: web pages (with the WebAssembly app), desktop app, Amiga disk
+(`build/amiga/crack.adf`, also alone: `make amiga`) and iOS simulator app. A fresh clone builds with
+`make setup && make build && make test && make check-assets` (checked 2026-12-05, about a minute plus the
+downloads; nothing to install by hand except Xcode).
 The signed app for a device is built by `make ios-device` only.
 `make check-tools` reports which tools are present or missing and how to get them; it installs nothing.
 `make clean` removes all build output; the next build starts from scratch. It keeps the tools in `.tools/`,
@@ -162,8 +168,9 @@ make assets              # only regenerate the changed assets (port/assets)
 `build/web` holds the finished HTML version (pages and assets) and can be copied to a web server as it is. Building it
 needs only Python. The assets in `port/assets/` are in git; those of a component are regenerated when one of their
 sources changed: the generator `port/tools/assets/make_*.py`, `assetlib.py`, or the data files (needs numpy and
-pillow). The script `port/scripts/web.sh` stores a hash of these sources in `build/work/assets/`. On a fresh
-clone the committed assets count as up to date.
+pillow, pinned in `port/tools/requirements.txt`). The script `port/scripts/web.sh` stores a hash of these sources in
+`build/work/assets/`. On a fresh clone the committed assets count as up to date. `make check-assets` regenerates all
+of them and fails if the result differs from the committed files (a forgotten regeneration or a hand edit).
 
 The game page takes URL parameters, e.g. http://localhost:8000/game/game_demo.html?stage=A&level=1&seed=7 (all
 parameters: `docs/PROJECT_STATE.md`). The pages need http; `file://` does not work.
@@ -176,6 +183,7 @@ The desktop and iOS apps embed the assets from `port/assets`, so rebuild them af
 ```sh
 make test        # the C core's host tests: screens + flow (port/core/test/flow_test.c), the iOS app's C interface
                  # (port/core/test/ios_bridge_test.c, run on the Mac)
+make check-assets   # all assets regenerated = the committed port/assets
 port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack   # PNG dumps (port/core/test/headless.c)
 ```
 - Comparing the C core and HTML pixel by pixel: see `port/tools/compare/README.md`.
@@ -212,6 +220,11 @@ Saved hall of fame:
   `port/scripts/desktop.sh`), then `make desktop`.
 - **Changing the wasi-sdk version**: edit `WASI_VERSION` and the per-platform sha256 in `port/scripts/wasi.sh` and
   `WASI_VERSION` in `port/tools/web/build_web.py` (and the path in `port/scripts/check_tools.sh`), then `make setup`.
+- **Changing an Amiga tool version**: edit the version, commit and sha256 in `port/scripts/amiga_tools.sh`, then
+  `make setup` and check that `build/amiga/crack.adf` is unchanged. **vbcc checksum mismatch**: www.ibaug.de offers
+  only the current vbcc as `vbcc.tar.gz`; a new release needs a new pin.
+- **Changing the Python packages**: edit `port/tools/requirements.txt`, then `make check-assets` (the venv is
+  updated automatically).
 - **"wasi-sdk missing"** in the web build: run `make setup` (without it the WebAssembly version is skipped).
 - **Changing the XcodeGen version**: edit `XCODEGEN_VERSION` and `XCODEGEN_SHA256` in `port/scripts/setup.sh`,
   delete `.tools/xcodegen`, then run `make setup`.

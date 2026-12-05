@@ -5,12 +5,12 @@ enters intro2_run, intro 2's block at its load_block). Prints the phases and cou
 Checks the logic and that nothing hangs (no picture).
 
     .tools/venv/bin/python port/amiga/test/test_intros.py --click 1300
-Needs build/work/amiga/intro1.bin, intro2.bin (port/scripts/amiga.sh) and the tools in .tools/src."""
+Needs build/work/amiga/intro1.bin, intro2.bin (port/scripts/amiga.sh) and the Amiga tools in .tools/amiga (port/scripts/amiga_tools.sh)."""
 import argparse, os, re, subprocess
 import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-W, T = f'{ROOT}/build/work/amiga/introtest', f'{ROOT}/.tools/src'
+W, T = f'{ROOT}/build/work/amiga/introtest', f'{ROOT}/.tools/amiga'
 LOAD, STACK, RET = 0x12000, 0x11F00, 0x11F80
 I1, MUSIC, I2 = 0x2A000, 0x24000, 0x3FC80
 P1 = ['fade', 'main', 'presents', 'delay', 'wait', 'fadeout', 'done']
@@ -26,17 +26,17 @@ def build():
     objs = []
     for src in ['port/amiga/start.s', 'port/amiga/runtime.s', 'port/amiga/music_irq.s']:
         o = f'{W}/{os.path.basename(src)[:-2]}.o'
-        run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
+        run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
         objs.append(o)
     for src in ['port/amiga/game/main.c', 'port/amiga/game/hw.c', 'port/amiga/game/game.c', 'port/amiga/game/menu.c',
                 'port/amiga/game/hiscore.c', 'port/amiga/game/intro1.c', 'port/amiga/game/intro2.c',
                 'port/amiga/game/coconut.c', 'port/core/cg_game.c', 'port/core/cg_music.c', 'port/core/cg_menu.c', 'port/core/cg_intro1.c', 'port/core/cg_intro2.c', 'port/core/cg_hiscore.c', 'port/core/cg_coconut.c']:
         base = f'{W}/{os.path.basename(src)[:-2]}'
-        run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-DPROFILE=1', '-DINTROTEST',
+        run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-DPROFILE=1', '-DINTROTEST',
              '-Iport/core', '-Iport/amiga/game', '-Ibuild/work/amiga', src, f'-o={base}.s'])
-        run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
+        run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
         objs.insert(1, f'{base}.o')
-    mp = subprocess.run([f'{T}/vlink/vlink', '-brawbin1', '-T', 'port/amiga/link.ld', '-M', '-o', f'{W}/introtest.bin'] + objs,
+    mp = subprocess.run([f'{T}/vlink', '-brawbin1', '-T', 'port/amiga/link.ld', '-M', '-o', f'{W}/introtest.bin'] + objs,
                         check=True, cwd=ROOT, capture_output=True, text=True).stdout
     return {n: int(a, 16) for a, n in re.findall(r'^\s+0x([0-9a-f]+) (_[A-Za-z_0-9]+): global', mp, re.M)}
 

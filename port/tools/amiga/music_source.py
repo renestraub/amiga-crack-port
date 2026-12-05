@@ -21,7 +21,7 @@ import machine68k as m
 
 ROOT = __file__.rsplit('/port/tools/', 1)[0]
 BASE = 0x20000
-VASM = f'{ROOT}/.tools/src/vasm/vasmm68k_mot'
+VASM = f'{ROOT}/.tools/amiga/vasmm68k_mot'
 CH0, CH_SIZE = 0x24, 0xA4
 SILENCE, CODE, PAT_END, SEQ, HELPERS, PATTERNS, LISTS, SAMPLES, TABLES, END = \
     0x2B8, 0x2D8, 0x934, 0x940, 0x95A, 0xD6E, 0x1760, 0x19B4, 0x1B2F4, 0x1B800

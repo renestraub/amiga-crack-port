@@ -7,12 +7,12 @@ the most expensive ticks with their routine calls. --original: the same ticks of
 (player.s at $20000). -D...: passed to vbcc (e.g. -DCM_DIRECT=0 for the callback, -DCG_BIG_ENDIAN=0).
 
     .tools/venv/bin/python port/core/test/bench_music.py [--profile] [--original] [-DNAME=VALUE ...]
-Needs the tools in .tools/src (port/scripts/amiga.sh). The emulator counts CPU cycles only (no DMA contention)."""
+Needs the Amiga tools in .tools/amiga (port/scripts/amiga_tools.sh). The emulator counts CPU cycles only (no DMA contention)."""
 import argparse, bisect, collections, os, re, subprocess, sys
 import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-T, W = f'{ROOT}/.tools/src', f'{ROOT}/build/work/musicbench'
+T, W = f'{ROOT}/.tools/amiga', f'{ROOT}/build/work/musicbench'
 MUSIC = f'{ROOT}/amiga/data/Sound/Music'
 LOAD, STACK, RET, AT = 0x12000, 0x11F00, 0x11F80, 0x40000
 TA, TB = 899, 3000
@@ -32,14 +32,14 @@ def build(defs, nostatic=False):
     objs = []
     for s in ['port/amiga/start.s', 'port/amiga/runtime.s']:
         o = f'{W}/{os.path.basename(s)[:-2]}.o'
-        run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, s])
+        run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, s])
         objs.append(o)
     for s in [src, f'{ROOT}/port/core/test/music_bench.c']:
         b = f'{W}/{os.path.basename(s)[:-2]}'
-        run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-Iport/core'] + defs + [s, f'-o={b}.s'])
-        run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{b}.o', f'{b}.s'])
+        run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-Iport/core'] + defs + [s, f'-o={b}.s'])
+        run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{b}.o', f'{b}.s'])
         objs.insert(1, f'{b}.o')
-    mp = run([f'{T}/vlink/vlink', '-brawbin1', '-T', 'port/amiga/link.ld', '-M', '-o', f'{W}/bench.bin'] + objs,
+    mp = run([f'{T}/vlink', '-brawbin1', '-T', 'port/amiga/link.ld', '-M', '-o', f'{W}/bench.bin'] + objs,
              capture_output=True, text=True).stdout
     size = int(re.search(r'cg_music(?:_prof)?\.o:\s+CODE [0-9a-f]+\(([0-9a-f]+)\)', mp).group(1), 16)
     syms = sorted((int(a, 16), n[1:]) for a, n in re.findall(r'^\s+0x([0-9a-f]+) (_[A-Za-z_0-9]+):', mp, re.M))

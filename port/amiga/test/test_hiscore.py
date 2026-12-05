@@ -4,12 +4,12 @@
 the phase every few frames. The emulator has no blitter: this checks the logic, not the picture.
 
     .tools/venv/bin/python port/amiga/test/test_hiscore.py --frames 400
-Needs build/work/amiga/hisc.bin and hilist.bin (port/scripts/amiga.sh) and the tools in .tools/src."""
+Needs build/work/amiga/hisc.bin and hilist.bin (port/scripts/amiga.sh) and the Amiga tools in .tools/amiga (port/scripts/amiga_tools.sh)."""
 import argparse, os, re, subprocess
 import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-W, T = f'{ROOT}/build/work/amiga/hitest', f'{ROOT}/.tools/src'
+W, T = f'{ROOT}/build/work/amiga/hitest', f'{ROOT}/.tools/amiga'
 LOAD, DATA, LIST, STACK, RET = 0x12000, 0x3FC00, 0x7C000, 0x11F00, 0x11F80   # DATA = HDATA (hiscore.c)
 PHASES = ['walk', 'name', 'wait', 'jump', 'list']
 
@@ -23,19 +23,19 @@ def build(frames):
     objs = []
     for src in ['port/amiga/start.s', 'port/amiga/runtime.s', 'port/amiga/music_irq.s']:
         o = f'{W}/{os.path.basename(src)[:-2]}.o'
-        run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
+        run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
         objs.append(o)
     for src in ['main', 'hw', 'game', 'menu', 'hiscore', 'intro1', 'intro2', 'coconut']:
         base = f'{W}/{src}'
-        run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-DPROFILE=1', f'-DHITEST={frames}',
+        run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-DPROFILE=1', f'-DHITEST={frames}',
              '-Iport/core', '-Iport/amiga/game', '-Ibuild/work/amiga', f'port/amiga/game/{src}.c', f'-o={base}.s'])
-        run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
+        run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
         objs.insert(1, f'{base}.o')
     for core in ['cg_game', 'cg_music', 'cg_menu', 'cg_intro1', 'cg_intro2', 'cg_hiscore', 'cg_coconut']:
-        run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-Iport/core', f'port/core/{core}.c', f'-o={W}/{core}.s'])
-        run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{W}/{core}.o', f'{W}/{core}.s'])
+        run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-Iport/core', f'port/core/{core}.c', f'-o={W}/{core}.s'])
+        run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{W}/{core}.o', f'{W}/{core}.s'])
         objs.insert(1, f'{W}/{core}.o')
-    run([f'{T}/vlink/vlink', '-brawbin1', '-T', 'port/amiga/link.ld', '-o', f'{W}/hitest.bin'] + objs)
+    run([f'{T}/vlink', '-brawbin1', '-T', 'port/amiga/link.ld', '-o', f'{W}/hitest.bin'] + objs)
 
 
 def main():

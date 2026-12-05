@@ -6,6 +6,7 @@
 #   Python venv      .tools/venv with numpy + pillow for the HTML page generators (scripts/web.sh)
 #   SDL2             built from source into .tools/ for the desktop app (scripts/sdl.sh, pinned, no Homebrew)
 #   wasi-sdk         clang + wasm-ld for the web version on WebAssembly (scripts/wasi.sh, pinned release in .tools/)
+#   Amiga tools      vasm, vlink, vbcc built from pinned sources into .tools/ (scripts/amiga_tools.sh)
 # Used by `make setup` and by the GitHub workflow.
 set -euo pipefail
 cd "$(dirname "$0")/.." # port/
@@ -29,6 +30,9 @@ scripts/sdl.sh
 
 say "wasi-sdk for the web version (WebAssembly)"
 scripts/wasi.sh
+
+say "Amiga tools (vasm, vlink, vbcc)"
+scripts/amiga_tools.sh
 
 say "XcodeGen"
 # pinned release, kept in the project (.tools/, git-ignored): no Homebrew needed, same version on every machine.

@@ -4,16 +4,14 @@
 #   build/amiga/colours.adf   boot test (colour bars)
 #   build/amiga/crack.adf     the game with the C core: menu, game, demo, hall of fame (port/amiga/game, data blocks
 #                             from make_gamedata.py)
-# Tools: built from source in .tools/src (vasm, vlink, vbcc), see docs/C_CORE.md.
+# Tools: vasm, vlink and vbcc, built from pinned sources into .tools/ by port/scripts/amiga_tools.sh (run here when
+# missing). Called by `make amiga`.
 set -euo pipefail
 cd "$(dirname "$0")/../.." # project root
-T=.tools/src
-VBCC=$T/vbcc/bin/vbccm68k
-VASM=$T/vasm/vasmm68k_mot
-VLINK=$T/vlink/vlink
-for x in "$VBCC" "$VASM" "$VLINK"; do
-    [[ -x $x ]] || { echo "missing $x (see docs/C_CORE.md, tools)" >&2; exit 1; }
-done
+port/scripts/amiga_tools.sh >/dev/null
+VBCC=.tools/amiga/vbccm68k
+VASM=.tools/amiga/vasmm68k_mot
+VLINK=.tools/amiga/vlink
 W=build/work/amiga
 mkdir -p "$W" build/amiga
 PY=.tools/venv/bin/python

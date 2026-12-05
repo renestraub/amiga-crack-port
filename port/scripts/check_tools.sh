@@ -38,6 +38,11 @@ else miss wasi-sdk "clang + wasm-ld for the web version on WebAssembly: make set
 if ! has ffmpeg; then opt ffmpeg "only when the intro 2 music changes: brew install ffmpeg (and machine68k in .tools/venv)"
 elif ffmpeg -hide_banner -encoders 2>/dev/null </dev/null | grep -q libmp3lame; then ok ffmpeg "$(command -v ffmpeg)"
 else opt "ffmpeg MP3" "only when the intro 2 music changes: this ffmpeg has no MP3 encoder (libmp3lame)"; fi
+echo
+echo "Amiga version"
+if [[ -x ../.tools/amiga/vasmm68k_mot && -x ../.tools/amiga/vlink && -x ../.tools/amiga/vbccm68k ]]; then ok "vasm, vlink, vbcc" "in .tools/ (links in .tools/amiga)"
+else miss "vasm, vlink, vbcc" "make setup (port/scripts/amiga_tools.sh; make amiga builds them too)"; fi
+echo
 
 if [[ $mac == 1 ]]; then
     echo "iOS"

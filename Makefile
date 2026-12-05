@@ -4,17 +4,22 @@
 ##
 ## General
 ##   help          this list (default target)
-##   setup         one-time tool setup (Xcode check, Python venv, SDL2, XcodeGen, iOS simulator)
+##   setup         one-time tool setup (Xcode check, Python venv, SDL2, wasi-sdk, Amiga tools, XcodeGen,
+##                 iOS simulator)
 ##   check-tools   report which required tools are present or missing (installs nothing)
-##   build         build everything without running it: web pages, desktop app, iOS simulator app
+##   build         build everything without running it: web pages, desktop app, Amiga disk, iOS simulator app
 ##                 (the iOS part on macOS only; ios-device builds the signed app)
 ##   test          the C core's host tests (screens, flow, the iOS app's C interface)
+##   check-assets  regenerate all assets and fail if they differ from the committed port/assets
 ##   clean         remove all build output (build/, the Xcode project); keeps the tools in .tools/,
 ##                 port/ios/Local.xcconfig and the committed assets in port/assets/
 ##
 ## Desktop (macOS/Linux; C + SDL2, SDL2 built from source on first use)
 ##   desktop       build and run the desktop version -> build/macos or build/linux
 ##                   START=intro2|menu|game|demo|hiscore|coconut   skip the intros
+##
+## Amiga
+##   amiga         build the Amiga version -> build/amiga/crack.adf (vasm, vlink, vbcc built into .tools/ first)
 ##
 ## HTML version
 ##   web           web-build, then serve build/web/ and open the browser (Ctrl+C stops)
@@ -35,7 +40,7 @@
 ##   ios-device    build signed, install and launch on a connected device (needs port/ios/Local.xcconfig)
 ##                   DEVICE="iPad (4)"                         device (default: first paired one)
 ##                   START=...                                 as for ios-run
-.PHONY: help setup check-tools build test clean desktop web web-build web-rebuild assets ios-project ios-sim ios-run ios-device
+.PHONY: help setup check-tools build test check-assets amiga clean desktop web web-build web-rebuild assets ios-project ios-sim ios-run ios-device
 
 help:
 	@sed -n 's/^## \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
@@ -50,12 +55,19 @@ check-tools:
 build:
 	$(MAKE) web-build
 	port/scripts/desktop.sh
+	port/scripts/amiga.sh
 ifeq ($(shell uname),Darwin)
 	$(MAKE) ios-sim
 endif
 
 test:
 	port/scripts/test.sh
+
+check-assets:
+	port/scripts/check_assets.sh
+
+amiga:
+	port/scripts/amiga.sh
 
 clean: # only git-ignored files that the other targets build again; never port/assets/ (committed, embedded by the apps)
 	rm -rf build port/ios/Crack.xcodeproj port/tools/*/__pycache__

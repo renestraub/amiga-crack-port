@@ -55,10 +55,13 @@ reference.
   (unpacked size, packed size, `need` = the least distance between packed source and destination for unpacking in
   place) + data.
 
-## Tools (built from source in `.tools/src`, git-ignored)
-vasm (`vasmm68k_mot`, GitHub mirror StarWolf3000/vasm-mirror), vlink (mirror Leffmann/vlink), vbcc
-(`www.ibaug.de/vbcc/vbcc.tar.gz`, `make TARGET=m68k`; answer the type questions: `int` for 32 bit, `long` for 64
-bit on the Mac). The official vasm/vlink server (sun.hasenbraten.de) answered 403 on 2026-12-02. C for the 68000:
+## Tools (built from pinned sources into `.tools/`, git-ignored)
+`port/scripts/amiga_tools.sh` (`make setup`, `make amiga`): vasm 2.0f (`vasmm68k_mot`, GitHub mirror
+StarWolf3000/vasm-mirror at a fixed commit), vlink 0.17a (mirror Leffmann/vlink, fixed commit), vbcc 0.9i
+(`www.ibaug.de/vbcc/vbcc.tar.gz`, pinned by its sha256; `make TARGET=m68k`; the type questions of dtgen get their
+default answers, which are right on 64-bit hosts: `int` for 32 bit, `long` for 64 bit). Links in `.tools/amiga/`
+(`vasmm68k_mot`, `vlink`, `vbccm68k`) are what `amiga.sh` and the tests use. Same ADF as the hand-built tools of
+2026-12-02 (checked 2026-12-05). The official vasm/vlink server (sun.hasenbraten.de) answered 403 on 2026-12-02. C for the 68000:
 `vbccm68k -c99 -cpu=68000 -O=1 -I<dir>` -> vasm `-Fvobj` -> `vlink -brawbin1 -T port/amiga/link.ld` (start.o
 first; rawbin pads the file up to the BSS, `amiga.sh` cuts it at the end of the data). Test and profile builds
 drop `static`, so function names must be unique over all files (prefixes `menu_`, `hi_`, `i1_`, `i2_`).

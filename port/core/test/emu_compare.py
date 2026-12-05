@@ -4,12 +4,12 @@ it frame by frame with the same C code compiled for the Mac (port/core/test/emu_
 cycles per frame (CPU only: no chip RAM or blitter contention).
 
     .tools/venv/bin/python port/core/test/emu_compare.py --seed 7 --frames 3000 --script 0
-Needs machine68k (.tools/venv) and the Amiga tools in .tools/src. Run from the project root."""
+Needs machine68k (.tools/venv) and the Amiga tools in .tools/amiga (port/scripts/amiga_tools.sh). Run from the project root."""
 import argparse, json, os, struct, subprocess, sys
 import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-W, T = f'{ROOT}/build/work/core', f'{ROOT}/.tools/src'
+W, T = f'{ROOT}/build/work/core', f'{ROOT}/.tools/amiga'
 NF = 32
 VBCC_OPT = ['-O=1']
 NAMES = ['frame', 'phase', 'bx', 'by', 'bdx', 'bdy', 'mous_x', 'size', 'score', 'lives', 'power', 'power_soll', 'seed',
@@ -30,14 +30,14 @@ def build():
     objs = []
     for src in ['port/core/cg_game.c', 'port/core/test/emu_trace.c']:
         base = f'{W}/m68k_' + os.path.basename(src)[:-2]
-        run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', *VBCC_OPT, '-Iport/core', src, f'-o={base}.s'])
-        run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
+        run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', *VBCC_OPT, '-Iport/core', src, f'-o={base}.s'])
+        run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
         objs.append(f'{base}.o')
     for src in ['port/amiga/start.s', 'port/amiga/runtime.s']:
         base = f'{W}/m68k_' + os.path.basename(src)[:-2]
-        run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', src])
+        run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', src])
         objs.insert(0 if src.endswith('start.s') else len(objs), f'{base}.o')
-    run([f'{T}/vlink/vlink', '-brawbin1', '-T', f'{ROOT}/port/amiga/link.ld', '-o', f'{W}/emu_trace.bin'] + objs)
+    run([f'{T}/vlink', '-brawbin1', '-T', f'{ROOT}/port/amiga/link.ld', '-o', f'{W}/emu_trace.bin'] + objs)
     return hi
 
 
@@ -49,11 +49,11 @@ def profile_build():
         base = f'{W}/prof_' + os.path.basename(src)[:-2]
         txt = re.sub(r'^static ((const )?[A-Za-z0-9_ ]+\*? *[a-z0-9_]+\()', r'\1', open(f'{ROOT}/{src}').read(), flags=re.M)
         open(f'{base}.c', 'w').write(txt)
-        run([f'{T}/vbcc/bin/vbccm68k', '-quiet', '-c99', '-cpu=68000', *VBCC_OPT, '-Iport/core', f'{base}.c', f'-o={base}.s'])
-        run([f'{T}/vasm/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
+        run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', *VBCC_OPT, '-Iport/core', f'{base}.c', f'-o={base}.s'])
+        run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
         objs.append(f'{base}.o')
     objs.append(f'{W}/m68k_runtime.o')
-    mp = subprocess.run([f'{T}/vlink/vlink', '-brawbin1', '-T', f'{ROOT}/port/amiga/link.ld', '-M', '-o', f'{W}/prof.bin'] + objs,
+    mp = subprocess.run([f'{T}/vlink', '-brawbin1', '-T', f'{ROOT}/port/amiga/link.ld', '-M', '-o', f'{W}/prof.bin'] + objs,
                         check=True, cwd=ROOT, capture_output=True, text=True).stdout
     return sorted((int(a, 16), n) for a, n in re.findall(r'^\s+0x([0-9a-f]+) (_[A-Za-z_0-9]+): global', mp, re.M))
 
