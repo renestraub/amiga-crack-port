@@ -64,7 +64,7 @@ def main():
         cpu.execute(1 if fine else 100)
         steps += 1
         pc = cpu.r_pc()
-        if loaded == 0 and pc == i2:   # the music (player.s assembled for MUSIC)
+        if loaded == 0 and pc == i2:   # the music (the original file; its pointers are for $20000)
             mem.w_block(MUSIC, open(f'{ROOT}/build/work/amiga/music.bin', 'rb').read())
             loaded = 1
         elif loaded == 1 and pc == lb:   # the block when it is loaded (as the program does)

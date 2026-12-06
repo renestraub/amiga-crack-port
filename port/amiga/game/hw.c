@@ -222,7 +222,7 @@ void music_load(void)
 {
     if (music_res) return;
     if (load_packed(MUSIC, MUSIC_DISK)) halt(0xf00);
-    cm_init(&music_player, MUSIC, MUSIC_LEN, MUSIC_ADDR, 0, 0);   /* the file's pointers are for MUSIC_ADDR */
+    cm_init(&music_player, MUSIC, MUSIC_LEN, MUSIC_BASE, 0, 0);   /* the original file: its pointers are for $20000 */
     music_res = 1;
 }
 

@@ -39,13 +39,14 @@ reference.
   screens and flow").
 - `port/tools/amiga/make_gamedata.py --out-dir DIR`: the data blocks in Amiga format, one per screen: `game.bin`
   (bitplanes, palettes, copper events, colour cycle lists, tiles, paddle, font, stages, paths, enemies, hiscore,
-  bonus sprite, life icon, explosion, drops, hole; the 8 background pictures each LZ-packed), `menu.bin` (picture,
+  bonus sprite, life icon, explosion, drops, hole, the sample bank = the original `SoundFX` rebuilt from the effect
+  WAVs in `port/assets/game/sound`; the 8 background pictures each LZ-packed; all from `port/assets`), `menu.bin` (picture,
   palette, copper bars with labels, font; 52.5 KB), `hisc.bin` (picture, palette, copper events, list window mask,
   font, Herby's 23 frames, animation tables; 124.7 KB), `intro1.bin` (page, Herby's 16 frames, logo, copyright
   bitmap, fade / star tables), `intro2.bin` (picture, stone, Herby's 25 frames, copyright bitmap, palette, scroller
   mask, font and text, animation tables), `hilist.bin` (the default list, 1536 bytes like the original `Hiscore`
   file). Each block is also written packed (`*.pk`, `port/tools/amiga/lzpack.py`), plus the music (`music.pk`, the
-  original `amiga/data/Sound/Music`), the disk layout for C (`disk.h`) and for the ADF (`disk.txt`). The copyright
+  original music file unchanged, from `port/assets/intro2/sound/music.bin`), the disk layout for C (`disk.h`) and for the ADF (`disk.txt`). The copyright
   lines are Topaz glyphs (the `FONT` of `port/web/intro1/index.html`). `make_adf.py`: bootable ADF (bootblock +
   checksum + program, `--blob FILE@OFFSET` for the blocks, overlaps are refused). `port/scripts/amiga.sh` builds
   `build/amiga/colours.adf` and `build/amiga/crack.adf` and checks that code + data end below $20000 (the music
@@ -350,8 +351,9 @@ René (intros 2026-12-04).
   and the table therefore lacks: the instrument pointers of the two unreferenced patterns ($D7E, $F04), the table
   pointer of `env_curve` ($9FE, no instrument calls it) and of an unused instrument after `instr_AC0` ($AE0,
   `instr_ADA_unused`: a fade-in at volume level 54). The generator finds them statically (pattern commands, absolute
-  operands of the instrument code) and writes them as labels. `make_gamedata.py`
-  assembles it with vasm for `MUSIC_ADDR` ($24000, written to `disk.h`; hw.h `MUSIC`); `music_load` only loads it.
+  operands of the instrument code) and writes them as labels. Until 2026-12-06 `make_gamedata.py`
+  assembled it with vasm for `MUSIC_ADDR` ($24000); since then the Amiga version loads the original file unchanged
+  (the C player corrects its pointers, see "Music player in C"), and `player.s` is the documented source only.
 - Documented in the source (header and per routine), the basis for a C implementation: 4 channels (CH_SIZE $A4)
   with 5 chained modulators each (MOD_SIZE $14; a modulator steps through a 256-byte table, value = table * depth /
   128, written to its target every tick; volume chain M3 -> M0 -> CH_VOL, period chain M4 (arpeggio) -> M1
@@ -430,11 +432,11 @@ René (intros 2026-12-04).
   instrument `switch` (488 B), the unrolled modulators (+670 B) and stack arguments in the instruments.
 - On the Amiga since 2026-12-05 (confirmed on vAmiga by René: intro 2, menu, hall of fame): linked once into the
   program (`hw.c`: `CmPlayer music_player`, `music_start(song)`, `music_song`, `music_tick` once per frame from the
-  main loop, `music_volume`, `music_stop`; `music_call` and the fixed entry offsets are gone). It reads the same music
-  file as before (`player.s` assembled for MUSIC $24000, base $24000; `disk.h` `MUSIC_LEN`); its 68000 code part
-  (about 2.7 KB) is no longer run. `cm_init` runs only when the file is loaded (`music_load`), so the player state
+  main loop, `music_volume`, `music_stop`; `music_call` and the fixed entry offsets are gone). It reads the original
+  music file unchanged at MUSIC $24000 with base `MUSIC_BASE` $20000 (since 2026-12-06; before: `player.s` assembled
+  for $24000, base $24000; `disk.h` `MUSIC_LEN`); its 68000 code part (about 2.7 KB) is not run. `cm_init` runs only when the file is loaded (`music_load`), so the player state
   goes on from screen to screen as the original's did in its file. `compare_music.py --c-music
-  build/work/amiga/music.bin --c-base 0x24000`: identical to the original. Code + data now end at $2099C (+5.3 KB),
+  build/work/amiga/music.bin` (base $20000): identical to the original (2026-12-06; also with the relocated file). Code + data now end at $2099C (+5.3 KB),
   the player state is 572 bytes of BSS. Later, if wanted: a music file without the code (needs a converter for the
   file offsets `cg_music.c` uses).
 - In the Rust / iOS mixer since 2026-12-05 (callback output, a Paula model, the menu and hall of fame music too):

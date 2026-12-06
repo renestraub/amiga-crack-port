@@ -9,12 +9,12 @@ each aligned to 4 bytes. Bitplane data: 40 bytes per row (320 px) or 26 bytes (t
 writes game.bin (game screen), menu.bin (main menu), hisc.bin (hall of fame), intro1.bin, intro2.bin, ccn.bin
 (coconut game), hilist.bin (the
 default hall of fame list, 128 x 12 bytes like the original Hiscore file: 8 name characters, score / 10 as a 32-bit
-word), each block also LZ-packed as *.pk (lzpack.py; music.pk = the original music player with its songs, Music.raw,
-assembled from port/amiga/music/player.s for MUSIC_ADDR), stage0..N.pk (the different stage files, packed; the game loads the chosen one), pic0..7.pk
+word), each block also LZ-packed as *.pk (lzpack.py; music.pk = the original music file unchanged, its songs played by
+the C player), stage0..N.pk (the different stage files, packed; the game loads the chosen one), pic0..7.pk
 (the background pictures, read at a level start), the disk
 layout disk.h (disk offsets for the C code) and disk.txt (FILE@OFFSET for make_adf.py).
 """
-import argparse, json, os, re, struct, subprocess, sys
+import argparse, json, os, re, struct, subprocess, sys, wave
 import numpy as np
 from PIL import Image
 
@@ -59,10 +59,24 @@ def block(e, names):
     return table + out
 
 
-# the original sample file (SoundFX, loaded to BallStein in game.s): samples in the order of the ds.b there; the game
-# needs all but NussFangen (the last 1590 bytes, coconut game)
+# the sample bank as the original file SoundFX (loaded to BallStein in game.s): the samples back to back in the order of
+# the ds.b there, 8 bit signed; the game needs all but NussFangen (the last 1590 bytes, coconut game). Built from the
+# effect WAVs in port/assets/game/sound (the same bytes, unsigned: checked 2026-12-06); the offsets of the samples are
+# also in port/amiga/game/game.c (SMP), so the lengths are checked here.
 SOUNDFX = ['BallStein', 4764, 'BallHolz', 2332, 'BallStock', 5024, 'StockZerfall', 7852, 'Schuss', 7984,
-           'SpritePlopp', 8434, 'ScoreSound', 2626, 'Harve', 26978, 'NussFangen', 1590]
+           'SpritePlopp', 8434, 'ScoreSound', 2626, 'Harve', 26978]
+
+
+def sound_bank():
+    """the samples of SOUNDFX from their WAVs (8 bit unsigned -> signed), back to back"""
+    out = b''
+    for name, n in zip(SOUNDFX[0::2], SOUNDFX[1::2]):
+        with wave.open(f'{ROOT}/port/assets/game/sound/{name}.wav') as w:
+            assert w.getsampwidth() == 1 and w.getnchannels() == 1, name
+            d = bytes(b ^ 0x80 for b in w.readframes(w.getnframes()))
+        assert len(d) == n, (name, len(d), n)
+        out += d
+    return out
 
 
 def pic_files():
@@ -114,12 +128,10 @@ def game_block():
     e['paddle'] = b''.join(cell_planes(pd['col'][s], 48, 8, 5) + cell_planes(pd['mask'][s], 48, 8, 1) +
                            cell_planes(pd['shadow'][s], 48, 8, 1) for s in range(6))               # 6 x (240 + 48 + 48)
     e['font'] = open(f'{ROOT}/port/assets/common/bin/font.bin', 'rb').read()
-    # the samples (SoundFX without NussFangen); the stages are separate files on the disk, stage_map: stage A..O ->
-    # stage file
-    sfx = open(f'{ROOT}/amiga/data/Sound/SoundFX', 'rb').read()
-    n = sum(SOUNDFX[1::2]) - SOUNDFX[-1]
-    assert len(sfx) >= n and n % 2 == 0
-    e['sound'] = sfx[:n]
+    # the samples (SoundFX without NussFangen, from the WAVs); the stages are separate files on the disk, stage_map:
+    # stage A..O -> stage file
+    e['sound'] = sound_bank()
+    assert len(e['sound']) % 2 == 0
     e['stage_map'] = bytes(stage_files()[1])
     e['bahn'] = open(f'{A}/bin/Bahn.raw', 'rb').read()
     e['enemy'] = open(f'{A}/bin/enemy.bin', 'rb').read()
@@ -281,16 +293,17 @@ def ccn_block():
             'pal': words(t['palette']), 'hupf': words(t['hupf']), 'anim': words(t['anim']), 'move': words(t['move'])}
 
 
-MUSIC_ADDR = 0x24000   # where intro 2, the menu and the hall of fame keep the music player (disk.h, hw.h MUSIC)
+MUSIC_ADDR = 0x24000   # where intro 2, the menu and the hall of fame keep the music file (disk.h, hw.h MUSIC)
+MUSIC_BASE = 0x20000   # the address the file's pointers are for: the original loaded it there (cm_init corrects them)
 
 
 def music_file(out_dir):
-    """the music player with its songs (port/amiga/music/player.s, the reconstructed source of the original file)
-    assembled for MUSIC_ADDR; also written as music.bin for the emulator tests"""
-    out = f'{out_dir}/music.bin'
-    subprocess.run([f'{ROOT}/.buildtools/amiga/vasmm68k_mot', '-quiet', '-m68000', '-no-opt', '-Fbin',
-                    f'-DMUSIC=${MUSIC_ADDR:X}', '-o', out, 'port/amiga/music/player.s'], check=True, cwd=ROOT)
-    return open(out, 'rb').read()
+    """the music file of the original game unchanged (player code + songs, port/assets/intro2/sound/music.bin =
+    amiga/data/Sound/Music): the C player (port/core/cg_music.c) reads its songs, the 68000 code in it is not run.
+    Loaded at MUSIC_ADDR, its pointers are for MUSIC_BASE. Also written as music.bin for the emulator tests."""
+    d = open(f'{ROOT}/port/assets/intro2/sound/music.bin', 'rb').read()
+    open(f'{out_dir}/music.bin', 'wb').write(d)
+    return d
 
 
 def main():
@@ -310,7 +323,7 @@ def main():
         open(f'{o.out_dir}/{fn}.bin', 'wb').write(blob)
         files.append((fn, blob))
         print(f'{fn}.bin: {len(blob)} bytes, ' + ', '.join(f'{nme} {len(e[nme])}' for nme in names))
-    files.append(('music', music_file(o.out_dir)))   # player + songs (player.s for MUSIC_ADDR)
+    files.append(('music', music_file(o.out_dir)))   # the original music file, unchanged
     for k, d in enumerate(stage_files()[0]):
         files.append((f'stage{k}', d))
     for k, d in enumerate(pic_files()):
@@ -318,7 +331,8 @@ def main():
         open(f'{o.out_dir}/pic{k}.bin', 'wb').write(d)   # unpacked, for the emulator tests
     # the program from $400 up to $12400: as much as it may take in memory ($12000..$24000, amiga.sh checks it)
     off, lay, hdr = 0x13000, [f'{o.out_dir}/hilist.bin@0x12400'], ['#define HILIST_DISK 0x12400',
-                                                                   f'#define MUSIC_ADDR {MUSIC_ADDR:#x}   /* the music player */',
+                                                                   f'#define MUSIC_ADDR {MUSIC_ADDR:#x}   /* the music file */',
+                                                                   f'#define MUSIC_BASE {MUSIC_BASE:#x}   /* its pointers are for this address */',
                                                                    f'#define MUSIC_LEN {len(dict(files)["music"])}   /* its length */']
     stage_disk, pic_disk = [], []
     for fn, blob in files:

@@ -4,7 +4,7 @@
  * Memory (512 KB chip RAM; the bootblock reserves $11000..$7C000):
  *   $12000          code and data (port/amiga/link.ld; must end below $24000, where the screens' memory starts)
  *   $24000          game: screen (6 planes x 8000), block at $30000 (GDATA), stage and picture: game.c
- *                   intro 2, menu, hall of fame: the music player with its songs (MUSIC, port/amiga/music/player.s),
+ *                   intro 2, menu, hall of fame: the original music file with its songs (MUSIC),
  *                   their blocks above it
  *   $2A000 (DATA)   intro 1: its data block (screen buffers: see intro1.c)
  *   $78000          BSS (link.ld), up to $7C000
@@ -72,7 +72,7 @@
 #define DATA ((cg_u8 *)0x2a000)          /* data block of intro 1 (menu, hall of fame: their files, above the music) */
 #define LOAD_TOP 0x78000                 /* packed loads are read below this (the BSS lies above) */
 #include "disk.h"                        /* GAME_DISK, MENU_DISK, ..., HILIST_DISK (128 x 12 bytes, Hiscore) */
-#define MUSIC ((cg_u8 *)MUSIC_ADDR)      /* the music player (disk.h): init song A +4, song B +8, tick +12, cleanup +20 */
+#define MUSIC ((cg_u8 *)MUSIC_ADDR)      /* the music file (disk.h; its pointers are for MUSIC_BASE = $20000) */
 
 /* hall of fame entry as in the original file: 8 name characters, score / 10 (big-endian, as in memory) */
 #include "cg_hiscore.h"
@@ -114,8 +114,8 @@ int load_packed(cg_u8 *dst, long offset);   /* a packed file without table (the 
 void disk_keep(int on);
 void lz_unpack(const cg_u8 *s, cg_u8 *d, const cg_u8 *end);   /* lzpack.py format */
 /* the music (intro 2, menu, hall of fame): the C player (port/core/cg_music.c, music_player) on the music file at
- * MUSIC (port/amiga/music/player.s assembled for MUSIC; the player reads its patterns, lists, tables and samples, not
- * its 68000 code). music_load reads it from disk unless it is still there; only then the player state starts from the
+ * MUSIC (the original file unchanged, made for $20000: cm_init gets MUSIC_BASE; the player reads its patterns, lists,
+ * tables and samples, not its 68000 code; port/amiga/music/player.s is the documented source of that file). music_load reads it from disk unless it is still there; only then the player state starts from the
  * file (cm_init), otherwise it goes on from the last screen, as the original player kept its state in the file. A
  * screen that uses the memory calls music_gone. music_start(song): the level 4 vector to music_level4 (runtime.s:
  * the audio interrupt, cm_audio_irq), then the song (0 = A, 1 = B: the original's init_a / init_b; it enables the

@@ -4,9 +4,10 @@
 (its patterns are all read by tick 9729), the cleanup. Every Paula register write of every call must be the same, in
 the same order (an LC value as an offset into the file). The original's audio interrupt does not run in the emulator;
 the C player's cm_audio_irq is therefore not part of the comparison. --c-music / --c-base: the file the C player reads
-(the original runs on --music); e.g. the Amiga's music file, player.s assembled for $24000:
+(the original runs on --music); e.g. player.s assembled for another address (vasm -DMUSIC=$24000):
 
-    .buildtools/venv/bin/python port/core/test/compare_music.py [--c-music build/work/amiga/music.bin --c-base 0x24000]"""
+    .buildtools/venv/bin/python port/core/test/compare_music.py [--c-music FILE --c-base 0x24000]
+(The Amiga version uses the original file unchanged, with base $20000: the default.)"""
 import argparse, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
