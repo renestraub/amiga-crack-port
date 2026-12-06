@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Second stage: decrunch ByteKiller files and render PNGs from converted/disk/<disk>/ output."""
+"""Second stage: decrunch ByteKiller files and render PNGs in the output folder of adf_extract.py.
+usage: adf_decode_gfx.py <dir>   (normally called by extract_disk.py)"""
 import tempfile, sys,os,struct,subprocess
 sys.path.insert(0,os.path.dirname(__file__))
 from bytekiller import decrunch

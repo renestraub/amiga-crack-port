@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build port/assets/intro2/ from decoded Intro2 assets + tables in amiga/source/intro2.S.
-Needs: converted/disk/Crack/{Intro2_Gfx.raw,Intro2_Gfx2.raw,HiBobs.dec}, amiga/source/maske, and, only when the music changes, converted/disk/Crack/Music.raw with machine68k and ffmpeg."""
+Needs: converted/files/{Intro2_Gfx.raw,Intro2_Gfx2.raw,HiBobs.dec}, amiga/source/maske, and, only when the music changes, converted/files/Music.raw with machine68k and ffmpeg."""
 import re,io,json,os,subprocess,sys,hashlib,shutil,importlib.util
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__))))
 from assetlib import Assets, ASSETS
@@ -51,7 +51,7 @@ while i<len(fm):
 assert len(font)%10==0, len(font)
 print('text',len(text),'font chars',len(font)//10)
 # ---- images
-g=open('converted/disk/Crack/Intro2_Gfx.raw','rb').read()
+g=open('converted/files/Intro2_Gfx.raw','rb').read()
 pal=[((v>>8&15)*17,(v>>4&15)*17,(v&15)*17) for v in [int.from_bytes(g[46000+2*i:46002+2*i],'big') for i in range(32)]]
 bg=Image.new('RGB',(320,230)); q=bg.load()
 for y in range(230):
@@ -59,14 +59,14 @@ for y in range(230):
         v=0
         for p in range(5): v|=((g[p*9200+y*40+x//8]>>(7-x%8))&1)<<p
         q[x,y]=(v,0,0)
-s=open('converted/disk/Crack/Intro2_Gfx2.raw','rb').read()
+s=open('converted/files/Intro2_Gfx2.raw','rb').read()
 st=Image.new('RGB',(144,36)); q=st.load()
 for y in range(36):
     for x in range(144):
         v=0
         for p in range(5): v|=((s[p*648+y*18+x//8]>>(7-x%8))&1)<<p
         q[x,y]=(v,0,0)
-hb=open('converted/disk/Crack/HiBobs.dec','rb').read()
+hb=open('converted/files/HiBobs.dec','rb').read()
 sheet=Image.new('RGBA',(64*25,72)); q=sheet.load()
 for f in range(25):
     d=hb[f*3456:(f+1)*3456]
@@ -79,7 +79,7 @@ for f in range(25):
 mk=open('amiga/source/maske','rb').read()[:360]
 # ---- music: the two MP3s are rendered (original player in a 68000 emulator) and encoded only when their sources
 # changed, because every encoding gives a different file. music.sha256 = hash of the sources they were made from.
-MUSIC,RENDER='converted/disk/Crack/Music.raw','tools/convert/render_music.py'
+MUSIC,RENDER='converted/files/Music.raw','tools/convert/render_music.py'
 SONGS={'music_songA':('A','96k'),'music_songB':('B','64k')}
 OUT=f'{ASSETS}/intro2/sound'; STAMP=f'{ASSETS}/intro2/music.sha256'
 h=hashlib.sha256(open(MUSIC,'rb').read()+open(RENDER,'rb').read().replace(b'\r\n',b'\n')+repr(SONGS).encode()).hexdigest()

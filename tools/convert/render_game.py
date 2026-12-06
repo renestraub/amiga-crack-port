@@ -4,7 +4,7 @@ usage: render_game.py [stage_file] [level 1..32] [backpic 1..8] [out.png]"""
 import sys, re, os, tempfile, numpy as np
 from PIL import Image
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-A=f'{root}/converted/disk/Crack'
+A=f'{root}/converted/files'
 stage_file=sys.argv[1] if len(sys.argv)>1 else f'{A}/Stage_A.raw'
 level=int(sys.argv[2]) if len(sys.argv)>2 else 1
 pic=int(sys.argv[3]) if len(sys.argv)>3 else 1

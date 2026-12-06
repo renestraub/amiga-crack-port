@@ -4,7 +4,7 @@ Sprite line = 2 words (DATA A, DATA B); colour index = A + 2*B, 0 = transparent.
 import re, os, numpy as np
 from PIL import Image
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-out=f'{root}/converted/images/sprites'; os.makedirs(out,exist_ok=True)
+out=f'{root}/converted/sprites'; os.makedirs(out,exist_ok=True)
 def parse(path):
     labs={}; cur=None
     for line in open(path,encoding='latin-1'):

@@ -11,9 +11,9 @@ Which files are original, converted or new: [docs/PROJECT_STRUCTURE.md](docs/PRO
 | `amiga/source/include/` | `dos.i exec.i graphics.i intuition.i` (system includes), `iff.i`, `iff.h` |
 | `amiga/data/` | Runtime data loaded by the game, in `Gfx/`, `Sound/`, `Stages/`, `Datas/` (the game loads `Gfx/Rahmen`, `Stages/Stage_A`, ..., relative to this folder) |
 | `amiga/source/coconut_game/` | Bonus game: `s.S`, `key.s`, `key2.s`, `bigdata.c` + raw data |
-| `converted/images/old_disks/` | IFF pictures of the old disks as PNG (68, see `MANIFEST.csv`) |
-| `converted/` | Everything made from `amiga/` by tools (disk files, images, sounds, tables) |
-| `port/` | The new apps: `web/`, `desktop/`, `ios/`, the C core `core/` (also `amiga/`), their graphics and sound in `assets/`, with `tools/`, `scripts/` |
+| `converted/` | Everything made from `amiga/` by tools: `files/` (disk files the tools read), `images/` (previews of the disk pictures), `sprites/`, `sound/`, `data/` (tables) |
+| `tools/` | The data pipeline: `convert/` (`amiga/` -> `converted/`), `assets/` (-> `port/assets/`) |
+| `port/` | The new apps: `web/`, `desktop/`, `ios/`, the C core `core/` (also `amiga/`), their graphics and sound in `assets/`, with `tools/` (web build, Amiga disk, comparisons), `scripts/` |
 | `build/` | Everything that is built (not in git, `make clean` deletes it) |
 | `_backup/` | Old disk1–disk12 backups, old png_export, loose files. Nothing deleted |
 
@@ -32,7 +32,7 @@ constr.s 1995-02-09, iff.s/iff.i/iff.h 1994-05-23.
 ## ADF disk layout (`amiga/disk/Crack.adf`)
 Plain 512-byte block layout, no filesystem. Offsets come from `_backup/disk1/game.S` / `boot.S`
 (equates `datadisk, rahmenc, backgroundc, stagebase, picbase, menupic`). A second image, `Crack2.adf`, differed only in the
-3 hi-score blocks (185-187); it was removed and is in the git history (`5cc7a21`). Extract with `python3 tools/convert/adf_extract.py amiga/disk/Crack.adf converted/disk/Crack`
+3 hi-score blocks (185-187); it was removed and is in the git history (`5cc7a21`). Extract with `.buildtools/venv/bin/python -I tools/convert/extract_disk.py` (all files to `build/work/disk`, the ones the tools read to `converted/files`, the previews to `converted/images`)
 (writes `.raw`, decrunched `.dec`, `.png` and `MAP.csv`).
 
 | Block | Blocks | Content |
@@ -61,7 +61,7 @@ Crunch format (`Decruncher` in game.s): byte b with bit 7 set = repeat next byte
 Gfx are planar, 5 bitplanes stored one after another; palette (32 x $0RGB words) at the end of the file.
 Unreferenced non-empty blocks: 167-175, 468, 870, 1443-1446, 1603-1626 (probably padding / leftovers).
 
-### ADF graphics decoding (`tools/convert/adf_extract.py`, then `tools/convert/adf_decode_gfx.py converted/disk/Crack`)
+### ADF graphics decoding (`tools/convert/adf_extract.py`, then `tools/convert/adf_decode_gfx.py`; both run by `extract_disk.py`)
 Two crunchers are used:
 1. **RLE** (`Decruncher`): Back, Rahmen, MenuGfx, CCNGfx, BackPic1-8.
 2. **ByteKiller** (`Decru`, `tools/convert/bytekiller.py`): HiPic, HiBobs (= Intro2_Bobs), CCNBobs, Intro1_Bobs, Intro1_Gfx.

@@ -45,7 +45,7 @@ P.json('flash',{'a':[flash_frame(d) for d in range(2,9)],'b':[flash_frame(d) for
 P.bin('font',open(f'{root}/converted/data/font.bin','rb').read(),'font.bin',component='common')
 
 # --- stage files A..O (32 levels x 190 bytes + 64): A-E and H-O from the ADF, F/G from the folder (see PROJECT_STATE)
-A=f'{root}/converted/disk/Crack'
+A=f'{root}/converted/files'
 for L in 'ABCDEFGHIJKLMNO':
     fn=f'{root}/amiga/data/Stages/Stage_{L}' if L in 'FG' else f'{A}/Stage_{L}.raw'
     sb=bytearray(open(fn,'rb').read())
@@ -141,7 +141,7 @@ eb+=fdat
 P.bin('enemy_bin',bytes(eb),'enemy.bin')
 P.bin('bahn',bahn,'Bahn.raw')
 for n in ['BallStein','BallHolz','BallStock','StockZerfall','Harve','Schuss','ScoreSound','SpritePlopp']:   # SoundFX samples used by the ported events (8 bit unsigned WAV, 19705 Hz = period 180)
-    P.bin('sound.'+n,open(f'{root}/converted/sound/effects/{n}.wav','rb').read(),f'{n}.wav','sound')
+    P.bin('sound.'+n,open(f'{root}/converted/sound/{n}.wav','rb').read(),f'{n}.wav','sound')
 P.json('frame_data',None,'frame_data.json',raw=open(f'{s}/frame_data.json').read())
 P.png('frame_index',open(f'{s}/frame_index.png','rb').read(),'frame_index.png')
 # --- the game screen's graphics for the C renderer (port/core/cg_render.c), one file: "CGFX", version, section count

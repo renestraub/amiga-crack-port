@@ -47,9 +47,9 @@ python_env() {
 if [[ $mode == setup ]]; then python_env; $PY -I -c 'import numpy, PIL; print("numpy", numpy.__version__, "pillow", PIL.__version__)'; exit; fi
 
 # --- assets: component | generator | sources (globs; the generator and assetlib.py are added below)
-A=converted/disk/Crack
+A=converted/files
 components=(
-  "game|tools/assets/make_game.py|amiga/source/game.s $A/Stage_*.raw amiga/data/Stages/Stage_F amiga/data/Stages/Stage_G $A/BackPic*.dec amiga/data/Gfx/Back converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/effects/*.wav converted/data/hiscore_data.jsonc"
+  "game|tools/assets/make_game.py|amiga/source/game.s $A/Stage_*.raw amiga/data/Stages/Stage_F amiga/data/Stages/Stage_G $A/BackPic*.dec amiga/data/Gfx/Back converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/*.wav converted/data/hiscore_data.jsonc"
   "menu|tools/assets/make_menu.py|$A/MenuGfx.dec converted/data/font.bin converted/data/menu_copper.json"
   "hiscore|tools/assets/make_hiscore.py|amiga/source/game.s $A/HiBobs.dec converted/data/hi_index.png converted/data/hiscore_data.jsonc"
   "intro1|tools/assets/make_intro1.py|amiga/source/intro1.S $A/Intro1_Bobs.dec $A/Intro1_Gfx.dec"

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Hall of fame screen (game.s: DoHiScore / ListScore / WritePic / CopyToPic).
-Reads converted/disk/Crack/{HiPic.dec,Hiscore.raw}, parses copperl5 and writes converted/data/{hiscore_data.jsonc,hi_index.png} and build/previews/hiscore/hiscore_preview.png.
+Reads converted/files/{HiPic.dec,Hiscore.raw}, parses copperl5 and writes converted/data/{hiscore_data.jsonc,hi_index.png} and build/previews/hiscore/hiscore_preview.png.
 usage: render_hiscore.py [scroll_rows]  (preview only)"""
 import re, os, sys, json, struct, numpy as np
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'assets'))
 from assetlib import strip_jsonc
 from PIL import Image
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-A=f'{root}/converted/disk/Crack'; out=f'{root}/build/previews/hiscore'; os.makedirs(out,exist_ok=True)
+A=f'{root}/converted/files'; out=f'{root}/build/previews/hiscore'; os.makedirs(out,exist_ok=True)
 hp=open(f'{A}/HiPic.dec','rb').read()            # mask 22x160 | 5 planes 200x40 | palette 32 words
 mask=hp[:3520]; planes=[np.frombuffer(hp[3520+i*8000:3520+(i+1)*8000],np.uint8).reshape(200,40) for i in range(5)]
 pal=[int.from_bytes(hp[43520+2*i:43522+2*i],'big') for i in range(32)]

@@ -5,7 +5,7 @@ import re, os, json, numpy as np
 from PIL import Image
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 out=f'{root}/build/previews/menu'; os.makedirs(out,exist_ok=True)
-dec=open(f'{root}/converted/disk/Crack/MenuGfx.dec','rb').read()
+dec=open(f'{root}/converted/files/MenuGfx.dec','rb').read()
 W,H=320,256; PL=40*H
 planes=[np.unpackbits(np.frombuffer(dec[i*PL:(i+1)*PL],np.uint8)).reshape(H,W) for i in range(5)]
 idx=sum(planes[i].astype(np.uint8)<<i for i in range(5))

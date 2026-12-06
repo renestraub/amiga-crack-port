@@ -9,7 +9,7 @@ W,H=320,200
 planes=[np.unpackbits(np.frombuffer(raw[i*8000:(i+1)*8000],np.uint8)).reshape(H,W) for i in range(5)]
 idx=sum(planes[i].astype(np.uint8)<<i for i in range(5))
 # palette: map index -> RGB using the already converted PNG
-ref=np.array(Image.open(f'{root}/converted/disk/Crack/Back.png').convert('RGB'))
+ref=np.array(Image.open(f'{root}/converted/images/Back.png').convert('RGB'))
 pal={}
 for i in np.unique(idx):
     m=ref[idx==i]; pal[int(i)]=tuple(int(v) for v in m[0])
