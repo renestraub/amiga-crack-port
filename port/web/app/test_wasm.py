@@ -3,8 +3,8 @@
 Mac build of the same C code (port/core/test/flow_trace.c): the same random input (the same generator), every
 frame the screen, a hash of the picture and a hash of 882 audio samples must be the same.
 
-    .tools/venv/bin/python port/web/app/test_wasm.py [--seed N] [--frames N] [--start 0..6]
-Needs `make web-build` (the wasm module) and wasmtime (.tools/venv: pip install wasmtime)."""
+    .buildtools/venv/bin/python port/web/app/test_wasm.py [--seed N] [--frames N] [--start 0..6]
+Needs `make web-build` (the wasm module) and wasmtime (.buildtools/venv: pip install wasmtime)."""
 import argparse, os, subprocess, sys
 import wasmtime
 

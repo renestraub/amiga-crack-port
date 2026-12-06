@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds SDL2 from its source release into .tools/sdl2-<version> (static library, headers, sdl2-config): the desktop
+# Builds SDL2 from its source release into .buildtools/sdl2-<version> (static library, headers, sdl2-config): the desktop
 # app (port/desktop) links it statically, no Homebrew or system package needed. Safe to run again: does nothing when
 # the version is already built. Needs only a C compiler and make (macOS: the Xcode command line tools).
 # SDL2, not SDL3: SDL3 builds only with CMake.
@@ -9,14 +9,14 @@ cd "$(dirname "$0")/../.." # repository root
 
 SDL_VERSION=2.32.10
 SDL_SHA256=5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
-prefix=$PWD/.tools/sdl2-$SDL_VERSION
+prefix=$PWD/.buildtools/sdl2-$SDL_VERSION
 
 if [[ -x $prefix/bin/sdl2-config && -f $prefix/lib/libSDL2.a ]]; then
     echo "SDL $SDL_VERSION: $prefix"
     exit 0
 fi
 
-src=.tools/src
+src=.buildtools/src
 tar=$src/SDL2-$SDL_VERSION.tar.gz
 mkdir -p "$src"
 if [[ ! -f $tar ]]; then

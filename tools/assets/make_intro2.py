@@ -79,7 +79,7 @@ for f in range(25):
 mk=open('amiga/source/maske','rb').read()[:360]
 # ---- music: the two MP3s are rendered (original player in a 68000 emulator) and encoded only when their sources
 # changed, because every encoding gives a different file. music.sha256 = hash of the sources they were made from.
-MUSIC,RENDER='converted/disk/Crack/Music.raw','port/tools/convert/render_music.py'
+MUSIC,RENDER='converted/disk/Crack/Music.raw','tools/convert/render_music.py'
 SONGS={'music_songA':('A','96k'),'music_songB':('B','64k')}
 OUT=f'{ASSETS}/intro2/sound'; STAMP=f'{ASSETS}/intro2/music.sha256'
 h=hashlib.sha256(open(MUSIC,'rb').read()+open(RENDER,'rb').read().replace(b'\r\n',b'\n')+repr(SONGS).encode()).hexdigest()

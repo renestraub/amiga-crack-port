@@ -3,7 +3,7 @@
 of game.s applied, plus the stage-letter sprite built from `Font`. Writes build/previews/menu/."""
 import re, os, json, numpy as np
 from PIL import Image
-root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 out=f'{root}/build/previews/menu'; os.makedirs(out,exist_ok=True)
 dec=open(f'{root}/converted/disk/Crack/MenuGfx.dec','rb').read()
 W,H=320,256; PL=40*H

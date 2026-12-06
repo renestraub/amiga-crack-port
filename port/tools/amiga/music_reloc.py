@@ -16,7 +16,7 @@ The table is checked by running the original at $20000 and a relocated copy at $
 (including the instruction fetches) and every write to the custom chips must be the same, addresses taken relative
 to the load address.
 
-    .tools/venv/bin/python port/tools/amiga/music_reloc.py --out build/work/amiga/music_reloc.bin
+    .buildtools/venv/bin/python port/tools/amiga/music_reloc.py --out build/work/amiga/music_reloc.bin
 writes the table: count (32 bit), then the offsets of the long words to patch (32 bit each)."""
 import argparse, re, struct, sys
 import machine68k as m

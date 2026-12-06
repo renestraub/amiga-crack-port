@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates all assets from their sources (port/tools/assets/make_*.py, pinned Python packages) and fails when the
+# Regenerates all assets from their sources (tools/assets/make_*.py, pinned Python packages) and fails when the
 # result differs from the committed port/assets: a generator or source changed without the assets being regenerated
 # and committed, or a generated file was edited by hand. Called by `make check-assets` and the GitHub workflow.
 set -euo pipefail

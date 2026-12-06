@@ -37,4 +37,6 @@ playwright-report/
 /build/
 port/ios/*.xcodeproj/
 port/ios/Local.xcconfig
-.tools/
+
+# the downloaded and built third-party tools (make setup: SDL2, wasi-sdk, vasm/vlink/vbcc, XcodeGen, Python venv)
+.buildtools/

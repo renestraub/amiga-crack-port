@@ -5,7 +5,7 @@ sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from assetlib import Assets, cgfx
 import struct
 from PIL import Image
-root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 m=f'{root}/converted/data'
 dec=open(f'{root}/converted/disk/Crack/MenuGfx.dec','rb').read()
 H,PL=256,40*256

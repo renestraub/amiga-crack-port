@@ -6,7 +6,7 @@ the same order (an LC value as an offset into the file). The original's audio in
 the C player's cm_audio_irq is therefore not part of the comparison. --c-music / --c-base: the file the C player reads
 (the original runs on --music); e.g. the Amiga's music file, player.s assembled for $24000:
 
-    .tools/venv/bin/python port/core/test/compare_music.py [--c-music build/work/amiga/music.bin --c-base 0x24000]"""
+    .buildtools/venv/bin/python port/core/test/compare_music.py [--c-music build/work/amiga/music.bin --c-base 0x24000]"""
 import argparse, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))

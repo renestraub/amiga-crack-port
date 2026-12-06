@@ -3,13 +3,13 @@
 -DPROFILE -DHITEST=N (no OS, the hall of fame block and the list preloaded), N frames, prints Herby's position and
 the phase every few frames. The emulator has no blitter: this checks the logic, not the picture.
 
-    .tools/venv/bin/python port/amiga/test/test_hiscore.py --frames 400
-Needs build/work/amiga/hisc.bin and hilist.bin (port/scripts/amiga.sh) and the Amiga tools in .tools/amiga (port/scripts/amiga_tools.sh)."""
+    .buildtools/venv/bin/python port/amiga/test/test_hiscore.py --frames 400
+Needs build/work/amiga/hisc.bin and hilist.bin (port/scripts/amiga.sh) and the Amiga tools in .buildtools/amiga (port/scripts/amiga_tools.sh)."""
 import argparse, os, re, subprocess
 import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-W, T = f'{ROOT}/build/work/amiga/hitest', f'{ROOT}/.tools/amiga'
+W, T = f'{ROOT}/build/work/amiga/hitest', f'{ROOT}/.buildtools/amiga'
 LOAD, DATA, LIST, STACK, RET = 0x12000, 0x3FC00, 0x7C000, 0x11F00, 0x11F80   # DATA = HDATA (hiscore.c)
 PHASES = ['walk', 'name', 'wait', 'jump', 'list']
 

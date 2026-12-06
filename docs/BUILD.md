@@ -31,13 +31,13 @@ make setup
 ```
 `make setup` installs only what is missing and can be run again at any time. It:
 - checks that Xcode is selected and set up;
-- builds **SDL2** from its pinned source release into `.tools/` (for the desktop app, `port/scripts/sdl.sh`);
+- builds **SDL2** from its pinned source release into `.buildtools/` (for the desktop app, `port/scripts/sdl.sh`);
 - downloads **wasi-sdk** 34 (clang + wasm-ld for the web version on WebAssembly, pinned, checksum-verified, about
-  180 MB) into `.tools/` (`port/scripts/wasi.sh`; on Linux run it by hand);
+  180 MB) into `.buildtools/` (`port/scripts/wasi.sh`; on Linux run it by hand);
 - builds the **Amiga tools** vasm 2.0f, vlink 0.17a and vbcc 0.9i from pinned, checksum-verified sources into
-  `.tools/` (`port/scripts/amiga_tools.sh`, a few seconds; links in `.tools/amiga/`);
-- creates the **Python environment** `.tools/venv` with the pinned packages of `port/tools/requirements.txt`;
-- downloads **XcodeGen** (a pinned version, checksum-verified) into `.tools/`. Homebrew is not needed;
+  `.buildtools/` (`port/scripts/amiga_tools.sh`, a few seconds; links in `.buildtools/amiga/`);
+- creates the **Python environment** `.buildtools/venv` with the pinned packages of `tools/requirements.txt`;
+- downloads **XcodeGen** (a pinned version, checksum-verified) into `.buildtools/`. Homebrew is not needed;
 - downloads the **iOS simulator** if none is installed (about 8 GB; this takes a while);
 - generates the Xcode project `port/ios/Crack.xcodeproj`.
 
@@ -49,9 +49,9 @@ make setup
 ### HTML version (optional)
 - Python 3. That is enough to serve the pages.
 - To regenerate assets, the generators also need `numpy` and `pillow`. `make web` (and `make setup`) puts them into
-  `.tools/venv` the first time an asset must be rebuilt; nothing is installed system-wide.
+  `.buildtools/venv` the first time an asset must be rebuilt; nothing is installed system-wide.
 - The intro 2 music is rendered and encoded again only when its sources change (`port/assets/intro2/music.sha256`).
-  That needs `ffmpeg` (`brew install ffmpeg`) and `.tools/venv/bin/python -m pip install machine68k==0.5.2`.
+  That needs `ffmpeg` (`brew install ffmpeg`) and `.buildtools/venv/bin/python -m pip install machine68k==0.5.2`.
 
 ## 2. Build and run
 
@@ -62,7 +62,7 @@ make setup
 downloads; nothing to install by hand except Xcode).
 The signed app for a device is built by `make ios-device` only.
 `make check-tools` reports which tools are present or missing and how to get them; it installs nothing.
-`make clean` removes all build output; the next build starts from scratch. It keeps the tools in `.tools/`,
+`make clean` removes all build output; the next build starts from scratch. It keeps the tools in `.buildtools/`,
 `port/ios/Local.xcconfig` and the committed assets in `port/assets/` (`make web-rebuild` regenerates those).
 
 ### Desktop app
@@ -76,7 +76,7 @@ port/scripts/desktop.sh --run --start menu --stage A --level 1
 build/macos/crack --help
 ```
 The desktop app is C (`port/desktop/main.c`) on SDL2 around the C core, with the data built in. SDL2 2.32.10 is
-built from its source release into `.tools/sdl2-2.32.10` (static library, checksum-pinned, `port/scripts/sdl.sh`)
+built from its source release into `.buildtools/sdl2-2.32.10` (static library, checksum-pinned, `port/scripts/sdl.sh`)
 on the first `make desktop` or by `make setup`; it needs only `cc` and `make`, no Homebrew. On macOS the program
 links only system frameworks. (SDL2, not SDL3: SDL3 builds only with CMake.) Linux needs the X11/Wayland and ALSA/
 PulseAudio development headers for the SDL build; Windows is not done yet.
@@ -169,8 +169,8 @@ make assets              # only regenerate the changed assets (port/assets)
 
 `build/web` holds the finished HTML version (pages and assets) and can be copied to a web server as it is. Building it
 needs only Python. The assets in `port/assets/` are in git; those of a component are regenerated when one of their
-sources changed: the generator `port/tools/assets/make_*.py`, `assetlib.py`, or the data files (needs numpy and
-pillow, pinned in `port/tools/requirements.txt`). The script `port/scripts/web.sh` stores a hash of these sources in
+sources changed: the generator `tools/assets/make_*.py`, `assetlib.py`, or the data files (needs numpy and
+pillow, pinned in `tools/requirements.txt`). The script `port/scripts/web.sh` stores a hash of these sources in
 `build/work/assets/`. On a fresh clone the committed assets count as up to date. `make check-assets` regenerates all
 of them and fails if the result differs from the committed files (a forgotten regeneration or a hand edit).
 
@@ -228,7 +228,7 @@ port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack 
 | `port/ios/CrackCore` | C interface for Swift (`crack.h`, `crack.c`; `import CrackCore`) |
 | `port/ios/project.yml`, `port/ios/Crack/` | iOS project description and Swift code |
 | `port/scripts/` | setup, build and run scripts (called by `make`) |
-| `.tools/` | Downloaded tools such as XcodeGen and wasi-sdk, SDL2 built from source (git-ignored) |
+| `.buildtools/` | Downloaded tools such as XcodeGen and wasi-sdk, SDL2 built from source (git-ignored) |
 | `port/assets/` | Graphics, sound and tables of all apps, generated, in git |
 | `build/web`, `build/macos` (`linux`, `windows`), `build/ios` | Finished builds (git-ignored) |
 | `build/work/` | Temporary files: C objects, test tools, Xcode (git-ignored) |
@@ -251,11 +251,11 @@ Saved hall of fame:
 - **Changing an Amiga tool version**: edit the version, commit and sha256 in `port/scripts/amiga_tools.sh`, then
   `make setup` and check that `build/amiga/crack.adf` is unchanged. **vbcc checksum mismatch**: www.ibaug.de offers
   only the current vbcc as `vbcc.tar.gz`; a new release needs a new pin.
-- **Changing the Python packages**: edit `port/tools/requirements.txt`, then `make check-assets` (the venv is
+- **Changing the Python packages**: edit `tools/requirements.txt`, then `make check-assets` (the venv is
   updated automatically).
 - **"wasi-sdk missing"** in the web build: run `make setup` (without it the WebAssembly version is skipped).
 - **Changing the XcodeGen version**: edit `XCODEGEN_VERSION` and `XCODEGEN_SHA256` in `port/scripts/setup.sh`,
-  delete `.tools/xcodegen`, then run `make setup`.
+  delete `.buildtools/xcodegen`, then run `make setup`.
 - **"no team in port/ios/Local.xcconfig"**: see "iOS app on your iPhone/iPad" above.
 - **The signing certificate is not valid** (`security find-identity -v -p codesigning` shows 0 valid identities):
   the intermediate certificate "Apple Worldwide Developer Relations G3" is missing from the keychain.

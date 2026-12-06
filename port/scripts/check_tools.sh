@@ -22,25 +22,25 @@ need shasum "used by make web and make setup"
 echo
 echo "Desktop app"
 need make "builds SDL2"
-if [[ -x ../.tools/sdl2-2.32.10/bin/sdl2-config ]]; then ok SDL2 "$(../.tools/sdl2-2.32.10/bin/sdl2-config --version) in .tools/"
+if [[ -x ../.buildtools/sdl2-2.32.10/bin/sdl2-config ]]; then ok SDL2 "$(../.buildtools/sdl2-2.32.10/bin/sdl2-config --version) in .buildtools/"
 else opt SDL2 "built from source on the first make desktop (or make setup)"; fi
 echo
 
 echo "HTML version"
 need python3 "serves the pages and runs the generators"
-if [[ -x ../.tools/venv/bin/python ]] && v=$(../.tools/venv/bin/python -I -c 'import numpy, PIL; print("numpy", numpy.__version__, "pillow", PIL.__version__)' 2>/dev/null); then
+if [[ -x ../.buildtools/venv/bin/python ]] && v=$(../.buildtools/venv/bin/python -I -c 'import numpy, PIL; print("numpy", numpy.__version__, "pillow", PIL.__version__)' 2>/dev/null); then
     ok "Python packages" "$v"
 else
-    miss "Python packages" "numpy + pillow in .tools/venv: port/scripts/web.sh --setup (make web does it when needed)"
+    miss "Python packages" "numpy + pillow in .buildtools/venv: port/scripts/web.sh --setup (make web does it when needed)"
 fi
-if [[ -x ../.tools/wasi-sdk-34.0/bin/clang && -x ../.tools/wasi-sdk-34.0/bin/wasm-ld ]]; then ok wasi-sdk "34.0 in .tools/ (web version on WebAssembly)"
+if [[ -x ../.buildtools/wasi-sdk-34.0/bin/clang && -x ../.buildtools/wasi-sdk-34.0/bin/wasm-ld ]]; then ok wasi-sdk "34.0 in .buildtools/ (web version on WebAssembly)"
 else miss wasi-sdk "clang + wasm-ld for the web version on WebAssembly: make setup (port/scripts/wasi.sh)"; fi
-if ! has ffmpeg; then opt ffmpeg "only when the intro 2 music changes: brew install ffmpeg (and machine68k in .tools/venv)"
+if ! has ffmpeg; then opt ffmpeg "only when the intro 2 music changes: brew install ffmpeg (and machine68k in .buildtools/venv)"
 elif ffmpeg -hide_banner -encoders 2>/dev/null </dev/null | grep -q libmp3lame; then ok ffmpeg "$(command -v ffmpeg)"
 else opt "ffmpeg MP3" "only when the intro 2 music changes: this ffmpeg has no MP3 encoder (libmp3lame)"; fi
 echo
 echo "Amiga version"
-if [[ -x ../.tools/amiga/vasmm68k_mot && -x ../.tools/amiga/vlink && -x ../.tools/amiga/vbccm68k ]]; then ok "vasm, vlink, vbcc" "in .tools/ (links in .tools/amiga)"
+if [[ -x ../.buildtools/amiga/vasmm68k_mot && -x ../.buildtools/amiga/vlink && -x ../.buildtools/amiga/vbccm68k ]]; then ok "vasm, vlink, vbcc" "in .buildtools/ (links in .buildtools/amiga)"
 else miss "vasm, vlink, vbcc" "make setup (port/scripts/amiga_tools.sh; make amiga builds them too)"; fi
 echo
 
@@ -58,7 +58,7 @@ if [[ $mac == 1 ]]; then
     else
         miss Xcode "install Xcode, then: sudo xcode-select -s /Applications/Xcode.app"
     fi
-    if [[ -x ../.tools/xcodegen/bin/xcodegen ]]; then ok XcodeGen "$(../.tools/xcodegen/bin/xcodegen --version 2>/dev/null)"
+    if [[ -x ../.buildtools/xcodegen/bin/xcodegen ]]; then ok XcodeGen "$(../.buildtools/xcodegen/bin/xcodegen --version 2>/dev/null)"
     else miss XcodeGen "make setup"; fi
     if grep -Eq '^DEVELOPMENT_TEAM *= *[A-Z0-9]{10}' ios/Local.xcconfig 2>/dev/null; then ok "port/ios/Local.xcconfig" "signing team set"
     else opt "port/ios/Local.xcconfig" "only for make ios-device: copy port/ios/Local.xcconfig.example"; fi

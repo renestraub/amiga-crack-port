@@ -1,5 +1,5 @@
 # Build and test everything on macOS, the same way as on a developer Mac (docs/BUILD.md):
-#   make setup          tools into .tools/ (pinned: SDL2, wasi-sdk, vasm/vlink/vbcc, XcodeGen, Python packages)
+#   make setup          tools into .buildtools/ (pinned: SDL2, wasi-sdk, vasm/vlink/vbcc, XcodeGen, Python packages)
 #   make build          web pages + WebAssembly app, desktop app, Amiga disk, iOS simulator app
 #   make test           the C core's host tests
 #   make check-assets   the committed port/assets match their sources
@@ -34,7 +34,7 @@ jobs:
         with:
           fetch-depth: 0 # the whole history with the tags: the version and the build number come from git
 
-      # the generators' Python, as on the developer Mac (the packages are pinned in port/tools/requirements.txt)
+      # the generators' Python, as on the developer Mac (the packages are pinned in tools/requirements.txt)
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -57,9 +57,9 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: |
-            .tools
-            !.tools/venv
-          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('port/scripts/setup.sh', 'port/scripts/sdl.sh', 'port/scripts/wasi.sh', 'port/scripts/amiga_tools.sh') }}
+            .buildtools
+            !.buildtools/venv
+          key: buildtools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('port/scripts/setup.sh', 'port/scripts/sdl.sh', 'port/scripts/wasi.sh', 'port/scripts/amiga_tools.sh') }}
 
       - name: make setup
         run: make setup

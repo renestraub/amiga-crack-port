@@ -3,13 +3,13 @@
 it frame by frame with the same C code compiled for the Mac (port/core/test/emu_trace.c). Also reports the 68000
 cycles per frame (CPU only: no chip RAM or blitter contention).
 
-    .tools/venv/bin/python port/core/test/emu_compare.py --seed 7 --frames 3000 --script 0
-Needs machine68k (.tools/venv) and the Amiga tools in .tools/amiga (port/scripts/amiga_tools.sh). Run from the project root."""
+    .buildtools/venv/bin/python port/core/test/emu_compare.py --seed 7 --frames 3000 --script 0
+Needs machine68k (.buildtools/venv) and the Amiga tools in .buildtools/amiga (port/scripts/amiga_tools.sh). Run from the project root."""
 import argparse, json, os, struct, subprocess, sys
 import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-W, T = f'{ROOT}/build/work/core', f'{ROOT}/.tools/amiga'
+W, T = f'{ROOT}/build/work/core', f'{ROOT}/.buildtools/amiga'
 NF = 32
 VBCC_OPT = ['-O=1']
 NAMES = ['frame', 'phase', 'bx', 'by', 'bdx', 'bdy', 'mous_x', 'size', 'score', 'lives', 'power', 'power_soll', 'seed',

@@ -2,7 +2,7 @@
 """Coconut game: render palette, Herbie/worm/nut bobs, digit strip and background to PNGs (build/previews/coconut/preview_*.png)."""
 import os, numpy as np
 from PIL import Image
-root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 A=f'{root}/converted/disk/Crack'; O=f'{root}/build/previews/coconut'; os.makedirs(O,exist_ok=True)
 cm=[0x000,0xEBA,0xDA9,0xC98,0xB87,0xA76,0x965,0x854,0x754,0x643,0x532,0x421,0x321,0x8C8,0x6A6,0x484,
     0x373,0x252,0x333,0x444,0x555,0x666,0x777,0x999,0xBBB,0xDDD,0xC79,0x0DD,0xBEF,0x8EF,0x7DF,0x0DF]

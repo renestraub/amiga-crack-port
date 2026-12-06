@@ -6,7 +6,7 @@
 #   port/scripts/web.sh --rebuild       regenerate all assets, then build, no server
 #   port/scripts/web.sh --assets        only regenerate the changed assets (port/assets), no web build
 #   port/scripts/web.sh --all-assets    regenerate all assets, no web build (make check-assets)
-#   port/scripts/web.sh --setup         only create the Python environment for the asset generators (.tools/venv)
+#   port/scripts/web.sh --setup         only create the Python environment for the asset generators (.buildtools/venv)
 #   PORT=8080 port/scripts/web.sh       another port
 # Assets: a component is regenerated when the hash of its sources (generator, data files) differs from the last time
 # (build/work/assets/<component>.sha). Without a stamp (fresh clone) the committed assets count as up to date as long
@@ -31,9 +31,9 @@ while [[ $# -gt 0 ]]; do
 done
 PORT=${PORT:-8000}
 
-# --- Python for the generators (numpy + pillow, pinned in port/tools/requirements.txt), kept in .tools/venv
+# --- Python for the generators (numpy + pillow, pinned in tools/requirements.txt), kept in .buildtools/venv
 # (git-ignored); installed again when the requirements file changes (its hash is kept in the venv)
-VENV=.tools/venv REQ=port/tools/requirements.txt
+VENV=.buildtools/venv REQ=tools/requirements.txt
 req_hash() { shasum "$REQ" | cut -d' ' -f1; }
 python_env() {
     if [[ -x $VENV/bin/python && "$(cat $VENV/requirements.sha 2>/dev/null)" == "$(req_hash)" ]]; then PY=$VENV/bin/python; return; fi
@@ -49,19 +49,19 @@ if [[ $mode == setup ]]; then python_env; $PY -I -c 'import numpy, PIL; print("n
 # --- assets: component | generator | sources (globs; the generator and assetlib.py are added below)
 A=converted/disk/Crack
 components=(
-  "game|port/tools/assets/make_game.py|amiga/source/game.s $A/Stage_*.raw amiga/data/Stages/Stage_F amiga/data/Stages/Stage_G $A/BackPic*.dec amiga/data/Gfx/Back converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/effects/*.wav converted/data/hiscore_data.jsonc"
-  "menu|port/tools/assets/make_menu.py|$A/MenuGfx.dec converted/data/font.bin converted/data/menu_copper.json"
-  "hiscore|port/tools/assets/make_hiscore.py|amiga/source/game.s $A/HiBobs.dec converted/data/hi_index.png converted/data/hiscore_data.jsonc"
-  "intro1|port/tools/assets/make_intro1.py|amiga/source/intro1.S $A/Intro1_Bobs.dec $A/Intro1_Gfx.dec"
-  "intro2|port/tools/assets/make_intro2.py|amiga/source/intro2.S $A/HiBobs.dec $A/Intro2_Gfx.raw $A/Intro2_Gfx2.raw amiga/source/maske $A/Music.raw port/tools/convert/render_music.py"
-  "coconut|port/tools/assets/make_coconut.py|amiga/source/game.s $A/CCNBobs.dec $A/CCNDigits.raw $A/CCNGfx.dec"
+  "game|tools/assets/make_game.py|amiga/source/game.s $A/Stage_*.raw amiga/data/Stages/Stage_F amiga/data/Stages/Stage_G $A/BackPic*.dec amiga/data/Gfx/Back converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/effects/*.wav converted/data/hiscore_data.jsonc"
+  "menu|tools/assets/make_menu.py|$A/MenuGfx.dec converted/data/font.bin converted/data/menu_copper.json"
+  "hiscore|tools/assets/make_hiscore.py|amiga/source/game.s $A/HiBobs.dec converted/data/hi_index.png converted/data/hiscore_data.jsonc"
+  "intro1|tools/assets/make_intro1.py|amiga/source/intro1.S $A/Intro1_Bobs.dec $A/Intro1_Gfx.dec"
+  "intro2|tools/assets/make_intro2.py|amiga/source/intro2.S $A/HiBobs.dec $A/Intro2_Gfx.raw $A/Intro2_Gfx2.raw amiga/source/maske $A/Music.raw tools/convert/render_music.py"
+  "coconut|tools/assets/make_coconut.py|amiga/source/game.s $A/CCNBobs.dec $A/CCNDigits.raw $A/CCNGfx.dec"
 )
 mkdir -p build/work/assets
 built=0
 for p in "${components[@]}"; do
     IFS='|' read -r name gen srcs <<<"$p"
     # shellcheck disable=SC2086 # the globs are meant to expand
-    files=($gen port/tools/assets/assetlib.py $srcs)
+    files=($gen tools/assets/assetlib.py $srcs)
     missing=""
     for f in "${files[@]}"; do
         [[ -e $f ]] && continue

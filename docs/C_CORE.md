@@ -55,17 +55,17 @@ reference.
   (unpacked size, packed size, `need` = the least distance between packed source and destination for unpacking in
   place) + data.
 
-## Tools (built from pinned sources into `.tools/`, git-ignored)
+## Tools (built from pinned sources into `.buildtools/`, git-ignored)
 `port/scripts/amiga_tools.sh` (`make setup`, `make amiga`): vasm 2.0f (`vasmm68k_mot`, GitHub mirror
 StarWolf3000/vasm-mirror at a fixed commit), vlink 0.17a (mirror Leffmann/vlink, fixed commit), vbcc 0.9i
 (`www.ibaug.de/vbcc/vbcc.tar.gz`, pinned by its sha256; `make TARGET=m68k`; the type questions of dtgen get their
-default answers, which are right on 64-bit hosts: `int` for 32 bit, `long` for 64 bit). Links in `.tools/amiga/`
+default answers, which are right on 64-bit hosts: `int` for 32 bit, `long` for 64 bit). Links in `.buildtools/amiga/`
 (`vasmm68k_mot`, `vlink`, `vbccm68k`) are what `amiga.sh` and the tests use. Same ADF as the hand-built tools of
 2026-12-02 (checked 2026-12-05). The official vasm/vlink server (sun.hasenbraten.de) answered 403 on 2026-12-02. C for the 68000:
 `vbccm68k -c99 -cpu=68000 -O=1 -I<dir>` -> vasm `-Fvobj` -> `vlink -brawbin1 -T port/amiga/link.ld` (start.o
 first; rawbin pads the file up to the BSS, `amiga.sh` cuts it at the end of the data). Test and profile builds
 drop `static`, so function names must be unique over all files (prefixes `menu_`, `hi_`, `i1_`, `i2_`).
-machine68k (68000 emulator, `.tools/venv`) for the emulator test below.
+machine68k (68000 emulator, `.buildtools/venv`) for the emulator test below.
 
 ## Tests
 - Until 2026-12-05 `port/core/test/compare_trace.sh` compared the C core (Mac build, `trace.c`) with the Rust core
@@ -183,7 +183,7 @@ All apps for today's machines are now a thin front end around the C core; the Ru
 - The tests and tools moved to C in `port/core/test` (see Tests), each checked against the Rust original before it was
   removed; the pixel comparison scripts moved to `port/tools/compare` (they call `ctool.sh headless`), the Amiga
   coconut test and the web test (`test_wasm.py`) use the C tools.
-- The web version's compiler and linker: wasi-sdk 34 (clang + wasm-ld, pinned release, sha256 checked) in `.tools/`,
+- The web version's compiler and linker: wasi-sdk 34 (clang + wasm-ld, pinned release, sha256 checked) in `.buildtools/`,
   installed by `make setup` (`port/scripts/wasi.sh`, René 2026-12-05); no Rust toolchain needed. Same frames and audio as
   the Mac build (`test_wasm.py`, starts 0/2/3/4/5, 8000 frames).
 
@@ -201,7 +201,7 @@ hall of fame and the coconut game, the system pointer only when the flow wants i
 command line (`--start --stage --level --pic --seed --cheat --mute --resethi --help`).
 - The data is built in: `port/host/embed.py` writes `build/work/cobj/assets.c` (the 32 files of the web version, same
   ids, `port/host/assets_embed.h`); the hall of fame JSON is `port/host/hiscore_json.c` (shared with iOS).
-- SDL2 2.32.10 from the source release, static, in `.tools/sdl2-2.32.10` (`port/scripts/sdl.sh`: pinned sha256,
+- SDL2 2.32.10 from the source release, static, in `.buildtools/sdl2-2.32.10` (`port/scripts/sdl.sh`: pinned sha256,
   `configure` with `PKG_CONFIG=false` so no Homebrew library is found). The program (3.7 MB) links only system
   frameworks. SDL2 instead of SDL3: SDL3 needs CMake (here only from Homebrew).
 - `port/scripts/desktop.sh` compiles with `cc` (`-std=c99 -ffp-contract=off`, `port/scripts/cbuild.sh`), objects in

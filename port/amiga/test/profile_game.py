@@ -3,13 +3,13 @@
 -DPROFILE=N (no OS, data block preloaded, scripted mouse, N frames), sample the program counter, print the 68000
 cycles per frame of each function. CPU cycles only: on a real Amiga the bitplane DMA slows the CPU down further.
 
-    .tools/venv/bin/python port/amiga/test/profile_game.py --frames 1500
-Needs build/work/amiga/game.bin (port/scripts/amiga.sh) and the Amiga tools in .tools/amiga (port/scripts/amiga_tools.sh)."""
+    .buildtools/venv/bin/python port/amiga/test/profile_game.py --frames 1500
+Needs build/work/amiga/game.bin (port/scripts/amiga.sh) and the Amiga tools in .buildtools/amiga (port/scripts/amiga_tools.sh)."""
 import argparse, bisect, collections, os, re, subprocess
 import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-W, T = f'{ROOT}/build/work/amiga/prof', f'{ROOT}/.tools/amiga'
+W, T = f'{ROOT}/build/work/amiga/prof', f'{ROOT}/.buildtools/amiga'
 LOAD, DATA, STACK, RET = 0x12000, 0x30000, 0x11F00, 0x11F80
 
 

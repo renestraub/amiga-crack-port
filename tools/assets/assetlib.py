@@ -4,7 +4,7 @@
 All apps use these files: the HTML build copies them to build/web/assets, the desktop and iOS apps embed them (port/host/embed.py)."""
 import os, json, re
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tools/assets/ -> project root
 ASSETS = f'{ROOT}/port/assets'
 
 def cgfx(sections):

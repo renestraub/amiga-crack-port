@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Build port/assets/game/ (data, img, sound, stages) and common/bin/font.bin from converted/data/frame_data.json + frame_index.png (made by port/tools/convert/render_game.py, options: docs/PROJECT_STATE.md)."""
+"""Build port/assets/game/ (data, img, sound, stages) and common/bin/font.bin from converted/data/frame_data.json + frame_index.png (made by tools/convert/render_game.py, options: docs/PROJECT_STATE.md)."""
 import os, sys, json, re, io, struct
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from assetlib import Assets, load_jsonc, cgfx
 import numpy as np
 from PIL import Image
-root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 s=f'{root}/converted/data'
 P=Assets('game')
 # drop data from the Back sheet (MakeBlitz): 5 planes x 8000 bytes, 40 bytes per row

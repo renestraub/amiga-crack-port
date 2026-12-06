@@ -15,13 +15,13 @@ $24000 the original with the table applied.
 Written as port/amiga/music/player.s (2026-12-04); edit the documentation here (DOC, ROUTINES) and regenerate, or
 edit player.s by hand from some point on (then this script is the record of how it was made).
 
-    .tools/venv/bin/python port/tools/amiga/music_source.py --out port/amiga/music/player.s"""
+    .buildtools/venv/bin/python port/tools/amiga/music_source.py --out port/amiga/music/player.s"""
 import argparse, os, re, struct, subprocess, sys, tempfile
 import machine68k as m
 
 ROOT = __file__.rsplit('/port/tools/', 1)[0]
 BASE = 0x20000
-VASM = f'{ROOT}/.tools/amiga/vasmm68k_mot'
+VASM = f'{ROOT}/.buildtools/amiga/vasmm68k_mot'
 CH0, CH_SIZE = 0x24, 0xA4
 SILENCE, CODE, PAT_END, SEQ, HELPERS, PATTERNS, LISTS, SAMPLES, TABLES, END = \
     0x2B8, 0x2D8, 0x934, 0x940, 0x95A, 0xD6E, 0x1760, 0x19B4, 0x1B2F4, 0x1B800

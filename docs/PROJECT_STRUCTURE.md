@@ -8,14 +8,19 @@ that the desktop (macOS, Linux), iOS, web and new Amiga versions run (the Rust p
 | Folder | Content | Edit by hand? |
 |---|---|---|
 | `amiga/` | **original** Amiga sources (`source/`), data (`data/`) and disk image (`disk/`) | no, reference only |
-| `converted/` | **made from** `amiga/`: disk files (`disk/`), pictures (`images/`), sound (`sound/`), tables (`data/`) | no, made by `port/tools/convert/` |
+| `converted/` | **made from** `amiga/`: disk files (`disk/`), pictures (`images/`), sound (`sound/`), tables (`data/`) | no, made by `tools/convert/` |
+| `tools/` | **new**: the data pipeline from the original to the apps' assets: `convert/` (`amiga/` -> `converted/`), `assets/` (-> `port/assets/`), `requirements.txt` (their Python packages) | yes |
 | `port/` | **new**: everything to build the apps | **yes**, except the generated `port/assets/` |
 | `build/` | everything that is built, can be deleted at any time (`make clean`) | no, not in git |
 | `docs/` | documentation, reference screenshots (`docs/screenshots/`) | yes |
 | `Makefile`, `README.md`, `CLAUDE.md` | build entry points, overview, working rules | yes |
-| `_backup/`, `Kickstarts/`, `.tools/` | not in git | see [below](#not-in-git) |
+| `_backup/`, `Kickstarts/`, `.buildtools/` | not in git | see [below](#not-in-git) |
 
 ```
+tools/
+  convert/         amiga/ -> converted/ (ADF extraction, unpacking, tables, previews; run by hand)
+  assets/          amiga/ + converted/ -> port/assets/ (make_*.py, one per component; make assets)
+  requirements.txt the pinned Python packages of the generators
 port/
   assets/          graphics, sound and tables of all apps, by component; generated, but in git
   web/             the HTML version: page sources
@@ -23,9 +28,8 @@ port/
   host/            shared by the host apps: built-in data (embed.py), hall of fame JSON
   desktop/ ios/    the desktop app (C + SDL2) and the iOS app (Swift + the C bridge ios/CrackCore)
   amiga/           the new Amiga version on the C core
-  tools/convert/   amiga/ -> converted/
-  tools/assets/    amiga/ + converted/ -> port/assets/
   tools/web/       port/web/ + port/assets/ -> build/web/
+  tools/amiga/     port/assets/ -> the Amiga data blocks and build/amiga/crack.adf
   tools/compare/   pixel comparison C core vs HTML pages
   scripts/         build scripts, called by the Makefile
 build/
@@ -39,19 +43,22 @@ build/
 ## How the parts connect
 
 ```
-ORIGINAL (amiga/)            CONVERTED (converted/)      APP ASSETS               NEW CODE THAT USES IT (port/)
+ORIGINAL (amiga/)      tools/convert/       CONVERTED (converted/)   tools/assets/    APP ASSETS     NEW CODE THAT USES IT (port/)
 
-disk/Crack.adf ─ adf_extract ─► disk/Crack ───────┐
-source/*.s ── tables, fonts, copper ──► data/ ────┤
-source/*.s ── tables, read directly ──────────────┤
-data/Gfx/Back, source/maske ──────────────────────┼─ make_*.py ─► port/assets ──┬─► web/ (copied to build/web)
-data/Stages/Stage_F, _G ──────────────────────────┤                             ├─► desktop/ (embedded, host/embed.py)
-data/Sound/SoundFX ──► sound/effects ─────────────┤                             ├─► ios/ (embedded, host/embed.py)
-Music (disk) ─────────────────────────────────────┘                             └─► amiga/ (packed disk blocks)
+disk/Crack.adf ─ adf_extract, adf_decode_gfx ─► disk/Crack ─┐
+source/*.s ── render_*.py: tables, fonts, copper ─► data/ ──┤
+source/*.s ── tables, read directly ────────────────────────┤
+data/Gfx/Back, source/maske ────────────────────────────────┼─ make_*.py ─► port/assets ─┬─► web/ HTML pages (copied to build/web)
+data/Stages/Stage_F, _G ────────────────────────────────────┤                            ├─► web/app (WebAssembly; loads the C form from build/web/assets)
+data/Sound/SoundFX ──► sound/effects (cut by hand) ─────────┤                            ├─► desktop/, ios/ (embedded, host/embed.py)
+Music (disk) ───────────────────────────────────────────────┘                            └─► amiga/ (Amiga-format blocks, tools/amiga/)
 ```
 
-`port/assets` is the only asset set the programs use. The web build copies it, the desktop and iOS apps embed it at compile time, so
-the order is always: regenerate the assets, then rebuild (`make build` does both).
+`port/assets` is the only asset set the programs use. Each component has two forms, made by the same generator: the
+HTML form (`data/*.json`, `img/*.png`, `sound/*.wav|mp3`, listed in `manifest.json`) for the HTML pages, and the C
+form (one `bin/<component>.bin` per screen plus the stage files, `Bahn.raw`, `enemy.bin`, the effect WAVs and
+`music.bin`) for the C core. The web build copies it, the desktop and iOS apps embed it at compile time, so the order
+is always: regenerate the assets, then rebuild (`make build` does both).
 
 ## 1. Original files
 
@@ -122,7 +129,7 @@ folder version of the files below; the port uses:
 ## 2. Converted files
 
 ### `converted/disk/`: files taken from the disk image
-Made by `port/tools/convert/adf_extract.py`, then `port/tools/convert/adf_decode_gfx.py` (with `port/tools/convert/bytekiller.py`). The files
+Made by `tools/convert/adf_extract.py`, then `tools/convert/adf_decode_gfx.py` (with `tools/convert/bytekiller.py`). The files
 of `Crack.adf` are in `converted/disk/Crack`. A second image, `Crack2.adf`, differed only in the high scores and was removed.
 
 | Ending | Meaning |
@@ -157,12 +164,12 @@ packages and ffmpeg.
 
 | Component | Page source (**new**) | Asset generator |
 |---|---|---|
-| `intro1` | `port/web/intro1/index.html` | `port/tools/assets/make_intro1.py` |
-| `intro2` | `port/web/intro2/index.html` | `port/tools/assets/make_intro2.py` |
-| `menu` | `port/web/menu/index.html` | `port/tools/assets/make_menu.py` |
-| `game` | `port/web/game/game_demo.html` | `port/tools/assets/make_game.py` |
-| `hiscore` | `port/web/hiscore/index.html` | `port/tools/assets/make_hiscore.py` |
-| `coconut` | `port/web/coconut/index.html` | `port/tools/assets/make_coconut.py` |
+| `intro1` | `port/web/intro1/index.html` | `tools/assets/make_intro1.py` |
+| `intro2` | `port/web/intro2/index.html` | `tools/assets/make_intro2.py` |
+| `menu` | `port/web/menu/index.html` | `tools/assets/make_menu.py` |
+| `game` | `port/web/game/game_demo.html` | `tools/assets/make_game.py` |
+| `hiscore` | `port/web/hiscore/index.html` | `tools/assets/make_hiscore.py` |
+| `coconut` | `port/web/coconut/index.html` | `tools/assets/make_coconut.py` |
 | `common` | - | shared file (`font.bin`), written by `make_game.py` and `make_menu.py` |
 
 - In each component: `data/` (JSON tables), `img/` (PNGs holding colour **numbers** instead of colours, so they look dark),
@@ -201,7 +208,8 @@ packages and ffmpeg.
 | Path | Content |
 |---|---|
 | `port/web/` | the HTML version of the game: one page source per screen, `index.html` chains them |
-| `port/tools/convert/`, `port/tools/assets/`, `port/tools/web/` | converters, asset generators (`assetlib.py` = shared helper), web build |
+| `tools/convert/`, `tools/assets/` | the data pipeline: converters and asset generators (`assetlib.py` = shared helper) |
+| `port/tools/web/`, `port/tools/amiga/`, `port/tools/compare/` | build and test tools of the ports: web build, Amiga data and disk, pixel comparison |
 | `Makefile`, `port/scripts/` | build commands (`make help`); `version.sh` = the build version from git (tags `vX.Y.Z`) |
 | `.github/workflows/build.yml` | GitHub workflow: build and test on macOS; a version tag publishes a GitHub release |
 | `docs/`, `CLAUDE.md`, `README.md` | documentation |
@@ -227,15 +235,15 @@ The HTML version was made first from the assembly source and is the reference; t
 | game behaviour | `port/web/game/game_demo.html` **and** `port/core/cg_game.c` (all apps) | `make web-build`, compare (`port/tools/compare/README.md`), Amiga: `port/scripts/amiga.sh` |
 | touch control, iOS layout | `port/ios/Crack/*.swift` | `make ios-device` |
 | desktop window, keys | `port/desktop/main.c` | `make desktop` |
-| an image, sound or table | its generator or converter in `port/tools/` | `make web-build`, then rebuild the apps |
-| level data | the stage files are originals; patch them in `port/tools/assets/make_game.py` | `make web-build`, then rebuild the apps |
+| an image, sound or table | its generator (`tools/assets/`) or converter (`tools/convert/`) | `make web-build`, then rebuild the apps |
+| level data | the stage files are originals; patch them in `tools/assets/make_game.py` | `make web-build`, then rebuild the apps |
 
 ## Not in git
 | Path | Content |
 |---|---|
 | `_backup/` | contents of the old disks and loose files. **Never delete anything here** |
 | `Kickstarts/` | Amiga ROMs (copyrighted) |
-| `.tools/` | XcodeGen, SDL2, wasi-sdk, Python environment (`make setup`) |
+| `.buildtools/` | XcodeGen, SDL2, wasi-sdk, Python environment (`make setup`) |
 | `build/`, `port/ios/Crack.xcodeproj` | build output (`make clean` removes it) |
 | `port/ios/Local.xcconfig` | personal signing settings |
 

@@ -3,7 +3,7 @@
 Offsets derived from game.s blit code (DrawBlock, DrawFlash, DrawLive, DrawSchlaeger, Explosion, ...)."""
 import numpy as np, sys, os
 from PIL import Image
-root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 raw=open(f'{root}/amiga/data/Gfx/Back','rb').read()
 W,H=320,200
 planes=[np.unpackbits(np.frombuffer(raw[i*8000:(i+1)*8000],np.uint8)).reshape(H,W) for i in range(5)]

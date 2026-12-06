@@ -32,14 +32,14 @@ Structure:
 - Song A: 2 patterns/voice then sentinel (~15 s). Song B: the long tune (~190 s) ending on the sentinel.
 
 ## Rendering
-`port/tools/convert/render_music.py` runs the original player code inside a Musashi 68000 core (`pip install machine68k`), traces writes to the Paula registers
+`tools/convert/render_music.py` runs the original player code inside a Musashi 68000 core (`pip install machine68k`), traces writes to the Paula registers
 (chip registers relocated to $1E0000 for tracing), and renders 4 channels (0,3 left; 1,2 right) at 44.1 kHz.
-Output (called by `port/tools/assets/make_intro2.py`, modes A and B; byte-identical to the first rendering, checked 2026-11-25): `build/work/audio/music_songA.wav` (intro stinger) and `music_songB.wav` (main tune).
+Output (called by `tools/assets/make_intro2.py`, modes A and B; byte-identical to the first rendering, checked 2026-11-25): `build/work/audio/music_songA.wav` (intro stinger) and `music_songB.wav` (main tune).
 Verified musically plausible (tonal peaks, steady level); not yet compared with a recording from the real game.
 
 - SoundFX (67584 bytes) and CCNFx (4096 bytes) look like bare signed 8-bit sample banks (offsets in game.s).
 
-## HTML/JS port (port/web/intro2/index.html, assets by port/tools/assets/make_intro2.py)
+## HTML/JS port (port/web/intro2/index.html, assets by tools/assets/make_intro2.py)
 Self-contained (images index-coded PNG, music as MP3, tables parsed from amiga/source/intro2.S). Everything runs on the original 50 Hz logic:
 - Screen = 48-byte-wide pages (384 px) shown through a 320 px window, plane pointer = page+8. Bob dest = y*48 + ((x>>3)&~1) bytes, so x >= 384 wraps to the *next row at the left edge*: this is how Herby 'walks in' from the left (x 384..) and how the vine-Herby crashes into the left edge (x ~ 365: right half of the 64-px bob wraps).
 - Boot: black 40 frames -> venetian-blind reveal of the background (odd rows from top, even rows from bottom, 2 rows/iteration, 4 rows/frame) -> main loop (Counter 0..).

@@ -6,7 +6,7 @@
     app/index.html, app/crack.wasm   the web version on the C core (port/web/app/crack.c + port/core, WebAssembly) and
                            the data files it fetches (assets/<screen>/bin/*.bin, stages, sounds, the music file)
     version.txt            the build version (port/scripts/version.sh); the copied pages get it for @CRACK_VERSION@
-Plain Python, no packages (the WebAssembly build: clang and wasm-ld from wasi-sdk in .tools/, see wasi_sdk()).
+Plain Python, no packages (the WebAssembly build: clang and wasm-ld from wasi-sdk in .buildtools/, see wasi_sdk()).
 Files that do not belong to the build are removed from build/web."""
 import os, json, base64, shutil, subprocess
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -91,7 +91,7 @@ WASI_VERSION = '34.0'   # = port/scripts/wasi.sh
 
 def wasi_sdk():
     """clang and wasm-ld of the pinned wasi-sdk (installed by make setup / port/scripts/wasi.sh), None when missing"""
-    d = f'{root}/.tools/wasi-sdk-{WASI_VERSION}/bin'
+    d = f'{root}/.buildtools/wasi-sdk-{WASI_VERSION}/bin'
     ok = all(os.access(f'{d}/{t}', os.X_OK) for t in ('clang', 'wasm-ld'))
     return (f'{d}/clang', f'{d}/wasm-ld') if ok else None
 

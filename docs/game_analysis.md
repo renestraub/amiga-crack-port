@@ -37,7 +37,7 @@ OpenTrd/LoadGame/Protect/InitTask (disk code), old disk offsets, Test_File. cons
 - Exact brick types / bonus meanings still to be read from DrawBlock (3543), CheckBlock (6089), SetBlockCols (3194).
 - Ball physics: MoveSpr (1103+) with Bahn tables, paddle reflection in CheckBlock/schlaeger code.
 
-## amiga/data/Gfx/Back layout (verified from blit code; `port/tools/convert/slice_back.py` -> `build/previews/back/`)
+## amiga/data/Gfx/Back layout (verified from blit code; `tools/convert/slice_back.py` -> `build/previews/back/`)
 Sheet is 320x200, 5 bitplanes (8000 bytes each). Cookie-cut (minterm $fca) uses the mask from plane 0 only.
 - Bricks: 16x8 at x=16*type, y=0 (`DrawBlock`; type 0 = erase from background copy in Screen3). 1-6 normal (green = palette placeholder, colours set per level by `SetBlockCols`), 7 grey stone (flashes, see `CreateFlash`), 8 flashing type, 9 = bonus/special brick (types >8 clamp to 9).
 - Flash/hit frames: 16x8 at x=176+16*n, y=0 (`DrawFlash`), n=1..8; frames 1-6 show the arrows moving outwards.
@@ -58,10 +58,10 @@ One player only (Battle: `Sp5` and the bombs `fspr3` are not ported). Main loop 
 - **Paddle**: ytest1 < vstart <= ytest2 and hstart over the paddle (same test as the falling bonus, then MousX2): PowerSoll +30, enemy gone, `SoundOn6` (SpritePlopp, period 120, 8 frames), `ClearBonus`. Also in the demo.
 - **Ball** (`CheckColl`): CLXDAT bit 9 = sprites 0/1 against 2/3 (CLXCON = $f208 in the copper list enables the odd sprites), so both balls collide. `Zitter`: both balls get dx,dy from `shake_table[Rnd&7]` (dy always up), `SoundOn4` (SpritePlopp, period 180, 15 frames), enemy gone. Ports: pixel overlap of ball and enemy at the positions of the frame just shown, applied after the ball moved (the hardware latch is read once per main loop).
 - `Explosion` removes the enemy sprite (Away stays set), `WaitStart` and `NextLevel` clear `Away` (`ClearSpr`). LochCnt/LochDir are never reset.
-- Shipped ADF vs 1995 source: all tables, frame lists, frame data and header values are identical except the colours (ADF: sp1 $a75/$ca8, sp2 $aaa/$666, sp3 $aaa/$a75, sp6 $555/$a75, sp8 $aaa/$666; source: $c97/$fca, $ccc/$888, $ccc/$c97, $777/$c97, $ccc/$888). Since 2026-12-05 the ports use the shipped colours (René: "Shipped disk"; `SHIPPED_ENEMY_COLOURS` in `port/tools/assets/make_game.py`, which checks the source values).
+- Shipped ADF vs 1995 source: all tables, frame lists, frame data and header values are identical except the colours (ADF: sp1 $a75/$ca8, sp2 $aaa/$666, sp3 $aaa/$a75, sp6 $555/$a75, sp8 $aaa/$666; source: $c97/$fca, $ccc/$888, $ccc/$c97, $777/$c97, $ccc/$888). Since 2026-12-05 the ports use the shipped colours (René: "Shipped disk"; `SHIPPED_ENEMY_COLOURS` in `tools/assets/make_game.py`, which checks the source values).
 - Not ported: Battle bombs (`fspr3`: +40 power at the bottom, +50 when shot), `Sp5`; `Rnd` is hardware noise, the two calls of one frame are correlated in the original, the ports use independent LCG values.
 
-## In-game hardware sprites (`port/tools/convert/slice_sprites.py` -> `converted/images/sprites/`)
+## In-game hardware sprites (`tools/convert/slice_sprites.py` -> `converted/images/sprites/`)
 Sprite line = 2 words (A, B), colour = A + 2*B, 16 px wide. Slots (InitCopper): spr0 `sprite1` (ball), spr1 `sprite2` (2nd ball), spr2 `fspr2` (enemy), spr3 `fspr3` (bomb), spr6 `shoot1` (laser shot), spr7 `fspr1` (bonus). Colours: ball 17-19 = $ddd/$aaa/$113; enemies 21-23 (set per enemy type by `DoLoch`, colour 23 = $640); spr6/7 29-31 = $a71/$d93/$fff ($1be is copper-cycled per line).
 - `ball_1`, `ball_2`: 8 rows (6 px ball). `shot` (laser). `bomb`: brown diamond dropped by enemies in Battle mode.
 - `bonus_00..10`: falling bonus, 11 frames (`fcounter` 0..10 ping-pong) of a white ring turning edge-on and back.
@@ -69,7 +69,7 @@ Sprite line = 2 words (A, B), colour = A + 2*B, 16 px wide. Slots (InitCopper): 
 - Note: `Sprites.i` (included at game.s line 8473) was missing in the project; the frame data was recovered from `_backup/disk1/game.S` into `amiga/source/Sprites.i`.
 - Checked (René): R and A upside down is correct - the original sprite sheet `_backup/disk3/Sprites` shows CRACK rotating around the horizontal axis, the back side of the coin shows the letters upside down. The frames in `Sprites.i` match.
 
-## Main menu (`port/tools/convert/render_menu.py` -> `build/previews/menu/`)
+## Main menu (`tools/convert/render_menu.py` -> `build/previews/menu/`)
 - Picture: `amiga/data/Gfx/MenuGfx` (crunched, 5 planes 320x256 + 32-colour palette at +$c800). The text of all menu items is part of the picture.
 - Background gradient (blue -> purple -> red -> orange) is colour 13 changed by the copper list `copperl3` every 4 lines (all copper events in `menu_copper.json`). The ground below the gradient is colour 13 = palette value again.
 - Item highlighting is copper too: each text row band uses colour 26 (`much`..`much5`), the STAGE text colour 27 (`stagecol`), MOUSE/JOYSTICK/ON/OFF colours 28-31. Dark = $965, selected/active = $ECA. MousePos 0..6 = EDITOR, ONE PLAYER, TWO PLAYER, BATTLE MODE, ... STAGE.
@@ -84,7 +84,7 @@ Sprite line = 2 words (A, B), colour = A + 2*B, 16 px wide. Slots (InitCopper): 
 ## Stages N and O
 The stage selector in the menu goes from A to O. Stage_N and Stage_O exist in the ADF right after Stage_M (blocks 1603 and 1615, 12 blocks each, just before SoundFX); `adf_extract.py` extracts them to `converted/disk/Crack/Stage_N.raw|Stage_O.raw` (copied to `amiga/data/Stages/`). Stage_H..O are byte-identical copies of Stage_A (md5 df05cbd1), i.e. only A-G are distinct levels.
 
-## Menu port (`port/web/menu/index.html`, assets by `port/tools/assets/make_menu.py`)
+## Menu port (`port/web/menu/index.html`, assets by `tools/assets/make_menu.py`)
 Picture + copper gradient + highlighting + stage letter sprite as described above. Input as in the original: relative vertical mouse movement in 8 zones (original 32 counts, port 80 px per zone, constant ZONE) (zone 7 -> 6; pointer lock after the first click), left/right click starts (points 0-3), toggles (4, 5) or changes the stage (6, with the 5-frame start delay speeding up to 1). Extra: arrow keys select, Enter starts, SPACE = high score. The result is reported via `postMessage` / the status line as {menu, stage, player2, coconut}. Not ported yet: idle timer (4800 frames -> hiscore/demo), ESC fast exit, music. Exit wipe (`DelScrLine`, ported): the stage sprite is removed, then 128 iterations clear (all 5 planes, colour 0) one even line from the top (0,2,4..254) and one odd line from the bottom (255,253..1) per iteration, with one WaitTOF per 2 iterations = 64 frames = 1.28 s; the result is only returned afterwards (ESC `FastExit` skips it).
 
 ## Level format - verified with screenshots 015, 019, 020, 021
@@ -95,7 +95,7 @@ Stage file = 32 levels x 190 bytes (+64 bytes junk). Level = word 'hits' (editor
 - Stage files differ between sources: the `Stage_A` of the 1995 folder was the filler level set (md5 df05cb = `Stage_H`..`_O`: Stage A with another level 1); the original Stage_A (md5 65cbf7, `converted/disk/Crack/Stage_A.raw`) is in `amiga/data/Stages/` since 2026-11-25. B-E are identical everywhere. F and G in the folder (Feb 1995) are newer than the ADF (where F, G, H-O are the template). Template = stone design on all 32 levels.
 - So the real level set is: Stage A from the ADF, B-E, and F, G from the folder; H-O are filler (Stage A with another level 1).
 
-## Game screen composition (`port/tools/convert/render_game.py` -> preview PNG, by default in the temp folder)
+## Game screen composition (`tools/convert/render_game.py` -> preview PNG, by default in the temp folder)
 Reproduces `LoadScr`/`CopyPic`/`BuildLevel`/`DrawBlock`/`Shadow`/`DrawSchlaeger`/`Print` and the copper list `copperl`:
 - Screen1 = 320x200, 6 bitplanes (EHB: plane 6 = shadow plane, shadow pixels show the colour at half brightness). Planes 0-4 = `Rahmen` (frame + HUD).
 - Background picture `BackPic1..8` (208x194, 5 planes, palette 32 words at the end) copied to x=16,y=6 after clearing 2 rows (rows 1-2, bytes 2-23) and masking bits 6/5 of byte 2 of every row. Its palette supplies colours 0-7 and 16-30; colours 8-13 come from the level header (brick types 1-6); 14/15/31 from the copper list. Which BackPic is used follows `piccounter` (incremented with every level loaded, wraps 8 -> 1).
@@ -122,4 +122,4 @@ Reproduces `LoadScr`/`CopyPic`/`BuildLevel`/`DrawBlock`/`Shadow`/`DrawSchlaeger`
 - DrawBobs also copies plane 3 of the sign (10 rows x 10 bytes at page byte 12, y=41) into planes 3+4 at page byte 30, y=83, i.e. the typed name appears live in the new list row (colour 24).
 - `GetName`: only starts when Herby x==244. Keys through `CodeTabelle` (raw code -> A-Z 0-9 - = . ? space; $FF backspace, $FD enter). Any valid key switches Herby to `AnimSeq2` (chisel, frames 14..18). Max 8 chars (extra ignored); backspace writes ',' (44, not '.'). `AMIGA 88` becomes ' CRACK  ' and sets `Cheat`.
 - After Enter: wait 51 frames, `AnimSeq3`/`AnimCoord3` (Herby jumps off to the right on an arc, 55 positions, frames 19..22), wait 76 frames, then `ListScore` with `NoPrint` (no bobs): normal list at the new position, then `SaveHiScore`.
-- Port: `port/web/hiscore/index.html`, `port/tools/assets/make_hiscore.py` (embeds HiBobs frames 0..22 and parses the Anim tables from game.s).
+- Port: `port/web/hiscore/index.html`, `tools/assets/make_hiscore.py` (embeds HiBobs frames 0..22 and parses the Anim tables from game.s).

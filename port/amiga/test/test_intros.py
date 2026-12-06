@@ -4,13 +4,13 @@
 enters intro2_run, intro 2's block at its load_block). Prints the phases and counters; a left click ends intro 2 at --click.
 Checks the logic and that nothing hangs (no picture).
 
-    .tools/venv/bin/python port/amiga/test/test_intros.py --click 1300
-Needs build/work/amiga/intro1.bin, intro2.bin (port/scripts/amiga.sh) and the Amiga tools in .tools/amiga (port/scripts/amiga_tools.sh)."""
+    .buildtools/venv/bin/python port/amiga/test/test_intros.py --click 1300
+Needs build/work/amiga/intro1.bin, intro2.bin (port/scripts/amiga.sh) and the Amiga tools in .buildtools/amiga (port/scripts/amiga_tools.sh)."""
 import argparse, os, re, subprocess
 import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-W, T = f'{ROOT}/build/work/amiga/introtest', f'{ROOT}/.tools/amiga'
+W, T = f'{ROOT}/build/work/amiga/introtest', f'{ROOT}/.buildtools/amiga'
 LOAD, STACK, RET = 0x12000, 0x11F00, 0x11F80
 I1, MUSIC, I2 = 0x2A000, 0x24000, 0x3FC80
 P1 = ['fade', 'main', 'presents', 'delay', 'wait', 'fadeout', 'done']

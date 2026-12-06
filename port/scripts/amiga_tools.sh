@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Builds the Amiga cross tools from pinned sources into .tools/ (git-ignored), for port/scripts/amiga.sh:
-#   .tools/vasm-2.0f/vasmm68k_mot      assembler (Motorola syntax)
-#   .tools/vlink-0.17a/vlink           linker
-#   .tools/vbcc-0.9i/bin/vbccm68k      C compiler for the 68000
-# and links to them in .tools/amiga/ (vasmm68k_mot, vlink, vbccm68k): the build scripts and tests use these, so a
+# Builds the Amiga cross tools from pinned sources into .buildtools/ (git-ignored), for port/scripts/amiga.sh:
+#   .buildtools/vasm-2.0f/vasmm68k_mot      assembler (Motorola syntax)
+#   .buildtools/vlink-0.17a/vlink           linker
+#   .buildtools/vbcc-0.9i/bin/vbccm68k      C compiler for the 68000
+# and links to them in .buildtools/amiga/ (vasmm68k_mot, vlink, vbccm68k): the build scripts and tests use these, so a
 # version change is made only here.
 # Safe to run again: does nothing when the versions are built. Needs only cc and make. Called by `make setup` and
 # `make amiga`.
@@ -24,22 +24,22 @@ VLINK_SHA256=13e167bcfee7de80c496c3671068a3052ce17dc5ba4914d60bbc4109393dff82
 VBCC_VERSION=0.9i
 VBCC_SHA256=67e221062b50fb590613487ec2948a00db80552e061bbe348e6eaed5b33f0af8
 
-vasm=.tools/vasm-$VASM_VERSION
-vlink=.tools/vlink-$VLINK_VERSION
-vbcc=.tools/vbcc-$VBCC_VERSION
+vasm=.buildtools/vasm-$VASM_VERSION
+vlink=.buildtools/vlink-$VLINK_VERSION
+vbcc=.buildtools/vbcc-$VBCC_VERSION
 links() {
-    mkdir -p .tools/amiga
-    ln -sfn "../vasm-$VASM_VERSION/vasmm68k_mot" .tools/amiga/vasmm68k_mot
-    ln -sfn "../vlink-$VLINK_VERSION/vlink" .tools/amiga/vlink
-    ln -sfn "../vbcc-$VBCC_VERSION/bin/vbccm68k" .tools/amiga/vbccm68k
+    mkdir -p .buildtools/amiga
+    ln -sfn "../vasm-$VASM_VERSION/vasmm68k_mot" .buildtools/amiga/vasmm68k_mot
+    ln -sfn "../vlink-$VLINK_VERSION/vlink" .buildtools/amiga/vlink
+    ln -sfn "../vbcc-$VBCC_VERSION/bin/vbccm68k" .buildtools/amiga/vbccm68k
 }
 if [[ -x $vasm/vasmm68k_mot && -x $vlink/vlink && -x $vbcc/bin/vbccm68k ]]; then
     links
-    echo "Amiga tools: vasm $VASM_VERSION, vlink $VLINK_VERSION, vbcc $VBCC_VERSION in .tools/"
+    echo "Amiga tools: vasm $VASM_VERSION, vlink $VLINK_VERSION, vbcc $VBCC_VERSION in .buildtools/"
     exit 0
 fi
 
-src=.tools/src
+src=.buildtools/src
 mkdir -p "$src"
 fetch() { # fetch <url> <file> <sha256>
     if [[ ! -f $2 ]]; then
@@ -49,7 +49,7 @@ fetch() { # fetch <url> <file> <sha256>
     echo "$3  $2" | shasum -a 256 -c --quiet - || { echo "error: $2 checksum mismatch (deleted, run again; vbcc: a new release?)" >&2; rm -f "$2"; exit 1; }
 }
 jobs=$( (sysctl -n hw.ncpu || nproc) 2>/dev/null || echo 4)
-work=$(mktemp -d .tools/amiga.XXXXXX)
+work=$(mktemp -d .buildtools/amiga.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 
 if [[ ! -x $vasm/vasmm68k_mot ]]; then
@@ -91,4 +91,4 @@ if [[ ! -x $vbcc/bin/vbccm68k ]]; then
     rm -rf "$vbcc"; mv "$work/vbcc" "$vbcc"
 fi
 links
-echo "Amiga tools: vasm $VASM_VERSION, vlink $VLINK_VERSION, vbcc $VBCC_VERSION in .tools/"
+echo "Amiga tools: vasm $VASM_VERSION, vlink $VLINK_VERSION, vbcc $VBCC_VERSION in .buildtools/"

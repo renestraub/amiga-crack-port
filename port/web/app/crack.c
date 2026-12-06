@@ -1,6 +1,6 @@
 /* The web version (WebAssembly): the C core's flow and mixer for the JS front end (port/web/app/index.html).
  * Built by port/tools/web/build_web.py with clang --target=wasm32 (no C library: -mbulk-memory makes the memory copies
- * WebAssembly instructions) and wasm-ld, both from wasi-sdk in .tools/ (make setup). JS loads the data files into memory taken with wa_alloc, hands them over with
+ * WebAssembly instructions) and wasm-ld, both from wasi-sdk in .buildtools/ (make setup). JS loads the data files into memory taken with wa_alloc, hands them over with
  * wa_file, then calls wa_init; per 50 Hz frame wa_step (the sound and music requests go straight into the mixer) and
  * wa_frame; the audio callback calls wa_render. */
 #include "cg_flow.h"

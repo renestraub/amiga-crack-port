@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build port/assets/hiscore/ (run port/tools/convert/render_hiscore.py first).
+"""Build port/assets/hiscore/ (run tools/convert/render_hiscore.py first).
 Content: HiPic index PNG + palette/copper data, HiBobs frames 0..22 (Herby), AnimSeq/AnimCoord tables parsed from amiga/source/game.s."""
 import os, sys, re, json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from assetlib import Assets
-root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 s=f'{root}/converted/data'
 src=open(f'{root}/amiga/source/game.s',encoding='latin-1').read().split('\n')
 def table(label):

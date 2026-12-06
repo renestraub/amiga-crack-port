@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs wasi-sdk (LLVM's WebAssembly toolkit: clang + wasm-ld) into .tools/wasi-sdk-<version>: the web version on
+# Installs wasi-sdk (LLVM's WebAssembly toolkit: clang + wasm-ld) into .buildtools/wasi-sdk-<version>: the web version on
 # the C core (port/web/app, built by port/tools/web/build_web.py) is compiled and linked with it, so crack.wasm does
 # not depend on the Xcode version (Apple's clang has no wasm-ld). Pinned release, sha256 checked (the digests GitHub
 # lists for the release files). Safe to run again: does nothing when the version is already installed.
@@ -15,14 +15,14 @@ case "$(uname -s)-$(uname -m)" in
     Linux-x86_64)   plat=x86_64-linux sha=b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4 ;;
     *) echo "error: no wasi-sdk for $(uname -s) $(uname -m)" >&2; exit 1 ;;
 esac
-prefix=$PWD/.tools/wasi-sdk-$WASI_VERSION
+prefix=$PWD/.buildtools/wasi-sdk-$WASI_VERSION
 
 if [[ -x $prefix/bin/clang && -x $prefix/bin/wasm-ld ]]; then
     echo "wasi-sdk $WASI_VERSION: $prefix"
     exit 0
 fi
 
-src=.tools/src
+src=.buildtools/src
 name=wasi-sdk-$WASI_VERSION-$plat
 tar=$src/$name.tar.gz
 mkdir -p "$src"
@@ -33,7 +33,7 @@ if [[ ! -f $tar ]]; then
 fi
 echo "$sha  $tar" | shasum -a 256 -c --quiet - || { echo "error: $tar checksum mismatch (deleted, run again)" >&2; rm -f "$tar"; exit 1; }
 
-work=$(mktemp -d .tools/wasi.XXXXXX)
+work=$(mktemp -d .buildtools/wasi.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 tar -xzf "$tar" -C "$work"
 rm -rf "$prefix"

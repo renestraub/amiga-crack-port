@@ -6,13 +6,13 @@ register write against the Mac build (music_trace.c). --profile: cycles per rout
 the most expensive ticks with their routine calls. --original: the same ticks of the original 68000 player
 (player.s at $20000). -D...: passed to vbcc (e.g. -DCM_DIRECT=0 for the callback, -DCG_BIG_ENDIAN=0).
 
-    .tools/venv/bin/python port/core/test/bench_music.py [--profile] [--original] [-DNAME=VALUE ...]
-Needs the Amiga tools in .tools/amiga (port/scripts/amiga_tools.sh). The emulator counts CPU cycles only (no DMA contention)."""
+    .buildtools/venv/bin/python port/core/test/bench_music.py [--profile] [--original] [-DNAME=VALUE ...]
+Needs the Amiga tools in .buildtools/amiga (port/scripts/amiga_tools.sh). The emulator counts CPU cycles only (no DMA contention)."""
 import argparse, bisect, collections, os, re, subprocess, sys
 import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-T, W = f'{ROOT}/.tools/amiga', f'{ROOT}/build/work/musicbench'
+T, W = f'{ROOT}/.buildtools/amiga', f'{ROOT}/build/work/musicbench'
 MUSIC = f'{ROOT}/amiga/data/Sound/Music'
 LOAD, STACK, RET, AT = 0x12000, 0x11F00, 0x11F80, 0x40000
 TA, TB = 899, 3000

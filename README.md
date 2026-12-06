@@ -32,7 +32,7 @@ constr.s 1995-02-09, iff.s/iff.i/iff.h 1994-05-23.
 ## ADF disk layout (`amiga/disk/Crack.adf`)
 Plain 512-byte block layout, no filesystem. Offsets come from `_backup/disk1/game.S` / `boot.S`
 (equates `datadisk, rahmenc, backgroundc, stagebase, picbase, menupic`). A second image, `Crack2.adf`, differed only in the
-3 hi-score blocks (185-187); it was removed and is in the git history (`5cc7a21`). Extract with `python3 port/tools/convert/adf_extract.py amiga/disk/Crack.adf converted/disk/Crack`
+3 hi-score blocks (185-187); it was removed and is in the git history (`5cc7a21`). Extract with `python3 tools/convert/adf_extract.py amiga/disk/Crack.adf converted/disk/Crack`
 (writes `.raw`, decrunched `.dec`, `.png` and `MAP.csv`).
 
 | Block | Blocks | Content |
@@ -61,10 +61,10 @@ Crunch format (`Decruncher` in game.s): byte b with bit 7 set = repeat next byte
 Gfx are planar, 5 bitplanes stored one after another; palette (32 x $0RGB words) at the end of the file.
 Unreferenced non-empty blocks: 167-175, 468, 870, 1443-1446, 1603-1626 (probably padding / leftovers).
 
-### ADF graphics decoding (`port/tools/convert/adf_extract.py`, then `port/tools/convert/adf_decode_gfx.py converted/disk/Crack`)
+### ADF graphics decoding (`tools/convert/adf_extract.py`, then `tools/convert/adf_decode_gfx.py converted/disk/Crack`)
 Two crunchers are used:
 1. **RLE** (`Decruncher`): Back, Rahmen, MenuGfx, CCNGfx, BackPic1-8.
-2. **ByteKiller** (`Decru`, `port/tools/convert/bytekiller.py`): HiPic, HiBobs (= Intro2_Bobs), CCNBobs, Intro1_Bobs, Intro1_Gfx.
+2. **ByteKiller** (`Decru`, `tools/convert/bytekiller.py`): HiPic, HiBobs (= Intro2_Bobs), CCNBobs, Intro1_Bobs, Intro1_Gfx.
    Data is read backwards from the end pointer (`ReadC`, e.g. HiPic 18924, HiBobs 29480, CCNBobs 45448, Intro1_Bobs 21900, Intro1_Gfx 7484); trailer = length, checksum, first longword. All checksums verify.
 
 | File | Decoded | Format |

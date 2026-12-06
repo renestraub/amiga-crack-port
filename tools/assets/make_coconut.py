@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from assetlib import Assets
-root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 A=f'{root}/converted/disk/Crack'
 src=open(f'{root}/amiga/source/game.s',encoding='latin-1').read().split('\n')
 def table(label):

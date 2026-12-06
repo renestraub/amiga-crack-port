@@ -11,7 +11,7 @@
 ##                 (the iOS part on macOS only; ios-device builds the signed app)
 ##   test          the C core's host tests (screens, flow, the iOS app's C interface)
 ##   check-assets  regenerate all assets and fail if they differ from the committed port/assets
-##   clean         remove all build output (build/, the Xcode project); keeps the tools in .tools/,
+##   clean         remove all build output (build/, the Xcode project); keeps the tools in .buildtools/,
 ##                 port/ios/Local.xcconfig and the committed assets in port/assets/
 ##
 ## Desktop (macOS/Linux; C + SDL2, SDL2 built from source on first use)
@@ -19,7 +19,7 @@
 ##                   START=intro2|menu|game|demo|hiscore|coconut   skip the intros
 ##
 ## Amiga
-##   amiga         build the Amiga version -> build/amiga/crack.adf (vasm, vlink, vbcc built into .tools/ first)
+##   amiga         build the Amiga version -> build/amiga/crack.adf (vasm, vlink, vbcc built into .buildtools/ first)
 ##
 ## HTML version
 ##   web           web-build, then serve build/web/ and open the browser (Ctrl+C stops)
@@ -70,7 +70,7 @@ amiga:
 	port/scripts/amiga.sh
 
 clean: # only git-ignored files that the other targets build again; never port/assets/ (committed, embedded by the apps)
-	rm -rf build port/ios/Crack.xcodeproj port/tools/*/__pycache__
+	rm -rf build port/ios/Crack.xcodeproj tools/*/__pycache__ port/tools/*/__pycache__
 
 desktop:
 	port/scripts/desktop.sh --run $(if $(START),--start $(START))
@@ -88,7 +88,7 @@ web-rebuild:
 	port/scripts/web.sh --rebuild
 
 ios-project:
-	cd port/ios && ../../.tools/xcodegen/bin/xcodegen generate
+	cd port/ios && ../../.buildtools/xcodegen/bin/xcodegen generate
 
 ios-sim:
 	port/scripts/ios_build.sh

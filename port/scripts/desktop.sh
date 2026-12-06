@@ -3,7 +3,7 @@
 # build/macos or build/linux.
 #   port/scripts/desktop.sh           build only
 #   port/scripts/desktop.sh --run     build and start; more arguments go to the app (--run --start game)
-# SDL2 is built from source into .tools/ on first use (scripts/sdl.sh): no Homebrew or system package.
+# SDL2 is built from source into .buildtools/ on first use (scripts/sdl.sh): no Homebrew or system package.
 # Called by `make desktop` and `make build`.
 set -euo pipefail
 cd "$(dirname "$0")/.." # port/
@@ -13,7 +13,7 @@ case "$(uname -s)" in
     *) echo "unknown system $(uname -s) (Windows: not yet)" >&2; exit 1 ;;
 esac
 scripts/sdl.sh >/dev/null
-sdl=$(cd ../.tools && pwd)/sdl2-2.32.10/bin/sdl2-config
+sdl=$(cd ../.buildtools && pwd)/sdl2-2.32.10/bin/sdl2-config
 source scripts/cbuild.sh
 cbuild_core
 cbuild_version

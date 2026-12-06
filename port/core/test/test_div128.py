@@ -3,13 +3,13 @@
 div128_test.c is built with cc and with vbcc (-O=1 as the Amiga build, linked with port/amiga/start.s and
 runtime.s: its v / 128 calls __divs) and run in the machine68k emulator, which also times both forms.
 
-    .tools/venv/bin/python port/core/test/test_div128.py
-Needs the Amiga tools in .tools/amiga (port/scripts/amiga_tools.sh)."""
+    .buildtools/venv/bin/python port/core/test/test_div128.py
+Needs the Amiga tools in .buildtools/amiga (port/scripts/amiga_tools.sh)."""
 import os, subprocess, sys
 import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-T, W = f'{ROOT}/.tools/amiga', f'{ROOT}/build/work/div128'
+T, W = f'{ROOT}/.buildtools/amiga', f'{ROOT}/build/work/div128'
 SRC = f'{ROOT}/port/core/test/div128_test.c'
 LOAD, STACK, RET = 0x12000, 0x11F00, 0x11F80
 

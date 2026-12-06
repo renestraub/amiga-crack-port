@@ -6,13 +6,13 @@ a jump now and then, every third stretch the mouse instead of the keys. Prints t
 and compares them with the host build of the coconut game (port/scripts/ctool.sh headless, same seed) unless
 --no-host.
 
-    .tools/venv/bin/python port/amiga/test/test_coconut.py --seed 7
-Needs build/work/amiga/ccn.bin (port/scripts/amiga.sh) and the Amiga tools in .tools/amiga (port/scripts/amiga_tools.sh)."""
+    .buildtools/venv/bin/python port/amiga/test/test_coconut.py --seed 7
+Needs build/work/amiga/ccn.bin (port/scripts/amiga.sh) and the Amiga tools in .buildtools/amiga (port/scripts/amiga_tools.sh)."""
 import argparse, os, re, subprocess
 import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-W, T = f'{ROOT}/build/work/amiga/ccntest', f'{ROOT}/.tools/amiga'
+W, T = f'{ROOT}/build/work/amiga/ccntest', f'{ROOT}/.buildtools/amiga'
 LOAD, STACK, RET, CDATA = 0x12000, 0x11F00, 0x11F80, 0x3EA00
 LAST = 1640   # 1583 frames + the 40 frame hold + a little
 
