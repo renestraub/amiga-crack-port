@@ -2,14 +2,14 @@
 """Build port/assets/game/ (data, img, sound, stages) and common/bin/font.bin from converted/data/frame_data.json + frame_index.png (made by tools/convert/render_game.py, options: docs/PROJECT_STATE.md)."""
 import os, sys, json, re, io, struct
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from assetlib import Assets, load_jsonc, cgfx
+from assetlib import Assets, load_jsonc, cgfx, amiga_load
 import numpy as np
 from PIL import Image
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 s=f'{root}/converted/data'
 P=Assets('game')
 # drop data from the Back sheet (MakeBlitz): 5 planes x 8000 bytes, 40 bytes per row
-B=open(f'{root}/amiga/data/Gfx/Back','rb').read()
+B=amiga_load('Gfx/Back')
 def W(plane,row,byte): o=plane*8000+row*40+byte; return (B[o]<<8)|B[o+1]
 drop={'mR':[W(0,43+r,2) for r in range(15)],'mL':[W(0,43+r,0) for r in range(14)],
       'tR':[[W(p,131+r,38) for r in range(47)] for p in range(5)],
@@ -44,11 +44,10 @@ def flash_frame(d0):
 P.json('flash',{'a':[flash_frame(d) for d in range(2,9)],'b':[flash_frame(d) for d in range(150,157)]})
 P.bin('font',open(f'{root}/converted/data/font.bin','rb').read(),'font.bin',component='common')
 
-# --- stage files A..O (32 levels x 190 bytes + 64): A-E and H-O from the ADF, F/G from the folder (see PROJECT_STATE)
-A=f'{root}/converted/files'
+# --- stage files A..O (32 levels x 190 bytes + 64), amiga/data/Stages (Stage_A, _N, _O recovered from the ADF; F/G are
+# the 1995 levels, the ADF has filler there, see PROJECT_STATE)
 for L in 'ABCDEFGHIJKLMNO':
-    fn=f'{root}/amiga/data/Stages/Stage_{L}' if L in 'FG' else f'{A}/Stage_{L}.raw'
-    sb=bytearray(open(fn,'rb').read())
+    sb=bytearray(amiga_load(f'Stages/Stage_{L}'))
     tbonus=os.environ.get('CRACK_TEST_BONUS')   # bonus tests only, default = original ADF data
     if L=='A' and tbonus:   # CRACK_TEST_BONUS="col:type,..." puts bonus bricks into the lowest brick row (row 5) of Stage A level 1 ("all" = types 9..17 in columns 1..9)
         assert list(sb[14+5*11:14+6*11])==[3]*11 and all(v==0 for v in sb[14+6*11:14+176])
@@ -58,7 +57,7 @@ for L in 'ABCDEFGHIJKLMNO':
 # --- background pictures BackPic1..8 (CopyPic of game.s): one gray PNG 208 x (8*194), value = colour index, + 32-colour palette each
 pals=[]; rows=[]
 for n in range(1,9):
-    bp=bytearray(open(f'{A}/BackPic{n}.dec','rb').read())
+    bp=bytearray(amiga_load(f'Gfx/BackPic{n}'))
     for p_ in range(5):
         for r in (1,2):
             o=p_*5044+r*26+2; bp[o:o+22]=bytes(22)          # CopyPic: clear 11 words in rows 1 and 2
@@ -95,7 +94,7 @@ def ev(e): return int(eval(e.replace('$','0x')))
 boff={}; o=0
 for n in range(1,11):
     boff[f'Bahn{n}']=o; o+=ev(labelled(f'Bahn{n}')[0].split('ds.b')[1])
-bahn=open(f'{root}/amiga/data/Datas/Bahn','rb').read(); assert len(bahn)==o==5120
+bahn=amiga_load('Datas/Bahn'); assert len(bahn)==o==5120
 dcl=lambda name: [l.split('dc.l')[1].strip() for l in labelled(name) if l.startswith('dc.l')]
 paths=[boff[n] for n in dcl('Bahnen_tabelle')]; lists=dcl('Bahnen_tabelle2'); assert len(paths)==len(lists)==16
 # enemy types (sp1, sp2, sp3, sp6, sp8): ytest1, ytest2, yhoehe, colour 21, colour 22, hstart, vstart, Speed (-1 = no animation), then the frame list

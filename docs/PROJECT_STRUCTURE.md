@@ -8,7 +8,7 @@ that the desktop (macOS, Linux), iOS, web and new Amiga versions run (the Rust p
 | Folder | Content | Edit by hand? |
 |---|---|---|
 | `amiga/` | **original** Amiga sources (`source/`), data (`data/`) and disk image (`disk/`) | no, reference only |
-| `converted/` | **made from** `amiga/`: disk files the tools read (`files/`), previews of the disk pictures (`images/`), hardware sprites (`sprites/`), sound (`sound/`), tables (`data/`) | no, made by `tools/convert/` |
+| `converted/` | **made from** `amiga/`: previews of the disk pictures (`images/`), hardware sprites (`sprites/`), sound (`sound/`), tables (`data/`) | no, made by `tools/convert/` |
 | `tools/` | **new**: the data pipeline from the original to the apps' assets: `convert/` (`amiga/` -> `converted/`), `assets/` (-> `port/assets/`), `requirements.txt` (their Python packages) | yes |
 | `port/` | **new**: everything to build the apps | **yes**, except the generated `port/assets/` |
 | `build/` | everything that is built, can be deleted at any time (`make clean`) | no, not in git |
@@ -45,14 +45,18 @@ build/
 ```
 ORIGINAL (amiga/)      tools/convert/       CONVERTED (converted/)   tools/assets/    APP ASSETS     NEW CODE THAT USES IT (port/)
 
-disk/Crack.adf ─ extract_disk.py ──────────────► files/ ────┐   (+ images/: previews)
-source/*.s ── render_*.py: tables, fonts, copper ─► data/ ──┤
-source/*.s ── tables, read directly ────────────────────────┤
-data/Gfx/Back, source/maske ────────────────────────────────┼─ make_*.py ─► port/assets ─┬─► web/ HTML pages (copied to build/web)
-data/Stages/Stage_F, _G ────────────────────────────────────┤                            ├─► web/app (WebAssembly; loads the C form from build/web/assets)
-data/Sound/SoundFX ──► sound/ (cut by hand) ────────────────┤                            ├─► desktop/, ios/ (embedded, host/embed.py)
-Music (disk) ───────────────────────────────────────────────┘                            └─► amiga/ (Amiga-format blocks, tools/amiga/)
+data/ (Gfx, Stages, Datas, Sound; unpacked by amiga_data.py) ─┐
+source/*.s ── render_*.py: tables, fonts, copper ─► data/ ─────┤
+source/*.s, source/maske ── tables, read directly ─────────────┼─ make_*.py ─► port/assets ─┬─► web/ HTML pages (copied to build/web)
+data/Sound/SoundFX ──► sound/ (cut by hand) ───────────────────┘                            ├─► web/app (WebAssembly; loads the C form from build/web/assets)
+                                                                                            ├─► desktop/, ios/ (embedded, host/embed.py)
+disk/Crack.adf ─ extract_disk.py ─► build/work/disk (+ images/: previews)                   └─► amiga/ (Amiga-format blocks, tools/amiga/)
+               only to compare and to recover files missing in data/
 ```
+
+The input is the original data in `amiga/data` (the 1995 folder) and the sources in `amiga/source` (René 2026-12-06:
+"from the data and where needed from the source"); what the folder lacks or has in another version was reconstructed
+from the disk image and added to `amiga/data` (see "Recovered files").
 
 `port/assets` is the only asset set the programs use. Each component has two forms, made by the same generator: the
 HTML form (`data/*.json`, `img/*.png`, `sound/*.wav|mp3`, listed in `manifest.json`) for the HTML pages, and the C
@@ -92,6 +96,7 @@ Everything the sources include or load is now in `amiga/`:
 | `data/Datas/Hiscore` | `game.s` | new: the 100 scores of `Crack.adf`, all names ` CRACK  ` (the same list as in the port) |
 | `data/Stages/Stage_A` | `game.s` | `Crack.adf`. The 1995 file had other bricks in level 1; it is the same as `Stage_H` |
 | `data/Stages/Stage_N`, `_O` | `game.s` | `Crack.adf` |
+| `data/Gfx/Rahmen.shipped` | the asset pipeline (`render_game.py`) | `Crack.adf`, packed as on the disk (2026-12-06): the game frame of the released game. `data/Gfx/Rahmen` is the 1995 version (unpacked, own palette with other colour numbers, drops drawn in) |
 
 - `BackPic0` in `game.s` is only a name pattern: `LoadBackPic` replaces the digit by 1 to 8.
 - `boot_block.S` is identical to `_backup/disk1/boot.S`. It starts the parts from fixed disk blocks, the same ones as on
@@ -115,39 +120,36 @@ Everything the sources include or load is now in `amiga/`:
 `amiga/data/Gfx/Intro2_Bobs` and `amiga/data/Gfx/HiBobs` are the same file.
 
 ### Folder or disk?
-Most data exists twice: in these folders (1995) and on the disk image (the released game). Most graphics, `SoundFX`,
-`Bahn` and most stages are identical (`Music`, `CCNFx` and `Stage_A` were taken from the disk). `amiga/data` keeps the
-folder version of the files below; the port uses:
+Most data exists twice: in these folders (1995) and on the disk image (the released game). The asset pipeline reads
+`amiga/data` (`tools/convert/amiga_data.py`, which unpacks the packed files). Compared on 2026-12-06: the folder files
+are byte copies of the disk files (packed ones included), except:
 
 | Data | Difference | Used |
 |---|---|---|
 | `Stage_F`, `Stage_G` | the disk has only filler levels (= `Stage_H`) | folder |
-| `Stage_H` ... `_O` | disk and folder identical, all the same filler: `Stage_A` with another level 1 | disk |
-| `Rahmen` (frame) | folder: unpacked with palette, as the 1995 `game.s` loads it, drops drawn in; disk: packed | disk |
-| `CCNGfx` (coconut background) | folder: unpacked, as the 1995 `game.s` loads it; disk: packed, 2 bytes differ | disk |
+| `Rahmen` (frame) | folder: unpacked with palette, as the 1995 `game.s` loads it, other colour numbers, drops drawn in; disk: packed, the released frame | disk, as `Gfx/Rahmen.shipped` (René 2026-12-06) |
+| `CCNGfx` (coconut background) | folder: unpacked, as the 1995 `game.s` loads it; disk: packed, the last 2 bytes differ (7 pixels in row 255, bottom right) | folder (René 2026-12-06) |
+| `Hiscore` | same scores; the folder file has the names replaced by ` CRACK  `, the disk the original ones | folder (the port shows ` CRACK  ` anyway) |
+| `Music`, `CCNFx`, `Stage_A`, `_N`, `_O` | missing or unusable in the folder | recovered from the disk into `amiga/data` |
 
 ## 2. Converted files
 
-### `converted/files/` and `converted/images/`: taken from the disk image
-`tools/convert/extract_disk.py` extracts every file of `Crack.adf` into `build/work/disk` (`adf_extract.py`, then
-`adf_decode_gfx.py` with `bytekiller.py`) and copies what the project keeps (2026-12-06, René: only the used ones):
-
-| Folder | Content |
-|---|---|
-| `converted/files/` | the disk files the tools read: `.raw` = the bytes from the disk, unchanged (stages A-E and H-O, `Music`, `Hiscore`, `CCNDigits`, `Intro2_Gfx`, `Intro2_Gfx2`); `.dec` = unpacked (RLE or ByteKiller; all 17); `MAP.csv` = which disk blocks each file of the disk came from |
-| `converted/images/` | preview pictures of the disk graphics in real colours (`.png`; `slice_back.py` compares with `Back.png`) |
-
-The other `.raw` files (program code, boot block, the packed form of the pictures kept as `.dec`, `Stage_F` / `_G`
-which the port takes from the 1995 folder, `SoundFX`, `CCNFx`, `Bahn`) are only in `build/work/disk`. A second image,
-`Crack2.adf`, differed only in the high scores and was removed.
+### The disk image: `build/work/disk` and `converted/images/`
+`tools/convert/extract_disk.py` extracts every file of `Crack.adf` into `build/work/disk` (not in git; `adf_extract.py`,
+then `adf_decode_gfx.py` with `bytekiller.py`): `.raw` = the bytes from the disk, `.dec` = unpacked, `.png` = previews,
+`MAP.csv` = which disk blocks each file came from. Only the previews are kept, in `converted/images/` (real colours,
+for viewing). The extraction is for comparing the released game with the 1995 folder and for recovering files into
+`amiga/data`; nothing else reads the ADF (the asset pipeline and the other converters use `amiga/data` and
+`amiga/source` only). A second image, `Crack2.adf`, differed only
+in the high scores and was removed.
 
 ### Images and tables
 | Output | Made from | Tool | Used by the port |
 |---|---|---|---|
 | `converted/sprites/` | `amiga/source/game.s`, `amiga/source/Sprites.i` | `slice_sprites.py` | no, for viewing (the ports take the enemies from `port/assets/game/data/enemy.json`) |
-| `converted/data/frame_index.png`, `frame_data.json` | `converted/files`, `amiga/source/game.s` | `render_game.py` | **yes** |
-| `converted/data/font.bin`, `menu_copper.json` | `converted/files`, `amiga/source/game.s` | `render_menu.py` | **yes** |
-| `converted/data/hi_index.png`, `hiscore_data.jsonc` | `converted/files`, `amiga/source/game.s` | `render_hiscore.py` | **yes** |
+| `converted/data/frame_index.png`, `frame_data.json` | `amiga/data` (`Gfx/Rahmen.shipped`, `Back`, `BackPic1`, `Stages/Stage_A`), `amiga/source/game.s` | `render_game.py` | **yes** |
+| `converted/data/font.bin`, `menu_copper.json` | `amiga/data/Gfx/MenuGfx`, `amiga/source/game.s` | `render_menu.py` | **yes** |
+| `converted/data/hi_index.png`, `hiscore_data.jsonc` | `amiga/data` (`Gfx/HiPic`, `Datas/Hiscore`), `amiga/source/game.s` | `render_hiscore.py` | **yes** |
 | `build/previews/` (not in git) | the same | `render_menu.py`, `render_hiscore.py`, `ccn_preview.py`, `slice_back.py` | no, for viewing |
 | (removed 2026-12-06) `converted/images/old_disks/` | the IFF pictures of the old disks (drafts, earlier versions) as PNG: only on the developer Mac, `_backup/png_export/` (originals in `_backup/disk*`), and in the git history before 2026-12-06 | — | no |
 
@@ -155,8 +157,8 @@ which the port takes from the 1995 folder, `SoundFX`, `CCNFx`, `Bahn`) are only 
 | Output | Made from | Tool |
 |---|---|---|
 | `converted/sound/*.wav` (9 effects) | `amiga/data/Sound/SoundFX`, cut into samples (8 bit, 19705 Hz, `Harve` 20864 Hz) | no script kept; positions in `docs/game_analysis.md` |
-| `port/assets/intro2/sound/*.mp3` (music, HTML) | `converted/files/Music.raw` | `make_intro2.py`, only when the music changes (`music.sha256`): `render_music.py` runs the original player in a 68000 emulator (machine68k), ffmpeg encodes. The WAVs in between go to `build/work/audio` |
-| `port/assets/intro2/sound/music.bin` (music, desktop / iOS / web: the C player) | `converted/files/Music.raw` (= `amiga/data/Sound/Music`) | `make_intro2.py`, copied unchanged |
+| `port/assets/intro2/sound/*.mp3` (music, HTML) | `amiga/data/Sound/Music` | `make_intro2.py`, only when the music changes (`music.sha256`): `render_music.py` runs the original player in a 68000 emulator (machine68k), ffmpeg encodes. The WAVs in between go to `build/work/audio` |
+| `port/assets/intro2/sound/music.bin` (music, desktop / iOS / web: the C player) | `amiga/data/Sound/Music` (the player + songs, recovered from the disk) | `make_intro2.py`, copied unchanged |
 
 `NussFangen.wav` is converted but not used yet.
 

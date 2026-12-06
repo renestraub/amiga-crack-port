@@ -12,7 +12,7 @@ End: DoHiScore (3904).
 ## Resources
 | File | Size | Used for | Status |
 |---|---|---|---|
-| amiga/data/Gfx/Rahmen (+.iff) | 40064 | play-field frame, Screen1 (6 planes 40x200) | PNG exists |
+| amiga/data/Gfx/Rahmen | 40064 | play-field frame, Screen1 (6 planes 40x200); 1995 version with its palette (the released frame: `Rahmen.shipped`; an IFF copy `Rahmen.iff` was removed 2026-12-06, in the git history) | PNG exists |
 | amiga/data/Gfx/Back | 40000 | paddle + brick graphics, Screen2 | to convert |
 | amiga/data/Gfx/BackPic1..8 | 25284 crunched / 23552 | level backgrounds (Decruncher), palette from plane-6 data | PNG exists (check) |
 | amiga/data/Stages/Stage_A..M | 6144 | level data -> HtoZ -> 11x16 block map (low 5 bits = block type) | to decode |
@@ -23,7 +23,7 @@ End: DoHiScore (3904).
 | amiga/data/Gfx/CCNGfx, CCNBobs, CCNDigits | 51200 / 45568 / 512 | Coconut game background, bobs (26*4788+7*1680+5*384), digits | to slice |
 | amiga/data/Sound/SoundFX | 67584 | sample bank (below) | to convert to WAV |
 | amiga/data/Sound/CCNFx | 4096 | coconut game samples | to convert |
-| Music (converted/files/Music.raw) | 112640 | tracker player + songs, loaded at $20000 | music calls are commented out in this source |
+| Music (amiga/data/Sound/Music, recovered from the ADF) | 112640 | tracker player + songs, loaded at $20000 | music calls are commented out in this source |
 
 SoundFX layout (in order): BallStein 4764, BallHolz 2332, BallStock 5024, StockZerfall 7852, Schuss 7984, SpritePlopp 8434, ScoreSound 2626, Harve 26978, NussFangen 1590 (bytes, 8-bit signed, Paula).
 Playback: SoundOn=BallStein (p180), SoundOn2=BallHolz (ch1), SoundOn3=BallStock, SoundOn4/5/6=SpritePlopp (p180/250/120), SoundOn7=Harve (p170), Schuss for laser (line 897), StockZerfall for paddle destruction (Explosion, 3716), ScoreSound at 1672.
@@ -82,7 +82,7 @@ Sprite line = 2 words (A, B), colour = A + 2*B, 16 px wide. Slots (InitCopper): 
 - `amiga/data/Sound/SoundFX` sample bank converted to `converted/sound/*.wav` (8-bit mono, rate = 3546895/period, mostly period 180 = 19705 Hz; Harve 170). Lengths as in the table above (they match the word counts used by the SoundOn routines).
 
 ## Stages N and O
-The stage selector in the menu goes from A to O. Stage_N and Stage_O exist in the ADF right after Stage_M (blocks 1603 and 1615, 12 blocks each, just before SoundFX); `adf_extract.py` extracts them to `converted/files/Stage_N.raw|Stage_O.raw` (copied to `amiga/data/Stages/`). Stage_H..O are byte-identical copies of Stage_A (md5 df05cbd1), i.e. only A-G are distinct levels.
+The stage selector in the menu goes from A to O. Stage_N and Stage_O exist in the ADF right after Stage_M (blocks 1603 and 1615, 12 blocks each, just before SoundFX); `extract_disk.py` extracts them to `build/work/disk/Stage_N.raw|Stage_O.raw` (recovered into `amiga/data/Stages/`). Stage_H..O are byte-identical copies of Stage_A (md5 df05cbd1), i.e. only A-G are distinct levels.
 
 ## Menu port (`port/web/menu/index.html`, assets by `tools/assets/make_menu.py`)
 Picture + copper gradient + highlighting + stage letter sprite as described above. Input as in the original: relative vertical mouse movement in 8 zones (original 32 counts, port 80 px per zone, constant ZONE) (zone 7 -> 6; pointer lock after the first click), left/right click starts (points 0-3), toggles (4, 5) or changes the stage (6, with the 5-frame start delay speeding up to 1). Extra: arrow keys select, Enter starts, SPACE = high score. The result is reported via `postMessage` / the status line as {menu, stage, player2, coconut}. Not ported yet: idle timer (4800 frames -> hiscore/demo), ESC fast exit, music. Exit wipe (`DelScrLine`, ported): the stage sprite is removed, then 128 iterations clear (all 5 planes, colour 0) one even line from the top (0,2,4..254) and one odd line from the bottom (255,253..1) per iteration, with one WaitTOF per 2 iterations = 64 frames = 1.28 s; the result is only returned afterwards (ESC `FastExit` skips it).
@@ -92,7 +92,7 @@ Stage file = 32 levels x 190 bytes (+64 bytes junk). Level = word 'hits' (editor
 - 015/021 = amiga/data/Stages/Stage_A level 1 (stone design, 5 columns, bonus brick type 14 at column 6 of the top row) - matches.
 - 020 = Stage_C level 1 (checkerboard orange/green) - matches.
 - 019 = the original Stage_A level 1 from the ADF (6 full rows of types 4,4,1,1,3,3) - matches.
-- Stage files differ between sources: the `Stage_A` of the 1995 folder was the filler level set (md5 df05cb = `Stage_H`..`_O`: Stage A with another level 1); the original Stage_A (md5 65cbf7, `converted/files/Stage_A.raw`) is in `amiga/data/Stages/` since 2026-11-25. B-E are identical everywhere. F and G in the folder (Feb 1995) are newer than the ADF (where F, G, H-O are the template). Template = stone design on all 32 levels.
+- Stage files differ between sources: the `Stage_A` of the 1995 folder was the filler level set (md5 df05cb = `Stage_H`..`_O`: Stage A with another level 1); the original Stage_A (md5 65cbf7, from the ADF) is in `amiga/data/Stages/` since 2026-11-25. B-E are identical everywhere. F and G in the folder (Feb 1995) are newer than the ADF (where F, G, H-O are the template). Template = stone design on all 32 levels.
 - So the real level set is: Stage A from the ADF, B-E, and F, G from the folder; H-O are filler (Stage A with another level 1).
 
 ## Game screen composition (`tools/convert/render_game.py` -> preview PNG, by default in the temp folder)
@@ -107,7 +107,7 @@ Reproduces `LoadScr`/`CopyPic`/`BuildLevel`/`DrawBlock`/`Shadow`/`DrawSchlaeger`
 `ColorCycle1` (called from MainInt at 50 Hz) writes 9 values from `cyclelist1` into the colour-5 copper entries at the bottom (lines $e0-$e8, the small bar at the lower left) and 23 values from `cyclelist2` into the colour-31 entries (the digit colour, $2e..$c8 lines). Pointers `c1cnt`/`c2cnt` count down by 2 (reset 178/182), so the colours run as a moving rainbow. Note: cyclelist1's end label is directly followed by cyclelist2 in memory, so the wrap reads one word of cyclelist2 (ported exactly). The power gauge (colour 5, `Powerturm`, lines $2e-$c8) is static in this demo.
 
 ## Hall of fame screen (DoHiScore / ListScore, ported in port/web/hiscore)
-- Data: `amiga/data/Datas/Hiscore` = 1536 bytes = 128 entries x 12 bytes (8 name chars + 32-bit big-endian score); 100 are used (`max_entry`), 99 are shown. The score is displayed as 5 digits + a fixed '0' (9900 -> 099000). René's screenshot 023 matches the ADF original `converted/files/Hiscore.raw` (AXXESS, D.M.A. ...); the folder's `amiga/data/Datas/Hiscore` is a 1995 working copy with test names.
+- Data: `amiga/data/Datas/Hiscore` = 1536 bytes = 128 entries x 12 bytes (8 name chars + 32-bit big-endian score); 100 are used (`max_entry`), 99 are shown. The score is displayed as 5 digits + a fixed '0' (9900 -> 099000). René's screenshot 023 matches the ADF original `Hiscore` (`build/work/disk/Hiscore.raw` after `extract_disk.py`) (AXXESS, D.M.A. ...); the folder's `amiga/data/Datas/Hiscore` is a 1995 working copy with test names.
 - Picture: `amiga/data/Gfx/HiPic` (decrunched 43584 bytes) = mask 22x160 bytes | 5 planes 320x200 | 32-word palette. `DoPic` copies the palette into the copper list (`CopCol5`), the mask to Page3 and the planes to Page1 (48-byte rows, display starts at +8).
 - Text page (Page4): 22 bytes wide, 8x10 `Font` bytes. Rows: 'HALL OF FAME' row 40 col 5; entry k (1..99) at row 70+12(k-1): number col 2, name col 5, score col 14; hidden credits (HUAText) from row 1400.
 - `CopyToPic`: blitter cookie-cut into planes 3 and 4 of the window x=144..319, y=13..172: D = mask ? text : picture. So text pixels = colour 24 (planes 3+4 set) and the beam of the picture hides text through the mask. Colour 24 follows a copper gradient (every 4 lines), colour 20 changes too.

@@ -3,7 +3,7 @@
 Content: HiPic index PNG + palette/copper data, HiBobs frames 0..22 (Herby), AnimSeq/AnimCoord tables parsed from amiga/source/game.s."""
 import os, sys, re, json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from assetlib import Assets
+from assetlib import Assets, amiga_load
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 s=f'{root}/converted/data'
 src=open(f'{root}/amiga/source/game.s',encoding='latin-1').read().split('\n')
@@ -34,7 +34,7 @@ def coords(v):
     return out
 c1,c3=coords(table('AnimCoord1')),coords(table('AnimCoord3'))
 SEQ=dict(seq1=seq1,seq2=seq2,seq3=seq3,coord1=c1,coord3=c3)
-bobs=open(f'{root}/converted/files/HiBobs.dec','rb').read()[:23*3456]
+bobs=amiga_load('Gfx/HiBobs')[:23*3456]
 P=Assets('hiscore')
 P.json('hiscore_data',None,'hiscore_data.json',raw=open(f'{s}/hiscore_data.jsonc').read())
 P.json('anim_tables',SEQ,'anim_tables.json')

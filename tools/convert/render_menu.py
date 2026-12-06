@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Render the main menu: amiga/data/Gfx/MenuGfx (5 planes 320x256 + palette) with the copper list `copperl3`
 of game.s applied, plus the stage-letter sprite built from `Font`. Writes build/previews/menu/."""
-import re, os, json, numpy as np
+import re, os, sys, json, numpy as np
 from PIL import Image
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from amiga_data import load
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 out=f'{root}/build/previews/menu'; os.makedirs(out,exist_ok=True)
-dec=open(f'{root}/converted/files/MenuGfx.dec','rb').read()
+dec=load('Gfx/MenuGfx')
 W,H=320,256; PL=40*H
 planes=[np.unpackbits(np.frombuffer(dec[i*PL:(i+1)*PL],np.uint8)).reshape(H,W) for i in range(5)]
 idx=sum(planes[i].astype(np.uint8)<<i for i in range(5))

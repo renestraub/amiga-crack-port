@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Build port/assets/coconut/: the Coconut game (CCNut / CCNInt of amiga/source/game.s).
-Assets: background (CCNGfx.dec, 5 planes 320x256), bobs (CCNBobs.dec: 26 Herbie frames 112x57, 7 worm frames 80x28, nut 32x16;
-5 colour planes + 1 mask plane per bob), digit strip (CCNDigits.raw), palette ColorMap2 and the tables HupfTab2 / AnimSeq22 / MovePrg22 parsed from game.s."""
+Assets (amiga/data/Gfx): background (CCNGfx, 5 planes 320x256), bobs (CCNBobs: 26 Herbie frames 112x57, 7 worm frames 80x28,
+nut 32x16; 5 colour planes + 1 mask plane per bob), digit strip (CCNDigits), palette ColorMap2 and the tables HupfTab2 /
+AnimSeq22 / MovePrg22 parsed from game.s."""
 import os, sys, re, io
 import numpy as np
 from PIL import Image
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from assetlib import Assets
+from assetlib import Assets, amiga_load
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-A=f'{root}/converted/files'
 src=open(f'{root}/amiga/source/game.s',encoding='latin-1').read().split('\n')
 def table(label):
     """numbers of the consecutive 'dc.w' lines starting at <label>: up to and including the first -1"""
@@ -34,12 +34,12 @@ def planar(d,w,h,off=0):
     return img,m
 def png(a):
     b=io.BytesIO(); Image.fromarray(a,'L').save(b,'PNG',optimize=True); return b.getvalue()
-g=open(f'{A}/CCNGfx.dec','rb').read(); assert len(g)==51200
+g=amiga_load('Gfx/CCNGfx'); assert len(g)==51200
 bg=np.zeros((256,320),np.uint8)
 for p in range(5):
     for y in range(256): bg[y]|=(np.unpackbits(np.frombuffer(g[p*10240+y*40:p*10240+(y+1)*40],np.uint8))<<p).astype(np.uint8)
 P.png('bg',png(bg),'background_index.png')                     # value = colour index 0..31
-b=open(f'{A}/CCNBobs.dec','rb').read(); l1,l2,l3=4788,1680,384
+b=amiga_load('Gfx/CCNBobs'); l1,l2,l3=4788,1680,384
 def bobimg(off,w,h):
     wb=w//8; pl=wb*h; img=np.zeros((h,w),np.uint8)
     for p in range(5):
@@ -49,7 +49,7 @@ def bobimg(off,w,h):
 P.png('herbie',png(np.vstack([bobimg(i*l1,112,57) for i in range(26)])),'herbie_index.png')    # 26 frames, 112x57
 P.png('worm',png(np.vstack([bobimg(26*l1+i*l2,80,28) for i in range(7)])),'worm_index.png')        # 7 frames, 80x28
 nut=bobimg(26*l1+7*l2,32,16); P.png('nut',png(np.vstack([nut,np.full((16,32),255,np.uint8)])),'nut_index.png')   # image 33 = coconut, 34 = blank (Nut2+l3 is cleared)
-P.bin('digits',open(f'{A}/CCNDigits.raw','rb').read(),'digits.bin')          # 256 lines x 16 px, 1 plane: strip of digit blocks (16 lines each)
+P.bin('digits',amiga_load('Gfx/CCNDigits'),'digits.bin')          # 256 lines x 16 px, 1 plane: strip of digit blocks (16 lines each)
 # for the C core's coconut renderer (port/core/cg_coconut_render.c), not in the manifest: 0 hupf, 1 anim, 2 move,
 # 3 palette (big-endian words), 4 the digit strip, 5 background 320 x 256, 6 Herby 26 x 112 x 57, 7 snake 7 x 80 x 28,
 # 8 coconut + blank 2 x 32 x 16 (255 = transparent), 9 the game font (pause text)
@@ -59,6 +59,6 @@ w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
 tb=json.load(open(f'{root}/port/assets/coconut/data/tables.json'))
 herb=np.vstack([bobimg(i*l1,112,57) for i in range(26)]); worm=np.vstack([bobimg(26*l1+i*l2,80,28) for i in range(7)])
 P._w('bin','coconut.bin',cgfx([w16(tb['hupf']),w16(tb['anim']),w16(tb['mov'] if 'mov' in tb else tb['move']),w16(tb['palette']),
-    open(f'{A}/CCNDigits.raw','rb').read(),bg.tobytes(),herb.tobytes(),worm.tobytes(),np.vstack([nut,np.full((16,32),255,np.uint8)]).tobytes(),
+    amiga_load('Gfx/CCNDigits'),bg.tobytes(),herb.tobytes(),worm.tobytes(),np.vstack([nut,np.full((16,32),255,np.uint8)]).tobytes(),
     open(f'{root}/port/assets/common/bin/font.bin','rb').read()]))
 print(P.write())

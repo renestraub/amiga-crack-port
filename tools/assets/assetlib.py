@@ -1,11 +1,15 @@
 """Shared helper of the asset generators (make_*.py): writes the graphics, sounds and tables of one component
 (intro1, intro2, menu, game, hiscore, coconut) to port/assets/<component>/
     data/*.json  img/*.png  sound/*.wav|mp3  bin/*.bin  stages/*.raw  manifest.json
-All apps use these files: the HTML build copies them to build/web/assets, the desktop and iOS apps embed them (port/host/embed.py)."""
-import os, json, re
+All apps use these files: the HTML build copies them to build/web/assets, the desktop and iOS apps embed them (port/host/embed.py).
+Input: the original data files amiga/data/... through amiga_load() (unpacked, tools/convert/amiga_data.py), the sources
+amiga/source/*, and the tables in converted/data."""
+import os, sys, json, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tools/assets/ -> project root
 ASSETS = f'{ROOT}/port/assets'
+sys.path.insert(0, f'{ROOT}/tools/convert')
+from amiga_data import load as amiga_load   # amiga_load('Gfx/BackPic1'): amiga/data/Gfx/BackPic1, unpacked
 
 def cgfx(sections):
     """the container of the C core's screen data (port/core: cg_render.c, cg_menu_render.c, ...): "CGFX", version 1 and

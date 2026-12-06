@@ -7,7 +7,7 @@
 - scroller mask       – oval mask (amiga/source/maske, 144x20, 18 bytes/line)
 - scroller text       – credit text (18 chars/line, hold times 40/80 frames)
 
-## Music (amiga/data/Sound/Music = converted/files/Music.raw, loaded at $20000)
+## Music (amiga/data/Sound/Music, recovered from the ADF, loaded at $20000)
 Note: `amiga/data/Sound/Intro2_Song.1995` (the file of the 1995 folder) is NOT the player: it has no 68000 code, 76 % zero bytes and renders as
 a bitmap (stale graphics dump). The player + song + samples are in Music.raw (the ADF's `Music` file).
 

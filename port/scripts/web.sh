@@ -46,22 +46,24 @@ python_env() {
 }
 if [[ $mode == setup ]]; then python_env; $PY -I -c 'import numpy, PIL; print("numpy", numpy.__version__, "pillow", PIL.__version__)'; exit; fi
 
-# --- assets: component | generator | sources (globs; the generator and assetlib.py are added below)
-A=converted/files
+# --- assets: component | generator | sources (globs; the generator, assetlib.py and the loader of amiga/data with its
+# unpackers are added below)
+G=amiga/data/Gfx
 components=(
-  "game|tools/assets/make_game.py|amiga/source/game.s $A/Stage_*.raw amiga/data/Stages/Stage_F amiga/data/Stages/Stage_G $A/BackPic*.dec amiga/data/Gfx/Back converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/*.wav converted/data/hiscore_data.jsonc"
-  "menu|tools/assets/make_menu.py|$A/MenuGfx.dec converted/data/font.bin converted/data/menu_copper.json"
-  "hiscore|tools/assets/make_hiscore.py|amiga/source/game.s $A/HiBobs.dec converted/data/hi_index.png converted/data/hiscore_data.jsonc"
-  "intro1|tools/assets/make_intro1.py|amiga/source/intro1.S $A/Intro1_Bobs.dec $A/Intro1_Gfx.dec"
-  "intro2|tools/assets/make_intro2.py|amiga/source/intro2.S $A/HiBobs.dec $A/Intro2_Gfx.raw $A/Intro2_Gfx2.raw amiga/source/maske $A/Music.raw tools/convert/render_music.py"
-  "coconut|tools/assets/make_coconut.py|amiga/source/game.s $A/CCNBobs.dec $A/CCNDigits.raw $A/CCNGfx.dec"
+  "game|tools/assets/make_game.py|amiga/source/game.s amiga/source/Sprites.i amiga/data/Stages/Stage_? $G/BackPic? $G/Back amiga/data/Datas/Bahn converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/*.wav converted/data/hiscore_data.jsonc"
+  "menu|tools/assets/make_menu.py|$G/MenuGfx converted/data/font.bin converted/data/menu_copper.json"
+  "hiscore|tools/assets/make_hiscore.py|amiga/source/game.s $G/HiBobs converted/data/hi_index.png converted/data/hiscore_data.jsonc"
+  "intro1|tools/assets/make_intro1.py|amiga/source/intro1.S $G/Intro1_Bobs $G/Intro1_Gfx"
+  "intro2|tools/assets/make_intro2.py|amiga/source/intro2.S $G/HiBobs $G/Intro2_Gfx $G/Intro2_Gfx2 amiga/source/maske amiga/data/Sound/Music tools/convert/render_music.py"
+  "coconut|tools/assets/make_coconut.py|amiga/source/game.s $G/CCNBobs $G/CCNDigits $G/CCNGfx"
 )
+LOADER="tools/convert/amiga_data.py tools/convert/adf_extract.py tools/convert/bytekiller.py"
 mkdir -p build/work/assets
 built=0
 for p in "${components[@]}"; do
     IFS='|' read -r name gen srcs <<<"$p"
     # shellcheck disable=SC2086 # the globs are meant to expand
-    files=($gen tools/assets/assetlib.py $srcs)
+    files=($gen tools/assets/assetlib.py $LOADER $srcs)
     missing=""
     for f in "${files[@]}"; do
         [[ -e $f ]] && continue

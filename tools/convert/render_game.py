@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Compose the in-game screen of Crack like game.s does (Screen1 = 6 bitplanes 320x200, EHB) and apply the copper list.
-usage: render_game.py [stage_file] [level 1..32] [backpic 1..8] [out.png]"""
+usage: render_game.py [stage_file] [level 1..32] [backpic 1..8] [out.png]
+Input: amiga/data (amiga_data.py; the frame = Gfx/Rahmen.shipped, the released game's version), amiga/source/game.s."""
 import sys, re, os, tempfile, numpy as np
 from PIL import Image
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from amiga_data import load, path
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-A=f'{root}/converted/files'
-stage_file=sys.argv[1] if len(sys.argv)>1 else f'{A}/Stage_A.raw'
+stage_file=sys.argv[1] if len(sys.argv)>1 else path('Stages/Stage_A')
 level=int(sys.argv[2]) if len(sys.argv)>2 else 1
 pic=int(sys.argv[3]) if len(sys.argv)>3 else 1
 out=sys.argv[4] if len(sys.argv)>4 else f'{tempfile.gettempdir()}/game_{os.path.basename(stage_file)[:7]}_L{level:02d}.png'
@@ -14,12 +16,12 @@ def planes_from(buf,n,stride_bytes,rows,off=0,psize=None):
     return [np.frombuffer(buf[off+i*psize:off+(i+1)*psize],np.uint8).reshape(rows,stride_bytes) for i in range(n)]
 # --- Screen1 = Rahmen (5 planes) + plane 5 (shadow)
 S1=[bytearray(8000+2000) for _ in range(6)]
-ra=open(f'{A}/Rahmen.dec','rb').read()
+ra=load('Gfx/Rahmen.shipped')
 for i in range(5): S1[i][:8000]=ra[i*8000:(i+1)*8000]
 # --- Back (bricks, paddles, ...)
-bk=open(f'{A}/Back.dec','rb').read(); BK=[bk[i*8000:(i+1)*8000] for i in range(5)]
+bk=load('Gfx/Back'); BK=[bk[i*8000:(i+1)*8000] for i in range(5)]
 # --- background picture (Screen3): 5 planes of 26x194 bytes + palette
-bp=bytearray(open(f'{A}/BackPic{pic}.dec','rb').read())
+bp=bytearray(load(f'Gfx/BackPic{pic}'))
 for p in range(5):                                   # CopyPic: clear 11 words in rows 1 and 2
     for r in (1,2):
         o=p*5044+r*26+2

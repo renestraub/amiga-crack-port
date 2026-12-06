@@ -11,7 +11,7 @@ Which files are original, converted or new: [docs/PROJECT_STRUCTURE.md](docs/PRO
 | `amiga/source/include/` | `dos.i exec.i graphics.i intuition.i` (system includes), `iff.i`, `iff.h` |
 | `amiga/data/` | Runtime data loaded by the game, in `Gfx/`, `Sound/`, `Stages/`, `Datas/` (the game loads `Gfx/Rahmen`, `Stages/Stage_A`, ..., relative to this folder) |
 | `amiga/source/coconut_game/` | Bonus game: `s.S`, `key.s`, `key2.s`, `bigdata.c` + raw data |
-| `converted/` | Everything made from `amiga/` by tools: `files/` (disk files the tools read), `images/` (previews of the disk pictures), `sprites/`, `sound/`, `data/` (tables) |
+| `converted/` | Everything made from `amiga/` by tools: `images/` (previews of the disk pictures), `sprites/`, `sound/`, `data/` (tables) |
 | `tools/` | The data pipeline: `convert/` (`amiga/` -> `converted/`), `assets/` (-> `port/assets/`) |
 | `port/` | The new apps: `web/`, `desktop/`, `ios/`, the C core `core/` (also `amiga/`), their graphics and sound in `assets/`, with `tools/` (web build, Amiga disk, comparisons), `scripts/` |
 | `build/` | Everything that is built (not in git, `make clean` deletes it) |
@@ -32,7 +32,7 @@ constr.s 1995-02-09, iff.s/iff.i/iff.h 1994-05-23.
 ## ADF disk layout (`amiga/disk/Crack.adf`)
 Plain 512-byte block layout, no filesystem. Offsets come from `_backup/disk1/game.S` / `boot.S`
 (equates `datadisk, rahmenc, backgroundc, stagebase, picbase, menupic`). A second image, `Crack2.adf`, differed only in the
-3 hi-score blocks (185-187); it was removed and is in the git history (`5cc7a21`). Extract with `.buildtools/venv/bin/python -I tools/convert/extract_disk.py` (all files to `build/work/disk`, the ones the tools read to `converted/files`, the previews to `converted/images`)
+3 hi-score blocks (185-187); it was removed and is in the git history (`5cc7a21`). Extract with `.buildtools/venv/bin/python -I tools/convert/extract_disk.py` (all files to `build/work/disk`, the previews to `converted/images`; the asset tools read `amiga/data`, files it lacks were recovered from here)
 (writes `.raw`, decrunched `.dec`, `.png` and `MAP.csv`).
 
 | Block | Blocks | Content |
