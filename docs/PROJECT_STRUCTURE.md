@@ -8,7 +8,7 @@ that the desktop (macOS, Linux), iOS, web and new Amiga versions run (the Rust p
 | Folder | Content | Edit by hand? |
 |---|---|---|
 | `amiga/` | **original** Amiga sources (`source/`), data (`data/`) and disk image (`disk/`) | no, reference only |
-| `converted/` | **made from** `amiga/`: previews of the disk pictures (`images/`), hardware sprites (`sprites/`), sound (`sound/`), tables (`data/`) | no, made by `tools/convert/` |
+| `converted/` | **made from** `amiga/`: the game's pictures (`gfx/`) and hardware sprites (`sprites/`) as indexed PNGs, sound (`sound/`), tables (`data/`) | no, made by `tools/convert/` |
 | `tools/` | **new**: the data pipeline from the original to the apps' assets: `convert/` (`amiga/` -> `converted/`), `assets/` (-> `port/assets/`), `requirements.txt` (their Python packages) | yes |
 | `port/` | **new**: everything to build the apps | **yes**, except the generated `port/assets/` |
 | `build/` | everything that is built, can be deleted at any time (`make clean`) | no, not in git |
@@ -134,11 +134,11 @@ are byte copies of the disk files (packed ones included), except:
 
 ## 2. Converted files
 
-### The disk image: `build/work/disk` and `converted/images/`
+### The disk image: `build/work/disk`
 `tools/convert/extract_disk.py` extracts every file of `Crack.adf` into `build/work/disk` (not in git; `adf_extract.py`,
-then `adf_decode_gfx.py` with `bytekiller.py`): `.raw` = the bytes from the disk, `.dec` = unpacked, `.png` = previews,
-`MAP.csv` = which disk blocks each file came from. Only the previews are kept, in `converted/images/` (real colours,
-for viewing). The extraction is for comparing the released game with the 1995 folder and for recovering files into
+then `adf_decode_gfx.py` with `bytekiller.py`): `.raw` = the bytes from the disk, `.dec` = unpacked, `.png` = RGB
+previews, `MAP.csv` = which disk blocks each file came from. Nothing of it is kept (`converted/images`, the previews,
+was removed 2026-12-08: `converted/gfx` has the pictures as indexed PNGs). The extraction is for comparing the released game with the 1995 folder and for recovering files into
 `amiga/data`; nothing else reads the ADF (the asset pipeline and the other converters use `amiga/data` and
 `amiga/source` only). A second image, `Crack2.adf`, differed only
 in the high scores and was removed.
@@ -146,7 +146,8 @@ in the high scores and was removed.
 ### Images and tables
 | Output | Made from | Tool | Used by the port |
 |---|---|---|---|
-| `converted/sprites/` | `amiga/source/game.s`, `amiga/source/Sprites.i` | `slice_sprites.py` | no, for viewing (the ports take the enemies from `port/assets/game/data/enemy.json`) |
+| `converted/gfx/*.png`, `gfx.json` | `amiga/data/Gfx` (unpacked), palettes from the files, `amiga/source` (`intro1.S` `ColorMap`, `game.s` `ColorMap2`) and `converted/data/frame_data.json` | `make_gfx.py` (`--check`: the PNGs give back the original bitplanes byte for byte) | not yet (2026-12-08; the plan in `docs/TODO.md`: the generators shall read these). Indexed PNGs (colour type 3): pixel = colour number, `PLTE` = the original palette; bob files as sheets (frames side by side, the mask = slot 32 transparent); `HiPic_mask.png` = the hall of fame's list window. The copper colour changes during a frame are not in the pictures. Editable in GrafX2 / Aseprite (indexed): keep the palette slots |
+| `converted/sprites/*.png`, `sprites.json` | `amiga/source/game.s`, `amiga/source/Sprites.i` | `slice_sprites.py` (`--check`: the PNGs give back the sprite words) | not yet (2026-12-08; today the generators parse the sources). Indexed PNGs, one sheet per sprite set (balls, shot, bomb, bonus, enemy types), pixel = sprite colour 0-3 (0 transparent), `PLTE` = the colours the game gives the sprite (enemies: the shipped colours) |
 | `converted/data/frame_index.png`, `frame_data.json` | `amiga/data` (`Gfx/Rahmen.shipped`, `Back`, `BackPic1`, `Stages/Stage_A`), `amiga/source/game.s` | `render_game.py` | **yes** |
 | `converted/data/font.bin`, `menu_copper.json` | `amiga/data/Gfx/MenuGfx`, `amiga/source/game.s` | `render_menu.py` | **yes** |
 | `converted/data/hi_index.png`, `hiscore_data.jsonc` | `amiga/data` (`Gfx/HiPic`, `Datas/Hiscore`), `amiga/source/game.s` | `render_hiscore.py` | **yes** |

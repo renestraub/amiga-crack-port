@@ -61,10 +61,10 @@ One player only (Battle: `Sp5` and the bombs `fspr3` are not ported). Main loop 
 - Shipped ADF vs 1995 source: all tables, frame lists, frame data and header values are identical except the colours (ADF: sp1 $a75/$ca8, sp2 $aaa/$666, sp3 $aaa/$a75, sp6 $555/$a75, sp8 $aaa/$666; source: $c97/$fca, $ccc/$888, $ccc/$c97, $777/$c97, $ccc/$888). Since 2026-12-05 the ports use the shipped colours (René: "Shipped disk"; `SHIPPED_ENEMY_COLOURS` in `tools/assets/make_game.py`, which checks the source values).
 - Not ported: Battle bombs (`fspr3`: +40 power at the bottom, +50 when shot), `Sp5`; `Rnd` is hardware noise, the two calls of one frame are correlated in the original, the ports use independent LCG values.
 
-## In-game hardware sprites (`tools/convert/slice_sprites.py` -> `converted/sprites/`)
+## In-game hardware sprites (`tools/convert/slice_sprites.py` -> `converted/sprites/`: one indexed PNG sheet per set, `sprites.json`)
 Sprite line = 2 words (A, B), colour = A + 2*B, 16 px wide. Slots (InitCopper): spr0 `sprite1` (ball), spr1 `sprite2` (2nd ball), spr2 `fspr2` (enemy), spr3 `fspr3` (bomb), spr6 `shoot1` (laser shot), spr7 `fspr1` (bonus). Colours: ball 17-19 = $ddd/$aaa/$113; enemies 21-23 (set per enemy type by `DoLoch`, colour 23 = $640); spr6/7 29-31 = $a71/$d93/$fff ($1be is copper-cycled per line).
-- `ball_1`, `ball_2`: 8 rows (6 px ball). `shot` (laser). `bomb`: brown diamond dropped by enemies in Battle mode.
-- `bonus_00..10`: falling bonus, 11 frames (`fcounter` 0..10 ping-pong) of a white ring turning edge-on and back.
+- `balls` (`sprite1`, `sprite2`): 8 rows (6 px ball). `shot` (laser). `bomb`: brown diamond dropped by enemies in Battle mode.
+- `bonus` (`fspr1`, `fs2`..`fs11`): falling bonus, 11 frames (`fcounter` 0..10 ping-pong) of a white ring turning edge-on and back.
 - Enemies (flying enemies) come out of the top gate (`DoLoch`), fly along a `amiga/data/Datas/Bahn` path (`Bahnen_tabelle`) and are chosen from `Bahnen_tabelle2` (lists b9/b10 -> sp1..sp8): `blatt` 1-6 (leaf, 20 rows, ping-pong), `crack` 1-29 (the letters C,R,A,C,K turning around, 16 rows, from the game font), `lanze` (spear, 33 rows), `gkugel`, `kugel` (balls), `man` 1-2 (Herby on a liane, 42 rows), `rotate` 1-10 (red ring, Battle mode only). Per-struct values: ytest1/ytest2 (hit window), height, colours, start x/y, animation speed.
 - Note: `Sprites.i` (included at game.s line 8473) was missing in the project; the frame data was recovered from `_backup/disk1/game.S` into `amiga/source/Sprites.i`.
 - Checked (René): R and A upside down is correct - the original sprite sheet `_backup/disk3/Sprites` shows CRACK rotating around the horizontal axis, the back side of the coin shows the letters upside down. The frames in `Sprites.i` match.

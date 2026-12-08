@@ -1,0 +1,286 @@
+{
+ "balls.png": {
+  "labels": [
+   "sprite1",
+   "sprite2"
+  ],
+  "rows": [
+   8,
+   8
+  ],
+  "control_words": true,
+  "colours": [
+   "$DDD",
+   "$AAA",
+   "$113"
+  ],
+  "registers": "17-19",
+  "note": "ball, second ball (sprites 0 / 1)"
+ },
+ "shot.png": {
+  "labels": [
+   "shoot1"
+  ],
+  "rows": [
+   8
+  ],
+  "control_words": true,
+  "colours": [
+   "$A71",
+   "$D93",
+   "$FFF"
+  ],
+  "registers": "29-31",
+  "note": "laser shot (sprite 6)"
+ },
+ "bomb.png": {
+  "labels": [
+   "fspr3"
+  ],
+  "rows": [
+   11
+  ],
+  "control_words": true,
+  "colours": [
+   "$310",
+   "$850",
+   "$640"
+  ],
+  "registers": "21-23",
+  "note": "bomb of the Battle mode (sprite 3; not ported)"
+ },
+ "bonus.png": {
+  "labels": [
+   "fspr1",
+   "fs2",
+   "fs3",
+   "fs4",
+   "fs5",
+   "fs6",
+   "fs7",
+   "fs8",
+   "fs9",
+   "fs10",
+   "fs11"
+  ],
+  "rows": [
+   14,
+   14,
+   14,
+   14,
+   14,
+   14,
+   14,
+   14,
+   14,
+   14,
+   14
+  ],
+  "control_words": true,
+  "colours": [
+   "$A71",
+   "$D93",
+   "$FFF"
+  ],
+  "registers": "29-31",
+  "note": "falling bonus, 11 frames (sprite 7)"
+ },
+ "enemy_leaf.png": {
+  "labels": [
+   "Blatt1",
+   "Blatt2",
+   "Blatt3",
+   "Blatt4",
+   "Blatt5",
+   "Blatt6"
+  ],
+  "rows": [
+   20,
+   20,
+   20,
+   20,
+   20,
+   20
+  ],
+  "control_words": false,
+  "colours": [
+   "$A75",
+   "$CA8",
+   "$640"
+  ],
+  "registers": "21-23",
+  "note": "sp1, shipped colours"
+ },
+ "enemy_crack.png": {
+  "labels": [
+   "CRACK1",
+   "CRACK2",
+   "CRACK3",
+   "CRACK4",
+   "CRACK5",
+   "CRACK6",
+   "CRACK7",
+   "CRACK8",
+   "CRACK9",
+   "CRACK10",
+   "CRACK11",
+   "CRACK12",
+   "CRACK13",
+   "CRACK14",
+   "CRACK15",
+   "CRACK16",
+   "CRACK17",
+   "CRACK18",
+   "CRACK19",
+   "CRACK20",
+   "CRACK21",
+   "CRACK22",
+   "CRACK23",
+   "CRACK24",
+   "CRACK25",
+   "CRACK26",
+   "CRACK27",
+   "CRACK28",
+   "CRACK29"
+  ],
+  "rows": [
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16
+  ],
+  "control_words": false,
+  "colours": [
+   "$AAA",
+   "$666",
+   "$640"
+  ],
+  "registers": "21-23",
+  "note": "sp2, shipped colours"
+ },
+ "enemy_spear.png": {
+  "labels": [
+   "LANZE1"
+  ],
+  "rows": [
+   33
+  ],
+  "control_words": false,
+  "colours": [
+   "$AAA",
+   "$A75",
+   "$640"
+  ],
+  "registers": "21-23",
+  "note": "sp3, shipped colours"
+ },
+ "enemy_man.png": {
+  "labels": [
+   "MAN1",
+   "MAN2"
+  ],
+  "rows": [
+   42,
+   42
+  ],
+  "control_words": false,
+  "colours": [
+   "$555",
+   "$A75",
+   "$640"
+  ],
+  "registers": "21-23",
+  "note": "sp6, shipped colours"
+ },
+ "enemy_ball.png": {
+  "labels": [
+   "Kugel"
+  ],
+  "rows": [
+   11
+  ],
+  "control_words": false,
+  "colours": [
+   "$AAA",
+   "$666",
+   "$640"
+  ],
+  "registers": "21-23",
+  "note": "sp8, shipped colours"
+ },
+ "enemy_gkugel.png": {
+  "labels": [
+   "GKUGEL1"
+  ],
+  "rows": [
+   16
+  ],
+  "control_words": false,
+  "colours": [
+   "$FCA",
+   "$C97",
+   "$640"
+  ],
+  "registers": "21-23",
+  "note": "sp4, not used by the game; source colours"
+ },
+ "enemy_rotate.png": {
+  "labels": [
+   "Rotate1",
+   "Rotate2",
+   "Rotate3",
+   "Rotate4",
+   "Rotate5",
+   "Rotate6",
+   "Rotate7",
+   "Rotate8",
+   "Rotate9",
+   "Rotate10"
+  ],
+  "rows": [
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16
+  ],
+  "control_words": false,
+  "colours": [
+   "$A00",
+   "$F00",
+   "$640"
+  ],
+  "registers": "21-23",
+  "note": "Sp5, Battle mode only (not ported); source colours"
+ }
+}
