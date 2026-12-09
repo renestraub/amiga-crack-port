@@ -206,6 +206,16 @@ normal build until you build again without `ORIGINAL`.
   `port/scripts/check_assets.sh --update-original` and commit it;
 - the default version (with `custom/`) must build.
 
+### Branches
+| Branch | What |
+|---|---|
+| `main` | the faithful version (baseline `v1.0.0`); fixes only |
+| `v2` | the improved version (René 2026-12-09), started from `main` after `v1.0.0` |
+| `feature/<name>` | one change for the improved version, branched from `v2`, merged back by a pull request (the GitHub workflow builds and tests it first) |
+
+Fixes on `main` are merged into `v2` from time to time (`git switch v2 && git merge main`), never the other way.
+The GitHub workflow builds pushes to `main` and `v2`, every pull request and the version tags.
+
 ### Versions and releases
 All apps carry one version from git (`port/scripts/version.sh`, SemVer; René 2026-12-05). A release is a tag
 `vMAJOR.MINOR.PATCH`; the first one is `v0.1.0`.
