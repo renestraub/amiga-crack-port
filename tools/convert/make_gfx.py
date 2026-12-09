@@ -6,7 +6,9 @@ be viewed and edited in real colours (GrafX2, Aseprite in indexed mode, Pillow m
 
     converted/gfx/<Name>.png    one picture, or the frames of a bob file side by side (sheet)
     converted/gfx/gfx.json      per PNG: source file, size, bitplanes, frames (offset, size), palette source,
-                                transparent slot, extra parts (HiPic's list window mask)
+                                transparent slot, extra parts (HiPic's list window mask), the palette slots an
+                                edited copy in custom/gfx may change (palette_editable), edit_instead for the
+                                pictures the ports take from another file (checked by tools/assets/assetlib.py)
 
 Bobs (Herby, snake, coconut, logo): the mask plane becomes palette slot 32 = transparent (tRNS); every pixel the mask
 hides has colour 0 in all bob files (checked 2026-12-08), so the mask is lossless in the same PNG. The copper colour
@@ -112,6 +114,27 @@ def pictures():
     return p
 
 
+def editable_slots():
+    """per picture: the palette slots whose colour an edited copy (custom/gfx) may change. Only BackPic1-8 and
+    Intro2_Gfx bring their colours to the screen (the generators read the palette at palette_offset); the others get
+    theirs from the tables (frame_data.json, menu_copper.json, intro1.S, ColorMap2, ...), so their PNG palette is only
+    for viewing and stays as it is. Not editable either: the slots the game changes at run time.
+      game screen (BackPic1-8): the level's picture sets colours 0-7 and 16-30 (load_level); the copper list writes
+      colour 5 (power tower) and the level colours 8-15 / 31 per line (frame_data.json events), the enemies set 21 / 22
+      intro 2 (Intro2_Gfx): COLOR00 = $222, colour 29 = the sky gradient, colour 31 = the scroller letters
+      (cg_intro2_render.c); 25-27 are the vine's colours (taken from the palette, so editable)"""
+    frame = json.load(open(f'{ROOT}/converted/data/frame_data.json'))
+    game_dynamic = {e['reg'] for e in frame['events']} | {21, 22}
+    back = sorted((set(range(8)) | set(range(16, 31))) - game_dynamic)
+    return {**{f'BackPic{n}': back for n in range(1, 9)}, 'Intro2_Gfx': [i for i in range(32) if i not in (0, 29, 31)]}
+
+
+# pictures that no generator reads: the ports take them from another converted file, which is the one to edit
+EDIT_INSTEAD = {'Rahmen.shipped': 'data/frame_index.png (the game frame as the ports use it, render_game.py)',
+                'HiPic': 'data/hi_index.png (the hall of fame picture, render_hiscore.py)',
+                'HiPic_mask': 'data/hiscore_data.jsonc "mask" (render_hiscore.py)'}
+
+
 def plte(pal, transparent):
     rgb = [((c >> s) & 15) * 17 for c in pal for s in (8, 4, 0)]
     if transparent: rgb += [255, 0, 255]   # slot 32: shown as magenta where transparency is not supported
@@ -121,9 +144,12 @@ def plte(pal, transparent):
 def write():
     os.makedirs(OUT, exist_ok=True)
     meta = {}
+    editable = editable_slots()
     for name, (src, w, h, planes, frames, pal, note) in pictures().items():
         d = load(src)
-        info = {'source': f'amiga/data/{src}', 'note': note, 'planes': planes, 'palette': [f'${c:03X}' for c in pal]}
+        info = {'source': f'amiga/data/{src}', 'note': note, 'planes': planes, 'palette': [f'${c:03X}' for c in pal],
+                'palette_editable': editable.get(name, [])}
+        if name in EDIT_INSTEAD: info['edit_instead'] = EDIT_INSTEAD[name]
         if frames is None:
             off = 3520 if name == 'HiPic' else 0
             idx, _ = planar(d, off, w, h, planes)
@@ -148,7 +174,8 @@ def write():
     m, _ = planar(load('Gfx/HiPic'), 0, 176, 160, 1)
     img = Image.fromarray(m, 'P'); img.putpalette([0, 0, 0, 255, 255, 255])
     save(img, f'{OUT}/HiPic_mask.png', None)
-    meta['HiPic_mask.png'] = {'source': 'amiga/data/Gfx/HiPic', 'note': 'hall of fame: list window mask, 1 = the scrolling list is visible', 'planes': 1, 'width': 176, 'height': 160, 'offset': 0}
+    meta['HiPic_mask.png'] = {'source': 'amiga/data/Gfx/HiPic', 'note': 'hall of fame: list window mask, 1 = the scrolling list is visible', 'planes': 1, 'width': 176, 'height': 160, 'offset': 0,
+                              'palette_editable': [], 'edit_instead': EDIT_INSTEAD['HiPic_mask']}
     json.dump(meta, open(f'{OUT}/gfx.json', 'w'), indent=1)
     print(f'converted/gfx: {len(meta)} PNGs + gfx.json')
 

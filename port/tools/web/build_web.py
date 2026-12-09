@@ -10,7 +10,9 @@ Plain Python, no packages (the WebAssembly build: clang and wasm-ld from wasi-sd
 Files that do not belong to the build are removed from build/web."""
 import os, json, base64, shutil, subprocess
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-SRC, ASSETS, OUT = f'{root}/port/web', f'{root}/port/assets', f'{root}/build/web'
+SRC, OUT = f'{root}/port/web', f'{root}/build/web'
+# the assets: port/assets, for the original version (CRACK_ORIGINAL=1) build/work/original/assets (tools/assets/assetlib.py)
+ASSETS = f'{root}/build/work/original/assets' if os.environ.get('CRACK_ORIGINAL', '') not in ('', '0') else f'{root}/port/assets'
 VERSION = subprocess.run([f'{root}/port/scripts/version.sh'], capture_output=True, text=True, check=True).stdout.strip()
 PAGES = {'intro1': 'index', 'intro2': 'index', 'menu': 'index', 'game': 'game_demo', 'hiscore': 'index', 'coconut': 'index'}   # component: page name
 made = set()

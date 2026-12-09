@@ -4,13 +4,13 @@ Needs: converted/gfx/{Intro2_Gfx,Intro2_Gfx2,HiBobs}.png, converted/bin/maske.bi
 when the music changes, machine68k and ffmpeg)."""
 import re,io,json,os,subprocess,sys,hashlib,shutil,importlib.util
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__))))
-from assetlib import Assets, ASSETS, gfx_bytes
+from assetlib import Assets, ASSETS, ROOT, gfx_bytes, src
 from PIL import Image
 def png(img):
     b=io.BytesIO(); img.save(b,'PNG',optimize=True); return b.getvalue()
 # ---- tables of intro2.S (converted/tables/intro2.json, tools/convert/extract_tables.py): Herby's animation
 # sequences and moves (JSON keys are strings: back to the numbers 1..4), the scroller text, the font
-T2=json.load(open('converted/tables/intro2.json'))
+T2=json.load(open(src('tables/intro2.json')))
 seq={int(k):v for k,v in T2['seq'].items()}
 mov={int(k):v for k,v in T2['mov'].items()}
 text,font=T2['text'],T2['font']
@@ -42,14 +42,20 @@ for f in range(25):
             for p in range(5): v|=((d[p*576+y*8+x//8]>>(7-x%8))&1)<<p
             m=(d[5*576+y*8+x//8]>>(7-x%8))&1
             q[f*64+x,y]=(v,0,0,255 if m else 0)
-mk=open('converted/bin/maske.bin','rb').read()   # the scroller mask (amiga/source/maske, 360 bytes)
+mk=open(src('bin/maske.bin'),'rb').read()   # the scroller mask (amiga/source/maske, 360 bytes)
 # ---- music: the two MP3s are rendered (original player in a 68000 emulator) and encoded only when their sources
 # changed, because every encoding gives a different file. music.sha256 = hash of the sources they were made from.
-MUSIC,RENDER='converted/bin/Music.bin','tools/convert/render_music.py'
+MUSIC,RENDER=src('bin/Music.bin'),'tools/convert/render_music.py'
 SONGS={'music_songA':('A','96k'),'music_songB':('B','64k')}
 OUT=f'{ASSETS}/intro2/sound'; STAMP=f'{ASSETS}/intro2/music.sha256'
 h=hashlib.sha256(open(MUSIC,'rb').read()+open(RENDER,'rb').read().replace(b'\r\n',b'\n')+repr(SONGS).encode()).hexdigest()
 have=open(STAMP).read().strip() if os.path.exists(STAMP) else ''
+COMMITTED=f'{ROOT}/port/assets/intro2'   # the original version (build/work/original/assets): the committed MP3s if
+if have!=h and ASSETS!=f'{ROOT}/port/assets' and os.path.exists(f'{COMMITTED}/music.sha256') \
+        and open(f'{COMMITTED}/music.sha256').read().strip()==h:   # they were made from the same music
+    os.makedirs(OUT,exist_ok=True)
+    for n in SONGS: shutil.copyfile(f'{COMMITTED}/sound/{n}.mp3',f'{OUT}/{n}.mp3')
+    open(STAMP,'w').write(h+'\n'); have=h
 if have!=h or not all(os.path.exists(f'{OUT}/{n}.mp3') for n in SONGS):
     if not shutil.which('ffmpeg'): sys.exit('the music changed: encoding it needs ffmpeg (brew install ffmpeg)')
     if importlib.util.find_spec('machine68k') is None: sys.exit(f'the music changed: rendering it needs machine68k ({sys.executable} -m pip install machine68k==0.5.2)')

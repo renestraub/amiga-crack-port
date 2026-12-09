@@ -19,7 +19,9 @@ import numpy as np
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-A = f'{ROOT}/port/assets/game'
+# port/assets, for the original version (CRACK_ORIGINAL=1) build/work/original/assets (tools/assets/assetlib.py)
+ASSETS = f'{ROOT}/build/work/original/assets' if os.environ.get('CRACK_ORIGINAL', '') not in ('', '0') else f'{ROOT}/port/assets'
+A =f'{ASSETS}/game'
 # entry order: keep in step with port/amiga/game/gamedata.h
 GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'sound', 'bahn',
         'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'drop', 'hole']
@@ -71,7 +73,7 @@ def sound_bank():
     """the samples of SOUNDFX from their WAVs (8 bit unsigned -> signed), back to back"""
     out = b''
     for name, n in zip(SOUNDFX[0::2], SOUNDFX[1::2]):
-        with wave.open(f'{ROOT}/port/assets/game/sound/{name}.wav') as w:
+        with wave.open(f'{ASSETS}/game/sound/{name}.wav') as w:
             assert w.getsampwidth() == 1 and w.getnchannels() == 1, name
             d = bytes(b ^ 0x80 for b in w.readframes(w.getnframes()))
         assert len(d) == n, (name, len(d), n)
@@ -127,7 +129,7 @@ def game_block():
     pd = json.load(open(f'{A}/data/paddle.json'))
     e['paddle'] = b''.join(cell_planes(pd['col'][s], 48, 8, 5) + cell_planes(pd['mask'][s], 48, 8, 1) +
                            cell_planes(pd['shadow'][s], 48, 8, 1) for s in range(6))               # 6 x (240 + 48 + 48)
-    e['font'] = open(f'{ROOT}/port/assets/common/bin/font.bin', 'rb').read()
+    e['font'] = open(f'{ASSETS}/common/bin/font.bin', 'rb').read()
     # the samples (SoundFX without NussFangen, from the WAVs); the stages are separate files on the disk, stage_map:
     # stage A..O -> stage file
     e['sound'] = sound_bank()
@@ -151,19 +153,19 @@ def game_block():
 
 
 def menu_block():
-    M = f'{ROOT}/port/assets/menu'
+    M = f'{ASSETS}/menu'
     e = {'pic': planes(np.array(Image.open(f'{M}/img/menu_index.png')), 5),                        # 5 x 10240
          'pal': words(json.load(open(f'{M}/data/palette.json')))}
     cop = json.load(open(f'{M}/data/copper.json'))
     e['copper'] = words([len(cop)]) + b''.join(
         words([c['line'], c['reg'], c['color'], MENU_LABELS.index(c['label']) if c['label'] in MENU_LABELS else 255])
         for c in cop)
-    e['font'] = open(f'{ROOT}/port/assets/common/bin/font.bin', 'rb').read()
+    e['font'] = open(f'{ASSETS}/common/bin/font.bin', 'rb').read()
     return e
 
 
 def hisc_block():
-    H = f'{ROOT}/port/assets/hiscore'
+    H = f'{ASSETS}/hiscore'
     d = json.load(open(f'{H}/data/hiscore_data.json'))
     an = json.load(open(f'{H}/data/anim_tables.json'))
     e = {'pic': planes(np.array(Image.open(f'{H}/img/hi_index.png')), 5),                           # 5 x 8000
@@ -234,7 +236,7 @@ def used_area(path, fw, nf, cols, rows):
 
 
 def intro1_block():
-    I = f'{ROOT}/port/assets/intro1'
+    I = f'{ASSETS}/intro1'
     used_area(f'{I}/img/herby_sheet.png', 96, 16, 64, (9, 61))   # BLIT[0]: 4 words + shift, rows 9..61
     used_area(f'{I}/img/logo.png', 176, 1, 144, (4, 45))         # BLIT[1]: 9 words + shift, rows 4..45
     t = json.load(open(f'{I}/data/tables.json'))
@@ -252,7 +254,7 @@ def intro1_block():
 
 
 def intro2_block():
-    I = f'{ROOT}/port/assets/intro2'
+    I = f'{ASSETS}/intro2'
     t = json.load(open(f'{I}/data/tables.json'))
     e = {'bg': planes(np.array(Image.open(f'{I}/img/background.png').convert('RGB'))[:, :, 0], 5),  # 5 x 40 x 230
          'stone': planes(np.array(Image.open(f'{I}/img/stone.png').convert('RGB'))[:, :, 0], 5),   # 5 x 18 x 36
@@ -271,7 +273,7 @@ def intro2_block():
 
 def ccn_block():
     """the coconut game (port/assets/coconut, coconut.c): index images, 255 = transparent"""
-    C = f'{ROOT}/port/assets/coconut'
+    C = f'{ASSETS}/coconut'
     def bobs(name, w, h):   # frames stacked vertically -> per frame 5 planes + mask, w / 16 words x h rows
         a = np.array(Image.open(f'{C}/img/{name}_index.png'))
         out = b''
@@ -301,7 +303,7 @@ def music_file(out_dir):
     """the music file of the original game unchanged (player code + songs, port/assets/intro2/sound/music.bin =
     amiga/data/Sound/Music): the C player (port/core/cg_music.c) reads its songs, the 68000 code in it is not run.
     Loaded at MUSIC_ADDR, its pointers are for MUSIC_BASE. Also written as music.bin for the emulator tests."""
-    d = open(f'{ROOT}/port/assets/intro2/sound/music.bin', 'rb').read()
+    d = open(f'{ASSETS}/intro2/sound/music.bin', 'rb').read()
     open(f'{out_dir}/music.bin', 'wb').write(d)
     return d
 

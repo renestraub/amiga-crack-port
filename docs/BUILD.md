@@ -181,6 +181,31 @@ Bonus test row in Stage A level 1: `CRACK_TEST_BONUS=all make web-build` (back t
 The desktop and iOS apps embed the assets from `port/assets`, so rebuild them after regenerating assets
 (`make desktop`, `make ios-sim`).
 
+### Edited graphics (`custom/`) and the original version
+`converted/` is the faithful conversion and is never edited. To change a picture, table or sound, copy it to `custom/`
+with the same path (`converted/gfx/MenuGfx.png` -> `custom/gfx/MenuGfx.png`) and edit the copy. `make web-build` /
+`make build` then use the copy. Commit the copy together with the regenerated `port/assets`. The rules are in
+`custom/README.md`:
+- the same size and image mode;
+- colour numbers 0-31;
+- the palette changes only in the slots of `palette_editable` in `converted/gfx/gfx.json`;
+- some pictures must be edited in another file.
+
+Every asset build checks the copies and stops with a message that names the problem.
+
+```sh
+make build ORIGINAL=1        # the original version: converted/ only, custom/ ignored (also web, web-build,
+make web ORIGINAL=1          #   desktop, amiga, ios-sim, ios-run, ios-device)
+```
+The original version's assets go to `build/work/original/assets`. The apps go to the usual places and replace the
+normal build until you build again without `ORIGINAL`. `make check-assets` checks both versions:
+- `port/assets` must match its sources;
+- the original version must match `tools/assets/original.sha256`. After an intended change of the original, rewrite
+  that file with `port/scripts/check_assets.sh --update-original` and commit it.
+
+After you remove a copy, git may show PNGs in `port/assets` as changed even though their pixels are the same again
+(a new compression). Restore them with `git restore port/assets`.
+
 ### Versions and releases
 All apps carry one version from git (`port/scripts/version.sh`, SemVer; René 2026-12-05). A release is a tag
 `vMAJOR.MINOR.PATCH`; the first one is `v0.1.0`.
@@ -189,6 +214,7 @@ All apps carry one version from git (`port/scripts/version.sh`, SemVer; René 20
 |---|---|
 | on the tag `v0.1.0` | `0.1.0` |
 | 5 commits after it | `0.1.0+5.gabc1234` (SemVer build metadata) |
+| with edited copies in `custom/` that differ from `converted/` | `...custom` appended (`0.1.0+custom`; not with `ORIGINAL=1`) |
 | with uncommitted changes | `...dirty` appended |
 | before the first tag | `0.0.0+<commits>.g<hash>` |
 
@@ -211,7 +237,7 @@ start, right click -> Open).
 ```sh
 make test        # the C core's host tests: screens + flow (port/core/test/flow_test.c), the iOS app's C interface
                  # (port/core/test/ios_bridge_test.c, run on the Mac)
-make check-assets   # all assets regenerated = the committed port/assets
+make check-assets   # all assets regenerated = the committed port/assets; the original version = tools/assets/original.sha256
 make converted      # converted/ again from amiga/ (by hand, when the original or a converter changes; checks itself)
 port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack   # PNG dumps (port/core/test/headless.c)
 ```

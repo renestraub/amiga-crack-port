@@ -2,12 +2,12 @@
 """Build port/assets/intro1/ from converted/gfx/Intro1_Gfx.png, Intro1_Bobs.png + the tables of intro1.S (converted/tables)."""
 import sys,os,re,io,json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from assetlib import Assets, gfx_bytes
+from assetlib import Assets, gfx_bytes, src
 from PIL import Image
 def png(img):
     b=io.BytesIO();img.save(b,'PNG',optimize=True);return b.getvalue()
 # --- tables of intro1.S (converted/tables/intro1.json, tools/convert/extract_tables.py)
-T1=json.load(open('converted/tables/intro1.json'))
+T1=json.load(open(src('tables/intro1.json')))
 o1,c5,stern=T1['o1'],T1['c5'],T1['stern']
 star=[tuple(s) for s in T1['stars']]
 print('o1 rows',len(o1),'c5 rows',len(c5),'stars',len(star),'stern',[len(s) for s in stern])

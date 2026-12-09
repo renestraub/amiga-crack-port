@@ -10,9 +10,14 @@
 ##   build         build everything without running it: web pages, desktop app, Amiga disk, iOS simulator app
 ##                 (the iOS part on macOS only; ios-device builds the signed app)
 ##   test          the C core's host tests (screens, flow, the iOS app's C interface)
-##   check-assets  regenerate all assets and fail if they differ from the committed port/assets
+##   check-assets  regenerate all assets and fail if they differ from the committed port/assets, or if the
+##                 original version differs from tools/assets/original.sha256
 ##   converted     make converted/ from the original (amiga/data, amiga/source): the generators' input;
 ##                 by hand when the original or a converter changes, then make web-build / make build
+##                 (edited copies go to custom/, same paths; they replace the converted files)
+##
+##   ORIGINAL=1    with build, web*, assets, desktop, amiga, ios-*: the original version, from converted/ only
+##                 (custom/ ignored; assets in build/work/original/assets, the apps in the usual places)
 ##   clean         remove all build output (build/, the Xcode project); keeps the tools in .buildtools/,
 ##                 port/ios/Local.xcconfig and the committed assets in port/assets/
 ##
@@ -44,6 +49,15 @@
 ##                   START=...                                 as for ios-run
 .PHONY: help setup check-tools build test check-assets converted amiga clean desktop web web-build web-rebuild assets ios-project ios-sim ios-run ios-device
 
+# ORIGINAL=1: the scripts see CRACK_ORIGINAL=1; the app builds regenerate the original assets first (they are not
+# committed, unlike port/assets)
+ifneq ($(filter-out 0,$(ORIGINAL)),)
+export CRACK_ORIGINAL := 1
+ORIGINAL_ASSETS := assets
+else
+unexport CRACK_ORIGINAL
+endif
+
 help:
 	@sed -n 's/^## \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
 
@@ -71,13 +85,13 @@ check-assets:
 converted:
 	port/scripts/converted.sh
 
-amiga:
+amiga: $(ORIGINAL_ASSETS)
 	port/scripts/amiga.sh
 
 clean: # only git-ignored files that the other targets build again; never port/assets/ (committed, embedded by the apps)
 	rm -rf build port/ios/Crack.xcodeproj tools/*/__pycache__ port/tools/*/__pycache__
 
-desktop:
+desktop: $(ORIGINAL_ASSETS)
 	port/scripts/desktop.sh --run $(if $(START),--start $(START))
 
 web:
@@ -95,11 +109,11 @@ web-rebuild:
 ios-project:
 	cd port/ios && ../../.buildtools/xcodegen/bin/xcodegen generate
 
-ios-sim:
+ios-sim: $(ORIGINAL_ASSETS)
 	port/scripts/ios_build.sh
 
-ios-run:
+ios-run: $(ORIGINAL_ASSETS)
 	port/scripts/ios_run.sh $(if $(START),--start $(START))
 
-ios-device:
+ios-device: $(ORIGINAL_ASSETS)
 	port/scripts/ios_device.sh $(if $(START),--start $(START))

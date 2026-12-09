@@ -8,9 +8,12 @@
 #   port/scripts/web.sh --all-assets    regenerate all assets, no web build (make check-assets)
 #   port/scripts/web.sh --setup         only create the Python environment for the asset generators (.buildtools/venv)
 #   PORT=8080 port/scripts/web.sh       another port
-# Assets: a component is regenerated when the hash of its sources (generator, data files) differs from the last time
-# (build/work/assets/<component>.sha). Without a stamp (fresh clone) the committed assets count as up to date as long
-# as git shows no local changes in their sources. The web build itself needs only Python. Called by `make web` etc.
+# Assets: a component is regenerated when the hash of its sources (generator, data files, the edited copies in
+# custom/) differs from the last time (build/work/assets/<component>.sha). Without a stamp (fresh clone) the committed
+# assets count as up to date as long as git shows no local changes in their sources. The web build itself needs only
+# Python. Called by `make web` etc.
+#   CRACK_ORIGINAL=1 (make ... ORIGINAL=1): the original version, from converted/ only (custom/ is ignored), into
+#   build/work/original/assets instead of port/assets; build/web is built from there.
 set -euo pipefail
 cd "$(dirname "$0")/../.." # project root
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
@@ -57,12 +60,29 @@ components=(
   "intro2|tools/assets/make_intro2.py|converted/tables/intro2.json $G/HiBobs.png $G/Intro2_Gfx.png $G/Intro2_Gfx2.png $G/gfx.json converted/bin/maske.bin converted/bin/Music.bin tools/convert/render_music.py"
   "coconut|tools/assets/make_coconut.py|converted/tables/coconut.json $G/CCNBobs.png $G/CCNDigits.png $G/CCNGfx.png $G/gfx.json"
 )
-mkdir -p build/work/assets
+original=""
+[[ ${CRACK_ORIGINAL:-0} != 0 ]] && original=1
+custom=() # the edited copies (custom/<path> replaces converted/<path>, tools/assets/assetlib.py src())
+if [[ ! $original ]]; then
+    while IFS= read -r f; do custom+=("$f"); done < <(find custom -type f ! -name '.*' ! -path custom/README.md 2>/dev/null | sort)
+fi
+if [[ ${#custom[@]} -gt 0 ]]; then
+    [[ ${PY:-} ]] || python_env
+    say "custom/: ${#custom[@]} edited file(s) replace converted/"
+    "$PY" -I tools/assets/assetlib.py --check-custom || fail "custom/: see above (docs/BUILD.md, \"Edited graphics\")"
+fi
+if [[ $original ]]; then
+    out=build/work/original/assets stamps=build/work/original/stamps
+    say "original version: converted/ only -> $out"
+else
+    out=port/assets stamps=build/work/assets
+fi
+mkdir -p "$stamps"
 built=0
 for p in "${components[@]}"; do
     IFS='|' read -r name gen srcs <<<"$p"
     # shellcheck disable=SC2086 # the globs are meant to expand
-    files=($gen tools/assets/assetlib.py $srcs)
+    files=($gen tools/assets/assetlib.py $srcs ${custom[@]+"${custom[@]}"})
     missing=""
     for f in "${files[@]}"; do
         [[ -e $f ]] && continue
@@ -76,15 +96,15 @@ for p in "${components[@]}"; do
     extra=""
     [[ $name == game ]] && extra="CRACK_TEST_BONUS=${CRACK_TEST_BONUS:-}" # bonus test patch changes the stage files
     hash=$( { shasum "${files[@]}"; echo "$extra"; } | shasum | cut -d' ' -f1)
-    stamp=build/work/assets/$name.sha
+    stamp=$stamps/$name.sha
     if [[ $mode != rebuild && $mode != all-assets ]]; then
         [[ -f $stamp && $(cat "$stamp") == "$hash" ]] && continue
-        if [[ ! -f $stamp && -z ${extra#*=} && -z $(git status --porcelain -- "${files[@]}" "port/assets/$name" port/assets/common 2>/dev/null) ]]; then
+        if [[ ! $original && ! -f $stamp && -z ${extra#*=} && -z $(git status --porcelain -- "${files[@]}" custom "port/assets/$name" port/assets/common 2>/dev/null) ]]; then
             echo "$hash" >"$stamp"; continue # fresh clone: the committed files match its committed sources
         fi
     fi
     [[ ${PY:-} ]] || python_env
-    say "assets: port/assets/$name ($gen)"
+    say "assets: $out/$name ($gen)"
     "$PY" -I "$gen" >/dev/null
     echo "$hash" >"$stamp"
     built=$((built + 1))

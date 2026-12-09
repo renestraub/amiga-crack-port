@@ -7,9 +7,8 @@ import os, sys, re, io, json
 import numpy as np
 from PIL import Image
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from assetlib import Assets, gfx_bytes
-root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CT=json.load(open(f'{root}/converted/tables/coconut.json'))   # tools/convert/extract_tables.py
+from assetlib import Assets, gfx_bytes, src, ASSETS
+CT=json.load(open(src('tables/coconut.json')))   # tools/convert/extract_tables.py
 P=Assets('coconut')
 P.json('tables',{'hupf':CT['hupf'],'anim':CT['anim'],'move':CT['move'],'palette':CT['palette']})
 def planar(d,w,h,off=0):
@@ -42,9 +41,9 @@ P.bin('digits',gfx_bytes('CCNDigits'),'digits.bin')          # 256 lines x 16 px
 import struct, json
 from assetlib import cgfx
 w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
-tb=json.load(open(f'{root}/port/assets/coconut/data/tables.json'))
+tb=json.load(open(f'{ASSETS}/coconut/data/tables.json'))
 herb=np.vstack([bobimg(i*l1,112,57) for i in range(26)]); worm=np.vstack([bobimg(26*l1+i*l2,80,28) for i in range(7)])
 P._w('bin','coconut.bin',cgfx([w16(tb['hupf']),w16(tb['anim']),w16(tb['mov'] if 'mov' in tb else tb['move']),w16(tb['palette']),
     gfx_bytes('CCNDigits'),bg.tobytes(),herb.tobytes(),worm.tobytes(),np.vstack([nut,np.full((16,32),255,np.uint8)]).tobytes(),
-    open(f'{root}/port/assets/common/bin/font.bin','rb').read()]))
+    open(f'{ASSETS}/common/bin/font.bin','rb').read()]))   # written by make_game.py / make_menu.py
 print(P.write())

@@ -3,26 +3,104 @@
     data/*.json  img/*.png  sound/*.wav|mp3  bin/*.bin  stages/*.raw  manifest.json
 All apps use these files: the HTML build copies them to build/web/assets, the desktop and iOS apps embed them (port/host/embed.py).
 Input: converted/ only (made by tools/convert, `make converted`): gfx/ (the pictures as indexed PNGs, gfx_bytes()),
-tables/ (the sources' tables), stages/, bin/ (Bahn, Music, maske), sound/, data/."""
+tables/ (the sources' tables), stages/, bin/ (Bahn, Music, maske), sound/, data/. An edited copy in custom/ (same
+path, e.g. custom/gfx/MenuGfx.png) is taken instead of the converted file: src(). check_custom() checks the copies.
+
+The original version (CRACK_ORIGINAL=1, `make build ORIGINAL=1`): only converted/, the assets go to
+build/work/original/assets instead of port/assets (the committed ones). The apps' builds read the same place
+(the same rule in port/tools/web/build_web.py, port/host/embed.py, port/tools/amiga/make_gamedata.py)."""
 import os, json, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tools/assets/ -> project root
-ASSETS = f'{ROOT}/port/assets'
 CONVERTED = f'{ROOT}/converted'
+CUSTOM = f'{ROOT}/custom'
+ORIGINAL = os.environ.get('CRACK_ORIGINAL', '') not in ('', '0')
+
+
+ASSETS = f'{ROOT}/build/work/original/assets' if ORIGINAL else f'{ROOT}/port/assets'   # where the assets go
 _GFX = None
 
 
-def gfx_bytes(name):
-    """the picture converted/gfx/<name>.png as the game's bitplanes, the bytes of its original file (amiga/data/Gfx,
-    unpacked): the planes, for bob sheets the frames (5 colour planes + the mask plane from the transparent slot) at
-    their offsets, the palette ($0RGB words) where the file has it (gfx.json palette_offset). The generators work on
-    these bytes as before; an edited PNG (indexed, the same palette slots) gives the edited bytes."""
-    import numpy as np
-    from PIL import Image
+def src(rel):
+    """the input file converted/<rel>, or its edited copy custom/<rel> if there is one (not for the original version)"""
+    if not ORIGINAL and os.path.exists(f'{CUSTOM}/{rel}'):
+        return f'{CUSTOM}/{rel}'
+    return f'{CONVERTED}/{rel}'
+
+
+def _gfx():
     global _GFX
     if _GFX is None: _GFX = json.load(open(f'{CONVERTED}/gfx/gfx.json'))
-    info = _GFX[f'{name}.png']
-    img = Image.open(f'{CONVERTED}/gfx/{name}.png')
+    return _GFX
+
+
+def custom_files():
+    """the edited copies in custom/ (paths below custom/; README.md and dot files are not copies)"""
+    out = []
+    for d, dirs, files in os.walk(CUSTOM):
+        dirs[:] = [x for x in dirs if not x.startswith('.')]
+        for f in files:
+            rel = os.path.relpath(f'{d}/{f}', CUSTOM).replace(os.sep, '/')
+            if not f.startswith('.') and rel != 'README.md': out.append(rel)
+    return sorted(out)
+
+
+def check_custom_file(rel):
+    """problems of the edited copy custom/<rel> (empty list = ok). It must replace a converted file; a picture keeps
+    the size, the image mode and the colour numbers the game can show, and its palette except the slots in gfx.json
+    palette_editable (the other slots either come from the tables, not from the picture, or the game changes them
+    while it runs: an edited colour there would look different in the game)."""
+    conv, path = f'{CONVERTED}/{rel}', f'{CUSTOM}/{rel}'
+    if not os.path.exists(conv): return [f'custom/{rel}: there is no converted/{rel} to replace']
+    if rel.startswith('sprites/'): return [f'custom/{rel}: converted/sprites is for viewing only; the sprites come from tables/game.json']
+    name = rel[len('gfx/'):] if rel.startswith('gfx/') else None
+    info = _gfx().get(name) if name else None
+    if info and 'edit_instead' in info:
+        return [f'custom/{rel}: the ports do not read this picture; edit converted/{info["edit_instead"]} instead (as a copy in custom/)']
+    if rel.endswith(('.json', '.jsonc')):
+        try: load_jsonc(path)
+        except ValueError as e: return [f'custom/{rel}: not valid JSON: {e}']
+        return []
+    if not rel.endswith('.png'): return []
+    import numpy as np
+    from PIL import Image
+    a, b = Image.open(conv), Image.open(path)
+    if b.mode != a.mode: return [f'custom/{rel}: image mode {b.mode}, must be {a.mode} (indexed colours: save as an indexed / 8-bit PNG)']
+    if b.size != a.size: return [f'custom/{rel}: size {b.size[0]} x {b.size[1]}, must be {a.size[0]} x {a.size[1]}']
+    errs = []
+    px = np.array(b)
+    allowed = set(np.unique(np.array(a)).tolist()) if not info else set(range(1 << info['planes'])) | ({info['transparent']} if 'transparent' in info else set())
+    if rel.startswith('data/'): allowed = set(range(32))   # frame_index.png, hi_index.png: value = colour number
+    bad = sorted(set(np.unique(px).tolist()) - allowed)
+    if bad: errs.append(f'custom/{rel}: colour numbers the screen does not have: {bad[:10]}')
+    if a.mode == 'P' and info:
+        pa, pb = a.getpalette(), b.getpalette()
+        slots = 33 if 'transparent' in info else len(info.get('palette', [])) or 2
+        fixed = [i for i in range(slots) if i not in info.get('palette_editable', []) and pa[3 * i:3 * i + 3] != pb[3 * i:3 * i + 3]]
+        if fixed:
+            errs.append(f'custom/{rel}: palette slots {fixed} changed; only {info.get("palette_editable") or "none"} may change '
+                        '(see palette_editable in converted/gfx/gfx.json): use other slots for new colours or keep these')
+    return errs
+
+
+def check_custom():
+    """problems of all edited copies (empty list = ok)"""
+    return [e for rel in custom_files() for e in check_custom_file(rel)]
+
+
+def gfx_bytes(name):
+    """the picture converted/gfx/<name>.png (or its edited copy in custom/gfx) as the game's bitplanes, the bytes of its
+    original file (amiga/data/Gfx, unpacked): the planes, for bob sheets the frames (5 colour planes + the mask plane
+    from the transparent slot) at their offsets, the palette ($0RGB words) where the file has it (gfx.json
+    palette_offset). The generators work on these bytes as before; an edited PNG gives the edited bytes."""
+    import numpy as np
+    from PIL import Image
+    info = _gfx()[f'{name}.png']
+    path = src(f'gfx/{name}.png')
+    if path.startswith(CUSTOM):
+        errs = check_custom_file(f'gfx/{name}.png')
+        if errs: raise SystemExit('\n'.join(errs))
+    img = Image.open(path)
     assert img.mode == 'P', f'{name}.png: not an indexed PNG'
     idx = np.array(img)
     planes = lambda a, n: b''.join(np.packbits(((a >> p) & 1).astype(np.uint8), axis=1).tobytes() for p in range(n))
@@ -125,4 +203,38 @@ class Assets:
         self.manifest.append([key, 'bin', self._w(sub, fn, data, component)])
     def write(self):
         with open(f'{ASSETS}/{self.component}/manifest.json', 'w', encoding='utf-8') as f: f.write(dump_json(self.manifest))
-        return f'port/assets/{self.component}: {len(self.manifest)} files'
+        return f'{os.path.relpath(ASSETS, ROOT)}/{self.component}: {len(self.manifest)} files'
+
+
+def content_sums(folder):
+    """'sha256  ./path' per file below folder, sorted; a PNG by its content (size, mode, palette, transparency,
+    pixels), not its bytes: Pillow versions compress differently, and Assets keeps a PNG whose pixels did not change"""
+    import hashlib
+    from PIL import Image
+    lines = []
+    for d, dirs, files in os.walk(folder):
+        dirs[:] = [x for x in dirs if not x.startswith('.')]
+        for f in files:
+            if f.startswith('.'): continue
+            path = f'{d}/{f}'
+            if f.endswith('.png'):
+                im = Image.open(path)
+                data = repr((im.size, im.mode, im.getpalette(), im.info.get('transparency'))).encode() + im.tobytes()
+            else:
+                data = open(path, 'rb').read()
+            lines.append(f'{hashlib.sha256(data).hexdigest()}  ./{os.path.relpath(path, folder).replace(os.sep, "/")}')
+    return sorted(lines, key=lambda l: l.split('  ', 1)[1])
+
+
+if __name__ == '__main__':
+    # assetlib.py --check-custom   the edited copies in custom/ (port/scripts/web.sh)
+    # assetlib.py --sums FOLDER    content_sums (port/scripts/check_assets.sh)
+    import sys
+    if sys.argv[1:] == ['--check-custom']:
+        errs = check_custom()
+        for e in errs: print(f'error: {e}', file=sys.stderr)
+        sys.exit(1 if errs else 0)
+    if len(sys.argv) == 3 and sys.argv[1] == '--sums':
+        print('\n'.join(content_sums(sys.argv[2])))
+        sys.exit(0)
+    sys.exit('usage: assetlib.py --check-custom | --sums FOLDER')

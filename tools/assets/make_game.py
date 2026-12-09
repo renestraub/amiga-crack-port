@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Build port/assets/game/ (data, img, sound, stages) and common/bin/font.bin from converted/data/frame_data.json + frame_index.png (made by tools/convert/render_game.py, options: docs/PROJECT_STATE.md)."""
+"""Build port/assets/game/ (data, img, sound, stages) and common/bin/font.bin from converted/data/frame_data.json + frame_index.png (made by tools/convert/render_game.py, options: docs/PROJECT_STATE.md).
+Every input through src(): converted/<path>, or its edited copy custom/<path>."""
 import os, sys, json, re, io, struct
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from assetlib import Assets, load_jsonc, cgfx, gfx_bytes, CONVERTED
+from assetlib import Assets, load_jsonc, cgfx, gfx_bytes, src
 import numpy as np
 from PIL import Image
-root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-s=f'{root}/converted/data'
 P=Assets('game')
 # drop data from the Back sheet (MakeBlitz): 5 planes x 8000 bytes, 40 bytes per row
 B=gfx_bytes('Back')
@@ -24,7 +23,7 @@ for sz in range(6):
     pad['shadow'].append([px(0,16+r,48*sz+c) for r in range(8) for c in range(48)])
 P.json('paddle',pad)
 # life icon (DrawLive: colour at (160,0), mask plane 0 at (176,0), 16x8) and explosion frames (Explosion: 48x16, mask 72 rows below)
-GT=json.load(open(f'{root}/converted/tables/game.json'))   # the tables of game.s / Sprites.i (tools/convert/extract_tables.py)
+GT=json.load(open(src('tables/game.json')))   # the tables of game.s / Sprites.i (tools/convert/extract_tables.py)
 offs=GT['expltable'][:18]
 icon={'col':[sum(px(p,r,160+c)<<p for p in range(5)) for r in range(8) for c in range(16)],'mask':[px(0,r,176+c) for r in range(8) for c in range(16)]}
 expl=[]
@@ -37,12 +36,13 @@ def flash_frame(d0):
     o=22+2*d0; y,xb=o//40,o%40
     return [sum(px(p,y+r,xb*8+c)<<p for p in range(5)) for r in range(8) for c in range(16)]
 P.json('flash',{'a':[flash_frame(d) for d in range(2,9)],'b':[flash_frame(d) for d in range(150,157)]})
-P.bin('font',open(f'{root}/converted/data/font.bin','rb').read(),'font.bin',component='common')
+FONT=open(src('data/font.bin'),'rb').read()
+P.bin('font',FONT,'font.bin',component='common')
 
 # --- stage files A..O (32 levels x 190 bytes + 64), converted/stages = amiga/data/Stages (Stage_A, _N, _O recovered from the ADF; F/G are
 # the 1995 levels, the ADF has filler there, see PROJECT_STATE)
 for L in 'ABCDEFGHIJKLMNO':
-    sb=bytearray(open(f'{CONVERTED}/stages/Stage_{L}.raw','rb').read())
+    sb=bytearray(open(src(f'stages/Stage_{L}.raw'),'rb').read())
     tbonus=os.environ.get('CRACK_TEST_BONUS')   # bonus tests only, default = original ADF data
     if L=='A' and tbonus:   # CRACK_TEST_BONUS="col:type,..." puts bonus bricks into the lowest brick row (row 5) of Stage A level 1 ("all" = types 9..17 in columns 1..9)
         assert list(sb[14+5*11:14+6*11])==[3]*11 and all(v==0 for v in sb[14+6*11:14+176])
@@ -67,7 +67,7 @@ P.json('backpic_palettes',pals); P.png('backpics',bio.getvalue(),'BackPic1-8_ind
 brows=GT['fspr1_rows']
 bframes=[brows[1+15*k:1+15*k+13] for k in range(11)]; assert len(bframes[10])==13
 P.json('bonus',[[list(r) for r in fr] for fr in bframes])
-P.json('hiscore_default',load_jsonc(f'{root}/converted/data/hiscore_data.jsonc')['entries'])
+P.json('hiscore_default',load_jsonc(src('data/hiscore_data.jsonc'))['entries'])
 # --- enemies (DoLoch / DrawLoch / MoveF2Spr of game.s), one player only (Battle: Sp5 and the bombs are not exported)
 # hole: DrawLoch blits 48x7 px (5 planes) from the Back sheet x=272, y=42+8*LochCnt (LochCnt 0..10) to the top border at x=96, y=0
 # (destination Screen1+13: the blitter ignores bit 0 of the address -> byte 12); frame 0 = the closed border
@@ -76,7 +76,7 @@ hole=[[sum(px(p,42+8*k+r,272+c)<<p for p in range(5)) for r in range(7) for c in
 boff={}; o=0
 for n,size in enumerate(GT['bahn_sizes'],1):
     boff[f'Bahn{n}']=o; o+=size
-bahn=open(f'{CONVERTED}/bin/Bahn.bin','rb').read(); assert len(bahn)==o==5120
+bahn=open(src('bin/Bahn.bin'),'rb').read(); assert len(bahn)==o==5120
 paths=[boff[n] for n in GT['Bahnen_tabelle']]; lists=GT['Bahnen_tabelle2']; assert len(paths)==len(lists)==16
 # enemy types (sp1, sp2, sp3, sp6, sp8): ytest1, ytest2, yhoehe, colour 21, colour 22, hstart, vstart, Speed (-1 = no animation), then the frame list
 # frames: sprite words (A,B) per row, yhoehe rows copied to fspr2 (Sprites.i; Kugel is in game.s and is followed by dc.l 0 = an empty row)
@@ -100,7 +100,7 @@ for sp in tnames:
     # colours 21/22: the shipped disk's darker values, not the 1995 source's (René 2026-12-05: "Shipped disk"; the
     # rest of the header is identical, docs/game_analysis.md, Enemies). The source values are checked so that a
     # change there is noticed.
-    src,adf=SHIPPED_ENEMY_COLOURS[sp]; assert (h[3],h[4])==src,(sp,h[3:5]); h[3],h[4]=adf
+    orig,adf=SHIPPED_ENEMY_COLOURS[sp]; assert (h[3],h[4])==orig,(sp,h[3:5]); h[3],h[4]=adf
     types.append({'name':sp,'ytest1':h[0],'ytest2':h[1],'height':h[2],'c1':h[3],'c2':h[4],'x':h[5],'y':h[6],'speed':h[7],'frames':fr})
 P.json('enemy',{'hole':hole,'paths':paths,'kinds':kinds,'types':types})
 # the same for the C core (port/core), big-endian 16-bit words: ntypes, 16 path offsets, 16 x 8 type bytes (kinds),
@@ -115,9 +115,9 @@ eb+=fdat
 P.bin('enemy_bin',bytes(eb),'enemy.bin')
 P.bin('bahn',bahn,'Bahn.raw')
 for n in ['BallStein','BallHolz','BallStock','StockZerfall','Harve','Schuss','ScoreSound','SpritePlopp']:   # SoundFX samples used by the ported events (8 bit unsigned WAV, 19705 Hz = period 180)
-    P.bin('sound.'+n,open(f'{root}/converted/sound/{n}.wav','rb').read(),f'{n}.wav','sound')
-P.json('frame_data',None,'frame_data.json',raw=open(f'{s}/frame_data.json').read())
-P.png('frame_index',open(f'{s}/frame_index.png','rb').read(),'frame_index.png')
+    P.bin('sound.'+n,open(src(f'sound/{n}.wav'),'rb').read(),f'{n}.wav','sound')
+P.json('frame_data',None,'frame_data.json',raw=open(src('data/frame_data.json')).read())
+P.png('frame_index',open(src('data/frame_index.png'),'rb').read(),'frame_index.png')
 # --- the game screen's graphics for the C renderer (port/core/cg_render.c), one file: "CGFX", version, section count
 # (16-bit), then the 32-bit offsets of the sections; words big-endian, pixels as colour indices (one byte each):
 #  0 frame picture 320x200 | 1 background pictures 8 x 208x194 | 2 their palettes 8 x 32 words | 3 initial colours
@@ -126,8 +126,8 @@ P.png('frame_index',open(f'{s}/frame_index.png','rb').read(),'frame_index.png')
 #  | 8 drops: mask right 15, left 14 words, textures right, left 5 planes x 47 words | 9 paddles: colours, masks,
 #  shadows 6 sizes x 48x8 each | 10 life icon: colours, mask 16x8 | 11 explosion 18 x (colours, mask 48x16) | 12 falling
 #  bonus 11 frames x 13 rows x 2 words | 13 enemy hole 11 x 48x7 | 14 font (10 bytes per character from ' ')
-fd=json.load(open(f'{s}/frame_data.json'))
-fi=np.array(Image.open(f'{s}/frame_index.png').convert('L'),np.uint8); assert fi.shape==(200,320)
+fd=json.load(open(src('data/frame_data.json')))
+fi=np.array(Image.open(src('data/frame_index.png')).convert('L'),np.uint8); assert fi.shape==(200,320)
 w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
 TAGS={None:(0,0)}
 evb=struct.pack('>H',len(fd['events']))
@@ -140,7 +140,7 @@ secs=[fi.tobytes(), np.vstack(rows).astype(np.uint8).tobytes(), w16(v for p_ in 
       w16(drop['mR'])+w16(drop['mL'])+w16(v for p_ in drop['tR'] for v in p_)+w16(v for p_ in drop['tL'] for v in p_),
       bytes(v for k in ('col','mask','shadow') for sz in pad[k] for v in sz), bytes(icon['col']+icon['mask']),
       bytes(v for e in expl for v in e['col']+e['mask']), w16(v for fr in bframes for r in fr for v in r),
-      bytes(v for fr in hole for v in fr), open(f'{root}/converted/data/font.bin','rb').read()]
+      bytes(v for fr in hole for v in fr), FONT]
 assert len(secs[1])==8*194*208 and len(secs[6])==1280 and len(secs[13])==11*336
 P._w('bin','gfx.bin',cgfx(secs))   # not in the manifest: the HTML page draws itself
 print(P.write())

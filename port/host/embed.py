@@ -3,10 +3,14 @@
 files and ids as the web version (port/web/app/crack.c, wa_file), named in assets_embed.h: 0..14 the stages A..O,
 15 Bahn, 16 enemy.bin, 17 gfx.bin, 18 intro1, 19 intro2, 20 menu, 21 hiscore, 22 coconut (.bin), 23..30 the effect
 WAVs (CG_SND_* order), 31 the music file.  Usage: embed.py <out.c>  (rewrites it only when the content changes)"""
+import os
 import pathlib
 import sys
 
-ASSETS = pathlib.Path(__file__).resolve().parents[1] / "assets"
+# port/assets, for the original version (CRACK_ORIGINAL=1) build/work/original/assets (tools/assets/assetlib.py)
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+ASSETS = (ROOT / "build/work/original/assets" if os.environ.get("CRACK_ORIGINAL", "") not in ("", "0")
+          else ROOT / "port/assets")
 FILES = ([f"game/stages/Stage_{c}.raw" for c in "ABCDEFGHIJKLMNO"]
          + ["game/bin/Bahn.raw", "game/bin/enemy.bin", "game/bin/gfx.bin", "intro1/bin/intro1.bin",
             "intro2/bin/intro2.bin", "menu/bin/menu.bin", "hiscore/bin/hiscore.bin", "coconut/bin/coconut.bin"]

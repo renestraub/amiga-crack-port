@@ -37,6 +37,7 @@
    "$655",
    "$FFF"
   ],
+  "palette_editable": [],
   "width": 320,
   "height": 200,
   "offset": 0
@@ -79,6 +80,8 @@
    "$655",
    "$FFF"
   ],
+  "palette_editable": [],
+  "edit_instead": "data/frame_index.png (the game frame as the ports use it, render_game.py)",
   "width": 320,
   "height": 200,
   "offset": 0
@@ -121,6 +124,7 @@
    "$ECA",
    "$965"
   ],
+  "palette_editable": [],
   "width": 320,
   "height": 256,
   "offset": 0,
@@ -164,6 +168,8 @@
    "$A0C",
    "$A0B"
   ],
+  "palette_editable": [],
+  "edit_instead": "data/hi_index.png (the hall of fame picture, render_hiscore.py)",
   "width": 320,
   "height": 200,
   "offset": 3520,
@@ -207,6 +213,7 @@
    "$A0C",
    "$A0B"
   ],
+  "palette_editable": [],
   "frames": [
    {
     "offset": 0,
@@ -401,6 +408,7 @@
    "$BBF",
    "$FFF"
   ],
+  "palette_editable": [],
   "width": 512,
   "height": 230,
   "offset": 0
@@ -443,6 +451,7 @@
    "$BBF",
    "$FFF"
   ],
+  "palette_editable": [],
   "frames": [
    {
     "offset": 0,
@@ -589,6 +598,37 @@
    "$D00",
    "$FFF"
   ],
+  "palette_editable": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   30
+  ],
   "width": 320,
   "height": 230,
   "offset": 0,
@@ -632,6 +672,7 @@
    "$D00",
    "$FFF"
   ],
+  "palette_editable": [],
   "width": 144,
   "height": 36,
   "offset": 0
@@ -674,6 +715,7 @@
    "$7DF",
    "$0DF"
   ],
+  "palette_editable": [],
   "width": 320,
   "height": 256,
   "offset": 0
@@ -716,6 +758,7 @@
    "$7DF",
    "$0DF"
   ],
+  "palette_editable": [],
   "frames": [
    {
     "offset": 0,
@@ -934,6 +977,7 @@
    "$000",
    "$FFF"
   ],
+  "palette_editable": [],
   "width": 16,
   "height": 256,
   "offset": 0
@@ -975,6 +1019,28 @@
    "$954",
    "$655",
    "$827C"
+  ],
+  "palette_editable": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   6,
+   7,
+   16,
+   17,
+   18,
+   19,
+   20,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30
   ],
   "width": 208,
   "height": 194,
@@ -1019,6 +1085,28 @@
    "$634",
    "$000"
   ],
+  "palette_editable": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   6,
+   7,
+   16,
+   17,
+   18,
+   19,
+   20,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30
+  ],
   "width": 208,
   "height": 194,
   "offset": 0,
@@ -1061,6 +1149,28 @@
    "$842",
    "$630",
    "$A0A"
+  ],
+  "palette_editable": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   6,
+   7,
+   16,
+   17,
+   18,
+   19,
+   20,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30
   ],
   "width": 208,
   "height": 194,
@@ -1105,6 +1215,28 @@
    "$431",
    "$AFAF"
   ],
+  "palette_editable": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   6,
+   7,
+   16,
+   17,
+   18,
+   19,
+   20,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30
+  ],
   "width": 208,
   "height": 194,
   "offset": 0,
@@ -1147,6 +1279,28 @@
    "$555",
    "$444",
    "$5E00"
+  ],
+  "palette_editable": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   6,
+   7,
+   16,
+   17,
+   18,
+   19,
+   20,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30
   ],
   "width": 208,
   "height": 194,
@@ -1191,6 +1345,28 @@
    "$721",
    "$F6EC"
   ],
+  "palette_editable": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   6,
+   7,
+   16,
+   17,
+   18,
+   19,
+   20,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30
+  ],
   "width": 208,
   "height": 194,
   "offset": 0,
@@ -1233,6 +1409,28 @@
    "$254",
    "$143",
    "$3880"
+  ],
+  "palette_editable": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   6,
+   7,
+   16,
+   17,
+   18,
+   19,
+   20,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30
   ],
   "width": 208,
   "height": 194,
@@ -1277,6 +1475,28 @@
    "$121",
    "$FF3E"
   ],
+  "palette_editable": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   6,
+   7,
+   16,
+   17,
+   18,
+   19,
+   20,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30
+  ],
   "width": 208,
   "height": 194,
   "offset": 0,
@@ -1288,6 +1508,8 @@
   "planes": 1,
   "width": 176,
   "height": 160,
-  "offset": 0
+  "offset": 0,
+  "palette_editable": [],
+  "edit_instead": "data/hiscore_data.jsonc \"mask\" (render_hiscore.py)"
  }
 }

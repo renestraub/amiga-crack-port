@@ -9,6 +9,7 @@ that the desktop (macOS, Linux), iOS, web and new Amiga versions run (the Rust p
 |---|---|---|
 | `amiga/` | **original** Amiga sources (`source/`), data (`data/`) and disk image (`disk/`) | no, reference only |
 | `converted/` | **made from** `amiga/`: the game's pictures (`gfx/`) and hardware sprites (`sprites/`) as indexed PNGs, the sources' tables as JSON (`tables/`), stages (`stages/`), enemy paths, music file and intro 2 mask (`bin/`), sound effects (`sound/`), screen tables (`data/`) | no, made by `tools/convert/` |
+| `custom/` | **edited copies** of `converted/` files, same paths (empty so far); the generators take them instead; `make ... ORIGINAL=1` ignores them (`custom/README.md`) | yes |
 | `tools/` | **new**: the data pipeline from the original to the apps' assets: `convert/` (`amiga/` -> `converted/`), `assets/` (-> `port/assets/`), `requirements.txt` (their Python packages) | yes |
 | `port/` | **new**: everything to build the apps | **yes**, except the generated `port/assets/` |
 | `build/` | everything that is built, can be deleted at any time (`make clean`) | no, not in git |
@@ -60,7 +61,19 @@ The original is the data in `amiga/data` (the 1995 folder) and the sources in `a
 from the disk image and added to `amiga/data` (see "Recovered files"). `make converted` (`port/scripts/converted.sh`)
 makes `converted/` from it, by hand, and checks that the pictures, copies and sounds give back the original data; the
 asset generators read `converted/` only (since 2026-12-08, René: "I later want the generators to work from converted
-only"), so `converted/` is the editable source of the apps' data (edited versions: `custom/`, docs/TODO.md).
+only"), so `converted/` is the editable source of the apps' data.
+
+Edits never go into `converted/` (René 2026-12-07, "option A"). An edited copy goes to `custom/` with the same path, and
+the generators take it instead (`src()` in `tools/assets/assetlib.py`, rules in `custom/README.md`, checked before
+every asset build). `port/assets` and the released apps are this version: `converted/` plus `custom/`. The original
+version (`make build ORIGINAL=1`) uses `converted/` only and writes its assets to `build/work/original/assets`;
+`make check-assets` checks them against `tools/assets/original.sha256`.
+
+```
+converted/ ─┬─────────────► tools/assets ─► port/assets (committed) ──────────► the apps (default)
+custom/ ────┘ (preferred)
+converted/ only (ORIGINAL=1) ► tools/assets ─► build/work/original/assets ─► the apps (original version)
+```
 
 `port/assets` is the only asset set the programs use. Each component has two forms, made by the same generator: the
 HTML form (`data/*.json`, `img/*.png`, `sound/*.wav|mp3`, listed in `manifest.json`) for the HTML pages, and the C
@@ -246,7 +259,8 @@ The HTML version was made first from the assembly source and is the reference; t
 | game behaviour | `port/web/game/game_demo.html` **and** `port/core/cg_game.c` (all apps) | `make web-build`, compare (`port/tools/compare/README.md`), Amiga: `port/scripts/amiga.sh` |
 | touch control, iOS layout | `port/ios/Crack/*.swift` | `make ios-device` |
 | desktop window, keys | `port/desktop/main.c` | `make desktop` |
-| an image, sound or table | its generator (`tools/assets/`) or converter (`tools/convert/`) | `make web-build`, then rebuild the apps |
+| an image, sound or table (an improved version) | a copy in `custom/` (same path as in `converted/`, `custom/README.md`) | `make web-build`, then rebuild the apps; `ORIGINAL=1` builds without it |
+| how an image, sound or table is made | its generator (`tools/assets/`) or converter (`tools/convert/`) | `make web-build`, then rebuild the apps |
 | level data | the stage files are originals; patch them in `tools/assets/make_game.py` | `make web-build`, then rebuild the apps |
 
 ## Not in git
