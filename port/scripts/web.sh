@@ -46,24 +46,23 @@ python_env() {
 }
 if [[ $mode == setup ]]; then python_env; $PY -I -c 'import numpy, PIL; print("numpy", numpy.__version__, "pillow", PIL.__version__)'; exit; fi
 
-# --- assets: component | generator | sources (globs; the generator, assetlib.py and the loader of amiga/data with its
-# unpackers are added below)
-G=amiga/data/Gfx
+# --- assets: component | generator | sources (globs; the generator and assetlib.py are added below). The generators
+# read converted/ only (made by `make converted`, port/scripts/converted.sh)
+G=converted/gfx
 components=(
-  "game|tools/assets/make_game.py|converted/tables/game.json amiga/data/Stages/Stage_? $G/BackPic? $G/Back amiga/data/Datas/Bahn converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/*.wav converted/data/hiscore_data.jsonc"
-  "menu|tools/assets/make_menu.py|$G/MenuGfx converted/data/font.bin converted/data/menu_copper.json"
-  "hiscore|tools/assets/make_hiscore.py|converted/tables/hiscore.json $G/HiBobs converted/data/hi_index.png converted/data/hiscore_data.jsonc"
-  "intro1|tools/assets/make_intro1.py|converted/tables/intro1.json $G/Intro1_Bobs $G/Intro1_Gfx"
-  "intro2|tools/assets/make_intro2.py|converted/tables/intro2.json $G/HiBobs $G/Intro2_Gfx $G/Intro2_Gfx2 converted/bin/maske.bin amiga/data/Sound/Music tools/convert/render_music.py"
-  "coconut|tools/assets/make_coconut.py|converted/tables/coconut.json $G/CCNBobs $G/CCNDigits $G/CCNGfx"
+  "game|tools/assets/make_game.py|converted/tables/game.json converted/stages/Stage_?.raw $G/BackPic?.png $G/Back.png $G/gfx.json converted/bin/Bahn.bin converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/*.wav converted/data/hiscore_data.jsonc"
+  "menu|tools/assets/make_menu.py|$G/MenuGfx.png $G/gfx.json converted/data/font.bin converted/data/menu_copper.json"
+  "hiscore|tools/assets/make_hiscore.py|converted/tables/hiscore.json $G/HiBobs.png $G/gfx.json converted/data/hi_index.png converted/data/hiscore_data.jsonc"
+  "intro1|tools/assets/make_intro1.py|converted/tables/intro1.json $G/Intro1_Bobs.png $G/Intro1_Gfx.png $G/gfx.json"
+  "intro2|tools/assets/make_intro2.py|converted/tables/intro2.json $G/HiBobs.png $G/Intro2_Gfx.png $G/Intro2_Gfx2.png $G/gfx.json converted/bin/maske.bin converted/bin/Music.bin tools/convert/render_music.py"
+  "coconut|tools/assets/make_coconut.py|converted/tables/coconut.json $G/CCNBobs.png $G/CCNDigits.png $G/CCNGfx.png $G/gfx.json"
 )
-LOADER="tools/convert/amiga_data.py tools/convert/adf_extract.py tools/convert/bytekiller.py"
 mkdir -p build/work/assets
 built=0
 for p in "${components[@]}"; do
     IFS='|' read -r name gen srcs <<<"$p"
     # shellcheck disable=SC2086 # the globs are meant to expand
-    files=($gen tools/assets/assetlib.py $LOADER $srcs)
+    files=($gen tools/assets/assetlib.py $srcs)
     missing=""
     for f in "${files[@]}"; do
         [[ -e $f ]] && continue

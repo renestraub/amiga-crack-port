@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build port/assets/intro1/ from amiga/data/Gfx/Intro1_Gfx, Intro1_Bobs + the tables of intro1.S (converted/tables)."""
+"""Build port/assets/intro1/ from converted/gfx/Intro1_Gfx.png, Intro1_Bobs.png + the tables of intro1.S (converted/tables)."""
 import sys,os,re,io,json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from assetlib import Assets, amiga_load
+from assetlib import Assets, gfx_bytes
 from PIL import Image
 def png(img):
     b=io.BytesIO();img.save(b,'PNG',optimize=True);return b.getvalue()
@@ -13,14 +13,14 @@ star=[tuple(s) for s in T1['stars']]
 print('o1 rows',len(o1),'c5 rows',len(c5),'stars',len(star),'stern',[len(s) for s in stern])
 # --- images (index-coded)
 def c(v):return ((v>>8&15)*17,(v>>4&15)*17,(v&15)*17)
-d=amiga_load('Gfx/Intro1_Gfx')
+d=gfx_bytes('Intro1_Gfx')
 page=Image.new('RGB',(512,230));px=page.load()
 for y in range(230):
     for x in range(512):
         v=0
         for p in range(5): v|=((d[p*64*230+y*64+x//8]>>(7-x%8))&1)<<p
         px[x,y]=(v,v,v)
-b=amiga_load('Gfx/Intro1_Bobs')
+b=gfx_bytes('Intro1_Bobs')
 def bob(buf,w,h):
     wb=w//8;pl=wb*h;im=Image.new('RGBA',(w,h));q=im.load()
     for y in range(h):

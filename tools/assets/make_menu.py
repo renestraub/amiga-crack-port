@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Build port/assets/menu/ and common/bin/font.bin from amiga/data/Gfx/MenuGfx, menu_copper.json and the Font data."""
+"""Build port/assets/menu/ and common/bin/font.bin from converted/gfx/MenuGfx.png, menu_copper.json and the Font data."""
 import os, sys, json, io, numpy as np
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from assetlib import Assets, cgfx, amiga_load
+from assetlib import Assets, cgfx, gfx_bytes
 import struct
 from PIL import Image
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 m=f'{root}/converted/data'
-dec=amiga_load('Gfx/MenuGfx')
+dec=gfx_bytes('MenuGfx')
 H,PL=256,40*256
 planes=[np.unpackbits(np.frombuffer(dec[i*PL:(i+1)*PL],np.uint8)).reshape(H,320) for i in range(5)]
 idx=sum(planes[i].astype(np.uint8)<<i for i in range(5))

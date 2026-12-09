@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Build port/assets/intro2/ from decoded Intro2 assets + the tables of intro2.S (converted/tables/intro2.json).
-Needs: amiga/data/Gfx/{Intro2_Gfx,Intro2_Gfx2,HiBobs}, converted/bin/maske.bin, and, only when the music changes, amiga/data/Sound/Music with machine68k and ffmpeg."""
+Needs: converted/gfx/{Intro2_Gfx,Intro2_Gfx2,HiBobs}.png, converted/bin/maske.bin, converted/bin/Music.bin (and, only
+when the music changes, machine68k and ffmpeg)."""
 import re,io,json,os,subprocess,sys,hashlib,shutil,importlib.util
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__))))
-from assetlib import Assets, ASSETS, amiga_load
+from assetlib import Assets, ASSETS, gfx_bytes
 from PIL import Image
 def png(img):
     b=io.BytesIO(); img.save(b,'PNG',optimize=True); return b.getvalue()
@@ -16,7 +17,7 @@ text,font=T2['text'],T2['font']
 print({k:len(v) for k,v in seq.items()},{k:len(v) for k,v in mov.items()})
 print('text',len(text),'font chars',len(font)//10)
 # ---- images
-g=amiga_load('Gfx/Intro2_Gfx')
+g=gfx_bytes('Intro2_Gfx')
 pal=[((v>>8&15)*17,(v>>4&15)*17,(v&15)*17) for v in [int.from_bytes(g[46000+2*i:46002+2*i],'big') for i in range(32)]]
 bg=Image.new('RGB',(320,230)); q=bg.load()
 for y in range(230):
@@ -24,14 +25,14 @@ for y in range(230):
         v=0
         for p in range(5): v|=((g[p*9200+y*40+x//8]>>(7-x%8))&1)<<p
         q[x,y]=(v,0,0)
-s=amiga_load('Gfx/Intro2_Gfx2')
+s=gfx_bytes('Intro2_Gfx2')
 st=Image.new('RGB',(144,36)); q=st.load()
 for y in range(36):
     for x in range(144):
         v=0
         for p in range(5): v|=((s[p*648+y*18+x//8]>>(7-x%8))&1)<<p
         q[x,y]=(v,0,0)
-hb=amiga_load('Gfx/HiBobs')
+hb=gfx_bytes('HiBobs')
 sheet=Image.new('RGBA',(64*25,72)); q=sheet.load()
 for f in range(25):
     d=hb[f*3456:(f+1)*3456]
@@ -44,7 +45,7 @@ for f in range(25):
 mk=open('converted/bin/maske.bin','rb').read()   # the scroller mask (amiga/source/maske, 360 bytes)
 # ---- music: the two MP3s are rendered (original player in a 68000 emulator) and encoded only when their sources
 # changed, because every encoding gives a different file. music.sha256 = hash of the sources they were made from.
-MUSIC,RENDER='amiga/data/Sound/Music','tools/convert/render_music.py'
+MUSIC,RENDER='converted/bin/Music.bin','tools/convert/render_music.py'
 SONGS={'music_songA':('A','96k'),'music_songB':('B','64k')}
 OUT=f'{ASSETS}/intro2/sound'; STAMP=f'{ASSETS}/intro2/music.sha256'
 h=hashlib.sha256(open(MUSIC,'rb').read()+open(RENDER,'rb').read().replace(b'\r\n',b'\n')+repr(SONGS).encode()).hexdigest()

@@ -212,6 +212,7 @@ start, right click -> Open).
 make test        # the C core's host tests: screens + flow (port/core/test/flow_test.c), the iOS app's C interface
                  # (port/core/test/ios_bridge_test.c, run on the Mac)
 make check-assets   # all assets regenerated = the committed port/assets
+make converted      # converted/ again from amiga/ (by hand, when the original or a converter changes; checks itself)
 port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack   # PNG dumps (port/core/test/headless.c)
 ```
 - Comparing the C core and HTML pixel by pixel: see `port/tools/compare/README.md`.

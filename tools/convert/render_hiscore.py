@@ -4,7 +4,9 @@ Reads amiga/data/{Gfx/HiPic,Datas/Hiscore}, parses copperl5 and writes converted
 usage: render_hiscore.py [scroll_rows]  (preview only)"""
 import re, os, sys, json, struct, numpy as np
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'assets'))
-from assetlib import strip_jsonc, amiga_load
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from assetlib import strip_jsonc
+from amiga_data import load as amiga_load
 from PIL import Image
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 out=f'{root}/build/previews/hiscore'; os.makedirs(out,exist_ok=True)

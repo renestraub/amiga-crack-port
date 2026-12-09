@@ -123,7 +123,8 @@
   ],
   "width": 320,
   "height": 256,
-  "offset": 0
+  "offset": 0,
+  "palette_offset": 51200
  },
  "HiPic.png": {
   "source": "amiga/data/Gfx/HiPic",
@@ -165,7 +166,8 @@
   ],
   "width": 320,
   "height": 200,
-  "offset": 3520
+  "offset": 3520,
+  "palette_offset": 43520
  },
  "HiBobs.png": {
   "source": "amiga/data/Gfx/HiBobs",
@@ -589,7 +591,8 @@
   ],
   "width": 320,
   "height": 230,
-  "offset": 0
+  "offset": 0,
+  "palette_offset": 46000
  },
  "Intro2_Gfx2.png": {
   "source": "amiga/data/Gfx/Intro2_Gfx2",
@@ -975,7 +978,8 @@
   ],
   "width": 208,
   "height": 194,
-  "offset": 0
+  "offset": 0,
+  "palette_offset": 25220
  },
  "BackPic2.png": {
   "source": "amiga/data/Gfx/BackPic2",
@@ -1017,7 +1021,8 @@
   ],
   "width": 208,
   "height": 194,
-  "offset": 0
+  "offset": 0,
+  "palette_offset": 25220
  },
  "BackPic3.png": {
   "source": "amiga/data/Gfx/BackPic3",
@@ -1059,7 +1064,8 @@
   ],
   "width": 208,
   "height": 194,
-  "offset": 0
+  "offset": 0,
+  "palette_offset": 25220
  },
  "BackPic4.png": {
   "source": "amiga/data/Gfx/BackPic4",
@@ -1101,7 +1107,8 @@
   ],
   "width": 208,
   "height": 194,
-  "offset": 0
+  "offset": 0,
+  "palette_offset": 25220
  },
  "BackPic5.png": {
   "source": "amiga/data/Gfx/BackPic5",
@@ -1143,7 +1150,8 @@
   ],
   "width": 208,
   "height": 194,
-  "offset": 0
+  "offset": 0,
+  "palette_offset": 25220
  },
  "BackPic6.png": {
   "source": "amiga/data/Gfx/BackPic6",
@@ -1185,7 +1193,8 @@
   ],
   "width": 208,
   "height": 194,
-  "offset": 0
+  "offset": 0,
+  "palette_offset": 25220
  },
  "BackPic7.png": {
   "source": "amiga/data/Gfx/BackPic7",
@@ -1227,7 +1236,8 @@
   ],
   "width": 208,
   "height": 194,
-  "offset": 0
+  "offset": 0,
+  "palette_offset": 25220
  },
  "BackPic8.png": {
   "source": "amiga/data/Gfx/BackPic8",
@@ -1269,7 +1279,8 @@
   ],
   "width": 208,
   "height": 194,
-  "offset": 0
+  "offset": 0,
+  "palette_offset": 25220
  },
  "HiPic_mask.png": {
   "source": "amiga/data/Gfx/HiPic",

@@ -11,6 +11,8 @@
 ##                 (the iOS part on macOS only; ios-device builds the signed app)
 ##   test          the C core's host tests (screens, flow, the iOS app's C interface)
 ##   check-assets  regenerate all assets and fail if they differ from the committed port/assets
+##   converted     make converted/ from the original (amiga/data, amiga/source): the generators' input;
+##                 by hand when the original or a converter changes, then make web-build / make build
 ##   clean         remove all build output (build/, the Xcode project); keeps the tools in .buildtools/,
 ##                 port/ios/Local.xcconfig and the committed assets in port/assets/
 ##
@@ -40,7 +42,7 @@
 ##   ios-device    build signed, install and launch on a connected device (needs port/ios/Local.xcconfig)
 ##                   DEVICE="iPad (4)"                         device (default: first paired one)
 ##                   START=...                                 as for ios-run
-.PHONY: help setup check-tools build test check-assets amiga clean desktop web web-build web-rebuild assets ios-project ios-sim ios-run ios-device
+.PHONY: help setup check-tools build test check-assets converted amiga clean desktop web web-build web-rebuild assets ios-project ios-sim ios-run ios-device
 
 help:
 	@sed -n 's/^## \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
@@ -65,6 +67,9 @@ test:
 
 check-assets:
 	port/scripts/check_assets.sh
+
+converted:
+	port/scripts/converted.sh
 
 amiga:
 	port/scripts/amiga.sh

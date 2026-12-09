@@ -2,14 +2,50 @@
 (intro1, intro2, menu, game, hiscore, coconut) to port/assets/<component>/
     data/*.json  img/*.png  sound/*.wav|mp3  bin/*.bin  stages/*.raw  manifest.json
 All apps use these files: the HTML build copies them to build/web/assets, the desktop and iOS apps embed them (port/host/embed.py).
-Input: converted/ (tables/*.json = the sources' tables, data/, sound/, bin/maske.bin) and, until step 5 of the plan in
-docs/TODO.md, the original data files amiga/data/... through amiga_load() (unpacked, tools/convert/amiga_data.py)."""
-import os, sys, json, re
+Input: converted/ only (made by tools/convert, `make converted`): gfx/ (the pictures as indexed PNGs, gfx_bytes()),
+tables/ (the sources' tables), stages/, bin/ (Bahn, Music, maske), sound/, data/."""
+import os, json, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tools/assets/ -> project root
 ASSETS = f'{ROOT}/port/assets'
-sys.path.insert(0, f'{ROOT}/tools/convert')
-from amiga_data import load as amiga_load   # amiga_load('Gfx/BackPic1'): amiga/data/Gfx/BackPic1, unpacked
+CONVERTED = f'{ROOT}/converted'
+_GFX = None
+
+
+def gfx_bytes(name):
+    """the picture converted/gfx/<name>.png as the game's bitplanes, the bytes of its original file (amiga/data/Gfx,
+    unpacked): the planes, for bob sheets the frames (5 colour planes + the mask plane from the transparent slot) at
+    their offsets, the palette ($0RGB words) where the file has it (gfx.json palette_offset). The generators work on
+    these bytes as before; an edited PNG (indexed, the same palette slots) gives the edited bytes."""
+    import numpy as np
+    from PIL import Image
+    global _GFX
+    if _GFX is None: _GFX = json.load(open(f'{CONVERTED}/gfx/gfx.json'))
+    info = _GFX[f'{name}.png']
+    img = Image.open(f'{CONVERTED}/gfx/{name}.png')
+    assert img.mode == 'P', f'{name}.png: not an indexed PNG'
+    idx = np.array(img)
+    planes = lambda a, n: b''.join(np.packbits(((a >> p) & 1).astype(np.uint8), axis=1).tobytes() for p in range(n))
+    if 'frames' in info:
+        tr = info['transparent']; out = bytearray()
+        for f in info['frames']:
+            assert f['offset'] == len(out), f'{name}: frames not back to back'
+            part = idx[:f['height'], f['x']:f['x'] + f['width']]
+            mask = (part != tr).astype(np.uint8)
+            out += planes(np.where(mask == 1, part, 0), 5) + planes(mask, 1)
+        return bytes(out)
+    out = bytearray(info['offset']) + planes(idx, info['planes'])   # HiPic: its list window mask before the planes is not needed here
+    if 'palette_offset' in info:
+        # the PLTE colours as $0RGB words; where the colour is the one in gfx.json, its full word (some files have bits
+        # above the 12 colour bits, which the Amiga ignores: e.g. BackPic1 colour 31 = $827C)
+        pal = img.getpalette()[:96]
+        words = []
+        for i in range(32):
+            w = (pal[3 * i] // 17) << 8 | (pal[3 * i + 1] // 17) << 4 | pal[3 * i + 2] // 17
+            orig = int(info['palette'][i][1:], 16)
+            words.append(orig if orig & 0xfff == w else w)
+        out += bytes(info['palette_offset'] - len(out)) + b''.join(w.to_bytes(2, 'big') for w in words)
+    return bytes(out)
 
 def cgfx(sections):
     """the container of the C core's screen data (port/core: cg_render.c, cg_menu_render.c, ...): "CGFX", version 1 and

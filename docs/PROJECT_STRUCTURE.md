@@ -19,8 +19,7 @@ that the desktop (macOS, Linux), iOS, web and new Amiga versions run (the Rust p
 ```
 tools/
   convert/         amiga/ -> converted/ (pictures, sprites, tables, data copies, sounds; ADF extraction; run by hand)
-  assets/          converted/ (+ amiga/data for the pictures, stages, Bahn, music until step 5 of the plan in
-                   docs/TODO.md) -> port/assets/ (make_*.py, one per component; make assets)
+  assets/          converted/ -> port/assets/ (make_*.py, one per component; make assets); they read nothing else
   requirements.txt the pinned Python packages of the generators
 port/
   assets/          graphics, sound and tables of all apps, by component; generated, but in git
@@ -44,20 +43,24 @@ build/
 ## How the parts connect
 
 ```
-ORIGINAL (amiga/)      tools/convert/       CONVERTED (converted/)   tools/assets/    APP ASSETS     NEW CODE THAT USES IT (port/)
+ORIGINAL (amiga/)     tools/convert/ (make converted, by hand)   CONVERTED (converted/)   tools/assets/ (automatic)   APP ASSETS -> port/
 
-data/ (Gfx, Stages, Datas, Sound; unpacked by amiga_data.py) ─┐
-source/*.s ── render_*.py: tables, fonts, copper ─► data/ ─────┤
-source/*.s, source/maske ── tables, read directly ─────────────┼─ make_*.py ─► port/assets ─┬─► web/ HTML pages (copied to build/web)
-data/Sound/SoundFX ──► sound/ (cut by hand) ───────────────────┘                            ├─► web/app (WebAssembly; loads the C form from build/web/assets)
-                                                                                            ├─► desktop/, ios/ (embedded, host/embed.py)
-disk/Crack.adf ─ extract_disk.py ─► build/work/disk (+ images/: previews)                   └─► amiga/ (Amiga-format blocks, tools/amiga/)
-               only to compare and to recover files missing in data/
+data/Gfx ──────────── make_gfx.py ──────────────► gfx/*.png (indexed) ─────┐
+source/game.s, Sprites.i ── slice_sprites.py ───► sprites/*.png (viewing)  │
+source/*.s, maske ─── extract_tables.py ────────► tables/*.json, bin/ ─────┤
+source/game.s + data ─ render_*.py ─────────────► data/ (screen tables) ───┼─ make_*.py ─► port/assets ─┬─► web/ HTML pages (copied to build/web)
+data/Stages, Datas/Bahn, Sound/Music ─ copy_data.py ─► stages/, bin/ ──────┤                            ├─► web/app (WebAssembly; loads the C form from build/web/assets)
+data/Sound/SoundFX ── cut_sounds.py ────────────► sound/*.wav ─────────────┘                            ├─► desktop/, ios/ (embedded, host/embed.py)
+                                                                                                        └─► amiga/ (Amiga-format blocks, tools/amiga/)
+disk/Crack.adf ─ extract_disk.py ─► build/work/disk: only to compare and to recover files missing in data/
 ```
 
-The input is the original data in `amiga/data` (the 1995 folder) and the sources in `amiga/source` (René 2026-12-06:
+The original is the data in `amiga/data` (the 1995 folder) and the sources in `amiga/source` (René 2026-12-06:
 "from the data and where needed from the source"); what the folder lacks or has in another version was reconstructed
-from the disk image and added to `amiga/data` (see "Recovered files").
+from the disk image and added to `amiga/data` (see "Recovered files"). `make converted` (`port/scripts/converted.sh`)
+makes `converted/` from it, by hand, and checks that the pictures, copies and sounds give back the original data; the
+asset generators read `converted/` only (since 2026-12-08, René: "I later want the generators to work from converted
+only"), so `converted/` is the editable source of the apps' data (edited versions: `custom/`, docs/TODO.md).
 
 `port/assets` is the only asset set the programs use. Each component has two forms, made by the same generator: the
 HTML form (`data/*.json`, `img/*.png`, `sound/*.wav|mp3`, listed in `manifest.json`) for the HTML pages, and the C
@@ -147,10 +150,10 @@ in the high scores and was removed.
 ### Images and tables
 | Output | Made from | Tool | Used by the port |
 |---|---|---|---|
-| `converted/gfx/*.png`, `gfx.json` | `amiga/data/Gfx` (unpacked), palettes from the files, `amiga/source` (`intro1.S` `ColorMap`, `game.s` `ColorMap2`) and `converted/data/frame_data.json` | `make_gfx.py` (`--check`: the PNGs give back the original bitplanes byte for byte) | not yet (2026-12-08; the plan in `docs/TODO.md`: the generators shall read these). Indexed PNGs (colour type 3): pixel = colour number, `PLTE` = the original palette; bob files as sheets (frames side by side, the mask = slot 32 transparent); `HiPic_mask.png` = the hall of fame's list window. The copper colour changes during a frame are not in the pictures. Editable in GrafX2 / Aseprite (indexed): keep the palette slots |
-| `converted/sprites/*.png`, `sprites.json` | `amiga/source/game.s`, `amiga/source/Sprites.i` | `slice_sprites.py` (`--check`: the PNGs give back the sprite words) | not yet (2026-12-08; the generators take the sprite words from `converted/tables/game.json`). Indexed PNGs, one sheet per sprite set (balls, shot, bomb, bonus, enemy types), pixel = sprite colour 0-3 (0 transparent), `PLTE` = the colours the game gives the sprite (enemies: the shipped colours) |
+| `converted/gfx/*.png`, `gfx.json` | `amiga/data/Gfx` (unpacked), palettes from the files, `amiga/source` (`intro1.S` `ColorMap`, `game.s` `ColorMap2`) and `converted/data/frame_data.json` | `make_gfx.py` (`--check`: the PNGs give back the original bitplanes byte for byte) | **yes** (since 2026-12-08): the generators get the original bitplane bytes back from them (`assetlib.py` `gfx_bytes`; `gfx.json` `palette_offset` = where a file holds its palette). Indexed PNGs (colour type 3): pixel = colour number, `PLTE` = the original palette; bob files as sheets (frames side by side, the mask = slot 32 transparent); `HiPic_mask.png` = the hall of fame's list window. The copper colour changes during a frame are not in the pictures. Editable in GrafX2 / Aseprite (indexed): keep the palette slots |
+| `converted/sprites/*.png`, `sprites.json` | `amiga/source/game.s`, `amiga/source/Sprites.i` | `slice_sprites.py` (`--check`: the PNGs give back the sprite words) | no, for viewing (the generators take the sprite words from `converted/tables/game.json`). Indexed PNGs, one sheet per sprite set (balls, shot, bomb, bonus, enemy types), pixel = sprite colour 0-3 (0 transparent), `PLTE` = the colours the game gives the sprite (enemies: the shipped colours) |
 | `converted/tables/*.json`, `converted/bin/maske.bin` | `amiga/source` (`game.s`, `Sprites.i`, `intro1.S`, `intro2.S`, `maske`) | `extract_tables.py` | **yes** (since 2026-12-08: the generators read no source any more). One JSON per screen (`game`, `hiscore`, `coconut`, `intro1`, `intro2`) with the tables as in the sources: explosion offsets, falling bonus and enemy sprite words, enemy paths / lists / headers, Herby's animations, colour fades, stars, scroller text and font |
-| `converted/stages/Stage_A-O.raw`, `converted/bin/Bahn.bin`, `Music.bin` | `amiga/data` (`Stages`, `Datas/Bahn`, `Sound/Music`), unchanged | `copy_data.py` (`--check`) | not yet (step 5 of the plan) |
+| `converted/stages/Stage_A-O.raw`, `converted/bin/Bahn.bin`, `Music.bin` | `amiga/data` (`Stages`, `Datas/Bahn`, `Sound/Music`), unchanged | `copy_data.py` (`--check`) | **yes** (since 2026-12-08) |
 | `converted/data/frame_index.png`, `frame_data.json` | `amiga/data` (`Gfx/Rahmen.shipped`, `Back`, `BackPic1`, `Stages/Stage_A`), `amiga/source/game.s` | `render_game.py` | **yes** |
 | `converted/data/font.bin`, `menu_copper.json` | `amiga/data/Gfx/MenuGfx`, `amiga/source/game.s` | `render_menu.py` | **yes** |
 | `converted/data/hi_index.png`, `hiscore_data.jsonc` | `amiga/data` (`Gfx/HiPic`, `Datas/Hiscore`), `amiga/source/game.s` | `render_hiscore.py` | **yes** |

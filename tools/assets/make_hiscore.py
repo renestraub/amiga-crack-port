@@ -3,12 +3,12 @@
 Content: HiPic index PNG + palette/copper data, HiBobs frames 0..22 (Herby), AnimSeq/AnimCoord tables of game.s (converted/tables/hiscore.json)."""
 import os, sys, re, json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from assetlib import Assets, amiga_load
+from assetlib import Assets, gfx_bytes
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 s=f'{root}/converted/data'
 # Herby's animation (AnimSeq1-3, AnimCoord1/3 of game.s; tools/convert/extract_tables.py)
 SEQ=json.load(open(f'{root}/converted/tables/hiscore.json'))
-bobs=amiga_load('Gfx/HiBobs')[:23*3456]
+bobs=gfx_bytes('HiBobs')[:23*3456]
 P=Assets('hiscore')
 P.json('hiscore_data',None,'hiscore_data.json',raw=open(f'{s}/hiscore_data.jsonc').read())
 P.json('anim_tables',SEQ,'anim_tables.json')

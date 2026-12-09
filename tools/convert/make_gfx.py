@@ -24,6 +24,8 @@ from amiga_data import load
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = f'{ROOT}/converted/gfx'
 TRANSPARENT = 32   # palette slot of the bobs' masked-out pixels
+# pictures whose file holds the palette after the planes ($0RGB words): byte offset (= the PNG's PLTE)
+PALETTE_AT = {**{f'BackPic{n}': 25220 for n in range(1, 9)}, 'MenuGfx': 51200, 'Intro2_Gfx': 46000, 'HiPic': 43520}
 
 
 # ---- palettes ($0RGB words)
@@ -127,6 +129,8 @@ def write():
             idx, _ = planar(d, off, w, h, planes)
             img = Image.fromarray(idx, 'P'); img.putpalette(plte(pal, False))
             info.update(width=w, height=h, offset=off)
+            if name in PALETTE_AT:   # the file holds its palette after the planes: the generators read it there
+                info['palette_offset'] = PALETTE_AT[name]
         else:   # bob file: frames side by side, mask -> slot 32 (transparent)
             sw, sh = sum(f[1] for f in frames), max(f[2] for f in frames)
             sheet = np.full((sh, sw), TRANSPARENT, np.uint8); x = 0; info['frames'] = []
