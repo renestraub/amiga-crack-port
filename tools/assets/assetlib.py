@@ -2,8 +2,8 @@
 (intro1, intro2, menu, game, hiscore, coconut) to port/assets/<component>/
     data/*.json  img/*.png  sound/*.wav|mp3  bin/*.bin  stages/*.raw  manifest.json
 All apps use these files: the HTML build copies them to build/web/assets, the desktop and iOS apps embed them (port/host/embed.py).
-Input: the original data files amiga/data/... through amiga_load() (unpacked, tools/convert/amiga_data.py), the sources
-amiga/source/*, and the tables in converted/data."""
+Input: converted/ (tables/*.json = the sources' tables, data/, sound/, bin/maske.bin) and, until step 5 of the plan in
+docs/TODO.md, the original data files amiga/data/... through amiga_load() (unpacked, tools/convert/amiga_data.py)."""
 import os, sys, json, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tools/assets/ -> project root

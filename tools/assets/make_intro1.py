@@ -1,23 +1,15 @@
 #!/usr/bin/env python3
-"""Build port/assets/intro1/ from amiga/data/Gfx/Intro1_Gfx, Intro1_Bobs + data tables in amiga/source/intro1.S."""
+"""Build port/assets/intro1/ from amiga/data/Gfx/Intro1_Gfx, Intro1_Bobs + the tables of intro1.S (converted/tables)."""
 import sys,os,re,io,json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from assetlib import Assets, amiga_load
 from PIL import Image
 def png(img):
     b=io.BytesIO();img.save(b,'PNG',optimize=True);return b.getvalue()
-src=open('amiga/source/intro1.S',encoding='latin-1').read().replace('\r','')
-def hexw(s):return [int(x.lstrip('$'),16) for x in re.findall(r'\$[0-9A-Fa-f]+',s)]
-# --- tables from source
-o1=[hexw(l) for l in re.search(r'^o1:(.*?)\n\n',src,re.S|re.M).group(1).replace('dc.w','').replace('\t','').strip().split('\n')]
-o1=[ [int(x,16) for x in re.findall(r'\$?([0-9a-fA-F]{3})',l)] for l in re.search(r'^o1:(.*?)\n\n',src,re.S|re.M).group(1).split('\n') if 'dc.w' in l or l.strip().startswith('$')]
-c5=[[int(x,16) for x in re.findall(r'\$([0-9a-fA-F]{3})',l)] for l in re.search(r'^c5:(.*?)Starlist',src,re.S|re.M).group(1).split('\n') if 'dc.w' in l]
-star=[tuple(map(int,re.findall(r'\d+',l))) for l in re.search(r'^Starlist:(.*?)StList',src,re.S|re.M).group(1).split('\n') if 'dc.w' in l][:-1]
-stern=[]
-for i in range(8):
-    blk=re.search(rf'^stern{i}:(.*?)(?=^stern{i+1}:|^\S)',src,re.S|re.M|re.I)
-    words=[int(x,16) for x in re.findall(r'\$([0-9A-Fa-f]{4})',blk.group(1))]
-    stern.append([words[k] for k in range(0,50,2)])   # plane A word per line (A==B in all tables)
+# --- tables of intro1.S (converted/tables/intro1.json, tools/convert/extract_tables.py)
+T1=json.load(open('converted/tables/intro1.json'))
+o1,c5,stern=T1['o1'],T1['c5'],T1['stern']
+star=[tuple(s) for s in T1['stars']]
 print('o1 rows',len(o1),'c5 rows',len(c5),'stars',len(star),'stern',[len(s) for s in stern])
 # --- images (index-coded)
 def c(v):return ((v>>8&15)*17,(v>>4&15)*17,(v&15)*17)

@@ -11,7 +11,7 @@ Which files are original, converted or new: [docs/PROJECT_STRUCTURE.md](docs/PRO
 | `amiga/source/include/` | `dos.i exec.i graphics.i intuition.i` (system includes), `iff.i`, `iff.h` |
 | `amiga/data/` | Runtime data loaded by the game, in `Gfx/`, `Sound/`, `Stages/`, `Datas/` (the game loads `Gfx/Rahmen`, `Stages/Stage_A`, ..., relative to this folder) |
 | `amiga/source/coconut_game/` | Bonus game: `s.S`, `key.s`, `key2.s`, `bigdata.c` + raw data |
-| `converted/` | Everything made from `amiga/` by tools: `gfx/` (the game's pictures) and `sprites/` as indexed PNGs, `sound/`, `data/` (tables) |
+| `converted/` | Everything made from `amiga/` by tools: `gfx/` (the game's pictures) and `sprites/` as indexed PNGs, `tables/` (the sources' tables as JSON), `stages/`, `bin/`, `sound/`, `data/` (screen tables) |
 | `tools/` | The data pipeline: `convert/` (`amiga/` -> `converted/`), `assets/` (-> `port/assets/`) |
 | `port/` | The new apps: `web/`, `desktop/`, `ios/`, the C core `core/` (also `amiga/`), their graphics and sound in `assets/`, with `tools/` (web build, Amiga disk, comparisons), `scripts/` |
 | `build/` | Everything that is built (not in git, `make clean` deletes it) |

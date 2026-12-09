@@ -1,54 +1,19 @@
 #!/usr/bin/env python3
-"""Build port/assets/intro2/ from decoded Intro2 assets + tables in amiga/source/intro2.S.
-Needs: amiga/data/Gfx/{Intro2_Gfx,Intro2_Gfx2,HiBobs}, amiga/source/maske, and, only when the music changes, amiga/data/Sound/Music with machine68k and ffmpeg."""
+"""Build port/assets/intro2/ from decoded Intro2 assets + the tables of intro2.S (converted/tables/intro2.json).
+Needs: amiga/data/Gfx/{Intro2_Gfx,Intro2_Gfx2,HiBobs}, converted/bin/maske.bin, and, only when the music changes, amiga/data/Sound/Music with machine68k and ffmpeg."""
 import re,io,json,os,subprocess,sys,hashlib,shutil,importlib.util
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__))))
 from assetlib import Assets, ASSETS, amiga_load
 from PIL import Image
 def png(img):
     b=io.BytesIO(); img.save(b,'PNG',optimize=True); return b.getvalue()
-src=open('amiga/source/intro2.S',encoding='latin-1').read().replace('\r','')
-# ---- tables from the source
-def words(label,nxt):
-    m=re.search(rf'^{label}:(.*?)(?=^{nxt}:|^bob\d:|^font:)',src,re.S|re.M)
-    out=[]
-    for l in m.group(1).split('\n'):
-        l=l.split(';')[0]
-        l=re.sub(r'\s\*.*$','',l)
-        if 'dc.w' in l.lower():
-            for t in l.lower().split('dc.w',1)[1].split(','):
-                t=t.strip()
-                if t: out.append(eval(t,{'d':360}))
-    return out
-seq={1:words('Animseq1','Animcoord1'),2:words('Animseq2','Animcoord2'),3:words('Animseq3','Animcoord3')}
-mov={1:words('Animcoord1','bob2'),2:words('Animcoord2','bob3'),3:words('Animcoord3','Animseq3'),4:words('Animcoord4','font')}
+# ---- tables of intro2.S (converted/tables/intro2.json, tools/convert/extract_tables.py): Herby's animation
+# sequences and moves (JSON keys are strings: back to the numbers 1..4), the scroller text, the font
+T2=json.load(open('converted/tables/intro2.json'))
+seq={int(k):v for k,v in T2['seq'].items()}
+mov={int(k):v for k,v in T2['mov'].items()}
+text,font=T2['text'],T2['font']
 print({k:len(v) for k,v in seq.items()},{k:len(v) for k,v in mov.items()})
-# scroller text: list of ints (chars) and [-1,n] pauses, 0 terminated
-tm=re.search(r'^text:(.*?)\n\n',src,re.S|re.M).group(1)
-text=[]
-for l in tm.split('\n'):
-    l=re.sub(r'^\s*text:','',l); l=l.strip()
-    l=re.sub(r'^dc\.b','',l,flags=re.I).strip()
-    if not l: continue
-    for m in re.finditer(r"'([^']*)'|(-?\d+)",l):
-        if m.group(1) is not None: text+= [ord(c) for c in m.group(1)]
-        else: text.append(int(m.group(2)))
-assert text[-1]==0
-# font (10 bytes per char, starts at ' ')
-fm=re.search(r'^font:(.*?)^sourcemask:',src,re.S|re.M).group(1).split('\n')
-font=[];i=0
-def vals(l):
-    l=l.split(';')[0]; l=re.sub(r'(?i)^\s*dc\.b','',l)
-    return [int(t.strip().replace('$','0x'),0) for t in l.split(',') if t.strip()]
-while i<len(fm):
-    l=fm[i].strip()
-    if l.upper().startswith('REPT'):
-        n=int(l.split()[1]); body=[];i+=1
-        while not fm[i].strip().upper().startswith('ENDR'): body+=vals(fm[i]); i+=1
-        font+=body*n
-    elif l.lower().startswith('dc.b'): font+=vals(l)
-    i+=1
-assert len(font)%10==0, len(font)
 print('text',len(text),'font chars',len(font)//10)
 # ---- images
 g=amiga_load('Gfx/Intro2_Gfx')
@@ -76,7 +41,7 @@ for f in range(25):
             for p in range(5): v|=((d[p*576+y*8+x//8]>>(7-x%8))&1)<<p
             m=(d[5*576+y*8+x//8]>>(7-x%8))&1
             q[f*64+x,y]=(v,0,0,255 if m else 0)
-mk=open('amiga/source/maske','rb').read()[:360]
+mk=open('converted/bin/maske.bin','rb').read()   # the scroller mask (amiga/source/maske, 360 bytes)
 # ---- music: the two MP3s are rendered (original player in a 68000 emulator) and encoded only when their sources
 # changed, because every encoding gives a different file. music.sha256 = hash of the sources they were made from.
 MUSIC,RENDER='amiga/data/Sound/Music','tools/convert/render_music.py'

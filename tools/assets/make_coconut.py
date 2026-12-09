@@ -2,30 +2,16 @@
 """Build port/assets/coconut/: the Coconut game (CCNut / CCNInt of amiga/source/game.s).
 Assets (amiga/data/Gfx): background (CCNGfx, 5 planes 320x256), bobs (CCNBobs: 26 Herbie frames 112x57, 7 worm frames 80x28,
 nut 32x16; 5 colour planes + 1 mask plane per bob), digit strip (CCNDigits), palette ColorMap2 and the tables HupfTab2 /
-AnimSeq22 / MovePrg22 parsed from game.s."""
-import os, sys, re, io
+AnimSeq22 / MovePrg22 of game.s (converted/tables/coconut.json)."""
+import os, sys, re, io, json
 import numpy as np
 from PIL import Image
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from assetlib import Assets, amiga_load
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-src=open(f'{root}/amiga/source/game.s',encoding='latin-1').read().split('\n')
-def table(label):
-    """numbers of the consecutive 'dc.w' lines starting at <label>: up to and including the first -1"""
-    i=next(n for n,l in enumerate(src) if l.startswith(label+':')); vals=[]
-    for l in src[i:]:
-        m=re.search(r'dc\.w\s+([^;]*)',l)
-        if not m: break
-        vals+=[int(v) for v in m.group(1).replace('\t',' ').split(',') if v.strip()]
-        if vals and vals[-1]==-1: break
-    return vals
-i=next(n for n,l in enumerate(src) if l.startswith('ColorMap2:'))
-words=[]
-for l in src[i:i+4]:
-    for v in re.findall(r'\$([0-9A-Fa-f]{8})',l.split('dc.L')[-1] if 'dc.L' in l else l): words+=[int(v[:4],16),int(v[4:],16)]
-assert len(words)==32,words
+CT=json.load(open(f'{root}/converted/tables/coconut.json'))   # tools/convert/extract_tables.py
 P=Assets('coconut')
-P.json('tables',{'hupf':table('HupfTab2'),'anim':table('AnimSeq22'),'move':table('MovePrg22'),'palette':words})
+P.json('tables',{'hupf':CT['hupf'],'anim':CT['anim'],'move':CT['move'],'palette':CT['palette']})
 def planar(d,w,h,off=0):
     wb=w//8; pl=wb*h; img=np.zeros((h,w),np.uint8)
     for p in range(5):

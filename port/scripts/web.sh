@@ -50,12 +50,12 @@ if [[ $mode == setup ]]; then python_env; $PY -I -c 'import numpy, PIL; print("n
 # unpackers are added below)
 G=amiga/data/Gfx
 components=(
-  "game|tools/assets/make_game.py|amiga/source/game.s amiga/source/Sprites.i amiga/data/Stages/Stage_? $G/BackPic? $G/Back amiga/data/Datas/Bahn converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/*.wav converted/data/hiscore_data.jsonc"
+  "game|tools/assets/make_game.py|converted/tables/game.json amiga/data/Stages/Stage_? $G/BackPic? $G/Back amiga/data/Datas/Bahn converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/*.wav converted/data/hiscore_data.jsonc"
   "menu|tools/assets/make_menu.py|$G/MenuGfx converted/data/font.bin converted/data/menu_copper.json"
-  "hiscore|tools/assets/make_hiscore.py|amiga/source/game.s $G/HiBobs converted/data/hi_index.png converted/data/hiscore_data.jsonc"
-  "intro1|tools/assets/make_intro1.py|amiga/source/intro1.S $G/Intro1_Bobs $G/Intro1_Gfx"
-  "intro2|tools/assets/make_intro2.py|amiga/source/intro2.S $G/HiBobs $G/Intro2_Gfx $G/Intro2_Gfx2 amiga/source/maske amiga/data/Sound/Music tools/convert/render_music.py"
-  "coconut|tools/assets/make_coconut.py|amiga/source/game.s $G/CCNBobs $G/CCNDigits $G/CCNGfx"
+  "hiscore|tools/assets/make_hiscore.py|converted/tables/hiscore.json $G/HiBobs converted/data/hi_index.png converted/data/hiscore_data.jsonc"
+  "intro1|tools/assets/make_intro1.py|converted/tables/intro1.json $G/Intro1_Bobs $G/Intro1_Gfx"
+  "intro2|tools/assets/make_intro2.py|converted/tables/intro2.json $G/HiBobs $G/Intro2_Gfx $G/Intro2_Gfx2 converted/bin/maske.bin amiga/data/Sound/Music tools/convert/render_music.py"
+  "coconut|tools/assets/make_coconut.py|converted/tables/coconut.json $G/CCNBobs $G/CCNDigits $G/CCNGfx"
 )
 LOADER="tools/convert/amiga_data.py tools/convert/adf_extract.py tools/convert/bytekiller.py"
 mkdir -p build/work/assets

@@ -24,13 +24,8 @@ for sz in range(6):
     pad['shadow'].append([px(0,16+r,48*sz+c) for r in range(8) for c in range(48)])
 P.json('paddle',pad)
 # life icon (DrawLive: colour at (160,0), mask plane 0 at (176,0), 16x8) and explosion frames (Explosion: 48x16, mask 72 rows below)
-src=open(f'{root}/amiga/source/game.s',encoding='latin-1').read().split('\n')
-i0=next(i for i,l in enumerate(src) if l.startswith('expltable:'))
-offs=[]
-for l in src[i0:]:
-    if not l.strip() or l.startswith('tabelle'): break
-    offs+=[int(v) for v in re.findall(r'\d+',l.split('dc.w')[1])]
-offs=offs[:18]
+GT=json.load(open(f'{root}/converted/tables/game.json'))   # the tables of game.s / Sprites.i (tools/convert/extract_tables.py)
+offs=GT['expltable'][:18]
 icon={'col':[sum(px(p,r,160+c)<<p for p in range(5)) for r in range(8) for c in range(16)],'mask':[px(0,r,176+c) for r in range(8) for c in range(16)]}
 expl=[]
 for o in offs:
@@ -69,12 +64,7 @@ for n in range(1,9):
 bio=io.BytesIO(); Image.fromarray(np.vstack(rows),'L').save(bio,'PNG',optimize=True)
 P.json('backpic_palettes',pals); P.png('backpics',bio.getvalue(),'BackPic1-8_index.png')
 # falling bonus sprite (fspr1 of game.s): 11 animation frames, 13 rows each, two words per row (sprite plane A, B: colour = A+2*B -> register 28+colour); frame k starts 60 bytes after frame k-1, frame 0 right after the 4 byte header
-gs=open(f'{root}/amiga/source/game.s',encoding='latin-1').read().split('\n'); gi=next(n for n,l in enumerate(gs) if re.match(r'fspr1:',l)); brows=[]
-for l in gs[gi+1:gi+200]:
-    m=re.match(r'\s*dc\.w\s+\$([0-9a-fA-F]+),\$([0-9a-fA-F]+)',l)
-    if m: brows.append((int(m.group(1),16),int(m.group(2),16)))
-    elif re.match(r'\s*(fs\d+:)?\s*$',l): continue
-    else: break
+brows=GT['fspr1_rows']
 bframes=[brows[1+15*k:1+15*k+13] for k in range(11)]; assert len(bframes[10])==13
 P.json('bonus',[[list(r) for r in fr] for fr in bframes])
 P.json('hiscore_default',load_jsonc(f'{root}/converted/data/hiscore_data.jsonc')['entries'])
@@ -83,44 +73,29 @@ P.json('hiscore_default',load_jsonc(f'{root}/converted/data/hiscore_data.jsonc')
 # (destination Screen1+13: the blitter ignores bit 0 of the address -> byte 12); frame 0 = the closed border
 hole=[[sum(px(p,42+8*k+r,272+c)<<p for p in range(5)) for r in range(7) for c in range(48)] for k in range(11)]
 # flight paths: Datas/Bahn (5120 bytes) is loaded to Bahn1, Bahn2..Bahn10 follow in memory (ds.b sizes of game.s); Bahnen_tabelle picks one of 16
-gtxt=[l.split(';')[0].rstrip() for l in gs]
-def labelled(name):   # lines of a label: the label line (rest after the colon) and the following lines up to the next label
-    i=next(n for n,l in enumerate(gtxt) if re.match(rf'{name}:',l)); out=[gtxt[i].split(':',1)[1]]
-    for l in gtxt[i+1:]:
-        if re.match(r'\w+:',l): break
-        out.append(l)
-    return [l.strip() for l in out if l.strip()]
-def ev(e): return int(eval(e.replace('$','0x')))
 boff={}; o=0
-for n in range(1,11):
-    boff[f'Bahn{n}']=o; o+=ev(labelled(f'Bahn{n}')[0].split('ds.b')[1])
+for n,size in enumerate(GT['bahn_sizes'],1):
+    boff[f'Bahn{n}']=o; o+=size
 bahn=amiga_load('Datas/Bahn'); assert len(bahn)==o==5120
-dcl=lambda name: [l.split('dc.l')[1].strip() for l in labelled(name) if l.startswith('dc.l')]
-paths=[boff[n] for n in dcl('Bahnen_tabelle')]; lists=dcl('Bahnen_tabelle2'); assert len(paths)==len(lists)==16
+paths=[boff[n] for n in GT['Bahnen_tabelle']]; lists=GT['Bahnen_tabelle2']; assert len(paths)==len(lists)==16
 # enemy types (sp1, sp2, sp3, sp6, sp8): ytest1, ytest2, yhoehe, colour 21, colour 22, hstart, vstart, Speed (-1 = no animation), then the frame list
 # frames: sprite words (A,B) per row, yhoehe rows copied to fspr2 (Sprites.i; Kugel is in game.s and is followed by dc.l 0 = an empty row)
-shapes={}; cur=None
-for l in open(f'{root}/amiga/source/Sprites.i',encoding='latin-1').read().split('\n')+labelled('Kugel')[:1]:
-    m=re.match(r'(\w+):',l)
-    if m: cur=m.group(1); shapes[cur]=[]; continue
-    m=re.match(r'\s*dc\.w\s+\$([0-9A-Fa-f]+),\$([0-9A-Fa-f]+)\s*$',l)
-    if m and cur: shapes[cur].append([int(m.group(1),16),int(m.group(2),16)])
-shapes['Kugel']=[[int(a,16),int(b,16)] for a,b in re.findall(r'\$([0-9A-Fa-f]+),\$([0-9A-Fa-f]+)',' '.join(l for l in labelled('Kugel') if l.startswith('dc.w')))]+[[0,0]]
+shapes=GT['shapes']
 # enemy type: (colour 21, colour 22) in the 1995 source -> on the shipped disk
 SHIPPED_ENEMY_COLOURS={'sp1':((0xc97,0xfca),(0xa75,0xca8)),'sp2':((0xccc,0x888),(0xaaa,0x666)),'sp3':((0xccc,0xc97),(0xaaa,0xa75)),
                        'sp6':((0x777,0xc97),(0x555,0xa75)),'sp8':((0xccc,0x888),(0xaaa,0x666))}
 tnames=[]; kinds=[]
 for ln in lists:
     row=[]
-    for sp in dcl(ln):
+    for sp in GT['lists'][ln]:
         if sp not in tnames: tnames.append(sp)
         row.append(tnames.index(sp))
     kinds.append(row)
 types=[]
 for sp in tnames:
-    h=[ev(v) for v in labelled(sp)[0].split('dc.w')[1].split(',')]; assert len(h)==8
+    h=list(GT['enemy_headers'][sp]); assert len(h)==8
     fr=[]
-    for f in dcl(sp)[:-1]:
+    for f in GT['enemy_frames'][sp][:-1]:
         assert len(shapes[f])>=h[2], (sp,f); fr.append(shapes[f][:h[2]])
     # colours 21/22: the shipped disk's darker values, not the 1995 source's (René 2026-12-05: "Shipped disk"; the
     # rest of the header is identical, docs/game_analysis.md, Enemies). The source values are checked so that a
