@@ -230,8 +230,14 @@ git tag -a v0.2.0 -m "Crack 0.2.0"
 git push origin v0.2.0
 ```
 The GitHub workflow builds and tests the tag and publishes a GitHub release with `crack-0.2.0.adf`,
-`crack-0.2.0-web.zip` and `crack-0.2.0-macos.zip` (the desktop app is not signed: macOS asks before its first
-start, right click -> Open).
+`crack-0.2.0-web.zip` and `crack-0.2.0-macos.zip`. Releases so far: `v0.1.0`, `v1.0.0` (baseline, 2026-12-09).
+
+The desktop app is not signed or notarized, so macOS 15 blocks its first start ("cannot be opened"); right
+click -> Open no longer helps there. Either allow it once in System Settings -> Privacy & Security -> "Open
+Anyway" (after the first blocked start), or remove the quarantine flag of the download before starting it:
+```sh
+xattr -d com.apple.quarantine crack        # in the unpacked crack-X.Y.Z-macos folder
+```
 
 ## 3. Test
 ```sh

@@ -75,7 +75,8 @@ jobs:
         run: make check-assets
 
       # the results with the version in their names: the Amiga disk, the web build (zip) and the macOS desktop app
-      # (zip, keeps the executable bit; not signed: macOS asks before the first start)
+      # (zip, keeps the executable bit; not signed: macOS blocks the first start, see docs/BUILD.md "Versions and
+      # releases": Privacy & Security -> Open Anyway, or xattr -d com.apple.quarantine)
       - name: Package
         run: |
           v=${{ steps.version.outputs.version }}
