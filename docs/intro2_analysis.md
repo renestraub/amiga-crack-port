@@ -1,6 +1,6 @@
 # Intro 2 analysis (work in progress)
 
-## Graphics (the app files are in port/assets/intro2)
+## Graphics (the app files are in build/assets/intro2)
 - background          – Intro2_Gfx 320x230x5 (palette at +46000)
 - stone               – "CRACK" stone writing (Intro2_Gfx2), verified against screenshots (carved in via CopyListe)
 - Herby frames        – 25 Herby frames from HiBobs (3456 bytes each = 8 bytes/line x 72 lines x 6 planes; plane 6 = mask). Frames 0-13 walk, 14-23 vine/crash poses, 24/25 clear/edge.
@@ -47,5 +47,5 @@ Self-contained (images index-coded PNG, music as MP3, tables parsed from amiga/s
 - Vine = hardware sprite 4 (3 px wide, colours 25-27), x = bob4.x-242 (HSTART), VSTART=40, VSTOP=min(y+59,160).
 - Copper: COLOR00=$222 from window top, COLOR29 sky gradient ($f..$3 down the screen), COLOR31=$950 from line $76 (scroller text colour), hires 1-plane region from line 264 with COLOR01 gradient for the copyright text.
 - Scroller (Counter >= 900): 160x20x5 buffer, scrolled 3 px per frame, a new 8-px glyph (font 10 bytes/char, OR-ed in all 5 planes at x=128) every 2nd frame, pause command (-1,n); displayed through the 144x20 oval mask at screen (80,62), buffer x = window x - 15. Text loops at the 0 terminator.
-- Music: song A starts at Counter 466, song B at 1051, ends with fade at Counter 10420 (all as in the source). Note: music is rendered audio (port/assets/intro2/sound), not the live player.
+- Music: song A starts at Counter 466, song B at 1051, ends with fade at Counter 10420 (all as in the source). Note: music is rendered audio (build/assets/intro2/sound), not the live player.
 - Source text/palette is the 1995 version ('(c) 1988-95 by René Straub', credits scroller); the screenshots in docs/screenshots/intro2 are from an older release (scroller 'PRESENTS CRACK', '(c) by Rene Straub 1988').

@@ -1,5 +1,9 @@
-# Python packages for the asset generators (tools/assets/make_*.py), installed into .buildtools/venv by
-# port/scripts/web.sh. Pinned: the generated files in port/assets must not change with a package update
-# (make check-assets rebuilds them and compares with the committed files). Bump on purpose, then run make check-assets.
+# Python packages of the data pipeline (tools/convert, tools/assets), installed into .buildtools/venv by
+# port/scripts/web.sh. Pinned: the converted files and the assets must not change with a package update
+# (make check-assets rebuilds the original version's assets and compares them with tools/assets/original.sha256;
+# make converted twice gives the same files). Bump on purpose, then run make converted and make check-assets.
 numpy==2.5.5
 pillow==13.0.0
+# the 68000 emulator that renders the music to MP3 (tools/convert/render_music.py, encode_music.py; make converted
+# only, when the music changes)
+machine68k==0.5.2

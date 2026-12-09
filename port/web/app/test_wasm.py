@@ -9,7 +9,7 @@ import argparse, os, subprocess, sys
 import wasmtime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-A = f'{ROOT}/port/assets'
+A = f'{ROOT}/build/assets'
 FILES = ([f'game/stages/Stage_{c}.raw' for c in 'ABCDEFGHIJKLMNO'] + ['game/bin/Bahn.raw', 'game/bin/enemy.bin',
          'game/bin/gfx.bin', 'intro1/bin/intro1.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin',
          'coconut/bin/coconut.bin'] + [f'game/sound/{n}.wav' for n in ('BallStein', 'BallHolz', 'BallStock', 'StockZerfall',

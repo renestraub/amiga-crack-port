@@ -1,8 +1,0 @@
-[
-["tables","json","coconut/data/tables.json"],
-["bg","url","coconut/img/background_index.png"],
-["herbie","url","coconut/img/herbie_index.png"],
-["worm","url","coconut/img/worm_index.png"],
-["nut","url","coconut/img/nut_index.png"],
-["digits","bin","coconut/bin/digits.bin"]
-]

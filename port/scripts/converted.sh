@@ -10,6 +10,7 @@
 #   extract_tables.py   converted/tables/*.json, converted/bin/maske.bin (game.s, Sprites.i, intro1.S, intro2.S, maske)
 #   copy_data.py        converted/stages, converted/bin/Bahn.bin, Music.bin
 #   cut_sounds.py       converted/sound/*.wav                            (SoundFX, the ds.b sizes of game.s)
+#   encode_music.py     converted/sound/music_song{A,B}.mp3              (Music.bin; only when it changed: ffmpeg)
 # then the checks: the PNGs, copies and WAVs give back the original data. Edited versions of these files go to
 # custom/ (docs/TODO.md, step 6), never into converted/.
 set -euo pipefail
@@ -25,7 +26,9 @@ $P $C/slice_sprites.py
 $P $C/extract_tables.py
 $P $C/copy_data.py
 $P $C/cut_sounds.py
+$P $C/encode_music.py
 $P $C/make_gfx.py --check | tail -1
 $P $C/slice_sprites.py --check | tail -1
 $P $C/copy_data.py --check
 $P $C/cut_sounds.py --check
+$P $C/encode_music.py --check

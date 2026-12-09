@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build port/assets/menu/ and common/bin/font.bin from converted/gfx/MenuGfx.png, menu_copper.json and the Font data."""
+"""Build build/assets/menu/ and common/bin/font.bin from converted/gfx/MenuGfx.png, menu_copper.json and the Font data."""
 import os, sys, json, io, numpy as np
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from assetlib import Assets, cgfx, gfx_bytes, src

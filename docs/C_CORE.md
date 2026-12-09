@@ -25,7 +25,7 @@ reference.
   `port/amiga/music/player.s`, see "Music player in C". `cg_game.h` also gives the byte order of the target,
   `CG_BIG_ENDIAN` (from `__BYTE_ORDER__` of GCC / Clang; vbcc has no such macro, its `__M68K__` means big-endian;
   unknown: 0; `-DCG_BIG_ENDIAN=0/1` overrides it).
-- `port/assets/game/bin/enemy.bin`: the enemy data for C (big-endian words, written by `make_game.py`).
+- `build/assets/game/bin/enemy.bin`: the enemy data for C (big-endian words, written by `make_game.py`).
 - `port/amiga/`: Amiga side. `boot/boot.s` = bootblock (like the original: `AllocAbs` $11000-$7C000, loads the
   program from block 2 to $12000 with trackdisk, jumps to it with a1 = IORequest, a6 = ExecBase); `start.s` =
   program start (keeps a1/a6, clears the BSS from `__bss`, calls `main`); `link.ld` = linker script (code + data
@@ -40,13 +40,13 @@ reference.
 - `port/tools/amiga/make_gamedata.py --out-dir DIR`: the data blocks in Amiga format, one per screen: `game.bin`
   (bitplanes, palettes, copper events, colour cycle lists, tiles, paddle, font, stages, paths, enemies, hiscore,
   bonus sprite, life icon, explosion, drops, hole, the sample bank = the original `SoundFX` rebuilt from the effect
-  WAVs in `port/assets/game/sound`; the 8 background pictures each LZ-packed; all from `port/assets`), `menu.bin` (picture,
+  WAVs in `build/assets/game/sound`; the 8 background pictures each LZ-packed; all from `build/assets`), `menu.bin` (picture,
   palette, copper bars with labels, font; 52.5 KB), `hisc.bin` (picture, palette, copper events, list window mask,
   font, Herby's 23 frames, animation tables; 124.7 KB), `intro1.bin` (page, Herby's 16 frames, logo, copyright
   bitmap, fade / star tables), `intro2.bin` (picture, stone, Herby's 25 frames, copyright bitmap, palette, scroller
   mask, font and text, animation tables), `hilist.bin` (the default list, 1536 bytes like the original `Hiscore`
   file). Each block is also written packed (`*.pk`, `port/tools/amiga/lzpack.py`), plus the music (`music.pk`, the
-  original music file unchanged, from `port/assets/intro2/sound/music.bin`), the disk layout for C (`disk.h`) and for the ADF (`disk.txt`). The copyright
+  original music file unchanged, from `build/assets/intro2/sound/music.bin`), the disk layout for C (`disk.h`) and for the ADF (`disk.txt`). The copyright
   lines are Topaz glyphs (the `FONT` of `port/web/intro1/index.html`). `make_adf.py`: bootable ADF (bootblock +
   checksum + program, `--blob FILE@OFFSET` for the blocks, overlaps are refused). `port/scripts/amiga.sh` builds
   `build/amiga/colours.adf` and `build/amiga/crack.adf` and checks that code + data end below $20000 (the music
@@ -108,7 +108,7 @@ machine68k (68000 emulator, `.buildtools/venv`) for the emulator test below.
   render time (frame colours, level colours from z[2..13], the picture's palette, enemy colours 21/22, colour cycling
   from the cycle counters, the copper events per line with the power tower, fades); while paused it takes the view
   anew, as Rust did. Output 320x200 0x00RRGGBB. `CgRender` holds three 64,000-byte index buffers.
-- Graphics: `port/assets/game/bin/gfx.bin` (432 KB, `make_game.py`): "CGFX", version, 15 section offsets; frame picture,
+- Graphics: `build/assets/game/bin/gfx.bin` (432 KB, `make_game.py`): "CGFX", version, 15 section offsets; frame picture,
   background pictures, palettes, initial colours, copper events, cycle lists, brick tiles, flash frames, drops, paddles,
   life icon, explosion, falling bonus, hole frames, font (layout in make_game.py). Enemy sprites from `enemy.bin`.
 - Check: see Tests (C core with renderer = Rust core, every pixel, about 246,000 frames).
@@ -117,7 +117,7 @@ machine68k (68000 emulator, `.buildtools/venv`) for the emulator test below.
 - Intro 1, intro 2, menu, hall of fame and coconut game are C modules shared by all platforms: `cg_intro1.c`,
   `cg_intro2.c`, `cg_menu.c`, `cg_hiscore.c`, `cg_coconut.c` (state and rules, function-by-function ports of the
   former Rust screens, which were ports of the HTML pages), each with a software renderer `cg_<screen>_render.c`
-  (desktop, iOS, later web; data `port/assets/<screen>/bin/<screen>.bin` from the generators, the "CGFX" container of
+  (desktop, iOS, later web; data `build/assets/<screen>/bin/<screen>.bin` from the generators, the "CGFX" container of
   `assetlib.py`, not in the HTML manifests) and `cg_topaz.c` (the copyright lines of the intros). The Amiga screens
   (`port/amiga/game/*.c`) feed the input and draw from the modules' state with copper, blitter and sprites.
 - The platform keeps its input conversion: the menu is chosen by pointer position (Rust, HTML behaviour) or by the

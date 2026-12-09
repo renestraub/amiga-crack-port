@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Data of the new Amiga version (port/amiga/game) from port/assets, as blocks in Amiga format: one per screen.
+"""Data of the new Amiga version (port/amiga/game) from build/assets, as blocks in Amiga format: one per screen.
 
 Each block is loaded from disk in one go (hw.c load_block). It starts with a table of big-endian (offset, length)
 pairs (offsets from the start of the block; entry order = enums in port/amiga/game/gamedata.h), then the entries,
@@ -19,8 +19,8 @@ import numpy as np
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-# port/assets, for the original version (CRACK_ORIGINAL=1) build/work/original/assets (tools/assets/assetlib.py)
-ASSETS = f'{ROOT}/build/work/original/assets' if os.environ.get('CRACK_ORIGINAL', '') not in ('', '0') else f'{ROOT}/port/assets'
+# build/assets, for the original version (CRACK_ORIGINAL=1) build/original/assets (tools/assets/assetlib.py)
+ASSETS = f'{ROOT}/build/original/assets' if os.environ.get('CRACK_ORIGINAL', '') not in ('', '0') else f'{ROOT}/build/assets'
 A =f'{ASSETS}/game'
 # entry order: keep in step with port/amiga/game/gamedata.h
 GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'sound', 'bahn',
@@ -63,7 +63,7 @@ def block(e, names):
 
 # the sample bank as the original file SoundFX (loaded to BallStein in game.s): the samples back to back in the order of
 # the ds.b there, 8 bit signed; the game needs all but NussFangen (the last 1590 bytes, coconut game). Built from the
-# effect WAVs in port/assets/game/sound (the same bytes, unsigned: checked 2026-12-06); the offsets of the samples are
+# effect WAVs in build/assets/game/sound (the same bytes, unsigned: checked 2026-12-06); the offsets of the samples are
 # also in port/amiga/game/game.c (SMP), so the lengths are checked here.
 SOUNDFX = ['BallStein', 4764, 'BallHolz', 2332, 'BallStock', 5024, 'StockZerfall', 7852, 'Schuss', 7984,
            'SpritePlopp', 8434, 'ScoreSound', 2626, 'Harve', 26978]
@@ -272,7 +272,7 @@ def intro2_block():
 
 
 def ccn_block():
-    """the coconut game (port/assets/coconut, coconut.c): index images, 255 = transparent"""
+    """the coconut game (build/assets/coconut, coconut.c): index images, 255 = transparent"""
     C = f'{ASSETS}/coconut'
     def bobs(name, w, h):   # frames stacked vertically -> per frame 5 planes + mask, w / 16 words x h rows
         a = np.array(Image.open(f'{C}/img/{name}_index.png'))
@@ -300,7 +300,7 @@ MUSIC_BASE = 0x20000   # the address the file's pointers are for: the original l
 
 
 def music_file(out_dir):
-    """the music file of the original game unchanged (player code + songs, port/assets/intro2/sound/music.bin =
+    """the music file of the original game unchanged (player code + songs, build/assets/intro2/sound/music.bin =
     amiga/data/Sound/Music): the C player (port/core/cg_music.c) reads its songs, the 68000 code in it is not run.
     Loaded at MUSIC_ADDR, its pointers are for MUSIC_BASE. Also written as music.bin for the emulator tests."""
     d = open(f'{ASSETS}/intro2/sound/music.bin', 'rb').read()

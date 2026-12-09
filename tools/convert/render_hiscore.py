@@ -46,7 +46,7 @@ for i in range(100): e=d[i*12:i*12+12]; entries.append([e[:8].decode('latin-1'),
 for e in entries: e[0]=' CRACK  '
 font=list(open(f'{root}/converted/data/font.bin','rb').read())
 # --- write hiscore_data.jsonc: JSON with comments, human readable. Same values as before; only 'pal' is split into [R,G,B] 4-bit tuples (0..15, like the Amiga $0RGB words).
-# The asset generators (tools/assets/assetlib.py strip_jsonc) remove the comments again: port/assets only gets plain JSON.
+# The asset generators (tools/assets/assetlib.py strip_jsonc) remove the comments again: build/assets only gets plain JSON.
 def rows(v,n,ind='    ',cm=None): return '\n'.join(ind+', '.join(str(x) for x in v[i:i+n])+(',' if i+n<len(v) else '')+(('  // '+cm(i)) if cm else '') for i in range(0,len(v),n))
 def lines(v,ind='    ',cm=None): return '\n'.join(ind+json.dumps(x)+(',' if k<len(v)-1 else '')+(('  // '+cm(k,x)) if cm else '') for k,x in enumerate(v))
 palrgb=[[(c>>8)&15,(c>>4)&15,c&15] for c in pal]

@@ -1,5 +1,5 @@
 # Shared by desktop.sh and ctool.sh (sourced, not run): compiles the C core, port/host and the built-in data for this machine.
-#   cbuild_core          -> CORE_OBJS: the objects of port/core/cg_*.c, port/host/*.c and the data (assets.c from port/assets)
+#   cbuild_core          -> CORE_OBJS: the objects of port/core/cg_*.c, port/host/*.c and the data (assets.c from build/assets)
 #   cbuild_obj src.c obj.o [cflags...]   compile one file when it, a header of port/core, port/host or this script is newer
 # Objects in build/work/cobj; run from port/.
 CFLAGS_HOST="-O2 -std=c99 -ffp-contract=off -Wall -Wextra -Wno-unused-parameter"
@@ -23,6 +23,7 @@ cbuild_version() {
 
 cbuild_core() {
     mkdir -p "$COBJ"
+    scripts/web.sh --assets >&2 # build/assets (not in git): made or brought up to date first
     python3 host/embed.py "$COBJ/assets.c"
     CORE_OBJS=()
     local src obj

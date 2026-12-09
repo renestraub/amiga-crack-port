@@ -78,7 +78,7 @@ Sprite line = 2 words (A, B), colour = A + 2*B, 16 px wide. Slots (InitCopper): 
 - Menu music/sound calls are commented out in this source.
 
 ## Sound
-- In-game music = the same two songs as in intro 2 (confirmed by the author): `port/assets/intro2/sound/music_songA|B.mp3`. The calls in this 1995 source are commented out, the port should play them.
+- In-game music = the same two songs as in intro 2 (confirmed by the author): `build/assets/intro2/sound/music_songA|B.mp3`. The calls in this 1995 source are commented out, the port should play them.
 - `amiga/data/Sound/SoundFX` sample bank converted to `converted/sound/*.wav` (8-bit mono, rate = 3546895/period, mostly period 180 = 19705 Hz; Harve 170). Lengths as in the table above (they match the word counts used by the SoundOn routines).
 
 ## Stages N and O

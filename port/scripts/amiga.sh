@@ -9,6 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.." # project root
 port/scripts/amiga_tools.sh >/dev/null
+port/scripts/web.sh --assets # build/assets (not in git): made or brought up to date first
 VBCC=.buildtools/amiga/vbccm68k
 VASM=.buildtools/amiga/vasmm68k_mot
 VLINK=.buildtools/amiga/vlink

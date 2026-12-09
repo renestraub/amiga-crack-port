@@ -1,5 +1,5 @@
 /* The data files built into the host programs (desktop app, iOS app, test tools): assets.c, written by embed.py
- * from port/assets. The ids are those of the web version (port/web/app/crack.c, wa_file). */
+ * from build/assets. The ids are those of the web version (port/web/app/crack.c, wa_file). */
 #ifndef ASSETS_EMBED_H
 #define ASSETS_EMBED_H
 

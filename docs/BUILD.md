@@ -7,7 +7,7 @@ There are three versions of the game for today's machines, all built from this r
 |---|---|---|
 | Desktop app | `port/desktop/` (C + SDL2) | macOS, Linux (Windows not yet) |
 | iOS app | `port/ios/` (Swift) + the C core through `port/ios/CrackCore/crack.h` | iPhone/iPad, simulator |
-| HTML version | `port/web/` (page sources) + `port/assets/` | any browser |
+| HTML version | `port/web/` (page sources) + the assets (`build/assets`, made from `converted/`) | any browser |
 
 No Rust and no Homebrew are needed (the Rust port was removed on 2026-12-05).
 
@@ -48,10 +48,11 @@ make setup
 
 ### HTML version (optional)
 - Python 3. That is enough to serve the pages.
-- To regenerate assets, the generators also need `numpy` and `pillow`. `make web` (and `make setup`) puts them into
-  `.buildtools/venv` the first time an asset must be rebuilt; nothing is installed system-wide.
-- The intro 2 music is rendered and encoded again only when its sources change (`port/assets/intro2/music.sha256`).
-  That needs `ffmpeg` (`brew install ffmpeg`) and `.buildtools/venv/bin/python -m pip install machine68k==0.5.2`.
+- To make the assets, the generators also need `numpy` and `pillow` (and `machine68k` for `make converted`).
+  `make setup` (or the first build) puts them into `.buildtools/venv` (`tools/requirements.txt`); nothing is
+  installed system-wide.
+- `make converted` renders and encodes the music MP3s again only when the music changes
+  (`converted/sound/music.sha256`). That also needs `ffmpeg` (`brew install ffmpeg`).
 
 ## 2. Build and run
 
@@ -62,8 +63,8 @@ make setup
 downloads; nothing to install by hand except Xcode).
 The signed app for a device is built by `make ios-device` only.
 `make check-tools` reports which tools are present or missing and how to get them; it installs nothing.
-`make clean` removes all build output; the next build starts from scratch. It keeps the tools in `.buildtools/`,
-`port/ios/Local.xcconfig` and the committed assets in `port/assets/` (`make web-rebuild` regenerates those).
+`make clean` removes all build output, the assets in `build/assets` included; the next build starts from scratch. It
+keeps the tools in `.buildtools/` and `port/ios/Local.xcconfig`.
 
 ### Desktop app
 ```sh
@@ -125,8 +126,8 @@ To work in Xcode:
 make ios-project
 open port/ios/Crack.xcodeproj
 ```
-In Xcode, pick a simulator and press Cmd+R. The C core is part of the project; its "Built-in data" step writes the
-data (`build/work/ios/assets.c`, from `port/assets`).
+In Xcode, pick a simulator and press Cmd+R. The C core is part of the project; its "Built-in data" step brings
+`build/assets` up to date and writes the data (`build/work/ios/assets.c`).
 Change the project in `port/ios/project.yml`, then run `make ios-project` again. Never edit the generated
 `port/ios/Crack.xcodeproj`; it is git-ignored and gets overwritten.
 
@@ -157,34 +158,33 @@ make ios-device DEVICE="iPad (4)" # a given device (list: xcrun devicectl list d
 
 ### HTML version
 ```sh
-make web                 # regenerate changed assets, build, serve build/web/ on http://localhost:8000/, open the full flow
+make web                 # make the changed assets, build, serve build/web/ on http://localhost:8000/, open the full flow
 make web START=game      # open the game page directly (also intro1, intro2, menu, hiscore, coconut)
 make web PORT=8080       # another port
-make web-build           # only regenerate the changed assets and build build/web
+make web-build           # only make the changed assets and build build/web
 make web-rebuild         # the same with all assets
-make assets              # only regenerate the changed assets (port/assets)
+make assets              # only make the changed assets (build/assets)
 ```
 `make web` keeps running as the web server; stop it with Ctrl+C. If a server is already running on the port,
 `make web` only opens the browser.
 
 `build/web` holds the finished HTML version (pages and assets) and can be copied to a web server as it is. Building it
-needs only Python. The assets in `port/assets/` are in git; those of a component are regenerated when one of their
-sources changed: the generator `tools/assets/make_*.py`, `assetlib.py`, or the data files (needs numpy and
-pillow, pinned in `tools/requirements.txt`). The script `port/scripts/web.sh` stores a hash of these sources in
-`build/work/assets/`. On a fresh clone the committed assets count as up to date. `make check-assets` regenerates all
-of them and fails if the result differs from the committed files (a forgotten regeneration or a hand edit).
+needs only Python. The assets (`build/assets`) are not in git. Every build makes them from `converted/` and
+`custom/`. A screen's assets are made again when they are missing or when one of their sources changed: the
+generator `tools/assets/make_*.py`, `assetlib.py`, or the data files (needs numpy and pillow, pinned in
+`tools/requirements.txt`). The script `port/scripts/web.sh` stores a hash of these sources in `build/work/assets/`.
+The desktop, iOS, Amiga and test builds run it too (`web.sh --assets`), so each one starts from current assets.
 
 The game page takes URL parameters, e.g. http://localhost:8000/game/game_demo.html?stage=A&level=1&seed=7 (all
 parameters: `docs/PROJECT_STATE.md`). The pages need http; `file://` does not work.
 
 Bonus test row in Stage A level 1: `CRACK_TEST_BONUS=all make web-build` (back to the original: `make web-build`).
-The desktop and iOS apps embed the assets from `port/assets`, so rebuild them after regenerating assets
-(`make desktop`, `make ios-sim`).
+The desktop and iOS apps embed the assets, so rebuild them afterwards (`make desktop`, `make ios-sim`).
 
 ### Edited graphics (`custom/`) and the original version
 `converted/` is the faithful conversion and is never edited. To change a picture, table or sound, copy it to `custom/`
 with the same path (`converted/gfx/MenuGfx.png` -> `custom/gfx/MenuGfx.png`) and edit the copy. `make web-build` /
-`make build` then use the copy. Commit the copy together with the regenerated `port/assets`. The rules are in
+`make build` then use the copy. Commit the copy. The rules are in
 `custom/README.md`:
 - the same size and image mode;
 - colour numbers 0-31;
@@ -197,14 +197,14 @@ Every asset build checks the copies and stops with a message that names the prob
 make build ORIGINAL=1        # the original version: converted/ only, custom/ ignored (also web, web-build,
 make web ORIGINAL=1          #   desktop, amiga, ios-sim, ios-run, ios-device)
 ```
-The original version's assets go to `build/work/original/assets`. The apps go to the usual places and replace the
-normal build until you build again without `ORIGINAL`. `make check-assets` checks both versions:
-- `port/assets` must match its sources;
-- the original version must match `tools/assets/original.sha256`. After an intended change of the original, rewrite
-  that file with `port/scripts/check_assets.sh --update-original` and commit it.
+The original version's assets go to `build/original/assets`. The apps go to the usual places and replace the
+normal build until you build again without `ORIGINAL`.
 
-After you remove a copy, git may show PNGs in `port/assets` as changed even though their pixels are the same again
-(a new compression). Restore them with `git restore port/assets`.
+`make check-assets` (also in the GitHub workflow) makes both versions from scratch:
+- the original version must match `tools/assets/original.sha256`: the hash of every file, and of a PNG its pixels.
+  After an intended change of the original, rewrite that file with
+  `port/scripts/check_assets.sh --update-original` and commit it;
+- the default version (with `custom/`) must build.
 
 ### Versions and releases
 All apps carry one version from git (`port/scripts/version.sh`, SemVer; René 2026-12-05). A release is a tag
@@ -237,7 +237,7 @@ start, right click -> Open).
 ```sh
 make test        # the C core's host tests: screens + flow (port/core/test/flow_test.c), the iOS app's C interface
                  # (port/core/test/ios_bridge_test.c, run on the Mac)
-make check-assets   # all assets regenerated = the committed port/assets; the original version = tools/assets/original.sha256
+make check-assets   # all assets made from scratch; the original version = tools/assets/original.sha256
 make converted      # converted/ again from amiga/ (by hand, when the original or a converter changes; checks itself)
 port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack   # PNG dumps (port/core/test/headless.c)
 ```
@@ -256,7 +256,8 @@ port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack 
 | `port/ios/project.yml`, `port/ios/Crack/` | iOS project description and Swift code |
 | `port/scripts/` | setup, build and run scripts (called by `make`) |
 | `.buildtools/` | Downloaded tools such as XcodeGen and wasi-sdk, SDL2 built from source (git-ignored) |
-| `port/assets/` | Graphics, sound and tables of all apps, generated, in git |
+| `converted/`, `custom/` | The data of all apps in current formats (PNG, JSON, WAV, MP3), made from `amiga/` by `make converted`, and the edited copies |
+| `build/assets/` | Graphics, sound and tables of all apps, made from `converted/` + `custom/` by every build (git-ignored) |
 | `build/web`, `build/macos` (`linux`, `windows`), `build/ios` | Finished builds (git-ignored) |
 | `build/work/` | Temporary files: C objects, test tools, Xcode (git-ignored) |
 

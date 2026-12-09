@@ -8,32 +8,33 @@ that the desktop (macOS, Linux), iOS, web and new Amiga versions run (the Rust p
 | Folder | Content | Edit by hand? |
 |---|---|---|
 | `amiga/` | **original** Amiga sources (`source/`), data (`data/`) and disk image (`disk/`) | no, reference only |
-| `converted/` | **made from** `amiga/`: the game's pictures (`gfx/`) and hardware sprites (`sprites/`) as indexed PNGs, the sources' tables as JSON (`tables/`), stages (`stages/`), enemy paths, music file and intro 2 mask (`bin/`), sound effects (`sound/`), screen tables (`data/`) | no, made by `tools/convert/` |
+| `converted/` | **made from** `amiga/`: the game's pictures (`gfx/`) and hardware sprites (`sprites/`) as indexed PNGs, the sources' tables as JSON (`tables/`), stages (`stages/`), enemy paths, music file and intro 2 mask (`bin/`), sound effects and the music as MP3 (`sound/`), screen tables (`data/`) | no, made by `tools/convert/` |
 | `custom/` | **edited copies** of `converted/` files, same paths (empty so far); the generators take them instead; `make ... ORIGINAL=1` ignores them (`custom/README.md`) | yes |
-| `tools/` | **new**: the data pipeline from the original to the apps' assets: `convert/` (`amiga/` -> `converted/`), `assets/` (-> `port/assets/`), `requirements.txt` (their Python packages) | yes |
-| `port/` | **new**: everything to build the apps | **yes**, except the generated `port/assets/` |
-| `build/` | everything that is built, can be deleted at any time (`make clean`) | no, not in git |
+| `tools/` | **new**: the data pipeline from the original to the apps' assets: `convert/` (`amiga/` -> `converted/`), `assets/` (-> `build/assets/`), `requirements.txt` (their Python packages) | yes |
+| `port/` | **new**: everything to build the apps | yes |
+| `build/` | everything that is built, the apps' assets included; can be deleted at any time (`make clean`) | no, not in git |
 | `docs/` | documentation, reference screenshots (`docs/screenshots/`) | yes |
 | `Makefile`, `README.md`, `CLAUDE.md` | build entry points, overview, working rules | yes |
 | `_backup/`, `Kickstarts/`, `.buildtools/` | not in git | see [below](#not-in-git) |
 
 ```
 tools/
-  convert/         amiga/ -> converted/ (pictures, sprites, tables, data copies, sounds; ADF extraction; run by hand)
-  assets/          converted/ -> port/assets/ (make_*.py, one per component; make assets); they read nothing else
-  requirements.txt the pinned Python packages of the generators
+  convert/         amiga/ -> converted/ (pictures, sprites, tables, data copies, sounds, music MP3s; ADF extraction; run by hand)
+  assets/          converted/ (+ custom/) -> build/assets/ (make_*.py, one per component; every build); they read nothing else
+  requirements.txt the pinned Python packages of the pipeline
 port/
-  assets/          graphics, sound and tables of all apps, by component; generated, but in git
   web/             the HTML version: page sources
   core/            the C core: screens, flow, renderers, mixer, music (all platforms); core/test: host tests and tools
   host/            shared by the host apps: built-in data (embed.py), hall of fame JSON
   desktop/ ios/    the desktop app (C + SDL2) and the iOS app (Swift + the C bridge ios/CrackCore)
   amiga/           the new Amiga version on the C core
-  tools/web/       port/web/ + port/assets/ -> build/web/
-  tools/amiga/     port/assets/ -> the Amiga data blocks and build/amiga/crack.adf
+  tools/web/       port/web/ + build/assets/ -> build/web/
+  tools/amiga/     build/assets/ -> the Amiga data blocks and build/amiga/crack.adf
   tools/compare/   pixel comparison C core vs HTML pages
   scripts/         build scripts, called by the Makefile
 build/
+  assets/          graphics, sound and tables of all apps, by component (from converted/ + custom/)
+  original/assets/ the same for the original version (converted/ only, make ... ORIGINAL=1)
   web/             pages and their assets, ready to serve or publish
   macos/ linux/ windows/   desktop app (built on that system)
   ios/             simulator/ and device/ Crack.app
@@ -44,15 +45,15 @@ build/
 ## How the parts connect
 
 ```
-ORIGINAL (amiga/)     tools/convert/ (make converted, by hand)   CONVERTED (converted/)   tools/assets/ (automatic)   APP ASSETS -> port/
+ORIGINAL (amiga/)     tools/convert/ (make converted, by hand)   CONVERTED (converted/, in git)   tools/assets/ (every build)   APP ASSETS (build/, not in git) -> port/
 
 data/Gfx ──────────── make_gfx.py ──────────────► gfx/*.png (indexed) ─────┐
 source/game.s, Sprites.i ── slice_sprites.py ───► sprites/*.png (viewing)  │
 source/*.s, maske ─── extract_tables.py ────────► tables/*.json, bin/ ─────┤
-source/game.s + data ─ render_*.py ─────────────► data/ (screen tables) ───┼─ make_*.py ─► port/assets ─┬─► web/ HTML pages (copied to build/web)
-data/Stages, Datas/Bahn, Sound/Music ─ copy_data.py ─► stages/, bin/ ──────┤                            ├─► web/app (WebAssembly; loads the C form from build/web/assets)
-data/Sound/SoundFX ── cut_sounds.py ────────────► sound/*.wav ─────────────┘                            ├─► desktop/, ios/ (embedded, host/embed.py)
-                                                                                                        └─► amiga/ (Amiga-format blocks, tools/amiga/)
+source/game.s + data ─ render_*.py ─────────────► data/ (screen tables) ───┼─ make_*.py ─► build/assets ─┬─► web/ HTML pages (copied to build/web)
+data/Stages, Datas/Bahn, Sound/Music ─ copy_data.py ─► stages/, bin/ ──────┤                             ├─► web/app (WebAssembly; loads the C form from build/web/assets)
+data/Sound/SoundFX ── cut_sounds.py ────────────► sound/*.wav ─────────────┤                             ├─► desktop/, ios/ (embedded, host/embed.py)
+data/Sound/Music ──── encode_music.py ──────────► sound/*.mp3 ─────────────┘                             └─► amiga/ (Amiga-format blocks, tools/amiga/)
 disk/Crack.adf ─ extract_disk.py ─► build/work/disk: only to compare and to recover files missing in data/
 ```
 
@@ -65,21 +66,22 @@ only"), so `converted/` is the editable source of the apps' data.
 
 Edits never go into `converted/` (René 2026-12-07, "option A"). An edited copy goes to `custom/` with the same path, and
 the generators take it instead (`src()` in `tools/assets/assetlib.py`, rules in `custom/README.md`, checked before
-every asset build). `port/assets` and the released apps are this version: `converted/` plus `custom/`. The original
-version (`make build ORIGINAL=1`) uses `converted/` only and writes its assets to `build/work/original/assets`;
+every asset build). The default build and the released apps are this version: `converted/` plus `custom/`. The
+original version (`make build ORIGINAL=1`) uses `converted/` only and writes its assets to `build/original/assets`;
 `make check-assets` checks them against `tools/assets/original.sha256`.
 
 ```
-converted/ ─┬─────────────► tools/assets ─► port/assets (committed) ──────────► the apps (default)
+converted/ ─┬─────────────► tools/assets ─► build/assets ──────────► the apps (default)
 custom/ ────┘ (preferred)
-converted/ only (ORIGINAL=1) ► tools/assets ─► build/work/original/assets ─► the apps (original version)
+converted/ only (ORIGINAL=1) ► tools/assets ─► build/original/assets ─► the apps (original version)
 ```
 
-`port/assets` is the only asset set the programs use. Each component has two forms, made by the same generator: the
+The assets are not in git (since 2026-12-09, René: "do it as proposed"): every build makes them from `converted/` and
+`custom/`, which needs only the pinned Python packages. Each component has two forms, made by the same generator: the
 HTML form (`data/*.json`, `img/*.png`, `sound/*.wav|mp3`, listed in `manifest.json`) for the HTML pages, and the C
 form (one `bin/<component>.bin` per screen plus the stage files, `Bahn.raw`, `enemy.bin`, the effect WAVs and
-`music.bin`) for the C core. The web build copies it, the desktop and iOS apps embed it at compile time, so the order
-is always: regenerate the assets, then rebuild (`make build` does both).
+`music.bin`) for the C core. The web build copies it, the desktop and iOS apps embed it at compile time, the Amiga
+build packs it; each of these builds brings the assets up to date first (`port/scripts/web.sh --assets`).
 
 ## 1. Original files
 
@@ -177,14 +179,14 @@ in the high scores and was removed.
 | Output | Made from | Tool |
 |---|---|---|
 | `converted/sound/*.wav` (9 effects) | `amiga/data/Sound/SoundFX`, cut into samples at the `ds.b` sizes of `game.s` (8 bit, 19705 Hz, `Harve` 20864 Hz) | `cut_sounds.py` (`--check`: the WAVs give back `SoundFX`; byte-identical to the former hand-cut WAVs) |
-| `port/assets/intro2/sound/*.mp3` (music, HTML) | `amiga/data/Sound/Music` | `make_intro2.py`, only when the music changes (`music.sha256`): `render_music.py` runs the original player in a 68000 emulator (machine68k), ffmpeg encodes. The WAVs in between go to `build/work/audio` |
-| `port/assets/intro2/sound/music.bin` (music, desktop / iOS / web: the C player) | `amiga/data/Sound/Music` (the player + songs, recovered from the disk) | `make_intro2.py`, copied unchanged |
+| `converted/sound/music_songA.mp3`, `music_songB.mp3` (music, HTML pages) | `amiga/data/Sound/Music` | `encode_music.py`, only when the music changes (`converted/sound/music.sha256`; every encoding gives another file): `render_music.py` runs the original player in a 68000 emulator (machine68k), ffmpeg encodes. The WAVs in between go to `build/work/audio` |
+| `converted/bin/Music.bin` (music, desktop / iOS / web app / Amiga: the C player) | `amiga/data/Sound/Music` (the player + songs, recovered from the disk) | `copy_data.py`, unchanged |
 
 `NussFangen.wav` is converted but not used yet.
 
-### `port/assets/`: the files of the apps
-Generated from `amiga/` and `converted/`, one generator per component. In git, so that the apps build without Python
-packages and ffmpeg.
+### `build/assets/`: the files of the apps
+Made from `converted/` (and `custom/`) by every build, one generator per component. Not in git (until 2026-12-09 they
+were committed as `port/assets`).
 
 | Component | Page source (**new**) | Asset generator |
 |---|---|---|
@@ -213,11 +215,11 @@ packages and ffmpeg.
 | `port/core/cg_flow.c/.h`, `cg_mixer.c/.h` | screen flow and sound output (desktop, iOS, web) |
 | `port/core/cg_render.c/.h` | software renderer of the game screen (desktop, iOS, web) |
 | `port/core/cg_intro1`, `cg_intro2`, `cg_menu`, `cg_hiscore`, `cg_coconut` | the other screens (logic, all platforms) and their software renderers (`*_render.c`); `cg_topaz.c` the intros' copyright lines |
-| `port/assets/<screen>/bin/<screen>.bin` | the screens' data for the C renderers (the generators, "CGFX" container) |
+| `build/assets/<screen>/bin/<screen>.bin` | the screens' data for the C renderers (the generators, "CGFX" container; not in git) |
 | `port/core/cg_music.c/.h` | the music player (all platforms) |
 | `port/core/test/` | host tests (`flow_test.c`, `ios_bridge_test.c`: `make test`), headless PNG dumps (`headless.c`), the web test's reference (`flow_trace.c`), comparisons: 68000 vs Mac build, music against the original, benchmarks; built by `port/scripts/ctool.sh` |
 | `port/amiga/` | the Amiga program (see `docs/C_CORE.md`); `music_irq.s` = the music's level 4 handler |
-| `port/assets/game/bin/gfx.bin` | the game screen's graphics for `cg_render.c` (`make_game.py`) |
+| `build/assets/game/bin/gfx.bin` | the game screen's graphics for `cg_render.c` (`make_game.py`; not in git) |
 
 ### iOS
 | Path | Content |

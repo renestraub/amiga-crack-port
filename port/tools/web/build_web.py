@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build the HTML version: port/web (page sources) + port/assets -> build/web, complete and ready to serve or publish.
+"""Build the HTML version: port/web (page sources) + build/assets -> build/web, complete and ready to serve or publish.
     <page>/*.html + *.js   the page source split into HTML shell + asset loader and the page code
-    assets/<component>/    copies of the files named in port/assets/<component>/manifest.json
+    assets/<component>/    copies of the files named in build/assets/<component>/manifest.json
     coconut/coconut_standalone.html   the coconut game as one file, opens from file:// without a server
     app/index.html, app/crack.wasm   the web version on the C core (port/web/app/crack.c + port/core, WebAssembly) and
                            the data files it fetches (assets/<screen>/bin/*.bin, stages, sounds, the music file)
@@ -11,8 +11,8 @@ Files that do not belong to the build are removed from build/web."""
 import os, json, base64, shutil, subprocess
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 SRC, OUT = f'{root}/port/web', f'{root}/build/web'
-# the assets: port/assets, for the original version (CRACK_ORIGINAL=1) build/work/original/assets (tools/assets/assetlib.py)
-ASSETS = f'{root}/build/work/original/assets' if os.environ.get('CRACK_ORIGINAL', '') not in ('', '0') else f'{root}/port/assets'
+# the assets: build/assets, for the original version (CRACK_ORIGINAL=1) build/original/assets (tools/assets/assetlib.py)
+ASSETS = f'{root}/build/original/assets' if os.environ.get('CRACK_ORIGINAL', '') not in ('', '0') else f'{root}/build/assets'
 VERSION = subprocess.run([f'{root}/port/scripts/version.sh'], capture_output=True, text=True, check=True).stdout.strip()
 PAGES = {'intro1': 'index', 'intro2': 'index', 'menu': 'index', 'game': 'game_demo', 'hiscore': 'index', 'coconut': 'index'}   # component: page name
 made = set()

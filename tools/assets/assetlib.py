@@ -1,23 +1,23 @@
 """Shared helper of the asset generators (make_*.py): writes the graphics, sounds and tables of one component
-(intro1, intro2, menu, game, hiscore, coconut) to port/assets/<component>/
+(intro1, intro2, menu, game, hiscore, coconut) to build/assets/<component>/
     data/*.json  img/*.png  sound/*.wav|mp3  bin/*.bin  stages/*.raw  manifest.json
-All apps use these files: the HTML build copies them to build/web/assets, the desktop and iOS apps embed them (port/host/embed.py).
+All apps use these files: the HTML build copies them to build/web/assets, the desktop and iOS apps embed them
+(port/host/embed.py), the Amiga build packs them (port/tools/amiga/make_gamedata.py). They are not in git: every
+build makes them from converted/ (port/scripts/web.sh --assets).
 Input: converted/ only (made by tools/convert, `make converted`): gfx/ (the pictures as indexed PNGs, gfx_bytes()),
 tables/ (the sources' tables), stages/, bin/ (Bahn, Music, maske), sound/, data/. An edited copy in custom/ (same
 path, e.g. custom/gfx/MenuGfx.png) is taken instead of the converted file: src(). check_custom() checks the copies.
 
 The original version (CRACK_ORIGINAL=1, `make build ORIGINAL=1`): only converted/, the assets go to
-build/work/original/assets instead of port/assets (the committed ones). The apps' builds read the same place
-(the same rule in port/tools/web/build_web.py, port/host/embed.py, port/tools/amiga/make_gamedata.py)."""
+build/original/assets. The apps' builds read the same place (the same rule in port/tools/web/build_web.py,
+port/host/embed.py, port/tools/amiga/make_gamedata.py)."""
 import os, json, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tools/assets/ -> project root
 CONVERTED = f'{ROOT}/converted'
 CUSTOM = f'{ROOT}/custom'
 ORIGINAL = os.environ.get('CRACK_ORIGINAL', '') not in ('', '0')
-
-
-ASSETS = f'{ROOT}/build/work/original/assets' if ORIGINAL else f'{ROOT}/port/assets'   # where the assets go
+ASSETS = f'{ROOT}/build/original/assets' if ORIGINAL else f'{ROOT}/build/assets'   # where the assets go
 _GFX = None
 
 
@@ -53,6 +53,9 @@ def check_custom_file(rel):
     conv, path = f'{CONVERTED}/{rel}', f'{CUSTOM}/{rel}'
     if not os.path.exists(conv): return [f'custom/{rel}: there is no converted/{rel} to replace']
     if rel.startswith('sprites/'): return [f'custom/{rel}: converted/sprites is for viewing only; the sprites come from tables/game.json']
+    if rel == 'bin/Music.bin' and not all(os.path.exists(f'{CUSTOM}/sound/music_song{s}.mp3') for s in 'AB'):
+        return ['custom/bin/Music.bin: the HTML pages play MP3s of it; add custom/sound/music_songA.mp3 and music_songB.mp3 '
+                '(rendered like tools/convert/encode_music.py does)']
     name = rel[len('gfx/'):] if rel.startswith('gfx/') else None
     info = _gfx().get(name) if name else None
     if info and 'edit_instead' in info:
@@ -139,7 +142,7 @@ def cgfx(sections):
 
 def strip_jsonc(text):
     """JSONC -> JSON: removes // line comments and /* block comments */ (string aware) and trailing commas.
-    Source data files with comments are *.jsonc; what goes into port/assets is always plain JSON (browsers' JSON.parse has no comments)."""
+    Source data files with comments are *.jsonc; what goes into build/assets is always plain JSON (browsers' JSON.parse has no comments)."""
     out = []; i = 0; n = len(text); instr = False
     while i < n:
         c = text[i]
@@ -181,8 +184,8 @@ def same_png(path, data):
         return False
 
 class Assets:
-    """Writes the files of one component to port/assets/<component>/ and lists them in manifest.json:
-    [key, kind, path below port/assets], the order in which the HTML page gets them (port/tools/web/build_web.py)."""
+    """Writes the files of one component to build/assets/<component>/ and lists them in manifest.json:
+    [key, kind, path below build/assets], the order in which the HTML page gets them (port/tools/web/build_web.py)."""
     def __init__(self, component):
         self.component, self.manifest = component, []
     def _w(self, sub, fn, data, component=None):

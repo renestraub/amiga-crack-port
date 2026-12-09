@@ -1,5 +1,5 @@
 /* Software renderer of intro 1 (cg_intro1.h): desktop, iOS, web. Output 712 x 284 (each lores pixel twice, plus the
- * hires copyright line), 0x00RRGGBB. Data: port/assets/intro1/bin/intro1.bin (make_intro1.py): 0 the tables, 1 the page
+ * hires copyright line), 0x00RRGGBB. Data: build/assets/intro1/bin/intro1.bin (make_intro1.py): 0 the tables, 1 the page
  * 512 x 230, 2 Herby's 16 frames side by side (1536 x 72), 3 the logo (176 x 50); pixels: colour index, + 0x80 = drawn. */
 #ifndef CG_INTRO1_RENDER_H
 #define CG_INTRO1_RENDER_H

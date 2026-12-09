@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build port/assets/intro1/ from converted/gfx/Intro1_Gfx.png, Intro1_Bobs.png + the tables of intro1.S (converted/tables)."""
+"""Build build/assets/intro1/ from converted/gfx/Intro1_Gfx.png, Intro1_Bobs.png + the tables of intro1.S (converted/tables)."""
 import sys,os,re,io,json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from assetlib import Assets, gfx_bytes, src

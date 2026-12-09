@@ -1,5 +1,5 @@
 /* Software renderer of intro 2 (cg_intro2.h): desktop, iOS, web. Output 640 x 230 (208 lores rows, each pixel twice,
- * and the hires copyright line below), 0x00RRGGBB. Data: port/assets/intro2/bin/intro2.bin (make_intro2.py): 0 anim,
+ * and the hires copyright line below), 0x00RRGGBB. Data: build/assets/intro2/bin/intro2.bin (make_intro2.py): 0 anim,
  * 1 scroll (for cg_intro2_init), 2 font, 3 scroller mask (20 x 18 bytes), 4 palette (32 x R, G, B), 5 the picture
  * 320 x 230, 6 the stone 144 x 36, 7 the Herby sheet 1600 x 72 (colour index, + 0x80 = drawn). */
 #ifndef CG_INTRO2_RENDER_H

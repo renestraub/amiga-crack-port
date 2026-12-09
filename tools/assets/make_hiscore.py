@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build port/assets/hiscore/ (run tools/convert/render_hiscore.py first).
+"""Build build/assets/hiscore/ (run tools/convert/render_hiscore.py first).
 Content: HiPic index PNG + palette/copper data, HiBobs frames 0..22 (Herby), AnimSeq/AnimCoord tables of game.s (converted/tables/hiscore.json)."""
 import os, sys, re, json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))

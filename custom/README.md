@@ -7,12 +7,12 @@ the copy:
     converted/gfx/MenuGfx.png   ->   custom/gfx/MenuGfx.png
 
 The asset generators (`tools/assets`) take the copy instead of the converted file (`src()` in
-`tools/assets/assetlib.py`). Then `make web-build` / `make build` regenerate the assets and the apps.
-Commit the copy together with the regenerated `port/assets`.
+`tools/assets/assetlib.py`). Then `make web-build` / `make build` make the assets (`build/assets`, not in git) and
+the apps from it. Commit the copy.
 
 - **The original version:** `make build ORIGINAL=1` (also `web`, `web-build`, `desktop`, `amiga`, `ios-*`) ignores
-  `custom/` and builds from `converted/` only. Its assets go to `build/work/original/assets`, the apps to the usual
-  places. `make check-assets` checks both versions.
+  `custom/` and builds from `converted/` only. Its assets go to `build/original/assets`, the apps to the usual
+  places. `make check-assets` checks it against `tools/assets/original.sha256`.
 - **Version:** builds with copies here that differ from `converted/` get `custom` in their version (`0.1.0+custom`,
   `port/scripts/version.sh`).
 
@@ -30,5 +30,7 @@ Commit the copy together with the regenerated `port/assets`.
 - **Files the ports do not read:** `gfx/Rahmen.shipped.png`, `gfx/HiPic.png`, `gfx/HiPic_mask.png` (edit
   `data/frame_index.png`, `data/hi_index.png`, `data/hiscore_data.jsonc` instead), `sprites/` (for viewing only;
   the sprites come from `tables/game.json`).
+- **Music:** a copy of `bin/Music.bin` also needs `sound/music_songA.mp3` and `music_songB.mp3` (the HTML pages
+  play those; render them as `tools/convert/encode_music.py` does).
 - An edit that needs other program logic (e.g. a different menu entry) also needs the code change; see
   `docs/TODO.md`.

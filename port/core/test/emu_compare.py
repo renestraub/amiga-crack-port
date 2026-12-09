@@ -24,7 +24,7 @@ def run(cmd):
 
 def build():
     os.makedirs(W, exist_ok=True)
-    hi = [e[1] for e in json.load(open(f'{ROOT}/port/assets/game/data/hiscore_default.json'))]
+    hi = [e[1] for e in json.load(open(f'{ROOT}/build/assets/game/data/hiscore_default.json'))]
     open(f'{W}/hiscore.bin', 'wb').write(b''.join(struct.pack('>i', v) for v in hi))
     run(['cc', '-std=c99', '-O2', '-Wall', '-Wextra', '-DHOST', '-Iport/core', 'port/core/cg_game.c', 'port/core/test/emu_trace.c', '-o', f'{W}/emu_trace'])
     objs = []
@@ -108,9 +108,9 @@ def load_all(mem, o, hi, binary):
     """Program, game data and parameter words into the emulator's memory; the return address stops the run."""
     mem.w_block(LOAD, open(binary, 'rb').read())
     for i, L in enumerate('ABCDEFGHIJKLMNO'):
-        mem.w_block(STAGES + i * 6144, open(f'{ROOT}/port/assets/game/stages/Stage_{L}.raw', 'rb').read())
-    mem.w_block(BAHN, open(f'{ROOT}/port/assets/game/bin/Bahn.raw', 'rb').read())
-    mem.w_block(ENEMY, open(f'{ROOT}/port/assets/game/bin/enemy.bin', 'rb').read())
+        mem.w_block(STAGES + i * 6144, open(f'{ROOT}/build/assets/game/stages/Stage_{L}.raw', 'rb').read())
+    mem.w_block(BAHN, open(f'{ROOT}/build/assets/game/bin/Bahn.raw', 'rb').read())
+    mem.w_block(ENEMY, open(f'{ROOT}/build/assets/game/bin/enemy.bin', 'rb').read())
     mem.w_block(HISC, b''.join(struct.pack('>i', v) for v in hi))
     words = [STAGES + i * 6144 for i in range(15)] + [BAHN, ENEMY, HISC, o.seed & 0xffffffff, ord(o.stage), o.level,
                                                       o.frames, o.script, OUT, int(o.demo)]

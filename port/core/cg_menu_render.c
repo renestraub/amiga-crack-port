@@ -1,6 +1,6 @@
 /* Software renderer of the main menu (desktop, iOS, web): the picture with the copper colour changes per line (the
  * selected item's bars, the setting labels) and the stage letter sprite, as the former Rust Menu::render.
- * Data: port/assets/menu/bin/menu.bin (make_menu.py). Output: 320 x 256 pixels 0x00RRGGBB. */
+ * Data: build/assets/menu/bin/menu.bin (make_menu.py). Output: 320 x 256 pixels 0x00RRGGBB. */
 #include "cg_menu_render.h"
 
 #define MENUCOLOR 0x965

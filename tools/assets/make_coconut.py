@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build port/assets/coconut/: the Coconut game (CCNut / CCNInt of amiga/source/game.s).
+"""Build build/assets/coconut/: the Coconut game (CCNut / CCNInt of amiga/source/game.s).
 Assets (converted/gfx): background (CCNGfx, 5 planes 320x256), bobs (CCNBobs: 26 Herbie frames 112x57, 7 worm frames 80x28,
 nut 32x16; 5 colour planes + 1 mask plane per bob), digit strip (CCNDigits), palette ColorMap2 and the tables HupfTab2 /
 AnimSeq22 / MovePrg22 of game.s (converted/tables/coconut.json)."""

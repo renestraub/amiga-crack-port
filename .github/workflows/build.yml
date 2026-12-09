@@ -1,8 +1,9 @@
 # Build and test everything on macOS, the same way as on a developer Mac (docs/BUILD.md):
 #   make setup          tools into .buildtools/ (pinned: SDL2, wasi-sdk, vasm/vlink/vbcc, XcodeGen, Python packages)
-#   make build          web pages + WebAssembly app, desktop app, Amiga disk, iOS simulator app
+#   make build          the assets (build/assets, from converted/ + custom/), web pages + WebAssembly app, desktop
+#                       app, Amiga disk, iOS simulator app
 #   make test           the C core's host tests
-#   make check-assets   the committed port/assets match their sources
+#   make check-assets   the original version's assets match tools/assets/original.sha256
 # Runs on pushes to main, on pull requests and by hand (Actions tab -> Build -> Run workflow). macOS minutes count
 # ten times against a private repo's allowance; a run takes a few minutes.
 # Versions (port/scripts/version.sh): a release is a tag vMAJOR.MINOR.PATCH; pushing it builds as above and then

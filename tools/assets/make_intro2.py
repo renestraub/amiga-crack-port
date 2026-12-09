@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build port/assets/intro2/ from decoded Intro2 assets + the tables of intro2.S (converted/tables/intro2.json).
-Needs: converted/gfx/{Intro2_Gfx,Intro2_Gfx2,HiBobs}.png, converted/bin/maske.bin, converted/bin/Music.bin (and, only
-when the music changes, machine68k and ffmpeg)."""
-import re,io,json,os,subprocess,sys,hashlib,shutil,importlib.util
+"""Build the assets of intro 2 (build/assets/intro2) from decoded Intro2 assets + the tables of intro2.S (converted/tables/intro2.json).
+Needs: converted/gfx/{Intro2_Gfx,Intro2_Gfx2,HiBobs}.png, converted/bin/maske.bin, converted/bin/Music.bin,
+converted/sound/music_song{A,B}.mp3 (or their edited copies in custom/)."""
+import io,json,os,sys
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__))))
-from assetlib import Assets, ASSETS, ROOT, gfx_bytes, src
+from assetlib import Assets, gfx_bytes, src
 from PIL import Image
 def png(img):
     b=io.BytesIO(); img.save(b,'PNG',optimize=True); return b.getvalue()
@@ -43,30 +43,10 @@ for f in range(25):
             m=(d[5*576+y*8+x//8]>>(7-x%8))&1
             q[f*64+x,y]=(v,0,0,255 if m else 0)
 mk=open(src('bin/maske.bin'),'rb').read()   # the scroller mask (amiga/source/maske, 360 bytes)
-# ---- music: the two MP3s are rendered (original player in a 68000 emulator) and encoded only when their sources
-# changed, because every encoding gives a different file. music.sha256 = hash of the sources they were made from.
-MUSIC,RENDER=src('bin/Music.bin'),'tools/convert/render_music.py'
-SONGS={'music_songA':('A','96k'),'music_songB':('B','64k')}
-OUT=f'{ASSETS}/intro2/sound'; STAMP=f'{ASSETS}/intro2/music.sha256'
-h=hashlib.sha256(open(MUSIC,'rb').read()+open(RENDER,'rb').read().replace(b'\r\n',b'\n')+repr(SONGS).encode()).hexdigest()
-have=open(STAMP).read().strip() if os.path.exists(STAMP) else ''
-COMMITTED=f'{ROOT}/port/assets/intro2'   # the original version (build/work/original/assets): the committed MP3s if
-if have!=h and ASSETS!=f'{ROOT}/port/assets' and os.path.exists(f'{COMMITTED}/music.sha256') \
-        and open(f'{COMMITTED}/music.sha256').read().strip()==h:   # they were made from the same music
-    os.makedirs(OUT,exist_ok=True)
-    for n in SONGS: shutil.copyfile(f'{COMMITTED}/sound/{n}.mp3',f'{OUT}/{n}.mp3')
-    open(STAMP,'w').write(h+'\n'); have=h
-if have!=h or not all(os.path.exists(f'{OUT}/{n}.mp3') for n in SONGS):
-    if not shutil.which('ffmpeg'): sys.exit('the music changed: encoding it needs ffmpeg (brew install ffmpeg)')
-    if importlib.util.find_spec('machine68k') is None: sys.exit(f'the music changed: rendering it needs machine68k ({sys.executable} -m pip install machine68k==0.5.2)')
-    os.makedirs('build/work/audio',exist_ok=True); os.makedirs(OUT,exist_ok=True)
-    for n,(mode,br) in SONGS.items():
-        wav,mp3=f'build/work/audio/{n}.wav',f'build/work/audio/{n}.mp3'
-        subprocess.run([sys.executable,'-I',RENDER,MUSIC,wav,'20000',mode],check=True)
-        subprocess.run(['ffmpeg','-loglevel','error','-y','-i',wav,'-b:a',br,'-ac','2',mp3],check=True)
-    for n in SONGS: shutil.copyfile(f'build/work/audio/{n}.mp3',f'{OUT}/{n}.mp3')
-    open(STAMP,'w').write(h+'\n')
-audA,audB=(open(f'{OUT}/{n}.mp3','rb').read() for n in SONGS)
+# ---- music: the original file for the C core's player, the MP3s for the HTML pages (made by make converted,
+# tools/convert/encode_music.py)
+MUSIC=src('bin/Music.bin')
+audA,audB=(open(src(f'sound/{n}.mp3'),'rb').read() for n in ('music_songA','music_songB'))
 P=Assets('intro2')
 P.png('bg',png(bg),'background.png'); P.png('stone',png(st),'stone.png'); P.png('bobs',png(sheet),'herby_sheet.png')
 P.mp3('musicA',audA,'music_songA.mp3'); P.mp3('musicB',audB,'music_songB.mp3')

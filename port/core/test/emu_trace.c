@@ -94,9 +94,9 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--out")) out = argv[++i];
         else { fprintf(stderr, "unknown argument %s\n", argv[i]); return 1; }
     }
-    for (i = 0; i < 15; i++) { sprintf(path, "port/assets/game/stages/Stage_%c.raw", 'A' + i); e.a.stages[i] = load(path); }
-    e.a.bahn = load("port/assets/game/bin/Bahn.raw");
-    e.a.enemy = load("port/assets/game/bin/enemy.bin");
+    for (i = 0; i < 15; i++) { sprintf(path, "build/assets/game/stages/Stage_%c.raw", 'A' + i); e.a.stages[i] = load(path); }
+    e.a.bahn = load("build/assets/game/bin/Bahn.raw");
+    e.a.enemy = load("build/assets/game/bin/enemy.bin");
     h = load("build/work/core/hiscore.bin");   /* 100 big-endian words, written by emu_compare.py */
     for (i = 0; i < 100; i++) hi[i] = (cg_s32)(((cg_u32)h[4 * i] << 24) | (h[4 * i + 1] << 16) | (h[4 * i + 2] << 8) | h[4 * i + 3]);
     e.a.hiscore = hi;

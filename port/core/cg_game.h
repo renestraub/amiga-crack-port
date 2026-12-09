@@ -30,7 +30,7 @@ typedef unsigned int cg_u32;
 #endif
 #endif
 
-/* game data, provided by the platform (files of port/assets/game) */
+/* game data, provided by the platform (files of build/assets/game) */
 typedef struct {
     const cg_u8 *stages[15]; /* Stage_A..O.raw: 32 levels x 190 bytes (+64) */
     const cg_u8 *bahn;       /* bin/Bahn.raw: enemy flight paths */

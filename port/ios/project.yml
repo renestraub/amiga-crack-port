@@ -21,8 +21,10 @@ targets:
         optional: true
     preBuildScripts:
       - name: Built-in data
-        # the version file too (a build from Xcode: it takes effect from the next build, the scripts write it before)
+        # the assets first (build/assets, not in git; a no-op when up to date); the version file too (a build from
+        # Xcode: it takes effect from the next build, the scripts write it before)
         script: |
+          "$SRCROOT/../scripts/web.sh" --assets
           python3 "$SRCROOT/../host/embed.py" "$SRCROOT/../../build/work/ios/assets.c"
           "$SRCROOT/../scripts/version.sh" --xcconfig "$SRCROOT/../../build/work/ios/Version.xcconfig"
         basedOnDependencyAnalysis: false # both rewrite their file only when it changes

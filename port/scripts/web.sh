@@ -4,16 +4,16 @@
 #   port/scripts/web.sh --start game    open one page: flow (default) | game | intro1 | intro2 | menu | hiscore | coconut
 #   port/scripts/web.sh --build         only build, no server
 #   port/scripts/web.sh --rebuild       regenerate all assets, then build, no server
-#   port/scripts/web.sh --assets        only regenerate the changed assets (port/assets), no web build
-#   port/scripts/web.sh --all-assets    regenerate all assets, no web build (make check-assets)
+#   port/scripts/web.sh --assets        only make the assets that changed (build/assets), no web build; also run
+#                                       by the desktop, iOS, Amiga and test builds before they use the assets
+#   port/scripts/web.sh --all-assets    make all assets, no web build (make check-assets)
 #   port/scripts/web.sh --setup         only create the Python environment for the asset generators (.buildtools/venv)
 #   PORT=8080 port/scripts/web.sh       another port
-# Assets: a component is regenerated when the hash of its sources (generator, data files, the edited copies in
-# custom/) differs from the last time (build/work/assets/<component>.sha). Without a stamp (fresh clone) the committed
-# assets count as up to date as long as git shows no local changes in their sources. The web build itself needs only
-# Python. Called by `make web` etc.
+# Assets (build/assets, not in git): a component is made again when it is missing or when the hash of its sources
+# (generator, converted/ files, the edited copies in custom/) differs from the last time
+# (build/work/assets/<component>.sha). The web build itself needs only Python. Called by `make web` etc.
 #   CRACK_ORIGINAL=1 (make ... ORIGINAL=1): the original version, from converted/ only (custom/ is ignored), into
-#   build/work/original/assets instead of port/assets; build/web is built from there.
+#   build/original/assets instead of build/assets; build/web is built from there.
 set -euo pipefail
 cd "$(dirname "$0")/../.." # project root
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
@@ -57,7 +57,7 @@ components=(
   "menu|tools/assets/make_menu.py|$G/MenuGfx.png $G/gfx.json converted/data/font.bin converted/data/menu_copper.json"
   "hiscore|tools/assets/make_hiscore.py|converted/tables/hiscore.json $G/HiBobs.png $G/gfx.json converted/data/hi_index.png converted/data/hiscore_data.jsonc"
   "intro1|tools/assets/make_intro1.py|converted/tables/intro1.json $G/Intro1_Bobs.png $G/Intro1_Gfx.png $G/gfx.json"
-  "intro2|tools/assets/make_intro2.py|converted/tables/intro2.json $G/HiBobs.png $G/Intro2_Gfx.png $G/Intro2_Gfx2.png $G/gfx.json converted/bin/maske.bin converted/bin/Music.bin tools/convert/render_music.py"
+  "intro2|tools/assets/make_intro2.py|converted/tables/intro2.json $G/HiBobs.png $G/Intro2_Gfx.png $G/Intro2_Gfx2.png $G/gfx.json converted/bin/maske.bin converted/bin/Music.bin converted/sound/music_song?.mp3"
   "coconut|tools/assets/make_coconut.py|converted/tables/coconut.json $G/CCNBobs.png $G/CCNDigits.png $G/CCNGfx.png $G/gfx.json"
 )
 original=""
@@ -72,10 +72,10 @@ if [[ ${#custom[@]} -gt 0 ]]; then
     "$PY" -I tools/assets/assetlib.py --check-custom || fail "custom/: see above (docs/BUILD.md, \"Edited graphics\")"
 fi
 if [[ $original ]]; then
-    out=build/work/original/assets stamps=build/work/original/stamps
+    out=build/original/assets stamps=build/work/original/stamps
     say "original version: converted/ only -> $out"
 else
-    out=port/assets stamps=build/work/assets
+    out=build/assets stamps=build/work/assets
 fi
 mkdir -p "$stamps"
 built=0
@@ -83,25 +83,15 @@ for p in "${components[@]}"; do
     IFS='|' read -r name gen srcs <<<"$p"
     # shellcheck disable=SC2086 # the globs are meant to expand
     files=($gen tools/assets/assetlib.py $srcs ${custom[@]+"${custom[@]}"})
-    missing=""
     for f in "${files[@]}"; do
-        [[ -e $f ]] && continue
-        git check-ignore -q -- "$f" 2>/dev/null || fail "$name: source missing: $f"
-        missing=$f
+        [[ -e $f ]] || fail "$name: source missing: $f"
     done
-    if [[ $missing ]]; then # git-ignored source (_backup/), absent on a fresh clone: the committed files are used
-        printf '\033[33mwarning:\033[0m port/assets/%s not rebuilt: %s is not in git; the committed files stay\n' "$name" "$missing" >&2
-        continue
-    fi
     extra=""
     [[ $name == game ]] && extra="CRACK_TEST_BONUS=${CRACK_TEST_BONUS:-}" # bonus test patch changes the stage files
     hash=$( { shasum "${files[@]}"; echo "$extra"; } | shasum | cut -d' ' -f1)
     stamp=$stamps/$name.sha
-    if [[ $mode != rebuild && $mode != all-assets ]]; then
+    if [[ $mode != rebuild && $mode != all-assets && -f $out/$name/manifest.json ]]; then
         [[ -f $stamp && $(cat "$stamp") == "$hash" ]] && continue
-        if [[ ! $original && ! -f $stamp && -z ${extra#*=} && -z $(git status --porcelain -- "${files[@]}" custom "port/assets/$name" port/assets/common 2>/dev/null) ]]; then
-            echo "$hash" >"$stamp"; continue # fresh clone: the committed files match its committed sources
-        fi
     fi
     [[ ${PY:-} ]] || python_env
     say "assets: $out/$name ($gen)"
@@ -109,7 +99,7 @@ for p in "${components[@]}"; do
     echo "$hash" >"$stamp"
     built=$((built + 1))
 done
-[[ $built -gt 0 ]] && echo "$built component(s) regenerated; the desktop and iOS apps embed port/assets: rebuild them too (make desktop, make ios-sim)"
+[[ $built -gt 0 ]] && echo "$built component(s) made in $out"
 [[ $mode == assets || $mode == all-assets ]] && exit 0
 command -v python3 >/dev/null || fail "python3 not found"
 python3 -I port/tools/web/build_web.py

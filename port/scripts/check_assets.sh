@@ -1,24 +1,22 @@
 #!/usr/bin/env bash
-# Regenerates all assets from their sources (tools/assets/make_*.py, pinned Python packages) and fails when the
-# result differs from what is committed:
-#   1. port/assets (converted/ + the edited copies in custom/): a generator or source changed without the assets
-#      being regenerated and committed, or a generated file was edited by hand
-#   2. the original version (converted/ only, CRACK_ORIGINAL=1, -> build/work/original/assets): its files' hashes
-#      (PNGs: of their pixels) against tools/assets/original.sha256, so the faithful version stays checked when
-#      custom/ changes the apps. While custom/ is empty, the list is that of port/assets.
+# Checks the assets (tools/assets/make_*.py, pinned Python packages; the assets are not in git):
+#   1. the original version (converted/ only, CRACK_ORIGINAL=1, -> build/original/assets), made from scratch: its
+#      files' hashes (PNGs: of their pixels) must match tools/assets/original.sha256. A generator or converted file
+#      that changes the faithful version is noticed, also while custom/ changes the default version.
+#   2. the default version (converted/ + the edited copies in custom/, -> build/assets) is made from scratch too:
+#      the copies pass their checks and every generator runs.
 # Called by `make check-assets` and the GitHub workflow.
 #   check_assets.sh --update-original   write tools/assets/original.sha256 anew (after an intended change of the
 #                                       original version; commit it with the change)
 set -euo pipefail
 cd "$(dirname "$0")/../.." # project root
 REF=tools/assets/original.sha256
-[[ -z $(git status --porcelain -- port/assets) ]] || { echo "error: port/assets has local changes; commit or revert them first" >&2; exit 1; }
 
-# 2. the original version (first: it does not touch port/assets); from scratch, so no file of an earlier run stays
-rm -rf build/work/original/assets build/work/original/stamps
+# 1. the original version, from scratch (no file of an earlier run stays)
+rm -rf build/original/assets build/work/original/stamps
 CRACK_ORIGINAL=1 port/scripts/web.sh --all-assets
 sums=build/work/original/assets.sha256 # PNGs by their pixels (assetlib.py content_sums)
-.buildtools/venv/bin/python -I tools/assets/assetlib.py --sums build/work/original/assets >"$sums"
+.buildtools/venv/bin/python -I tools/assets/assetlib.py --sums build/original/assets >"$sums"
 if [[ ${1:-} == --update-original ]]; then
     cp "$sums" "$REF"
     echo "$REF written"
@@ -28,12 +26,7 @@ elif ! diff -u "$REF" "$sums"; then
     exit 1
 fi
 
-# 1. port/assets
+# 2. the default version
+rm -rf build/assets build/work/assets
 port/scripts/web.sh --all-assets
-changed=$(git status --porcelain -- port/assets)
-if [[ $changed ]]; then
-    echo "error: the regenerated assets differ from the committed ones:" >&2
-    echo "$changed" >&2
-    exit 1
-fi
-echo "port/assets: the committed files match their sources; the original version matches $REF"
+echo "assets ok: the original version matches $REF; build/assets made (converted/ + custom/)"

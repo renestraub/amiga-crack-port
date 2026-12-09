@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build port/assets/game/ (data, img, sound, stages) and common/bin/font.bin from converted/data/frame_data.json + frame_index.png (made by tools/convert/render_game.py, options: docs/PROJECT_STATE.md).
+"""Build build/assets/game/ (data, img, sound, stages) and common/bin/font.bin from converted/data/frame_data.json + frame_index.png (made by tools/convert/render_game.py, options: docs/PROJECT_STATE.md).
 Every input through src(): converted/<path>, or its edited copy custom/<path>."""
 import os, sys, json, re, io, struct
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
