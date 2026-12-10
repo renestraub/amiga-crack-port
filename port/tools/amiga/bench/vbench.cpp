@@ -1,0 +1,238 @@
+// The frame-time bench of the Amiga version (make amiga-bench): runs build/amiga/crack_bench.adf (BENCH build: the
+// paddle steered by the program, the time measurement on) in the vAmiga core on an A500 (Kickstart 1.3, OCS Agnus,
+// 512 KB chip RAM), frame by frame, and reads the timing colours of game.c from the picture: COLOR00 is red while the
+// screen is drawn (from line 245) and green while the logic runs. Per raster line the colour of a border column is
+// taken from the emulator's picture (monitor palette RGB: the Amiga colours unchanged); the copper sets colour 0 at the
+// top of every frame, so only the switches to red and to green count:
+//   drawing      = first green line - first red line   (must end before the picture starts: 313 - 245 + 44 = 112)
+//   whole frame  = end of the green - first red line    (must stay below 313, else a frame is lost)
+// The picture has no lines in the vertical blank (and the copper resets colour 0 at the top), so a colour switch there
+// is seen only at the first visible line: a drawing that ends in the blank is measured too long. Exact: the beam
+// stamps of game.c (the position at the end of each section, read from memory after every frame) give the drawing
+// and its sections; the colours give the whole frame (its end lies in the picture).
+// Writes <out>/frames.csv (frame, drawing, whole: colours), <out>/sections.csv (stamps: colour clocks per section)
+// and <out>/worst<k>.ppm (the pictures of the slowest drawings) and prints a summary.
+//   vbench <kick13.rom> <disk.adf> <frames> <out dir> [f1,f2,...]   (optional: <out>/snap<f>.ppm of these frames)
+#include "VAmiga.h"
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace vamiga;
+
+static const int LIMIT = 313 - 245 + 44;   // lines from the start of the drawing to the first picture line
+static const isize COLUMN = 260;           // texel column in the left border (left of the playing field)
+
+// the colours of the drawing (game.c, SECTION in the BENCH build); red starts the drawing
+static const int NCOL = 7;
+static const u16 SEC_COL[NCOL] = {0xf00, 0xf0f, 0x00f, 0xff0, 0x0ff, 0xf80, 0x888};
+// the sections of the drawing: beam stamps of game.c (STAMP / bench_publish), VPOSR:VHPOSR longs at $1C4, counter $1C0
+static const int NSEC = 10;   // sprites and colours: in the logic phase since the double copper list (update_copper)
+static const char *const SEC_NAME[NSEC] = {"put back under the balls", "bricks", "paddle / explosion restores",
+                                           "hole", "drops", "pause, explosion", "save under the balls, shadows",
+                                           "paddles", "balls", "lives, HUD"};
+static const int CLK = 227, FRAME_CLK = 313 * 227;   // colour clocks per line / per frame
+
+struct Sample { long frame; int draw, whole; };
+struct Stamps { long frame; int sec[NSEC]; };   // colour clocks per section
+struct Worst { int draw; long frame; std::vector<u32> tex; };
+
+static void process(const void *, Message, std::exception_ptr) {}
+
+static char kind(u32 c, int *sec)   // ABGR in memory: R in the low byte; palette RGB: the 4-bit values * 16
+{
+    u16 c12 = (u16)((((c & 0xff) >> 4) << 8) | ((((c >> 8) & 0xff) >> 4) << 4) | (((c >> 16) & 0xff) >> 4));
+    if (c12 == 0x0f0) return 'G';
+    for (int k = 0; k < NCOL; k++) if (c12 == SEC_COL[k]) { *sec = k; return k == 0 ? 'R' : 'S'; }
+    return '.';
+}
+
+static void save_ppm(const std::string &name, const std::vector<u32> &t)
+{
+    FILE *o = std::fopen(name.c_str(), "wb");
+    if (!o) return;
+    std::fprintf(o, "P6 %ld %ld 255\n", (long)Tex::width, (long)Tex::height);
+    for (u32 c : t) { unsigned char px[3] = {(unsigned char)c, (unsigned char)(c >> 8), (unsigned char)(c >> 16)}; std::fwrite(px, 1, 3, o); }
+    std::fclose(o);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 5 && argc != 6) {
+        std::fprintf(stderr, "usage: vbench <kick13.rom> <disk.adf> <frames> <out dir> [f1,f2,...]\n");
+        return 1;
+    }
+    std::vector<long> snaps;
+    for (const char *p = argc == 6 ? argv[5] : ""; *p;) {
+        char *e;
+        snaps.push_back(std::strtol(p, &e, 10));
+        p = *e ? e + 1 : e;
+    }
+    long frames = std::atol(argv[3]);
+    std::string out = argv[4];
+    VAmiga v;
+    v.launch(nullptr, process);
+    v.mem.loadRom(argv[1]);
+    v.set(Opt::AGNUS_REVISION, (i64)AgnusRevision::OCS);
+    v.set(Opt::MEM_CHIP_RAM, (i64)512);
+    v.set(Opt::MON_PALETTE, (i64)Palette::RGB);
+    v.set(Opt::AMIGA_WARP_MODE, (i64)Warp::ALWAYS);
+    v.df0.insert(argv[2], false);
+    v.powerOn();
+
+    std::vector<Sample> s;
+    std::vector<Stamps> st;
+    std::vector<Worst> worst;
+    std::vector<u32> tex((size_t)(Tex::width * Tex::height));
+    long line = 0, red = -1, green = -1, last_cnt_f = -100, bad_stamps = 0;
+    int draw = 0;
+    u32 cnt = 0;
+    char prev = '.';
+    auto rd32 = [&](u32 a) { return (u32)v.mem.debugger.spypeek16(Accessor::CPU, a) << 16 | v.mem.debugger.spypeek16(Accessor::CPU, a + 2); };
+    // VPOSR:VHPOSR -> colour clocks since line 0. Two races at a line change, seen in the stamps: at h = 0 / 1 the line
+    // count still shows the line before (line 272 h $89, then line 272 h 0), so h <= 1 belongs to the next line; and
+    // the long read takes VPOSR (V8) before VHPOSR, so at line 255 -> 256 (or 312 -> 0) V8 can be the old one (line 0
+    // h 3 instead of line 256 h 3): resolved where the stamps are read (the reading that keeps time going forward).
+    auto clk = [](u32 p) {
+        int v = (int)(((p >> 16) & 1) << 8 | ((p >> 8) & 0xff)), h = (int)(p & 0xff);
+        return (h <= 1 ? v + 1 : v) * CLK + h;
+    };
+    auto t0 = std::chrono::steady_clock::now();
+    for (long f = 0; f < frames; f++) {
+        v.finishFrame();
+        while (!v.isPaused()) std::this_thread::sleep_for(std::chrono::microseconds(20));
+        {   // a new set of stamps: taken if the drawing before it came one frame earlier (not a level change / boot)
+            u32 c = rd32(0x1c0);
+            if (c != cnt) {
+                if (f - last_cnt_f == 1) {
+                    Stamps x{f, {0}};
+                    int prevc = clk(rd32(0x1c4)), ok = 1;
+                    for (int k = 0; k < NSEC; k++) {
+                        u32 p = rd32(0x1c8 + 4 * (u32)k);
+                        int t = clk(p), t2 = clk(p ^ 0x10000);   // as read, and with V8 the other way (read race)
+                        int d1 = (t - prevc + FRAME_CLK) % FRAME_CLK, d2 = (t2 - prevc + FRAME_CLK) % FRAME_CLK;
+                        if (d2 < d1) t = t2;   // time goes forward: the smaller interval is the right reading
+                        x.sec[k] = (t - prevc + FRAME_CLK) % FRAME_CLK;
+                        if (x.sec[k] > FRAME_CLK / 2) ok = 0;   // a stamp read while the line count changed (V8 / VHPOSR)
+                        prevc = t;
+                    }
+                    if (ok) st.push_back(x); else bad_stamps++;
+                }
+                cnt = c;
+                last_cnt_f = f;
+            }
+        }
+        v.videoPort.lockTexture();
+        const u32 *t = v.videoPort.getTexture();
+        std::copy(t, t + Tex::width * Tex::height, tex.begin());
+        v.videoPort.unlockTexture();
+        if (std::find(snaps.begin(), snaps.end(), f) != snaps.end()) save_ppm(out + "/snap" + std::to_string(f) + ".ppm", tex);
+        for (isize y = 0; y < Tex::height; y++, line++) {
+            int sk = -1;
+            char k = kind(tex[(size_t)(y * Tex::width + COLUMN)], &sk);
+            if (k == 'R' && prev != 'R' && prev != 'S') { red = line; green = -1; }
+            if (k == 'G' && prev != 'G' && red >= 0 && green < 0) {
+                green = line; draw = (int)(green - red);
+                if (worst.size() < 3 || draw > worst.back().draw) {   // keep the 3 slowest drawings
+                    worst.push_back({draw, f, tex});
+                    std::sort(worst.begin(), worst.end(), [](const Worst &a, const Worst &b) { return a.draw > b.draw; });
+                    if (worst.size() > 3) worst.pop_back();
+                }
+            } else if (k != 'G' && prev == 'G' && red >= 0 && green >= 0) {
+                s.push_back(Sample{f, draw, (int)(line - red)});
+                red = green = -1;
+            }
+            prev = k;
+        }
+    }
+    double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    {   // the micro benchmark of game.c (bench_micro): longs at $180, colour clocks for 5 calls each (227 per line)
+        if (rd32(0x180) == 0xBE4C0001u) {
+            static const char *const N[8] = {"nothing (loop + measurement)", "BWAIT alone", "1 blit of 1 word (clear6)",
+                                             "restore: 5 blits 8 x 4 words", "paddle_blit: 7 blits 8 x 4 words",
+                                             "update_colours (no palette change)", "cycle_values",
+                                             "HUD score field +10 points"};
+            std::printf("micro benchmark (per call, colour clocks / raster lines; each item in the border):\n");
+            for (int k = 0; k < 8; k++) {
+                int32_t raw = (int32_t)rd32(0x184 + 4 * k);   // the beam position wraps at the end of the frame
+                double c = (raw < 0 ? raw + FRAME_CLK : raw) / 5.0;
+                std::printf("  %-36s %7.0f / %5.2f\n", N[k], c, c / 227.0);
+            }
+        }
+    }
+    // counters of game.c (BENCH): $1B8 frames with all balls drawn (2; BALL3 build: 3), $1BC palette rebuilds
+    std::printf("frames with all balls drawn (2, BALL3 build: 3): %u; palette rebuilds: %u\n", rd32(0x1b8),
+                rd32(0x1bc));
+    v.halt();
+
+    FILE *csv = std::fopen((out + "/frames.csv").c_str(), "w");
+    if (csv) {
+        std::fprintf(csv, "frame,drawing,whole\n");
+        for (auto &x : s) std::fprintf(csv, "%ld,%d,%d\n", x.frame, x.draw, x.whole);
+        std::fclose(csv);
+    }
+    csv = std::fopen((out + "/sections.csv").c_str(), "w");   // colour clocks per section (227 per raster line)
+    if (csv) {
+        std::fprintf(csv, "frame,total");
+        for (int k = 0; k < NSEC; k++) std::fprintf(csv, ",s%d", k);
+        std::fprintf(csv, "\n");
+        for (auto &x : st) {
+            int tot = 0;
+            for (int k = 0; k < NSEC; k++) tot += x.sec[k];
+            std::fprintf(csv, "%ld,%d", x.frame, tot);
+            for (int k = 0; k < NSEC; k++) std::fprintf(csv, ",%d", x.sec[k]);
+            std::fprintf(csv, "\n");
+        }
+        std::fclose(csv);
+    }
+    for (size_t k = 0; k < worst.size(); k++) save_ppm(out + "/worst" + std::to_string(k + 1) + ".ppm", worst[k].tex);
+
+    std::printf("%ld frames emulated in %.1f s; %zu frames measured (the game, after boot)\n", frames, secs, s.size());
+    if (s.empty()) { std::printf("no timing colours found: is it the BENCH disk?\n"); return 1; }
+    std::vector<int> d, w;
+    for (auto &x : s) { d.push_back(x.draw); w.push_back(x.whole); }
+    std::sort(d.begin(), d.end()); std::sort(w.begin(), w.end());
+    auto pct = [](const std::vector<int> &a, double p) { return a[std::min(a.size() - 1, (size_t)(p * (double)a.size()))]; };
+    double dm = 0, wm = 0;
+    for (int x : d) dm += x;
+    for (int x : w) wm += x;
+    long over = std::count_if(s.begin(), s.end(), [](const Sample &x) { return x.draw > LIMIT; });
+    long lost = std::count_if(s.begin(), s.end(), [](const Sample &x) { return x.whole > 313; });
+    {   // the drawing and its sections (beam stamps) over the frames with a normal drawing (no level change / disk load)
+        long n = (long)st.size();
+        double sum[NSEC] = {0}, tsum = 0;
+        int mx[NSEC] = {0};
+        std::vector<int> tot;
+        for (auto &x : st) {
+            int t = 0;
+            for (int k = 0; k < NSEC; k++) { sum[k] += x.sec[k]; mx[k] = std::max(mx[k], x.sec[k]); t += x.sec[k]; }
+            tot.push_back(t);
+            tsum += t;
+        }
+        std::sort(tot.begin(), tot.end());
+        if (n) {
+            long ov = std::count_if(tot.begin(), tot.end(), [](int t) { return t > LIMIT * CLK; });
+            auto ln = [&](double p) { return (double)pct(tot, p) / CLK; };
+            std::printf("drawing (beam stamps, %ld frames without a level change, %ld stamp sets dropped; raster lines):\n"
+                        "  average %.1f, median %.1f, 95%% %.1f, 99%% %.1f, max %.1f; over %d lines: %ld (%.2f %%)\n",
+                        n, bad_stamps, tsum / (double)n / CLK, ln(0.5), ln(0.95), ln(0.99), (double)tot.back() / CLK, LIMIT,
+                        ov, 100.0 * (double)ov / (double)n);
+            std::printf("sections of the drawing (raster lines average / max):\n");
+            for (int k = 0; k < NSEC; k++)
+                std::printf("  %-40s %6.1f / %.0f\n", SEC_NAME[k], sum[k] / (double)n / CLK, (double)mx[k] / CLK);
+        }
+    }
+    std::printf("colours (all frames; the drawing too long when it ends in the vertical blank):\n");
+    std::printf("  drawing:     average %.1f, median %d, 95%% %d, 99%% %d, max %d; over %d lines: %ld (%.2f %%)\n",
+                dm / (double)d.size(), pct(d, 0.5), pct(d, 0.95), pct(d, 0.99), d.back(), LIMIT, over, 100.0 * (double)over / (double)s.size());
+    std::printf("  whole frame: average %.1f, median %d, 95%% %d, 99%% %d, max %d; over 313 lines: %ld\n",
+                wm / (double)w.size(), pct(w, 0.5), pct(w, 0.95), pct(w, 0.99), w.back(), lost);
+    std::printf("slowest drawings:");
+    for (auto &x : worst) std::printf(" %d lines (frame %ld)", x.draw, x.frame);
+    std::printf("\n%s/frames.csv, %s/sections.csv, %s/worst1..%zu.ppm\n", out.c_str(), out.c_str(), out.c_str(), worst.size());
+    return 0;
+}

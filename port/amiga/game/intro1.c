@@ -16,16 +16,16 @@
 #define PW 64                       /* page row */
 #define PROWS 232                   /* 230 + 2 spare rows for the wrapped bobs */
 #define PPL (PW * PROWS)            /* page plane */
-#define PAGE0 ((cg_u8 *)0x53000)    /* two pages after the block ($2a000 + 165,940), up to $77400 */
-#define PAGE1 ((cg_u8 *)(0x53000 + 5 * PPL))
+#define PAGE0 MEM_I1_PAGES          /* two pages after the block (memmap.h) */
+#define PAGE1 (MEM_I1_PAGES + 5 * PPL)
 #define WORK 285                    /* after the copyright line (DIW ends at line 278) */
 #define YPOS 10
 
 static const cg_u8 *d1[I1_COUNT];
 #define COP1_N 260
-#define cop1 ((cg_u16 *)0x77400)   /* after the pages */
+#define cop1 MEM_I1_COP            /* after the pages */
 static cg_u16 *col_slot[32], *grad_slot[8], *bpl_slot[5];
-#define spr_star ((cg_u16 *)0x77620)   /* 2 + 2 x 25 + 2 words */
+#define spr_star MEM_I1_STAR           /* 2 + 2 x 25 + 2 words */
 
 static const cg_u16 GRAD[8] = {0xdde, 0xcce, 0xaae, 0x99e, 0x88e, 0x66e, 0x44e, 0x22e};   /* lines 268..275 */
 

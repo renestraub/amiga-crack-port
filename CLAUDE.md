@@ -1,32 +1,121 @@
 # Crack port
 
-Port of René Straub's 1986 Amiga game **Crack** (68000 asm, Arkanoid clone, hero Herby Stone) to macOS/iOS. Routes so far: faithful HTML/JS ports (reference, compared against vAmiga) and the portable C core (`port/core/`) that the desktop app (C + SDL2), the iOS app (Swift), the web app (WebAssembly) and the new Amiga version run. The Rust port (`port/rust/`, until 2026-12-05) is gone; `docs/RUST_PORT.md` is its history.
-
-Read `docs/PROJECT_STATE.md` first (goal, folder layout, rebuild commands, conventions), then `docs/TODO.md`, `docs/C_CORE.md` and `docs/game_analysis.md`. Which files are original, converted, generated or new: `docs/PROJECT_STRUCTURE.md`. Newer topic notes (they supersede older parts of PROJECT_STATE.md): `docs/BONUS_STATUS.md` (all bonuses 9-17), `docs/COCONUT_GAME.md`, `docs/VAMIGA_SETUP.md` (emulator comparison, parked), `docs/GAMEPLAY_IMPROVEMENTS.md` (ideas for later, nothing to implement now).
+Port of René Straub's 1986 Amiga game **Crack** (68000 asm, Arkanoid clone, hero Herby Stone). One portable C core
+runs every target: desktop (C + SDL2), iOS (Swift), web (WebAssembly) and a new Amiga version. The HTML pages
+(`port/web/<page>/`) are the hand-ported reference of the original. Current status and next steps: `HANDOFF.md`.
+Deeper docs: `docs/C_CORE.md` (core + Amiga version), `docs/BUILD.md`, `docs/PROJECT_STRUCTURE.md`,
+`docs/game_analysis.md`, `docs/GAMEPLAY_IMPROVEMENTS.md` (v2 ideas), `docs/TODO.md`.
 
 ## Working rules
-- Branches (René 2026-12-09, docs/BUILD.md "Branches"): `main` = the faithful version (baseline `v1.0.0`, fixes only), `v2` = the improved version; work for it on `feature/<name>` branches from `v2`, merged back by pull request. The faithful-first rule below applies to `main`; on `v2` René decides what changes.
-- Faithful first: keep the original behaviour (source `amiga/source/game.s`, 1995 state with debug leftovers; the shipped ADF may differ) unless René asks otherwise. When source and René's observation disagree, follow the observation and note the open question in `docs/TODO.md`.
-- **Git: do not commit or push unless René asks.** Otherwise give a commit message draft (end it with the Co-Authored-By / Claude-Session lines of the session). Version tags (`vMAJOR.MINOR.PATCH`, they publish a GitHub release) only when René asks; versions come from git (`port/scripts/version.sh`, docs/BUILD.md "Versions and releases").
-- `_backup/` and `Kickstarts/` are git-ignored; never delete anything in `_backup/`.
-- Generated files are never edited by hand: `converted/` (made by `make converted`; edited copies go to `custom/`), the assets in `build/assets/` (not in git; change the generators `tools/assets/make_*.py`) and `build/` (git-ignored; HTML page sources are `port/web/<page>/*.html`, built by `port/tools/web/build_web.py`). Then rebuild.
-- René reports by screenshot or from memory; his memory of the original is not always reliable, check the source. Reply in English (René writes English; German is fine if he does).
+- **Git: do not commit or push unless René asks.** Otherwise give a commit message draft ending with the
+  Co-Authored-By line. Version tags `vX.Y.Z` (they publish a GitHub release) only when René asks; versions come from
+  git tags (`port/scripts/version.sh`).
+- **Branches:** `main` = faithful version (baseline `v1.0.0`, fixes only); `v2` = improved version; work on
+  `feature/<name>` from `v2`, merged back by PR. Faithful-first applies to `main`; on `v2` René decides.
+- Faithful first (main): keep the original behaviour (`amiga/source/game.s`, 1995 state). When source and René's
+  observation disagree, follow the observation, note the question in `docs/TODO.md`. René's memory is not always
+  reliable: check the source.
+- Never hand-edit generated files: `converted/` (make converted; edits go to `custom/`), `build/` (incl.
+  `build/assets`), the generated Xcode project. Change generators / page sources, then rebuild.
+- `_backup/` and `Kickstarts/` are git-ignored; never delete anything in `_backup/`. Never commit
+  `port/ios/Local.xcconfig`. Keep René's personal data private.
+- vAmiga: quit the running instance before opening another ADF. René starts GUI apps himself where possible (a
+  background-launched desktop app is throttled by macOS).
+- Make file changes with the Edit/Write tools (René follows them in VS Code). Reply in English.
 
-## Build / run
-Full instructions (install, build, run, test, troubleshooting): `docs/BUILD.md`.
-- HTML pages (need http, not file://): `make web` (regenerates changed assets and builds `build/web` via `port/scripts/web.sh`, Python env in `.buildtools/venv`, serves `build/web/` on :8000 and opens the flow; `START=game` for the game page, `make web-build` / `make web-rebuild` without server), or by hand `python3 -m http.server -d build/web`, then `http://localhost:8000/` or `/game/game_demo.html?stage=A&level=1&seed=7`.
-- After changing a page source or a generator: `make web-build` (`make assets` = only `build/assets`; every app build makes them too). By hand see PROJECT_STATE.md "Rebuild the web pages".
-- Build output: `build/web`, `build/macos|linux|windows`, `build/ios`, temporary files in `build/work` (C objects `build/work/cobj`, test tools `build/work/ctools`). `make clean` deletes `build/`.
-- Desktop app: `make desktop START=menu` or `port/scripts/desktop.sh --run --stage A --level 1` (C `port/desktop/main.c` on SDL2 built from source into `.buildtools/` by `port/scripts/sdl.sh`, no Homebrew; starts with the intros, `--start menu|game|demo|hiscore|coconut` skips them). Headless PNG dump: `port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack` (`port/core/test/headless.c`). The desktop and iOS apps embed `build/assets` (`port/host/embed.py`); their builds make the assets first.
-- Build automation: `make setup` once (Xcode check, Python venv with the pinned packages of `tools/requirements.txt`, SDL2, wasi-sdk, the Amiga tools vasm/vlink/vbcc and XcodeGen in `.buildtools/`, iOS simulator; a fresh clone needs nothing else but Xcode), `make build` (web, desktop, Amiga disk, iOS simulator), `make amiga` (`build/amiga/crack.adf`), `make test` (the C core's host tests: `port/core/test/flow_test.c`, `ios_bridge_test.c`), `make check-assets` (all assets made from scratch; the original version = `tools/assets/original.sha256`), `make converted` (`converted/` from `amiga/`, by hand: the generators `tools/assets` read `converted/` only, or the edited copy in `custom/` with the same path; `make <target> ORIGINAL=1` builds the original version without `custom/`, see `custom/README.md`), `make ios-sim` (simulator build, no signing; the C core is compiled by the Xcode project, Swift reaches it through `port/ios/CrackCore/crack.h`), `make ios-run START=demo` (build + launch in the simulator; Xcode 27 shows it in DeviceHub). The iOS project is `port/ios/project.yml` (XcodeGen), never edit the generated `port/ios/Crack.xcodeproj`. The scripts live in `port/scripts/`; the later GitHub workflow calls the same make targets.
-- The screens' logic is the C core `port/core/cg_game.c` and `cg_intro1/cg_intro2/cg_menu/cg_hiscore/cg_coconut.c` (+ the software renderers `cg_*render.c`); the game screen, a function-by-function port of `port/web/game/game_demo.html`; the Amiga version, the desktop, iOS and web apps run it. When the HTML game logic changes, port the change to `cg_game.c` and rerun the pixel comparison against HTML: `port/tools/compare/README.md`.
+## Architecture: core vs. platform
+| Layer | Path | Notes |
+|---|---|---|
+| Portable C core (C99, no libc, no platform calls) | `port/core/cg_*.c/.h` | logic per screen: `cg_game` (game), `cg_intro1/2`, `cg_menu`, `cg_hiscore`, `cg_coconut`; `cg_flow` (screen sequence), `cg_mixer` (Paula-like 4-channel mix), `cg_music` (C port of the original 68000 music player); software renderers `cg_*render.c` → 320×200/256 `0x00RRGGBB` (game: `cg_render.c`) |
+| Host glue (desktop, iOS, tests) | `port/host/` | `embed.py` compiles the assets into `assets.c` (ids in `assets_embed.h`), `hiscore_json.c` |
+| Desktop | `port/desktop/main.c` | C + SDL2 (built from source into `.buildtools/`, static); steps `cg_flow` on a 20 ms timer, no vsync |
+| iOS | `port/ios/` | Swift app over the C bridge `port/ios/CrackCore` (`crack.h`); project from `project.yml` (XcodeGen) |
+| Web | `port/web/app/crack.c` + `index.html` | WebAssembly via **wasi-sdk** (clang + wasm-ld, `-nostdlib -mbulk-memory`), JS host loads the C-form assets from `build/web/assets` |
+| Amiga (bare metal) | `port/amiga/` (`game/*.c`, `start.s`, `runtime.s`, `music_irq.s`, `link.ld`) | C core compiled with vbcc for 68000, own boot block + trackloader, takes over the machine (no OS); draws with copper / blitter / sprites itself (`game.c`), not with `cg_render.c` |
+| Tests | `port/core/test/` | `flow_test.c`, `ios_bridge_test.c` (`make test`), `headless.c` (PNG dumps, scripted input), `emu_compare.py` (68000 vs host build) |
 
-## Current test setup
-- All stages/levels are the original ADF data (the Stage A bonus test patch is off since 2026-11-21). For bonus tests, generate with `CRACK_TEST_BONUS=all make web-build` (lowest brick row of Stage A level 1 = bonus types 9..17 in columns 1..9) or `CRACK_TEST_BONUS="5:13"` (single brick), then rebuild the apps; `make web-build` without the variable afterwards.
-- Game keys: Esc end, Space pause, Enter/click launch (and fire with the laser), E/N paddle size, 0-5 size, D lose life, K enemy hole, L door, S sound, R restart, C cheat (X next, Y/Z previous level), HTML only: P freeze, Right step, M mouse mode.
+Rule: logic changes go into the core (and, on `main`, the HTML reference first, then `cg_game.c`); visual changes into
+`cg_*render.c` **and** the Amiga drawing code (`port/amiga/game/*.c`), which are separate implementations.
 
-## Headless testing (HTML)
-Playwright + Chrome: `make web-build`, serve `build/web`, open `game/game_demo.html?seed=N&coconut=0`, set `paused=true`, drive with `step()`; page code is a classic script, so globals (`gx`, `setRaw`, `btn`, ...) are reachable from `page.evaluate`. Example: `port/tools/compare/compare_game.py`.
+## Amiga frame budget (verify every drawing change)
+- Display 320×200 lores, 6 bitplanes Extra Half Brite, **one display buffer**. Frame loop (`game.c game_run`, v2
+  order): at raster line 245 (below the picture) first draw the bitplanes of the last step, then input + `cg_step`,
+  then `update_copper` (colours + sprites into the back one of **two copper lists**, each with its own sprite
+  buffers; COP1LC → the copper starts it at the next vertical blank, with the bobs). The bitplane drawing must end
+  before the picture starts: **313 − 245 + 44 = 112 raster lines** (≈ 50,000 CPU cycles). The logic may run during
+  the picture; the whole frame must stay < 313 lines.
+- Raster bars: key **T** in the game sets `COLOR00` (`$DFF180`) red while drawing, green during the logic; HUD POINTS =
+  max lines of the last second as `drawing*1000 + whole`.
+- Bench (no manual play): `BENCH=1 port/scripts/amiga.sh` → `build/amiga/crack_bench.adf` (straight into Stage A L1,
+  program-steered paddle, a second ball whenever one ball flies, bonus test row `all`, cheat = no game over, T on).
+  Measures with **beam stamps**: `STAMP(k)` stores VPOSR:VHPOSR at the end of each drawing section, published after
+  the drawing (counter `$1C0`, stamps `$1C4..`); counters `$1B8` two-ball frames, `$1BC` palette rebuilds; micro
+  benchmark frames 100–107, one item per frame in the border → longs at `$180`. `port/scripts/vamiga.sh` builds the
+  pinned vAmiga core + `vbench` (`port/tools/amiga/bench/`); run
+  `.buildtools/vamiga-6691bdd/build/vbench Kickstarts/kick13.rom build/amiga/crack_bench.adf 20000 build/work/bench`
+  → drawing statistics and 12 sections (stamps), whole frame (colours), `sections.csv`, `frames.csv`, `worst*.ppm`,
+  optional 5th argument `f1,f2,..` → `snap<f>.ppm` (needs the git-ignored Kickstart). The colours alone mismeasure
+  the drawing: the vertical blank has no picture lines (a drawing ending there counts until line ~26).
+- Two-ball test load for manual play: `TWOBALL=1 port/scripts/amiga.sh` → `build/amiga/crack_twoball.adf` (normal
+  game; `force_two` in `game.c` starts a second ball whenever one ball flies, as the bench does). `BALL3=1` with
+  `BENCH=1` or `TWOBALL=1`: a draw-only dummy third ball whenever two are drawn (`*_ball3.adf`).
+- Cost model (measured in the border, colour clocks, 227 = one line): a blit call ≈ 300 (setup: call, address math,
+  register writes, wait); per extra plane with the common registers written once ≈ 220 (the blitter holds the bus,
+  setup and blit do not overlap). Rules for vbcc code in the drawing: no multiplications (it widens them to 32 × 32,
+  ~200 cycles: `Y40`, shifts, pointers stepping by `PLANE`), no indexed loops (32-bit index math), a loop needing
+  many pointers in a function of its own (else they live on the stack, ~120 cycles per pass), `BWAIT` macro (no
+  call). From line 44 the 6-plane DMA slows the CPU further: anything past the limit costs more.
 
-## Status in one paragraph
-Main game, intros, menu, hall of fame, demo mode, coconut game, all falling bonuses 9-17 and the enemies work in the HTML port; the desktop app (C + SDL2 since 2026-12-05, `port/desktop`) and the iOS app (Swift over the C bridge `port/ios/CrackCore`, since 2026-12-05) run all screens, the flow, the music and the mixer on the C core (since 2026-12-05; flow intro 1 -> intro 2 -> menu -> game -> hall of fame -> menu; idle menu: demo mode and hall of fame in turns; coconut game every 3rd level change / menu key C). iOS: the Swift app in `port/ios/` runs in the simulator (picture, touch, keyboard, sound + music via the C mixer, on-screen Esc/pause). The web app on the C core (`port/web/app`, WebAssembly built with wasi-sdk) runs, checked by René 2026-12-05. Open: compare bonuses/level change with vAmiga (parked, mouse input to vAmigaImgui does not work under Xvfb), iOS: see TODO.
+## Preserved original behaviour (do not break on `main`; change on `v2` only deliberately)
+- Fixed 50 Hz steps (PAL vblank): one `cg_step` per frame, all timings in frames; scores stored /10 (HUD shows 7
+  digits with a trailing 0).
+- Ball and sprites in hardware-sprite coordinates: screen x = 2·h − 129, y = v − 44; ball state are 8-bit values
+  (wrap, signed direction bytes `s8`/`neg8`). Walls: reverse at bx ≤ 79 / ≥ 159, top at by ≤ 53; lost at by > 250;
+  random push after a brick hit (`move_ball`).
+- Randomness: the original reads CIA-A TOD (`Rnd`, `$BFE801`); the core uses a seeded LCG per screen
+  (`seed*1664525+1013904223 >> 24`). The **number and order of `rnd()` calls** define behaviour and the tests.
+- Pointer in 1/256 px (`CG_FIX`); Amiga: 2 mouse counts = 1 paddle pixel. Menu selects by absolute pointer position
+  (deliberate deviation, René 2026-11-14).
+- No runtime 32-bit division on the Amiga (`div10 = x*205>>11`, exact to 1028); core state 16-bit where possible.
+- Display semantics: colour index bit 32 = EHB shadow plane (bricks `ShadowAll`, paddle shadow 3 right / 3 down);
+  copper per-line colours: power tower = colour 5, level colours 8–13, colour cycling (`ColorCycle1`) on 31, enemy
+  colours 21/22; each level picture sets colours 0–7 and 16–30 (incl. sprite / ball colours 17–19).
+- Ball–enemy collision = emulated `CLXDAT` bit 9 in software (`enemy_hit`, frame just shown) — independent of how the
+  ball is drawn.
+- Level change: fanfare + power-tower countdown (+2 power / +1 score per frame until > 230), 16-frame Dunk fade,
+  coconut game every 3rd level change (`LGameCnt`) when the menu switch is on; `FlashAll` only after a lost life
+  (observed); brick flash counter never skips.
+- Kept quirks: font glyph '3' looks like '>'; backspace in the name entry writes ','.
+- Deliberate data choices: Stage A = shipped ADF; frame = `Rahmen.shipped`; enemy colours 21/22 = shipped values;
+  hall-of-fame names ` CRACK  `; `CCNGfx` = 1995 folder. 1995 debug leftovers (`Cheat=-1`, `Score=20000`) are NOT
+  ported.
+
+## Build & run (`make help`; details `docs/BUILD.md`)
+- Once: `make setup` (Xcode check, Python venv from `tools/requirements.txt`, SDL2, wasi-sdk 34, vasm/vlink/vbcc,
+  XcodeGen, iOS simulator — all pinned into `.buildtools/`).
+- `make build` (web + desktop + Amiga + iOS sim) · `make test` · `make check-assets` · `make clean`.
+- Amiga: `make amiga` → `build/amiga/crack.adf` (vbcc `-c99 -cpu=68000 -O=1`, vasm, vlink `-brawbin1` with
+  `port/amiga/link.ld`: code+data $12000..$24000, BSS $78000..$7BF00; `amiga.sh` checks the limits). Run in vAmiga:
+  A500, Kickstart 1.3, 512 KB chip, PAL.
+- Desktop: `make desktop START=menu|game|demo|hiscore|coconut` (→ `build/macos/crack`).
+- Web: `make web` (serve `build/web` on :8000; app at `/app/`, HTML reference pages at `/`), `make web-build`.
+- iOS: `make ios-sim`, `make ios-run START=demo`, `make ios-device` (needs `port/ios/Local.xcconfig`).
+- Original version without `custom/`: any target with `ORIGINAL=1`.
+- Headless: `port/scripts/ctool.sh headless --run --seed 7 --script catch --frames 100,300 --out /tmp/c`.
+- Bonus test row: `CRACK_TEST_BONUS=all` (or `"col:type,..."`) — export it for every command of the run (each build
+  re-makes the assets and drops it otherwise).
+
+## Runtime asset pipeline
+`amiga/data` + `amiga/source` → `make converted` (by hand; `tools/convert/`) → **`converted/`** (in git, never edited):
+`gfx/*.png` indexed PNG (pixel = colour number, PLTE = original palette, bob sheets slot 32 = transparent) +
+`gfx.json` (offsets, `palette_editable`), `tables/*.json` (source tables), `stages/Stage_A-O.raw`, `bin/` (Bahn, Music,
+maske), `sound/*.wav` + `music_song{A,B}.mp3`, `data/` (frame / menu / hall-of-fame tables and index PNGs).
+`custom/<same path>` overrides a converted file (checked: size, mode, editable palette slots).
+→ `tools/assets/make_*.py` (every build, hash-stamped) → **`build/assets/<screen>/`** (not in git): HTML form
+(`data/*.json`, `img/*.png`, `sound/*`, `manifest.json`) and C form (`bin/<screen>.bin` = "CGFX" container of sections,
+stage files, `Bahn.raw`, `enemy.bin`, effect WAVs, `music.bin`).
+Consumers: web — `build_web.py` copies, the WASM app loads the C form at run time; desktop / iOS — `embed.py` compiles
+the C form into the binary; Amiga — `port/tools/amiga/make_gamedata.py` converts to planar Amiga blocks, LZ-packed on
+the ADF (`disk.h` layout), loaded per screen by `hw.c` (`load_block` / `load_packed`).
+`ORIGINAL=1` builds from `converted/` only into `build/original/assets`; `make check-assets` checks it against
+`tools/assets/original.sha256`.

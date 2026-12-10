@@ -66,13 +66,13 @@
 #define AUD0LCH 0x0a0                    /* audio channel c: + 16 * c; LEN +4, PER +6, VOL +8 */
 
 #define bptr(reg, a) (*(volatile cg_u32 *)(0xdff000 + (reg)) = (cg_u32)(a))   /* BLTxPTH/L in one long write */
+/* bwait without the call (vbcc ignores `inline`): DMACONR bit 14, read twice for the early Agnus */
+#define BWAIT() do { (void)REG(DMACONR); while (REG(DMACONR) & 0x4000) ; } while (0)
+/* y * 40 (a bitplane row) with shifts: vbcc widens a multiplication to 32 x 32 (three mulu.w); y >= 0 */
+#define Y40(y) (((cg_u32)(y) << 5) + ((cg_u32)(y) << 3))
 
-#define SCREEN ((cg_u8 *)0x24000)        /* game screen: 6 planes x 8000 bytes, up to $2fb80 */
-#define GDATA ((cg_u8 *)0x30000)         /* the game block */
-#define DATA ((cg_u8 *)0x2a000)          /* data block of intro 1 (menu, hall of fame: their files, above the music) */
-#define LOAD_TOP 0x78000                 /* packed loads are read below this (the BSS lies above) */
 #include "disk.h"                        /* GAME_DISK, MENU_DISK, ..., HILIST_DISK (128 x 12 bytes, Hiscore) */
-#define MUSIC ((cg_u8 *)MUSIC_ADDR)      /* the music file (disk.h; its pointers are for MUSIC_BASE = $20000) */
+#include "memmap.h"                      /* every fixed address: SCREEN, GDATA, DATA, MUSIC, LOAD_TOP, TIMING, MEM_* */
 
 /* hall of fame entry as in the original file: 8 name characters, score / 10 (big-endian, as in memory) */
 #include "cg_hiscore.h"
@@ -87,7 +87,6 @@ int wait_frame(int y);                  /* wait_line, returns the frames since t
 /* time measurement of the intros (read them in the emulator's memory view): per frame the raster lines from the
  * return of wait_frame to the end of the work (313 = one PAL frame) */
 typedef struct { cg_u16 max, over; cg_u32 frames, sum; } Timing;   /* most lines, overrun frames, frames, sum */
-#define TIMING ((Timing *)0x7bf00)      /* [0] intro 1 at $7BF00, [1] intro 2 at $7BF0C */
 void timing_end(Timing *t, int n);      /* after the frame's work (blitter idle); n = wait_frame's result */
 int read_key(void);                     /* raw key code, bit 7 = released; -1 = nothing */
 int mouse_left(void);

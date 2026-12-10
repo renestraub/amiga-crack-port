@@ -20,18 +20,18 @@
 #define PPL (PW * PROWS)
 #define BG_W 40                     /* the picture in the block: 40-byte rows, 230 rows */
 #define BG_PL (BG_W * 230)
-#define I2DATA ((cg_u8 *)0x3fc80)   /* the block (105,040 bytes) up to $59550 */
-#define PAGE0 ((cg_u8 *)0x5f000)    /* two pages up to $77a00 */
-#define PAGE1 ((cg_u8 *)(0x5f000 + 5 * PPL))
+#define I2DATA MEM_I2_DATA          /* the block (memmap.h) */
+#define PAGE0 MEM_I2_PAGES          /* two pages */
+#define PAGE1 (MEM_I2_PAGES + 5 * PPL)
 #define WORK 285                    /* after the copyright line (DIW ends at line 276) */
 #define VR 208                      /* lores rows shown */
 
 static const cg_u8 *d2[I2_COUNT];
 #define COP2_N 300
-#define cop2 ((cg_u16 *)0x3f800)   /* after the music ($24000..$3f800) */
+#define cop2 MEM_I2_COP            /* after the music */
 static cg_u16 *col_slot[32], *grad_slot[9], *bpl_slot[5], *c0_slot, *c29_slot[13], *c31_slot;
-#define spr_vine ((cg_u16 *)0x3fa80)   /* 2 + 2 x 120 + 2 words */
-#define sbuf ((cg_u8 *)0x5e800)     /* scroller: 160 x 20, 5 planes of 20-byte rows, after the block */
+#define spr_vine MEM_I2_VINE           /* 2 + 2 x 120 + 2 words */
+#define sbuf MEM_I2_SCROLL          /* scroller: 160 x 20, 5 planes of 20-byte rows, after the block */
 static const cg_u8 S_ORDER[36] = {1, 34, 2, 33, 4, 31, 6, 29, 8, 27, 10, 25, 12, 23, 14, 21, 16, 19, 18, 17, 20, 15, 22,
                                   13, 24, 11, 26, 9, 28, 7, 30, 5, 32, 3, 34, 1};
 static const cg_u16 GRAD[9] = {0xeee, 0xdde, 0xcce, 0xbbe, 0xaae, 0x99e, 0x77e, 0x55e, 0x33e};   /* lines 267..275 */
