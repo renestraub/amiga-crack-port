@@ -1,4 +1,4 @@
-# Handoff (2026-12-10, ball shadow feature ready to close)
+# Handoff (2026-12-10, ball shadow feature merged into v2)
 
 ## Completed & verified
 - **Faithful version released:** `v1.0.0` (tag on `main`, GitHub release with `crack-1.0.0.adf`, web zip, macOS
@@ -8,9 +8,9 @@
 - **Asset pipeline:** `converted/` (indexed PNG / JSON / WAV / MP3, reproducible by `make converted`) → `custom/`
   overrides → `build/assets` made by every build (not in git); `ORIGINAL=1` + `tools/assets/original.sha256` keep
   the faithful version checked.
-- **Branch model:** `v2` (improved version) pushed; current work on `feature/ball-shadow` (from `v2`).
+- **Branch model:** `v2` (improved version) pushed; features on `feature/<name>` from `v2`, merged back by PR.
 
-## Done: `feature/ball-shadow` (uncommitted; checked by René in vAmiga 2026-12-10)
+## Done: ball shadow (PR #1 `feature/ball-shadow`, merged into `v2` 2026-12-10, `0d4a9f4`; branch deleted)
 - C core `cg_render.c`: the ball is a **bob** (playfield colours 17–19, keeps the EHB shadow bit) with a shadow
   2 right / 2 down, behind ball and paddles, clipped to the field (x 32..207). Two-ball bonus covered (tested
   headless). Desktop / web look approved.
@@ -44,9 +44,9 @@ Per ball ≈ 18 lines (put back 4.5, save + shadow 9.0, ball 4.4). Whole frame (
 18,347 over 313. René in vAmiga with three balls (2026-12-10): POINTS max 141–152 / 268, no visible problem.
 
 ## Next tasks
-1. Commit `feature/ball-shadow`, push, PR into `v2` (René decides).
-2. Wire up `make amiga-bench` (BENCH build + vamiga.sh + vbench run), add vamiga.sh to `make setup` (skip in CI),
+1. Wire up `make amiga-bench` (BENCH build + vamiga.sh + vbench run), add vamiga.sh to `make setup` (skip in CI),
    document in `docs/BUILD.md` / `docs/C_CORE.md`.
+2. Next v2 feature (René decides; candidates below and in `docs/GAMEPLAY_IMPROVEMENTS.md`).
 
 ## Later: drawing optimisation (when the falling bonus becomes a bob or more bobs come)
 - Outlook: the falling bonus as a bob with shadow ≈ 22 lines → with three balls median ≈ 112, ≈ 73 % of frames over
