@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # HTML version: regenerate the assets whose sources changed, build build/web, serve it and open it in the browser.
-#   port/scripts/web.sh                 build, serve on http://localhost:8000/, open the game flow
-#   port/scripts/web.sh --start game    open one page: flow (default) | game | intro1 | intro2 | menu | hiscore | coconut
+#   port/scripts/web.sh                 build, serve on http://localhost:8000/, open the app (/app/: the C core, WASM)
+#   port/scripts/web.sh --start menu    the app from a screen: intro2 | menu | game | demo | hiscore | coconut (as the
+#                                       desktop / iOS START; /app/?start=...)
+#   port/scripts/web.sh --page flow     a page of the HTML reference instead: flow | game | intro1 | intro2 | menu |
+#                                       hiscore | coconut
 #   port/scripts/web.sh --build         only build, no server
 #   port/scripts/web.sh --rebuild       regenerate all assets, then build, no server
 #   port/scripts/web.sh --assets        only make the assets that changed (build/assets), no web build; also run
@@ -19,10 +22,11 @@ cd "$(dirname "$0")/../.." # project root
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 fail() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
-mode=serve start=flow
+mode=serve start="" page=""
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --start) start=${2:?--start needs a page}; shift ;;
+        --start) start=${2:?--start needs a screen}; shift ;;
+        --page) page=${2:?--page needs a page}; shift ;;
         --build) mode=build ;;
         --rebuild) mode=rebuild ;;
         --assets) mode=assets ;;
@@ -106,12 +110,20 @@ python3 -I port/tools/web/build_web.py
 [[ $mode == serve ]] || exit 0
 
 # --- serve and open
-case $start in
-    flow) path=/ ;;
-    game) path=/game/game_demo.html ;;
-    intro1|intro2|menu|hiscore|coconut) path=/$start/ ;;
-    *) fail "unknown page '$start' (flow game intro1 intro2 menu hiscore coconut)" ;;
-esac
+if [[ $page ]]; then   # a page of the HTML reference
+    case $page in
+        flow) path=/ ;;
+        game) path=/game/game_demo.html ;;
+        intro1|intro2|menu|hiscore|coconut) path=/$page/ ;;
+        *) fail "unknown page '$page' (flow game intro1 intro2 menu hiscore coconut)" ;;
+    esac
+else                  # the app (port/web/app: the C core in WebAssembly)
+    case $start in
+        "") path=/app/ ;;
+        intro2|menu|game|demo|hiscore|coconut) path="/app/?start=$start" ;;
+        *) fail "unknown screen '$start' (intro2 menu game demo hiscore coconut)" ;;
+    esac
+fi
 url=http://localhost:$PORT$path
 opener=open; command -v open >/dev/null || opener=xdg-open
 if curl -sf "http://localhost:$PORT/index.html" 2>/dev/null | grep -q 'CRACK - game flow'; then

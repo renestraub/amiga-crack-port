@@ -33,8 +33,10 @@
 ##                   BALL3=1  dummy third ball   FRAMES=20000   SNAP=f1,f2 (snapshots)   KICK=<rom>
 ##
 ## HTML version
-##   web           web-build, then serve build/web/ and open the browser (Ctrl+C stops)
-##                   START=flow|game|intro1|intro2|menu|hiscore|coconut   page to open (default flow)
+##   web           web-build, then serve build/web/ and open the app (/app/, the C core in WebAssembly) in the
+##                 browser (Ctrl+C stops)
+##                   START=intro2|menu|game|demo|hiscore|coconut          skip the intros (as desktop / iOS)
+##                   PAGE=flow|game|intro1|intro2|menu|hiscore|coconut    open a page of the HTML reference instead
 ##                   PORT=8080                                            server port (default 8000)
 ##   web-build     make the changed assets, build the pages -> build/web
 ##   web-rebuild   make all assets again, build the pages
@@ -101,7 +103,7 @@ desktop:
 	port/scripts/desktop.sh --run $(if $(START),--start $(START))
 
 web:
-	port/scripts/web.sh $(if $(START),--start $(START))
+	port/scripts/web.sh $(if $(START),--start $(START)) $(if $(PAGE),--page $(PAGE))
 
 web-build:
 	port/scripts/web.sh --build

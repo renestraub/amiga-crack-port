@@ -160,8 +160,11 @@ make ios-device DEVICE="iPad (4)" # a given device (list: xcrun devicectl list d
 
 ### HTML version
 ```sh
-make web                 # make the changed assets, build, serve build/web/ on http://localhost:8000/, open the full flow
-make web START=game      # open the game page directly (also intro1, intro2, menu, hiscore, coconut)
+make web                 # make the changed assets, build, serve build/web/ on http://localhost:8000/, open the app
+                         # (/app/: the C core in WebAssembly, like the desktop and iOS apps)
+make web START=menu      # the app from a screen (also intro2, game, demo, hiscore, coconut: as for desktop / iOS)
+make web PAGE=flow       # a page of the HTML reference instead (flow = the full flow; game, intro1, intro2, menu,
+                         # hiscore, coconut)
 make web PORT=8080       # another port
 make web-build           # only make the changed assets and build build/web
 make web-rebuild         # the same with all assets

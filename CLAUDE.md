@@ -100,7 +100,8 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   `port/amiga/link.ld`: code+data $12000..$24000, BSS $78000..$7BF00; `amiga.sh` checks the limits). Run in vAmiga:
   A500, Kickstart 1.3, 512 KB chip, PAL.
 - Desktop: `make desktop START=menu|game|demo|hiscore|coconut` (→ `build/macos/crack`).
-- Web: `make web` (serve `build/web` on :8000; app at `/app/`, HTML reference pages at `/`), `make web-build`.
+- Web: `make web` (serve `build/web` on :8000, opens the app `/app/`; `START=menu|game|...` as desktop, `PAGE=flow|game|...`
+  opens an HTML reference page instead), `make web-build`.
 - iOS: `make ios-sim`, `make ios-run START=demo`, `make ios-device` (needs `port/ios/Local.xcconfig`).
 - Original version without `custom/`: any target with `ORIGINAL=1`.
 - Headless: `port/scripts/ctool.sh headless --run --seed 7 --script catch --frames 100,300 --out /tmp/c`.
