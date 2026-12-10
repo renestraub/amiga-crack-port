@@ -26,7 +26,7 @@
 #include "version.h"        /* crack_version (port/scripts/version.sh) */
 
 #define FRAME_MS 20.0   /* 50 Hz like the Amiga (PAL) */
-#define ASPECT_W 320    /* the window keeps the ratio of the full PAL screen (menu, hall of fame, coconut game); */
+#define ASPECT_W 320    /* the window keeps the ratio of the full PAL screen (the coconut game; v2: the menu 320 x 200); */
 #define ASPECT_H 256    /* the other screens get bars from the flow's letterbox layout */
 
 

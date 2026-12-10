@@ -298,6 +298,20 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Amiga cost/risk: none for the drawing (24 copper slots written in the logic phase, only while fading).
 - Done (v2, branch `feature/tower-fade`, 2026-12-10): `cg_render.c` (`fade_col`, tower events applied while fading), Amiga `game.c` (`tower_fade` in `update_colours`). Checked: headless level change (grey tower darkens to black and back), Amiga bench snapshots old vs new (green → grey in the same fade frames).
 
+### 42. Menu 320 x 200 instead of 320 x 256
+- Area: UI/Platform
+- Problem in the original: the menu is a full PAL screen (320 x 256), the other screens (game, hall of fame) 320 x 200; the apps scale each screen to fit, so on iOS and in wide windows the menu is shown smaller and with a less suitable aspect ratio, and the picture size changes between menu and game. The rows below 200 only show the ground.
+- Improvement (René 2026-12-10): show only the top 200 rows. Preview: the stone with all items, the logo and the characters end above row 200.
+- Done (v2, branch `feature/menu-200`): `CG_MENU_H` 200 (`cg_menu.h`); the leave wipe (DelScrLine) over the 200 rows, 50 frames instead of 64 (same speed per row); the name entry test area moved to the bottom right corner (x >= 288, y >= 184; was the ground at y >= 212); `cg_flow.c` frame size; Amiga `menu.c`: display window lines $2c..$f3, copper colour events below row 200 dropped, colour 0 black from line $f4 (the border), frame work at line 245. The menu picture data stays 320 x 256 (only the top rows are shown). The HTML reference page `port/web/menu/` keeps 320 x 256.
+- Amiga cost/risk: none.
+
+### 43. Stage letter in the menu font
+- Area: UI
+- Problem in the original: the stage letter after "STAGE:" is hardware sprite 4 with the game's 8 x 10 font, doubled in x and y, in one colour — it does not match the menu's italic lettering (René 2026-12-10).
+- Improvement (René 2026-12-10, option 1 of three: cut from the picture): the letters A..O in the menu's own font, cut from the words of the menu picture (`MenuGfx`) as their connected pieces of text pixels (A B D E M O from BATTLE MODE, C COCONUT, F OFF, G the STAGE column, I EDITOR, J K JOYSTICK, L PLAYER, N ONE); H, in no word, from two I stems and a crossbar. Centred in a fixed box (the width of M) 2 px after the colon, on the rows of "GE:", colour 27 (highlighted with the STAGE item), black shadow 1-2 px right, partly one row up (as the picture's text).
+- Done (v2, branch `feature/menu-200`): the letters cut once (2026-12-10) into the hand-editable sheet `art/menu_stage_letters.png` (`art/README.md`); `tools/assets/make_menu.py` (`stage_letters` packs the sheet: section 4 of `menu.bin`, `stage.bin` for the Amiga block; `tools/assets/original.sha256` updated), `cg_menu.h` (`CG_MENU_STAGE_*`), `cg_menu_render.c` (drawn on the picture; the sprite code removed), Amiga `menu.c` (drawn into the picture by the CPU from a saved copy of the box, `MEM_M_LETTER`; no sprites any more; the menu copper list moved to $4D800 for the larger block). The HTML reference page keeps the sprite.
+- Amiga cost/risk: none (330 bytes of the menu's free memory, the block about 1 KB larger).
+
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)?
 

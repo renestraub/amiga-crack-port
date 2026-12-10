@@ -112,7 +112,8 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 `gfx/*.png` indexed PNG (pixel = colour number, PLTE = original palette, bob sheets slot 32 = transparent) +
 `gfx.json` (offsets, `palette_editable`), `tables/*.json` (source tables), `stages/Stage_A-O.raw`, `bin/` (Bahn, Music,
 maske), `sound/*.wav` + `music_song{A,B}.mp3`, `data/` (frame / menu / hall-of-fame tables and index PNGs).
-`custom/<same path>` overrides a converted file (checked: size, mode, editable palette slots).
+`custom/<same path>` overrides a converted file (checked: size, mode, editable palette slots). `art/`: v2 artwork with
+no original counterpart (e.g. `menu_stage_letters.png`), hand-edited, read by the generators (`art/README.md`).
 → `tools/assets/make_*.py` (every build, hash-stamped) → **`build/assets/<screen>/`** (not in git): HTML form
 (`data/*.json`, `img/*.png`, `sound/*`, `manifest.json`) and C form (`bin/<screen>.bin` = "CGFX" container of sections,
 stage files, `Bahn.raw`, `enemy.bin`, effect WAVs, `music.bin`).

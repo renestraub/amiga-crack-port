@@ -446,7 +446,7 @@ final class GameView: UIView {
     // The core only changes the stage letter while a mouse button is held on the STAGE column, which a finger cannot
     // do. A tap there opens a plain popup with A-O instead and sets the letter directly (crack_set_stage).
 
-    /// Is this viewport point on the menu's STAGE column (x >= 205, y 40..<100 of the 320 x 256 picture)?
+    /// Is this viewport point on the menu's STAGE column (x >= 205, y 40..<100 of the 320 x 200 picture)?
     private func onStageColumn(_ p: CGPoint) -> Bool {
         guard crack_screen(flow) == UInt32(CRACK_SCREEN_MENU) else { return false }
         let l = crack_layout(flow)

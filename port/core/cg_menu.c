@@ -1,7 +1,7 @@
 /* The main menu: see cg_menu.h. Same functions and order as the former Rust menu.rs. */
 #include "cg_menu.h"
 
-static const cg_s16 BANDS[6][2] = {{36, 54}, {54, 64}, {64, 80}, {80, 108}, {108, 148}, {148, 212}};   /* much..much5 */
+static const cg_s16 BANDS[6][2] = {{36, 54}, {54, 64}, {64, 80}, {80, 108}, {108, 148}, {148, CG_MENU_H}};   /* much..much5 (the last to 212 in the 256-row original) */
 
 void cg_menu_init(CgMenu *m, const CgMenuOpt *o)
 {
@@ -108,8 +108,8 @@ void cg_menu_set_stage(CgMenu *m, char letter)
 
 static void step_wipe(CgMenu *m)
 {   /* DelScrLine: 128 iterations, each clears one even line from the top and one odd line from the bottom; one WaitTOF
-     * per 2 iterations (the rows: cg_menu_wiped) */
-    if (++m->wipe >= 64) m->wipe_done = 1;
+     * per 2 iterations (the rows: cg_menu_wiped). v2: over the CG_MENU_H rows shown (100 iterations, 50 frames) */
+    if (++m->wipe >= CG_MENU_H / 4) m->wipe_done = 1;
 }
 
 void cg_menu_step(CgMenu *m)
@@ -146,7 +146,7 @@ int cg_menu_result(const CgMenu *m, int *choice, CgMenuOpt *s, int *idle)
 }
 
 int cg_menu_wiped(const CgMenu *m, int y)
-{   /* frame f cleared i = 2f, 2f+1: rows 2i (from the top) and 255 - 2i (from the bottom) */
+{   /* frame f cleared i = 2f, 2f+1: rows 2i (from the top) and CG_MENU_H - 1 - 2i (from the bottom) */
     int n = m->wipe < 0 ? 0 : 2 * m->wipe;   /* iterations done */
-    return (y & 1) ? (255 - y) / 2 < n : y / 2 < n;
+    return (y & 1) ? (CG_MENU_H - 1 - y) / 2 < n : y / 2 < n;
 }

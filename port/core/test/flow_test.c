@@ -183,7 +183,7 @@ static void menu_h_opens_hall_of_fame(void)
     cg_menu_step(&m);
     cg_menu_key(&m, CG_MK_HISC);
     while (!cg_menu_result(&m, &choice, &s, &idle) && n < 1000) { cg_menu_step(&m); n++; }
-    CHECK(n == 64, "DelScrLine wipe: %d frames", n);
+    CHECK(n == CG_MENU_H / 4, "DelScrLine wipe: %d frames", n);   /* v2: 50 (the original's 256 rows: 64) */
     CHECK(choice == CG_M_HISC && !idle, "choice %d idle %d", choice, idle);
 }
 
@@ -366,7 +366,7 @@ static void intros_to_menu_with_music(void)
     CHECK(n >= 2 && mus[n - 2].ev == CG_FM_STOP && mus[n - 1].ev == CG_FM_PLAY && mus[n - 1].song == 1,
           "intro 2 stops, the menu plays song B (%d requests)", n);
     frame_dims(&w, &h, &xd);
-    CHECK(w == 320 && h == 256 && xd == 1, "%dx%d/%d", w, h, xd);
+    CHECK(w == 320 && h == CG_MENU_H && xd == 1, "%dx%d/%d", w, h, xd);
     CHECK(cg_flow_cursor_visible(&f), "cursor in the menu");
 }
 
@@ -469,7 +469,7 @@ static void menu_test_area_opens_the_name_entry(void)
     flow_new(&o, CG_START_MENU, 0);
     cg_flow_set_viewport(&f, 960.0, 600.0);
     steps(5);
-    at(300.0, 240.0, &x, &y);
+    at(300.0, 190.0, &x, &y);   /* the test area, bottom right corner (CG_MENU_HITEST_X / _Y) */
     cg_flow_pointer(&f, x, y);
     click(CG_PB_LEFT);
     run_until(CG_FS_HISCORE, 300);

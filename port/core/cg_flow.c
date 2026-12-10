@@ -168,7 +168,8 @@ const cg_u32 *cg_flow_frame(CgFlow *f, int *w, int *h, int *xdiv)
 /* ---------------------------------------------------------------- screens */
 static void set_screen(CgFlow *f, int s)
 {
-    static const int DIMS[6][3] = {{712, 284, 2}, {640, 230, 2}, {320, 256, 1}, {320, 200, 1}, {320, 200, 1}, {320, 256, 1}};
+    static const int DIMS[6][3] = {{712, 284, 2}, {640, 230, 2}, {CG_MENU_W, CG_MENU_H, 1}, {320, 200, 1}, {320, 200, 1},
+                                   {320, 256, 1}};
     f->screen = s;
     if (s != S_LOAD && (DIMS[s][0] != f->fb_w || DIMS[s][1] != f->fb_h || DIMS[s][2] != f->fb_xdiv)) {
         int i;

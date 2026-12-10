@@ -14,6 +14,7 @@
 // balls drawn)
 // and <out>/worst<k>.ppm (the pictures of the slowest drawings) and prints a summary.
 //   vbench <kick13.rom> <disk.adf> <frames> <out dir> [f1,f2,...]   (optional: <out>/snap<f>.ppm of these frames)
+//   environment VBENCH_CLICK=f1,f2,...: a left mouse click at these frames (e.g. the normal disk into the menu)
 #include "VAmiga.h"
 #include <algorithm>
 #include <chrono>
@@ -67,12 +68,17 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "usage: vbench <kick13.rom> <disk.adf> <frames> <out dir> [f1,f2,...]\n");
         return 1;
     }
-    std::vector<long> snaps;
-    for (const char *p = argc == 6 ? argv[5] : ""; *p;) {
-        char *e;
-        snaps.push_back(std::strtol(p, &e, 10));
-        p = *e ? e + 1 : e;
-    }
+    std::vector<long> snaps, clicks;
+    auto frame_list = [](const char *p, std::vector<long> &l) {   // "f1,f2,..."
+        while (p && *p) {
+            char *e;
+            l.push_back(std::strtol(p, &e, 10));
+            p = *e ? e + 1 : e;
+        }
+    };
+    frame_list(argc == 6 ? argv[5] : "", snaps);
+    frame_list(std::getenv("VBENCH_CLICK"), clicks);   // left mouse button pressed at these frames, released 2 later
+                                                       // (e.g. past the intros of the normal disk into the menu)
     long frames = std::atol(argv[3]);
     std::string out = argv[4];
     VAmiga v;
@@ -104,6 +110,10 @@ int main(int argc, char **argv)
     };
     auto t0 = std::chrono::steady_clock::now();
     for (long f = 0; f < frames; f++) {
+        for (long c : clicks) {
+            if (f == c) v.controlPort1.mouse.trigger(GamePadAction::PRESS_LEFT);
+            if (f == c + 2) v.controlPort1.mouse.trigger(GamePadAction::RELEASE_LEFT);
+        }
         v.finishFrame();
         while (!v.isPaused()) std::this_thread::sleep_for(std::chrono::microseconds(20));
         {   // a new set of stamps: taken if the drawing before it came one frame earlier (not a level change / boot)

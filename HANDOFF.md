@@ -55,6 +55,15 @@ Per ball ≈ 18 lines (put back 4.5, save + shadow 9.0, ball 4.4). Whole frame (
 - `make setup` builds the vAmiga core + vbench outside CI (`CI` unset). Docs: `docs/BUILD.md` "Amiga frame bench",
   `docs/C_CORE.md` (Tests), CLAUDE.md "Amiga frame budget".
 
+## Done: menu 320 x 200 (`feature/menu-200`, 2026-12-10)
+- The menu shows the top 200 of its 256 rows on all platforms (better ratio on iOS, same size as game / hall of
+  fame). Wipe 50 frames, test area bottom right (x >= 288, y >= 184). `docs/GAMEPLAY_IMPROVEMENTS.md` item 42.
+- Stage letter in the menu font (cut once from the menu picture, H built from two I stems), centred after "STAGE:",
+  with shadow; no sprite any more. The letters: `art/menu_stage_letters.png` (hand-editable, `art/README.md`, the new
+  folder for v2 artwork). `docs/GAMEPLAY_IMPROVEMENTS.md` item 43.
+- vbench: `VBENCH_CLICK=f1,f2` clicks the left mouse button at those frames (the normal disk into the menu).
+- Screen sizes now: intro 1 356 × 284, intro 2 320 × 230, menu / game / hall of fame 320 × 200, coconut game 320 × 256.
+
 ## Next tasks
 1. Next v2 feature (René decides; candidates below and in `docs/GAMEPLAY_IMPROVEMENTS.md`). For any drawing change on
    the Amiga: `make amiga-bench BASE=HEAD` before committing.

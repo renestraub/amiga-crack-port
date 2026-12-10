@@ -270,7 +270,7 @@ static void screen(const char *name, long score)
             if (wanted(f)) {
                 int choice, idle; CgMenuOpt s;
                 cg_menu_render(&m, asset_data[A_MENU], fb);
-                dump(f, fb, 320, 256);
+                dump(f, fb, CG_MENU_W, CG_MENU_H);
                 if (cg_menu_result(&m, &choice, &s, &idle)) printf("frame %ld: selected %d result %d\n", f, m.mouse_pos, choice);
                 else printf("frame %ld: selected %d result None\n", f, m.mouse_pos);
             }

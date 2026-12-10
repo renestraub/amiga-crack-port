@@ -67,7 +67,8 @@ enum {           /* menu block */
     MD_PAL,      /* 32 colours */
     MD_COPPER,   /* count, then (line, register, colour, label) words; line < 0: the initial block; label 255 = none
                   * (0..5 much..much5, 6 stagecol, 7 mouse, 8 Joystick, 9 CCNon, 10 CCNoff, 11 rightcol) */
-    MD_FONT,     /* 8 x 10 font from ' ' */
+    MD_STAGE,    /* v2: the stage letters A..O in the menu font (cg_menu.h CG_MENU_STAGE_*; was MD_FONT, the 8 x 10
+                  * game font for the letter sprite) */
     MD_COUNT
 };
 

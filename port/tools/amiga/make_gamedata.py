@@ -28,7 +28,7 @@ GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle
 INTRO1 = ['page', 'herby', 'logo', 'text', 'tables']
 INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim']
 CCN = ['bg', 'herby', 'worm', 'nut', 'digits', 'pal', 'hupf', 'anim', 'move']
-MENU = ['pic', 'pal', 'copper', 'font']
+MENU = ['pic', 'pal', 'copper', 'stage']
 HISC = ['pic', 'init', 'events', 'mask', 'font', 'bobs', 'anim']
 MENU_LABELS = ['much', 'much1', 'much2', 'much3', 'much4', 'much5', 'stagecol', 'mouse', 'Joystick', 'CCNon', 'CCNoff',
                'rightcol']
@@ -160,7 +160,7 @@ def menu_block():
     e['copper'] = words([len(cop)]) + b''.join(
         words([c['line'], c['reg'], c['color'], MENU_LABELS.index(c['label']) if c['label'] in MENU_LABELS else 255])
         for c in cop)
-    e['font'] = open(f'{ASSETS}/common/bin/font.bin', 'rb').read()
+    e['stage'] = open(f'{M}/bin/stage.bin', 'rb').read()   # v2: the stage letters in the menu font (make_menu.py)
     return e
 
 

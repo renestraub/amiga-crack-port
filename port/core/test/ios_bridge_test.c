@@ -134,7 +134,7 @@ static void menu_test_area_name_entry(void)
     crack_step(f);
     CHECK(!crack_name_entry(f) && !crack_esc_enabled(f), "menu: no close button");
     l = crack_layout(f);
-    crack_pointer(f, l.x + 300.0 * l.scale, l.y + 240.0 * l.scale);
+    crack_pointer(f, l.x + 300.0 * l.scale, l.y + 190.0 * l.scale);   /* the test area: bottom right corner */
     tap(f);
     for (n = 0; !crack_name_entry(f) && n < 800; n++) crack_step(f);
     CHECK(crack_name_entry(f) && crack_screen(f) == CRACK_SCREEN_HISCORE, "only after Herby walked in");
@@ -204,7 +204,7 @@ static void smoke(void)
     crack_set_viewport(f, 844.0, 390.0);
     steps(f, 10);
     fr = crack_frame(f);
-    CHECK(fr.pixels && fr.w == 320 && fr.h == 256 && fr.xdiv == 1 && crack_layout(f).scale > 0, "%ux%u", fr.w, fr.h);
+    CHECK(fr.pixels && fr.w == 320 && fr.h == 200 && fr.xdiv == 1 && crack_layout(f).scale > 0, "%ux%u", fr.w, fr.h);   /* the menu (v2: 320 x 200) */
     tap_key(f, 'h');
     for (i = 0; i < 200; i++) { crack_step(f); crack_audio_render(a, l, r, 882); }
     fr = crack_frame(f);

@@ -54,7 +54,7 @@ if [[ $mode == setup ]]; then python_env; $PY -I -c 'import numpy, PIL; print("n
 G=converted/gfx
 components=(
   "game|tools/assets/make_game.py|converted/tables/game.json converted/stages/Stage_?.raw $G/BackPic?.png $G/Back.png $G/gfx.json converted/bin/Bahn.bin converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/*.wav converted/data/hiscore_data.jsonc"
-  "menu|tools/assets/make_menu.py|$G/MenuGfx.png $G/gfx.json converted/data/font.bin converted/data/menu_copper.json"
+  "menu|tools/assets/make_menu.py|$G/MenuGfx.png $G/gfx.json converted/data/font.bin converted/data/menu_copper.json art/menu_stage_letters.png"
   "hiscore|tools/assets/make_hiscore.py|converted/tables/hiscore.json $G/HiBobs.png $G/gfx.json converted/data/hi_index.png converted/data/hiscore_data.jsonc"
   "intro1|tools/assets/make_intro1.py|converted/tables/intro1.json $G/Intro1_Bobs.png $G/Intro1_Gfx.png $G/gfx.json"
   "intro2|tools/assets/make_intro2.py|converted/tables/intro2.json $G/HiBobs.png $G/Intro2_Gfx.png $G/Intro2_Gfx2.png $G/gfx.json converted/bin/maske.bin converted/bin/Music.bin converted/sound/music_song?.mp3"
