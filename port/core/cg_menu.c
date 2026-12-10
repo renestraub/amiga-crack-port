@@ -1,7 +1,8 @@
 /* The main menu: see cg_menu.h. Same functions and order as the former Rust menu.rs. */
 #include "cg_menu.h"
 
-static const cg_s16 BANDS[6][2] = {{36, 54}, {54, 64}, {64, 80}, {80, 108}, {108, 148}, {148, CG_MENU_H}};   /* much..much5 (the last to 212 in the 256-row original) */
+/* much..much4 (v2: much5, the coconut game switch at rows 148..212, removed: no item there) */
+static const cg_s16 BANDS[5][2] = {{36, 54}, {54, 64}, {64, 80}, {80, 108}, {108, 148}};
 
 void cg_menu_init(CgMenu *m, const CgMenuOpt *o)
 {
@@ -11,7 +12,7 @@ void cg_menu_init(CgMenu *m, const CgMenuOpt *o)
     for (i = 0; i < sizeof(*m); i++) p[i] = 0;
     m->opt = *o;
     if (st >= 'a' && st <= 'z') st = (char)(st - 32);
-    m->joy2 = o->joystick; m->ccn = o->coconut;
+    m->joy2 = o->joystick;
     m->stage = (cg_u8)(st >= 'A' && st <= 'O' ? st : 'A');
     m->wipe = -1;
     m->verz = 5;
@@ -24,7 +25,7 @@ static int item_at(int x, int y)
     int k;
     if (x < 0 || x >= CG_MENU_W || y < 0 || y >= CG_MENU_H) return -1;
     if (x >= 205 && y >= 40 && y < 100) return 6;   /* the STAGE column (text + letter sprite) */
-    for (k = 0; k < 6; k++) if (y >= BANDS[k][0] && y < BANDS[k][1]) return k;
+    for (k = 0; k < 5; k++) if (y >= BANDS[k][0] && y < BANDS[k][1]) return k;
     return -1;
 }
 
@@ -40,7 +41,7 @@ static void report(CgMenu *m, int choice, int idle)
     m->ended = 1;
     m->wipe = 0;
     m->has_result = 1; m->choice = (cg_u8)choice; m->idle = (cg_u8)idle;
-    m->res_stage = m->stage; m->res_joy2 = m->joy2; m->res_ccn = m->ccn;   /* the settings now (later changes do not count) */
+    m->res_stage = m->stage; m->res_joy2 = m->joy2;   /* the settings now (later changes do not count) */
 }
 
 static void press(CgMenu *m)
@@ -50,7 +51,6 @@ static void press(CgMenu *m)
     switch (m->mouse_pos) {
     case 0: case 1: case 2: case 3: report(m, C[m->mouse_pos], 0); break;
     case 4: if (!m->toggle_lock) { m->joy2 = !m->joy2; m->toggle_lock = 1; } break;
-    case 5: if (!m->toggle_lock) { m->ccn = !m->ccn; m->toggle_lock = 1; } break;
     case 6: if (!m->stage_active) { m->stage_active = 1; m->verz = 5; m->stage_timer = m->verz + 1; } break;
     }
 }
@@ -63,13 +63,12 @@ void cg_menu_pointer(CgMenu *m, int x, int y)
 
 void cg_menu_select(CgMenu *m, int item)
 {
-    if (!m->ended && item >= 0 && item < 7) m->sel_pos = (cg_s16)item;
+    if (!m->ended && item >= 0 && item < 7 && item != CG_MENU_NO_ITEM) m->sel_pos = (cg_s16)item;
 }
 
 void cg_menu_down(CgMenu *m, int b, int x, int y)
 {
     m->menu_cnt = 0;
-    if (b == CG_MB_LEFT && x >= 0 && x < CG_MENU_W && y >= 0 && y < CG_MENU_TITLE_H) { report(m, CG_M_COCONUT, 0); return; }
     if (b == CG_MB_LEFT && x >= CG_MENU_HITEST_X && x < CG_MENU_W && y >= CG_MENU_HITEST_Y && y < CG_MENU_H) {
         report(m, CG_M_HITEST, 0);
         return;
@@ -91,10 +90,15 @@ void cg_menu_key(CgMenu *m, int k)
 {
     m->menu_cnt = 0;
     switch (k) {
-    case CG_MK_DOWN: m->sel_pos = (cg_s16)((m->sel_pos + 1) % 7); break;
-    case CG_MK_UP: m->sel_pos = (cg_s16)((m->sel_pos + 6) % 7); break;
+    case CG_MK_DOWN:   /* v2: over the former coconut switch (CG_MENU_NO_ITEM) */
+        m->sel_pos = (cg_s16)((m->sel_pos + 1) % 7);
+        if (m->sel_pos == CG_MENU_NO_ITEM) m->sel_pos++;
+        break;
+    case CG_MK_UP:
+        m->sel_pos = (cg_s16)((m->sel_pos + 6) % 7);
+        if (m->sel_pos == CG_MENU_NO_ITEM) m->sel_pos--;
+        break;
     case CG_MK_HISC: report(m, CG_M_HISC, 0); break;
-    case CG_MK_COCONUT: report(m, CG_M_COCONUT, 0); break;
     case CG_MK_ENTER: press(m); break;
     case CG_MK_HITEST: report(m, CG_M_HITEST, 0); break;
     }
@@ -140,7 +144,7 @@ int cg_menu_result(const CgMenu *m, int *choice, CgMenuOpt *s, int *idle)
     if (!m->wipe_done || !m->has_result) return 0;
     *choice = m->choice;
     *s = m->opt;
-    s->stage = (char)m->res_stage; s->joystick = m->res_joy2; s->coconut = m->res_ccn;
+    s->stage = (char)m->res_stage; s->joystick = m->res_joy2;
     *idle = m->idle;
     return 1;
 }

@@ -1,10 +1,10 @@
 /* The screen flow: see cg_flow.h. Port of the former Rust flow.rs (same functions and order), including what the
  * Rust screen interfaces did with the input (the game pointer in 1/256 pixels, the menu pointer rounded down, the
- * hall of fame's mouse counts accumulated, the name characters, the coconut game's mouse in 1/65536 pixels). */
+ * hall of fame's mouse counts accumulated, the name characters). v2: no coconut game (GAMEPLAY_IMPROVEMENTS item 44). */
 #include "cg_flow.h"
 
-enum { S_INTRO1, S_INTRO2, S_MENU, S_GAME, S_HISCORE, S_COCONUT, S_LOAD };
-enum { N_INTRO2, N_MENU, N_GAME, N_DEMO, N_HISCORE, N_COCONUT };
+enum { S_INTRO1, S_INTRO2, S_MENU, S_GAME, S_HISCORE, S_LOAD };
+enum { N_INTRO2, N_MENU, N_GAME, N_DEMO, N_HISCORE };
 
 /* ---------------------------------------------------------------- numbers (no math.h: also for WebAssembly) */
 static double trunc_(double x) { return x > 9e15 || x < -9e15 ? x : (double)(long long)x; }
@@ -118,13 +118,12 @@ int cg_flow_screen(const CgFlow *f)
     case S_MENU: return CG_FS_MENU;
     case S_GAME: return f->game.demo ? CG_FS_DEMO : CG_FS_GAME;
     case S_HISCORE: return CG_FS_HISCORE;
-    case S_COCONUT: return CG_FS_COCONUT;
     default: return CG_FS_LOADING;
     }
 }
 int cg_flow_esc_enabled(const CgFlow *f)
 {
-    return (f->screen == S_GAME && !f->game.demo) || f->screen == S_COCONUT || (f->screen == S_HISCORE && cg_hiscore_can_close(&f->hi));
+    return (f->screen == S_GAME && !f->game.demo) || (f->screen == S_HISCORE && cg_hiscore_can_close(&f->hi));
 }
 int cg_flow_name_entry(const CgFlow *f) { return f->screen == S_HISCORE && cg_hiscore_entering_name(&f->hi); }
 void cg_flow_set_menu_stage(CgFlow *f, int letter)
@@ -134,11 +133,10 @@ void cg_flow_set_menu_stage(CgFlow *f, int letter)
 int cg_flow_game_paused(const CgFlow *f)
 {
     if (f->screen == S_GAME) return !f->game.demo && f->game.game_paused;
-    if (f->screen == S_COCONUT) return f->ccn.paused;
     return 0;
 }
-/* the play field is shown (game screen, not the black page that adds the coconut game's bonus to the score) */
-int cg_flow_play_field(const CgFlow *f) { return f->screen == S_GAME && f->game.phase != CG_CCNBONUS; }
+/* the play field is shown (the game screen) */
+int cg_flow_play_field(const CgFlow *f) { return f->screen == S_GAME; }
 /* the ball is in play (game screen, play phase, launched or caught by the hold bonus): not while it waits on the
  * paddle at a (re)start, nor during the explosion, the level change or game over (iOS: the touch pad is bright then) */
 int cg_flow_ball_in_play(const CgFlow *f)
@@ -158,7 +156,6 @@ const cg_u32 *cg_flow_frame(CgFlow *f, int *w, int *h, int *xdiv)
     case S_MENU: cg_menu_render(&f->menu, f->d.menu, f->fb); break;
     case S_GAME: cg_render(&f->gr, &f->game, f->fb); break;
     case S_HISCORE: cg_hiscore_render(&f->hi, f->d.hiscore, &f->hir, f->fb); break;
-    case S_COCONUT: cg_coconut_render(&f->ccn, f->d.coconut, &f->ccr, f->fb); break;
     default: for (i = 0; i < f->fb_w * f->fb_h; i++) f->fb[i] = 0; break;
     }
     *w = f->fb_w; *h = f->fb_h; *xdiv = f->fb_xdiv;
@@ -168,8 +165,7 @@ const cg_u32 *cg_flow_frame(CgFlow *f, int *w, int *h, int *xdiv)
 /* ---------------------------------------------------------------- screens */
 static void set_screen(CgFlow *f, int s)
 {
-    static const int DIMS[6][3] = {{712, 284, 2}, {640, 230, 2}, {CG_MENU_W, CG_MENU_H, 1}, {320, 200, 1}, {320, 200, 1},
-                                   {320, 256, 1}};
+    static const int DIMS[5][3] = {{712, 284, 2}, {640, 230, 2}, {CG_MENU_W, CG_MENU_H, 1}, {320, 200, 1}, {320, 200, 1}};
     f->screen = s;
     if (s != S_LOAD && (DIMS[s][0] != f->fb_w || DIMS[s][1] != f->fb_h || DIMS[s][2] != f->fb_xdiv)) {
         int i;
@@ -197,14 +193,12 @@ static void new_game(CgFlow *f, int demo)
     CgOptions o = f->opt;
     int i;
     o.stage = f->menu_opt.stage;
-    o.coconut = f->menu_opt.coconut;
     for (i = 0; i < 100; i++) f->hi_scores[i] = f->has_stored ? f->stored[i].score : f->default_list[i].score;
-    if (demo) {   /* Demo: Auto paddle, starts at HiStufe (web/index.html: ?demo=1&level=hiLevel&coconut=0) */
-        o.demo = 1; o.level = f->hi_level; o.cheat = 0; o.coconut = 0;
+    if (demo) {   /* Demo: Auto paddle, starts at HiStufe (web/index.html: ?demo=1&level=hiLevel) */
+        o.demo = 1; o.level = f->hi_level; o.cheat = 0;
     }
     cg_init(&f->game, &f->ga, &o);
     cg_render_init(&f->gr, f->d.gfx, f->d.gfx_len);
-    f->parked = 0;
 }
 
 static void next_screen(CgFlow *f, int n, int mode, cg_s32 score)
@@ -224,13 +218,6 @@ static void next_screen(CgFlow *f, int n, int mode, cg_s32 score)
     case N_GAME: case N_DEMO:
         new_game(f, n == N_DEMO);
         set_screen(f, S_GAME);
-        break;
-    case N_COCONUT:
-        f->ccn_count++;
-        b = f->d.coconut;
-        cg_coconut_init(&f->ccn, cg_coconut_section(b, 0), cg_coconut_section(b, 1), cg_coconut_section(b, 2),
-                        cg_coconut_section(b, 3), cg_coconut_section(b, 4), f->opt.seed + f->ccn_count * 0x9E3779B9u);
-        set_screen(f, S_COCONUT);
         break;
     case N_HISCORE:   /* the hall of fame plays song B too */
         music(f, CG_FM_PLAY, 1, 0.0f);
@@ -261,7 +248,7 @@ int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start
     }
     f->opt = *opt;
     /* idle menu: demo first, then hall of fame, in turns (web/index.html: idleNext 'DEMO') */
-    f->menu_opt.stage = opt->stage; f->menu_opt.joystick = 1; f->menu_opt.coconut = 1;
+    f->menu_opt.stage = opt->stage; f->menu_opt.joystick = 1;
     f->menu_opt.idle_next = CG_M_DEMO; f->menu_opt.idle_frames = CG_MENU_IDLE;
     if (stored) { for (i = 0; i < 100; i++) f->stored[i] = stored[i]; f->has_stored = 1; }
     f->hi_level = 1;
@@ -274,7 +261,6 @@ int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start
     case CG_START_INTRO2: next_screen(f, N_INTRO2, 0, 0); break;
     case CG_START_GAME: next_screen(f, N_GAME, 0, 0); break;
     case CG_START_DEMO: next_screen(f, N_DEMO, 0, 0); break;
-    case CG_START_COCONUT: next_screen(f, N_COCONUT, 0, 0); break;
     case CG_START_HISCORE: next_screen(f, N_HISCORE, CG_HI_BROWSE, 0); break;
     default: next_screen(f, N_MENU, 0, 0); break;
     }
@@ -284,7 +270,6 @@ int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start
 /* ---------------------------------------------------------------- one 50 Hz frame of the current screen, then the flow */
 void cg_flow_step(CgFlow *f)
 {
-    int coconut = -1;   /* >= 0: the coconut game has ended with that many coconuts */
     switch (f->screen) {
     case S_INTRO1:
         cg_intro1_step(&f->i1);
@@ -301,13 +286,12 @@ void cg_flow_step(CgFlow *f)
         cg_menu_step(&f->menu);
         if (cg_menu_result(&f->menu, &choice, &r, &idle)) {
             music(f, CG_FM_STOP, 0, 0.0f);   /* the menu ends: its music stops at once (no fade) */
-            f->menu_opt.stage = r.stage; f->menu_opt.joystick = r.joystick; f->menu_opt.coconut = r.coconut;
+            f->menu_opt.stage = r.stage; f->menu_opt.joystick = r.joystick;
             if (idle) f->menu_opt.idle_next = (cg_u8)(choice == CG_M_DEMO ? CG_M_HISC : CG_M_DEMO);   /* FromMenu toggles */
             switch (choice) {
             case CG_M_ONE: case CG_M_TWO: case CG_M_BATTLE: load(f, N_GAME, 0, 0); break;   /* the one player game */
             case CG_M_DEMO: load(f, N_DEMO, 0, 0); break;
             case CG_M_HISC: load(f, N_HISCORE, idle ? CG_HI_ATTRACT : CG_HI_BROWSE, 0); break;
-            case CG_M_COCONUT: load(f, N_COCONUT, 0, 0); break;   /* the coconut game on its own (not in the original) */
             case CG_M_HITEST:   /* test area: the score of entry 99, the lowest that makes the list -> name entry */
                 load(f, N_HISCORE, CG_HI_NEW, (f->has_stored ? f->stored : f->default_list)[98].score * 10);
                 break;
@@ -350,26 +334,10 @@ void cg_flow_step(CgFlow *f)
             if (f->hi.result != CG_HR_NONE) { f->hi_fade_on = 1; f->hi_fade = 0x80 - 2; }
         }
         break;
-    case S_COCONUT:
-        cg_coconut_step(&f->ccn);
-        if (f->parked && !f->ccn.paused) cg_step(&f->game);   /* the HTML game page keeps stepping behind (colour cycling) */
-        coconut = cg_coconut_result(&f->ccn);
-        break;
     default:
         if (f->load_n <= 1) next_screen(f, f->next, f->next_mode, f->next_score);
         else f->load_n--;
         break;
-    }
-    if (coconut >= 0) {
-        if (f->parked) { f->parked = 0; cg_coconut_done(&f->game, coconut); set_screen(f, S_GAME); }
-        else load(f, N_MENU, 0, 0);   /* started from the menu */
-    }
-    if (f->screen == S_GAME && f->game.phase == CG_COCONUT && !f->parked) {
-        /* every 3rd level change: the game waits, the coconut game takes over at once */
-        cg_button(&f->game, 0);
-        f->screen = S_LOAD;
-        next_screen(f, N_COCONUT, 0, 0);
-        f->parked = 1;
     }
 }
 
@@ -396,7 +364,6 @@ void cg_flow_button(CgFlow *f, int b, int down)
     case S_GAME: if (f->game.demo || b == CG_PB_LEFT) cg_button(&f->game, down); break;   /* demo: any button ends it */
     case S_INTRO1: if (b == CG_PB_LEFT) cg_intro1_button(&f->i1, down); break;   /* ends the animation / the wait */
     case S_INTRO2: if (b == CG_PB_LEFT && down) cg_intro2_click(&f->i2); break;   /* the left button: fade out */
-    case S_COCONUT: if (b == CG_PB_LEFT) cg_coconut_button(&f->ccn, down); break;   /* jump */
     case S_HISCORE: if (down) cg_hiscore_mouse_down(&f->hi); break;
     case S_MENU: {
         int mb = b == CG_PB_LEFT ? CG_MB_LEFT : b == CG_PB_RIGHT ? CG_MB_RIGHT : CG_MB_MIDDLE;
@@ -427,8 +394,8 @@ void cg_flow_drag(CgFlow *f, double dy)
 
 void cg_flow_mouse_motion(CgFlow *f, double dx, double dy)
 {
+    (void)dx;
     if (f->screen == S_HISCORE) hi_scroll(f, dy / 2.5);   /* COUNT_PX: mouse pixels per counter step */
-    else if (f->screen == S_COCONUT) cg_coconut_mouse(&f->ccn, to_int(round_(dx * 65536.0), 1e9));
 }
 
 static void game_key(CgFlow *f, int k, int ch, int down, int repeat)
@@ -491,14 +458,6 @@ void cg_flow_key(CgFlow *f, int k, int ch, int down, int repeat)
         else if (k == CG_FK_SPACE || (k == CG_FK_CHAR && (ch == 'h' || ch == 'H'))) cg_menu_key(&f->menu, CG_MK_HISC);
         else if (k == CG_FK_ENTER) cg_menu_key(&f->menu, CG_MK_ENTER);
         else if (k == CG_FK_ESCAPE) f->quit = 1;   /* not in the original: leaves the program */
-        else if (k == CG_FK_CHAR && (ch == 'c' || ch == 'C')) cg_menu_key(&f->menu, CG_MK_COCONUT);
-        break;
-    case S_COCONUT:
-        if (k == CG_FK_LEFT || (k == CG_FK_CHAR && (ch == 'a' || ch == 'A'))) cg_coconut_key(&f->ccn, CG_CK_LEFT, down);
-        else if (k == CG_FK_RIGHT || (k == CG_FK_CHAR && (ch == 'd' || ch == 'D'))) cg_coconut_key(&f->ccn, CG_CK_RIGHT, down);
-        else if (k == CG_FK_SPACE || k == CG_FK_UP) cg_coconut_key(&f->ccn, CG_CK_JUMP, down);
-        else if (k == CG_FK_CHAR && (ch == 'p' || ch == 'P') && down && !repeat) cg_coconut_toggle_pause(&f->ccn);
-        else if (k == CG_FK_ESCAPE && down && !repeat) cg_coconut_quit(&f->ccn);
         break;
     case S_INTRO1:   /* Esc, Space or Enter act like a click; intro 2 reacts to the mouse button only (as on the Amiga) */
         if (down && (k == CG_FK_ESCAPE || k == CG_FK_SPACE || k == CG_FK_ENTER)) cg_intro1_click(&f->i1);

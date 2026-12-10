@@ -26,7 +26,7 @@
 #include "version.h"        /* crack_version (port/scripts/version.sh) */
 
 #define FRAME_MS 20.0   /* 50 Hz like the Amiga (PAL) */
-#define ASPECT_W 320    /* the window keeps the ratio of the full PAL screen (the coconut game; v2: the menu 320 x 200); */
+#define ASPECT_W 320    /* the window keeps the ratio of the full PAL screen, 5 : 4 (intro 1: 356 x 284); */
 #define ASPECT_H 256    /* the other screens get bars from the flow's letterbox layout */
 
 
@@ -276,7 +276,7 @@ static int handle(const SDL_Event *e)   /* 0: quit */
         break;
     case SDL_MOUSEMOTION:
         cg_flow_pointer(&flow, e->motion.x * pixel_ratio, e->motion.y * pixel_ratio);
-        /* raw movement: the hall of fame list scrolls with it (JOY0DAT), Herby walks with it in the coconut game */
+        /* raw movement: the hall of fame list scrolls with it (JOY0DAT) */
         cg_flow_mouse_motion(&flow, e->motion.xrel * pixel_ratio, e->motion.yrel * pixel_ratio);
         break;
     case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP:
@@ -339,17 +339,16 @@ static void step(void)
 }
 
 static const char *HELP =
-    "crack [--start intro1|intro2|menu|game|demo|hiscore|coconut] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--cheat] [--mute] [--resethi] [--version]\n"
+    "crack [--start intro1|intro2|menu|game|demo|hiscore] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--cheat] [--mute] [--resethi] [--version]\n"
     "Intros: click (intro 1 also Esc/Space/Enter) skips.\n"
-    "Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, C or click on the title coconut game, click bottom right = name entry test, right/left button on STAGE = next/previous stage, Esc quit;\n"
+    "Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, click bottom right = name entry test, right/left button on STAGE = next/previous stage, Esc quit;\n"
     "idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n"
     "Hall of fame: mouse/wheel/arrows/PgUp/PgDn/Home/End scroll, H hidden credits, Esc close.\n"
-    "Coconut game: mouse or Left/Right walk, button/Space/Up jump, P pause, Esc leave.\n"
     "Game: Esc end, Space pause, Enter/click launch, mouse = paddle, R restart, S sound, E/N paddle size, 0-5 size, D lose life, L door, C cheat (X next / Y previous level)\n";
 
 int main(int argc, char **argv)
 {
-    static const char *starts[] = {"intro1", "intro2", "menu", "game", "demo", "hiscore", "coconut"};
+    static const char *starts[] = {"intro1", "intro2", "menu", "game", "demo", "hiscore"};
     static CgHiEntry stored[100];
     CgFlowData d;
     CgOptions o;
@@ -358,7 +357,7 @@ int main(int argc, char **argv)
     SDL_Event ev;
 
     memset(&o, 0, sizeof o);
-    o.stage = 'A'; o.level = 1; o.pic = 1; o.coconut = 1;
+    o.stage = 'A'; o.level = 1; o.pic = 1;
     o.seed = (cg_u32)time(NULL) ^ (cg_u32)SDL_GetPerformanceCounter();
     for (i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
@@ -372,7 +371,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--start")) {
             int k;
             start = CG_START_INTRO1;
-            for (k = 0; k < 7; k++) if (!strcmp(v, starts[k])) start = k;
+            for (k = 0; k < 6; k++) if (!strcmp(v, starts[k])) start = k;
             i++;
         } else if (!strcmp(a, "-h") || !strcmp(a, "--help")) { printf("Crack %s\n%s", crack_version, HELP); return 0; }
         else if (!strcmp(a, "--version")) { printf("Crack %s\n", crack_version); return 0; }
@@ -388,7 +387,7 @@ int main(int argc, char **argv)
     d.bahn = asset_data[A_BAHN]; d.enemy = asset_data[A_ENEMY];
     d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
     d.intro1 = asset_data[A_INTRO1]; d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
-    d.hiscore = asset_data[A_HISCORE]; d.coconut = asset_data[A_COCONUT];
+    d.hiscore = asset_data[A_HISCORE];
     if (!cg_flow_init(&flow, &d, &o, start, load_hiscore(stored) ? stored : 0)) {
         fprintf(stderr, "the data is not readable\n");
         return 1;

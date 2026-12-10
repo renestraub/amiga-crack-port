@@ -19,7 +19,6 @@
 #define WORK_LINE 245                    /* first line after the display window ($2c + 200) */
 
 static CgGame g;
-static int bonus_on;                     /* the coconut bonus screen is shown (its own copper list) */
 static CgAssets assets;
 
 static const cg_u8 *gdp[GD_COUNT];   /* address of every data entry, filled once at start (no call per access) */
@@ -139,7 +138,7 @@ static cg_s32 pal_keys[2][8] = {{-1}, {-1}};   /* inputs of the static palette p
 static void update_colours(void)
 {
     const cg_u16 *e = GDW(GD_EVENTS);
-    int black = g.phase == CG_BLACK || g.phase == CG_COCONUT || g.phase == CG_CCNBONUS;   /* (bonus: own copper list) */
+    int black = g.phase == CG_BLACK;
     int i, fading = black || g.phase == CG_FADE || g.phase == CG_LFADE || g.phase == CG_HELL;
     int f = fading ? (black ? 16 : g.fade_n) : 0;
     cg_s32 *pal_key = pal_keys[cop_d != 0];   /* of the list being written */
@@ -186,12 +185,11 @@ static void update_colours(void)
 #define STAGEBUF MEM_G_STAGE            /* the chosen stage file (6144 bytes), below PICBUF */
 static const cg_u8 *pic(void) { return PICBUF; }
 
-static cg_u16 cop_bonus[80];   /* the coconut bonus screen (66 words) */
 static void load_pic(void)
 {
     static const long pic_disk[] = PIC_DISK;
     if (load_packed(PICBUF, pic_disk[(g.pic_no - 1) & 7])) halt(0xf00);
-    set_copper(bonus_on ? cop_bonus : cop[cop_front]);   /* the disk access showed the black copper list */
+    set_copper(cop[cop_front]);   /* the disk access showed the black copper list */
 }
 
 /* Blitter cost (CLAUDE.md "Amiga frame budget"): the setup costs the 68000 more than most of these small blits take.
@@ -851,7 +849,7 @@ static void update_display(cg_s32 lines)
 
 /* v2: sprites and colours of the step just made into the back copper list (see "copper list and sprites"), then
  * COP1LC to it: the copper starts it at the next vertical blank (not now: no COPJMP1). Called in the logic phase after
- * cg_step; with the coconut bonus screen on (its own copper list) the list is written but not started. */
+ * cg_step. */
 static void update_copper(void)
 {
     int b = cop_front ^ 1;
@@ -892,11 +890,11 @@ static void update_copper(void)
     }
     update_colours();
     cop_front = b;
-    if (!bonus_on) { REG(COP1LCH) = (cg_u16)((cg_u32)cop[b] >> 16); REG(COP1LCL) = (cg_u16)(cg_u32)cop[b]; }
+    REG(COP1LCH) = (cg_u16)((cg_u32)cop[b] >> 16); REG(COP1LCL) = (cg_u16)(cg_u32)cop[b];
 }
 
 /* both copper lists for the current state and the copper on the newer one at once (start of a game / level, after
- * the coconut game and the disk loads): set_copper restarts it (COPJMP1) */
+ * the disk loads): set_copper restarts it (COPJMP1) */
 static void copper_now(void)
 {
     update_copper();
@@ -1016,7 +1014,6 @@ static void game_init(const CgOptions *o, const cg_s32 *hiscores)
     assets.hiscore = hiscores ? hiscores : (const cg_s32 *)gd(GD_HISCORE);
     cg_init(&g, &assets, o);
     snd_off();
-    bonus_on = 0;
     reset_display();
     build_copper();
     draw_screen();
@@ -1029,7 +1026,7 @@ void game_profile(void)
     CgOptions o;
     int i;
     for (i = 0; i < GD_COUNT; i++) gdp[i] = GDATA + ((const cg_u32 *)GDATA)[2 * i];
-    o.stage = 'A'; o.level = 1; o.pic = 1; o.cheat = 0; o.demo = 0; o.coconut = 0; o.lgame = 0; o.seed = 0x12345678u;
+    o.stage = 'A'; o.level = 1; o.pic = 1; o.cheat = 0; o.demo = 0; o.seed = 0x12345678u;
     game_init(&o, 0);
     for (i = 0; i < PROFILE; i++) {
         *(volatile cg_u32 *)0x100 = (cg_u32)i;   /* frame number for the profiler (cycles per frame) */
@@ -1052,7 +1049,7 @@ void game_profile(void)
 }
 #endif
 
-/* the game block and the chosen stage file from disk (at the start and after the coconut game) */
+/* the game block and the chosen stage file from disk (at the start) */
 static void game_load(int stage)
 {
     static const long stage_disk[] = STAGE_DISK;
@@ -1061,79 +1058,6 @@ static void game_load(int stage)
     if (load_packed(STAGEBUF, stage_disk[gd(GD_STAGE_MAP)[stage]])) halt(0xf00);
 }
 
-/* ---------------------------------------------------------------- the coconut bonus screen (after CCNut in game.s)
- * Black, "ADDING BONUS TO YOUR SCORE" at (56, 73) and the score at (136, 98) as 7 digits ('0', 5 digits, '0': the
- * shown units), colour $ff0 (copperl5 with CopCol5+6); the score is printed before each +5 step. After the count
- * (ENDCCNCNT) the bitplanes are off: black for 30 frames. Here: one plane only for the band of the two lines. */
-#define BONUS_BAND MEM_G_BAND           /* 35 rows x 40 bytes (memmap.h), built after the loads */
-#define BONUS_Y 73
-#define BONUS_ROWS 35
-static cg_u16 *bonus_slot;              /* BPLCON0 value at the band: 1 plane or none */
-static char bonus_s[7];
-
-static void bonus_text(int row, int byte, const char *s, int n, char *old)   /* font bytes into the band */
-{
-    const cg_u8 *font = gd(GD_FONT);
-    int k, r;
-    for (k = 0; k < n; k++) {
-        const cg_u8 *gl;
-        cg_u8 *d;
-        if (old && old[k] == s[k]) continue;
-        if (old) old[k] = s[k];
-        gl = font + (s[k] - 32) * 10;
-        d = BONUS_BAND + row * 40 + byte + k;
-        for (r = 0; r < 10; r++, d += 40) *d = gl[r];
-    }
-}
-
-static void bonus_frame(void)
-{
-    char s[7];
-    if (g.phase != CG_CCNBONUS) { bonus_on = 0; set_copper(cop[cop_front]); return; }   /* the next level */
-    if (!bonus_on) {
-        cg_u16 *p = cop_bonus;
-        int i;
-        for (i = 0; i < BONUS_ROWS * 40; i++) BONUS_BAND[i] = 0;
-        bonus_text(0, 7, "ADDING BONUS TO YOUR SCORE", 26, 0);
-        for (i = 0; i < 7; i++) bonus_s[i] = 0;
-        for (i = 0; i < 8; i++) {
-            p = cmove(p, SPR0PTH + 4 * i, (cg_u16)((cg_u32)spr_null >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)(cg_u32)spr_null);
-        }
-        p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
-        p = cmove(p, BPLCON1, 0); p = cmove(p, BPLCON2, 0); p = cmove(p, BPL1MOD, 0);
-        p = cmove(p, COLOR00, 0); p = cmove(p, COLOR01, 0xff0); p = cmove(p, BPLCON0, 0x0200);
-        p = cmove(p, BPL1PTH, (cg_u16)((cg_u32)BONUS_BAND >> 16)); p = cmove(p, BPL1PTH + 2, (cg_u16)(cg_u32)BONUS_BAND);
-        p[0] = (cg_u16)(((0x2c + BONUS_Y) << 8) | 0x07); p[1] = 0xfffe; p += 2;
-        bonus_slot = p + 1; p = cmove(p, BPLCON0, 0x1200);
-        p[0] = (cg_u16)(((0x2c + BONUS_Y + BONUS_ROWS) << 8) | 0x07); p[1] = 0xfffe; p += 2;
-        p = cmove(p, BPLCON0, 0x0200);
-        COP_END(p, cop_bonus, 80);
-        set_copper(cop_bonus);
-        bonus_on = 1;
-    }
-    *bonus_slot = (g.ccn_left > 0 || g.ccn_wait == 0) ? 0x1200 : 0x0200;   /* ENDCCNCNT: black */
-    s[0] = '0'; s[6] = '0';
-    num(s + 1, g.ccn_shown, 5);
-    bonus_text(25, 17, s, 7, bonus_s);
-}
-
-/* CCNut: the coconut game overwrites the screen, the block, the picture and the stage; then everything is loaded and
- * drawn again (as game.s reloads its data after the coconut game) */
-static void game_coconut(void)
-{
-    int nuts;
-    snd_off();
-    nuts = coconut_run(g.seed ^ 0x2545f491u);
-    disk_keep(1);   /* block, stage, picture: one motor spin-up */
-    game_load((int)g.stage);
-    reset_display();
-    build_copper();
-    cg_coconut_done(&g, nuts);
-    update_display(0);   /* draw_screen reads the picture */
-    disk_keep(0);
-    wait_line(WORK_LINE);
-    copper_now();
-}
 
 #ifdef BENCH
 /* the test bench (make amiga-bench): the paddle steered as the catch script of the headless test
@@ -1262,15 +1186,6 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         if (!g.demo) force_two();
 #endif
         snd_frame();
-        if (g.phase == CG_COCONUT) {   /* every 3rd level change with the coconut switch on */
-            game_coconut();
-            oldx = REG(JOY0DAT) & 0xff;
-            b = mouse_left();
-            if (b != btn) { cg_button(&g, b); btn = b; }
-            pending = 1;
-            continue;
-        }
-        if (g.phase == CG_CCNBONUS || bonus_on) bonus_frame();
         res = cg_result(&g, score, &finished, hi_level);
         if (res != CG_END_NONE) break;
         update_copper();   /* v2: colours + sprites of this step into the back list, shown from the next frame on */

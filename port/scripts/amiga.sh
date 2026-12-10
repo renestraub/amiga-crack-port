@@ -71,13 +71,12 @@ cc68 port/core/cg_menu.c
 cc68 port/core/cg_intro1.c
 cc68 port/core/cg_intro2.c
 cc68 port/core/cg_hiscore.c
-cc68 port/core/cg_coconut.c
 objs=()
-for f in main hw game menu hiscore intro1 intro2 coconut; do
+for f in main hw game menu hiscore intro1 intro2; do
     cc68 "port/amiga/game/$f.c"
     objs+=("$W/$f.o")
 done
-link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" "$W/cg_menu.o" "$W/cg_intro1.o" "$W/cg_intro2.o" "$W/cg_hiscore.o" "$W/cg_coconut.o" "$W/runtime.o" "$W/music_irq.o"
+link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" "$W/cg_menu.o" "$W/cg_intro1.o" "$W/cg_intro2.o" "$W/cg_hiscore.o" "$W/runtime.o" "$W/music_irq.o"
 printf 'code + data: $12000 .. $%X (limit $24000), BSS: $78000 .. $%X (limit $7BF00)\n' $dend $bend
 # every region of every screen against the built sizes (port/amiga/game/memmap.h) -> $W/memmap.txt
 "$PY" port/tools/amiga/check_memmap.py port/amiga/game/memmap.h "$W" $dend $bend

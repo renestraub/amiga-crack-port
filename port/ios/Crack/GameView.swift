@@ -21,7 +21,6 @@ final class GameView: UIView {
     private var nameEntry = false // the hall of fame shown now is a new-high-score name entry
     private var pauseShowsPlay = false
     private var picker: StagePicker?
-    private let coconutPad = CoconutPad() // buttons of the coconut game
     private var resignObserver: NSObjectProtocol?
 
     private static let frameTime = 0.02 // 50 Hz
@@ -46,18 +45,6 @@ final class GameView: UIView {
         audio = GameAudio(flow: flow)
         escButton.addAction(UIAction { [weak self] _ in self?.tapKey(UInt32(CRACK_KEY_ESCAPE)) }, for: .touchUpInside)
         pauseButton.addAction(UIAction { [weak self] _ in self?.togglePause() }, for: .touchUpInside)
-        coconutPad.isHidden = true
-        coconutPad.onDirection = { [weak self] d in
-            guard let self else { return }
-            crack_key(self.flow, UInt32(CRACK_KEY_LEFT), d < 0, false)
-            crack_key(self.flow, UInt32(CRACK_KEY_RIGHT), d > 0, false)
-        }
-        coconutPad.onJump = { [weak self] in // a click: the core keeps it for one frame; ends a pause instead
-            guard let self else { return }
-            crack_button(self.flow, UInt32(CRACK_BUTTON_LEFT), true)
-            crack_button(self.flow, UInt32(CRACK_BUTTON_LEFT), false)
-        }
-        addSubview(coconutPad) // below the Esc / pause buttons
         addSubview(escButton)
         addSubview(pauseButton)
         nameField.frame = CGRect(x: -100, y: -100, width: 1, height: 1) // off screen, but not hidden (it must be able to focus)
@@ -74,7 +61,7 @@ final class GameView: UIView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    /// First screen: intro 1, or `--start intro2|menu|game|demo|hiscore|coconut` as launch argument (like the desktop app;
+    /// First screen: intro 1, or `--start intro2|menu|game|demo|hiscore` as launch argument (like the desktop app;
     /// `xcrun simctl launch <device> <bundle id> --start demo`, or the Xcode scheme's arguments).
     private static func startScreen() -> UInt32 {
         let args = ProcessInfo.processInfo.arguments
@@ -85,7 +72,6 @@ final class GameView: UIView {
         case "game": return UInt32(CRACK_START_GAME)
         case "demo": return UInt32(CRACK_START_DEMO)
         case "hiscore": return UInt32(CRACK_START_HISCORE)
-        case "coconut": return UInt32(CRACK_START_COCONUT)
         default: return UInt32(CRACK_START_INTRO1)
         }
     }
@@ -123,14 +109,10 @@ final class GameView: UIView {
         }
         if behind > 0.1 { behind = 0 } // too far behind (app was in the background): skip
         if n > 0 {
-            // the page that adds the coconut game's bonus is on the game screen but has no play field: centred, no pad
             var screen = inGame ? crack_screen(flow) : nil
             if screen == UInt32(CRACK_SCREEN_GAME) && !crack_play_field(flow) { screen = nil }
-            if screen != gameLayout { // entering / leaving the game or the coconut game: other picture position
+            if screen != gameLayout { // entering / leaving the game: other picture position
                 gameLayout = screen
-                coconutPad.reset()
-                coconutPad.isHidden = screen != UInt32(CRACK_SCREEN_COCONUT)
-                padSteps = 0
                 setNeedsLayout()
                 layoutIfNeeded()
             }
@@ -175,7 +157,7 @@ final class GameView: UIView {
     // the touch pad. The pad ends well above the bottom edge: a touch that STARTS near that edge can switch apps (home
     // gesture), so touches starting below the pad are ignored, which teaches the thumb to stay higher. Other screens,
     // and displays without a free margin (iPad), show the picture centred and have no pad.
-    private var gameLayout: UInt32? // the game screen that is laid out (CRACK_SCREEN_GAME / _COCONUT)
+    private var gameLayout: UInt32? // the game screen that is laid out (CRACK_SCREEN_GAME)
     private var area = CGRect.zero // the part of the view that the core's viewport covers
     private var padRect: CGRect? // nil = no pad
     private static let padBottom: CGFloat = 60 // points kept free at the bottom edge
@@ -202,17 +184,11 @@ final class GameView: UIView {
 
     // The pad is clearly visible while the ball is not in play (it waits on the paddle at the start, after a lost life
     // and at the next level; also during the explosion and the level change: crack_ball_in_play) and while the game
-    // is paused; in play it fades to a faint frame. The coconut game's buttons: bright until first used.
-    private var padSteps = 0 // 50 Hz steps since the coconut game appeared
+    // is paused; in play it fades to a faint frame.
     private var padStrong = true
-    private static let autoLaunch = 251 // coconut game: steps after which its buttons fade (like the ball's WaitBall)
 
     private func updatePad(steps: Int) {
         let paused = crack_paused(flow)
-        if !coconutPad.isHidden {
-            if !paused && padSteps < Self.autoLaunch { padSteps += steps }
-            coconutPad.setStrong(paused || (!coconutPad.used && padSteps < Self.autoLaunch))
-        }
         guard padRect != nil else { return }
         let strong = paused || !crack_ball_in_play(flow)
         if strong != padStrong { stylePad(strong: strong, animated: true) }
@@ -273,16 +249,15 @@ final class GameView: UIView {
         crack_key(flow, code, false, false)
     }
 
-    /// Space in the game, P in the coconut game (there Space is a jump).
+    /// Space: pause in the game.
     private func togglePause() {
-        tapKey(crack_screen(flow) == UInt32(CRACK_SCREEN_COCONUT) ? 0x70 : 0x20)
+        tapKey(0x20)
     }
 
-    /// Auto-pause: pause key, unless already paused. Only the real game and the coconut game (not the demo). During a fade or explosion the core
+    /// Auto-pause: pause key, unless already paused. Only the real game (not the demo). During a fade or explosion the core
     /// keeps the flag and pauses as soon as the ball is in play again. The player resumes with a tap or the button.
     private func pauseGame() {
         if inGame && !crack_paused(flow) { togglePause() }
-        coconutPad.reset()
         draw() // the app switcher shows the paused picture
         updateButtons()
     }
@@ -337,10 +312,6 @@ final class GameView: UIView {
     private func layoutButtons() {
         let inset = window?.safeAreaInsets ?? safeAreaInsets
         let size: CGFloat = 44
-        coconutPad.frame = bounds
-        let s = min(bounds.width / 320, bounds.height / 256) // coconut picture: 320 x 256, centred
-        let ccn = CGRect(x: (bounds.width - 320 * s) / 2, y: (bounds.height - 256 * s) / 2, width: 320 * s, height: 256 * s)
-        coconutPad.layout(picture: ccn, inset: inset)
         escButton.frame = CGRect(x: bounds.width - inset.right - 4 - size, y: inset.top + 4, width: size, height: size)
         pauseButton.frame = escButton.frame.offsetBy(dx: -(size + 4), dy: 0)
     }
@@ -369,10 +340,9 @@ final class GameView: UIView {
     // paddle movement per finger movement (1 = same distance on screen); more with the pad: a full sweep must fit in it
     private var paddleGain: Double { padRect == nil ? 1.0 : 1.6 }
 
-    /// The game (relative finger control, tap = button) or the coconut game (touches go to `coconutPad`).
+    /// The game (relative finger control, tap = button).
     private var inGame: Bool {
-        let s = crack_screen(flow)
-        return s == UInt32(CRACK_SCREEN_GAME) || s == UInt32(CRACK_SCREEN_COCONUT)
+        crack_screen(flow) == UInt32(CRACK_SCREEN_GAME)
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

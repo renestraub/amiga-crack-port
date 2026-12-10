@@ -9,7 +9,7 @@ that the desktop (macOS, Linux), iOS, web and new Amiga versions run (the Rust p
 |---|---|---|
 | `amiga/` | **original** Amiga sources (`source/`), data (`data/`) and disk image (`disk/`) | no, reference only |
 | `converted/` | **made from** `amiga/`: the game's pictures (`gfx/`) and hardware sprites (`sprites/`) as indexed PNGs, the sources' tables as JSON (`tables/`), stages (`stages/`), enemy paths, music file and intro 2 mask (`bin/`), sound effects and the music as MP3 (`sound/`), screen tables (`data/`) | no, made by `tools/convert/` |
-| `custom/` | **edited copies** of `converted/` files, same paths (empty so far); the generators take them instead; `make ... ORIGINAL=1` ignores them (`custom/README.md`) | yes |
+| `custom/` | **edited copies** of `converted/` files, same paths (`gfx/MenuGfx.png`: the menu without "COCONUT-GAME: ON / OFF", v2); the generators take them instead; `make ... ORIGINAL=1` ignores them (`custom/README.md`) | yes |
 | `art/` | **v2 artwork** not in the original (hand-editable indexed PNGs, e.g. the menu's stage letters), read by the generators in every build (`art/README.md`) | yes |
 | `tools/` | **new**: the data pipeline from the original to the apps' assets: `convert/` (`amiga/` -> `converted/`), `assets/` (-> `build/assets/`), `requirements.txt` (their Python packages) | yes |
 | `port/` | **new**: everything to build the apps | yes |

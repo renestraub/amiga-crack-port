@@ -43,13 +43,12 @@ typedef struct {
     cg_s32 level;     /* 1..32 */
     cg_s32 pic;       /* 1..8 */
     cg_u32 seed;
-    cg_u8 cheat, demo, coconut;
-    cg_s32 lgame;
+    cg_u8 cheat, demo;   /* v2: no coconut game (the original: coconut switch, LGameCnt start) */
 } CgOptions;
 
 enum {
     CG_PLAY, CG_EXPLODE, CG_SLIDE, CG_FLASHALL, CG_PDOWN, CG_PRESTORE, CG_LFADE, CG_HELL, CG_GAMEOVER,
-    CG_FADE, CG_BLACK, CG_COCONUT, CG_CCNBONUS
+    CG_FADE, CG_BLACK
 };
 enum { CG_SND_BRICK, CG_SND_WALL, CG_SND_PADDLE, CG_SND_EXPLOSION, CG_SND_FANFARE, CG_SND_SHOT, CG_SND_SCORE, CG_SND_PLOPP };
 enum {
@@ -114,9 +113,7 @@ typedef struct {
      * (level start, or more changes than CG_MAXDIRTY). The platform clears it (dirty_n = 0, dirty_all = 0). */
     cg_u8 dirty_all;
     cg_s16 dirty_n, dirty[CG_MAXDIRTY];
-    cg_s16 lv_dir, lgame_cnt;
-    cg_s16 ccn_left, ccn_lc, ccn_spe, ccn_wait;
-    cg_s32 ccn_shown;
+    cg_s16 lv_dir;
     /* copper cycling and drops (display) */
     cg_s16 c1cnt, c2cnt, lcnt, cur_d0;
     /* flash */
@@ -164,7 +161,6 @@ void cg_pointer(CgGame *g, cg_s32 gx);            /* absolute pointer, game pixe
 void cg_pointer_rel(CgGame *g, cg_s32 dx);        /* relative paddle movement, game pixels x CG_FIX */
 void cg_button(CgGame *g, int down);
 void cg_key(CgGame *g, int key);
-void cg_coconut_done(CgGame *g, cg_s32 nuts);
 int cg_result(const CgGame *g, cg_s32 *score, int *finished, cg_s32 *hi_level);   /* CG_END_* */
 cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max);
 #if CG_VIEW

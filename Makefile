@@ -23,7 +23,7 @@
 ##
 ## Desktop (macOS/Linux; C + SDL2, SDL2 built from source on first use)
 ##   desktop       build and run the desktop version -> build/macos or build/linux
-##                   START=intro2|menu|game|demo|hiscore|coconut   skip the intros
+##                   START=intro2|menu|game|demo|hiscore   skip the intros
 ##
 ## Amiga
 ##   amiga         build the Amiga version -> build/amiga/crack.adf (vasm, vlink, vbcc built into .buildtools/ first)
@@ -35,7 +35,7 @@
 ## HTML version
 ##   web           web-build, then serve build/web/ and open the app (/app/, the C core in WebAssembly) in the
 ##                 browser (Ctrl+C stops)
-##                   START=intro2|menu|game|demo|hiscore|coconut          skip the intros (as desktop / iOS)
+##                   START=intro2|menu|game|demo|hiscore          skip the intros (as desktop / iOS)
 ##                   PAGE=flow|game|intro1|intro2|menu|hiscore|coconut    open a page of the HTML reference instead
 ##                   PORT=8080                                            server port (default 8000)
 ##   web-build     make the changed assets, build the pages -> build/web
@@ -49,7 +49,7 @@
 ##   ios-sim       build the app for the simulator (no signing) -> build/ios/simulator
 ##   ios-run       ios-sim, then launch in the simulator
 ##                   SIM="iPhone 17"                           simulator (default: newest iPhone Pro)
-##                   START=intro2|menu|game|demo|hiscore|coconut   skip the intros
+##                   START=intro2|menu|game|demo|hiscore   skip the intros
 ##   ios-device    build signed, install and launch on a connected device (needs port/ios/Local.xcconfig)
 ##                   DEVICE="iPad (4)"                         device (default: first paired one)
 ##                   START=...                                 as for ios-run

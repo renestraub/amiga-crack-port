@@ -26,7 +26,7 @@ Deeper docs: `docs/C_CORE.md` (core + Amiga version), `docs/BUILD.md`, `docs/PRO
 ## Architecture: core vs. platform
 | Layer | Path | Notes |
 |---|---|---|
-| Portable C core (C99, no libc, no platform calls) | `port/core/cg_*.c/.h` | logic per screen: `cg_game` (game), `cg_intro1/2`, `cg_menu`, `cg_hiscore`, `cg_coconut`; `cg_flow` (screen sequence), `cg_mixer` (Paula-like 4-channel mix), `cg_music` (C port of the original 68000 music player); software renderers `cg_*render.c` → 320×200/256 `0x00RRGGBB` (game: `cg_render.c`) |
+| Portable C core (C99, no libc, no platform calls) | `port/core/cg_*.c/.h` | logic per screen: `cg_game` (game), `cg_intro1/2`, `cg_menu`, `cg_hiscore` (v2: no coconut game; `main` keeps `cg_coconut`); `cg_flow` (screen sequence), `cg_mixer` (Paula-like 4-channel mix), `cg_music` (C port of the original 68000 music player); software renderers `cg_*render.c` → 320×200/256 `0x00RRGGBB` (game: `cg_render.c`) |
 | Host glue (desktop, iOS, tests) | `port/host/` | `embed.py` compiles the assets into `assets.c` (ids in `assets_embed.h`), `hiscore_json.c` |
 | Desktop | `port/desktop/main.c` | C + SDL2 (built from source into `.buildtools/`, static); steps `cg_flow` on a 20 ms timer, no vsync |
 | iOS | `port/ios/` | Swift app over the C bridge `port/ios/CrackCore` (`crack.h`); project from `project.yml` (XcodeGen) |
@@ -85,7 +85,8 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 - Ball–enemy collision = emulated `CLXDAT` bit 9 in software (`enemy_hit`, frame just shown) — independent of how the
   ball is drawn.
 - Level change: fanfare + power-tower countdown (+2 power / +1 score per frame until > 230), 16-frame Dunk fade,
-  coconut game every 3rd level change (`LGameCnt`) when the menu switch is on; `FlashAll` only after a lost life
+  coconut game every 3rd level change (`LGameCnt`) when the menu switch is on (v2: removed, René 2026-12-10;
+  the HTML reference keeps it); `FlashAll` only after a lost life
   (observed); brick flash counter never skips.
 - Kept quirks: font glyph '3' looks like '>'; backspace in the name entry writes ','.
 - Deliberate data choices: Stage A = shipped ADF; frame = `Rahmen.shipped`; enemy colours 21/22 = shipped values;
@@ -99,7 +100,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 - Amiga: `make amiga` → `build/amiga/crack.adf` (vbcc `-c99 -cpu=68000 -O=1`, vasm, vlink `-brawbin1` with
   `port/amiga/link.ld`: code+data $12000..$24000, BSS $78000..$7BF00; `amiga.sh` checks the limits). Run in vAmiga:
   A500, Kickstart 1.3, 512 KB chip, PAL.
-- Desktop: `make desktop START=menu|game|demo|hiscore|coconut` (→ `build/macos/crack`).
+- Desktop: `make desktop START=menu|game|demo|hiscore` (→ `build/macos/crack`).
 - Web: `make web` (serve `build/web` on :8000, opens the app `/app/`; `START=menu|game|...` as desktop, `PAGE=flow|game|...`
   opens an HTML reference page instead), `make web-build`.
 - iOS: `make ios-sim`, `make ios-run START=demo`, `make ios-device` (needs `port/ios/Local.xcconfig`).

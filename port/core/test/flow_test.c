@@ -1,6 +1,6 @@
 /* Tests of the screens and the flow on the host (the former Rust tests crack-core/tests/flow.rs and flow_screens.rs,
  * the same checks): how a game ends, menu results, the hall of fame name entry and drag, the demo, the touch
- * controls, intro 1 clicks, the coconut game, and the whole flow driven like a front end.
+ * controls, intro 1 clicks, v2 without the coconut game, and the whole flow driven like a front end.
  *   port/scripts/ctool.sh flow_test --run      (make test) */
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,7 +32,7 @@ static void setup(void)
     ga.bahn = fd.bahn = asset_data[A_BAHN]; ga.enemy = fd.enemy = asset_data[A_ENEMY]; ga.hiscore = hi_scores;
     fd.gfx = asset_data[A_GFX]; fd.gfx_len = asset_len[A_GFX];
     fd.intro1 = asset_data[A_INTRO1]; fd.intro2 = asset_data[A_INTRO2]; fd.menu = asset_data[A_MENU];
-    fd.hiscore = asset_data[A_HISCORE]; fd.coconut = asset_data[A_COCONUT];
+    fd.hiscore = asset_data[A_HISCORE];
 }
 
 static CgOptions opts(void)   /* the defaults of the former Rust Options */
@@ -145,40 +145,32 @@ static void relative_paddle_movement(void)
     CHECK(g.mous_x > left, "moves right again right away");
 }
 
-/* the bonus count after the coconut game: 125 points per coconut (x 10 displayed), then the next level, same picture */
-static void coconut_bonus_count(void)
+/* v2: no coconut game: every level change goes straight to the next level with the next picture */
+static void level_changes_without_coconut_game(void)
 {
     CgOptions o = opts();
-    CgSound s[64];
-    cg_s32 s0, level;
-    int i, n, any400 = 0, last_looped = -2;
-    o.cheat = 1; o.coconut = 1; o.lgame = 2;
+    int change, i;
+    o.cheat = 1;
     game_new(&o);
-    cg_key(&g, CG_KEY_NEXTLEVEL);
-    for (i = 0; g.phase != CG_COCONUT && i < 2000; i++) cg_step(&g);
-    s0 = g.score; level = g.level_no;
-    for (i = 0; i < 50; i++) cg_step(&g);   /* waits */
-    CHECK(g.phase == CG_COCONUT && g.score == s0, "phase %d score %d", g.phase, (int)g.score);
-    cg_take_sounds(&g, s, 64);
-    cg_coconut_done(&g, 3);
-    while (g.phase == CG_CCNBONUS) {
-        cg_step(&g);
-        n = (int)cg_take_sounds(&g, s, 64);   /* every frame, as a front end does (the core keeps up to 16) */
-        for (i = 0; i < n; i++) { if (s[i].looped == 400) any400 = 1; last_looped = s[i].looped; }
+    for (change = 1; change <= 4; change++) {
+        cg_s32 level = g.level_no, pic = g.pic_no;
+        cg_key(&g, CG_KEY_NEXTLEVEL);
+        for (i = 0; g.level_no == level && i < 2000; i++) cg_step(&g);
+        CHECK(g.level_no == level + 1 && g.pic_no == (pic & 7) + 1, "change %d: level %d pic %d", change,
+              (int)g.level_no, (int)g.pic_no);
+        for (i = 0; g.phase != CG_PLAY && i < 2000; i++) cg_step(&g);
+        CHECK(g.phase == CG_PLAY, "change %d: phase %d", change, g.phase);
     }
-    CHECK((g.score - s0) * 10 == 3 * 1250, "bonus %d", (int)(g.score - s0) * 10);
-    CHECK(g.phase == CG_HELL && g.level_no == level, "phase %d level %d", g.phase, (int)g.level_no);
-    CHECK(any400 && last_looped == 0, "looped sound 400, then 0 (%d %d)", any400, last_looped);
 }
 
-/* ---------------------------------------------------------------- menu, hall of fame, intro 1, coconut game */
+/* ---------------------------------------------------------------- menu, hall of fame, intro 1 */
 static void menu_h_opens_hall_of_fame(void)
 {
     static CgMenu m;
     CgMenuOpt o, s;
     int n = 0, choice, idle;
     memset(&o, 0, sizeof o);
-    o.stage = 'A'; o.joystick = 1; o.coconut = 1; o.idle_next = CG_M_DEMO; o.idle_frames = CG_MENU_IDLE;
+    o.stage = 'A'; o.joystick = 1; o.idle_next = CG_M_DEMO; o.idle_frames = CG_MENU_IDLE;
     cg_menu_init(&m, &o);
     cg_menu_step(&m);
     cg_menu_key(&m, CG_MK_HISC);
@@ -273,35 +265,24 @@ static void intro1_clicks_like_the_original(void)
     CHECK(black, "all black");
 }
 
-/* coconut game buttons: hold = walk, a jump while walking goes in the facing direction, after it Herby walks on; a
- * tap between two frames counts and gives one jump only */
-static void coconut_jump_while_walking(void)
+/* v2: the menu has no coconut game switch (item 5): the arrow keys pass over it, a pointer on its rows selects
+ * nothing (the selection stays) */
+static void menu_skips_the_removed_coconut_item(void)
 {
-    static CgCoconut c;
-    const cg_u8 *b = asset_data[A_COCONUT];
-    int t, i, n;
-    for (t = 0; t < 2; t++) {
-        int key = t ? CG_CK_LEFT : CG_CK_RIGHT, first = t ? 20 : 23, x0, x1, x2;
-        cg_coconut_init(&c, cg_coconut_section(b, 0), cg_coconut_section(b, 1), cg_coconut_section(b, 2),
-                        cg_coconut_section(b, 3), cg_coconut_section(b, 4), 1);
-        cg_coconut_key(&c, CG_CK_RIGHT, 1);   /* away from the left border first */
-        for (i = 0; i < (first == 23 ? 10 : 80); i++) cg_coconut_step(&c);
-        cg_coconut_key(&c, CG_CK_RIGHT, 0);
-        cg_coconut_key(&c, key, 1);
-        for (i = 0; i < 10; i++) cg_coconut_step(&c);
-        x0 = c.h.x;
-        cg_coconut_button(&c, 1); cg_coconut_button(&c, 0);
-        cg_coconut_step(&c);
-        CHECK(c.h.img == first, "jump image of the facing direction: %d", c.h.img);
-        for (n = 0; c.h.img >= 20 && n < 60; n++) cg_coconut_step(&c);
-        CHECK(n < 60, "the jump ends");
-        x1 = c.h.x;
-        CHECK(first == 23 ? x1 > x0 : x1 < x0, "jumped in that direction: %d -> %d", x0, x1);
-        for (i = 0; i < 4; i++) cg_coconut_step(&c);
-        CHECK(c.h.img < 20, "one tap, one jump");
-        x2 = c.h.x;
-        CHECK(first == 23 ? x2 > x1 : x2 < x1, "walks on: %d -> %d", x1, x2);
-    }
+    CgMenu m;
+    CgMenuOpt o;
+    memset(&o, 0, sizeof o);
+    o.stage = 'A'; o.joystick = 1; o.idle_next = CG_M_DEMO; o.idle_frames = CG_MENU_IDLE;
+    cg_menu_init(&m, &o);
+    m.sel_pos = 4;
+    cg_menu_key(&m, CG_MK_DOWN);
+    CHECK(m.sel_pos == 6, "down from 4: %d", m.sel_pos);
+    cg_menu_key(&m, CG_MK_UP);
+    CHECK(m.sel_pos == 4, "up from 6: %d", m.sel_pos);
+    cg_menu_pointer(&m, 100, 170);   /* the former coconut rows */
+    CHECK(m.sel_pos == 4, "pointer on the old switch: %d", m.sel_pos);
+    cg_menu_select(&m, 5);   /* the Amiga's mouse zone 5 */
+    CHECK(m.sel_pos == 4, "zone 5: %d", m.sel_pos);
 }
 
 /* ---------------------------------------------------------------- the whole flow, driven like a front end */
@@ -333,7 +314,6 @@ static int take_music(void)
     while (n < 1024 && (k = cg_flow_take_music(&f, mus + n, 1024 - n)) > 0) n += k;
     return n;
 }
-static void drain_sounds(void) { CgSound s[64]; while (cg_flow_take_sounds(&f, s, 64) > 0) {} }
 static void frame_dims(int *w, int *h, int *xd) { cg_flow_frame(&f, w, h, xd); }
 
 static void intros_to_menu_with_music(void)
@@ -501,55 +481,26 @@ static void hall_of_fame_drag_only_on_the_list(void)
     }
 }
 
-static void coconut_game_from_the_menu(void)
-{
-    CgOptions o = opts();
-    int w, h, xd;
-    flow_new(&o, CG_START_MENU, 0);
-    key(CG_FK_CHAR, 'c');
-    run_until(CG_FS_COCONUT, 200);
-    cg_flow_set_viewport(&f, 960.0, 600.0);
-    frame_dims(&w, &h, &xd);
-    CHECK(w == 320 && h == 256 && xd == 1, "%dx%d/%d", w, h, xd);
-    key(CG_FK_CHAR, 'p');
-    CHECK(cg_flow_game_paused(&f), "paused");
-    click(CG_PB_LEFT);   /* ends the pause */
-    CHECK(!cg_flow_game_paused(&f), "pause ended");
-    key(CG_FK_ESCAPE, 0);
-    run_until(CG_FS_MENU, 100);
-    /* played to the end (1583 frames + 40): back to the menu */
-    key(CG_FK_CHAR, 'c');
-    run_until(CG_FS_COCONUT, 200);
-    run_until(CG_FS_LOADING, 1700);
-    run_until(CG_FS_MENU, 100);
-}
-
-/* every 3rd level change plays the coconut game, the game continues with the next level, the score and the lives */
-static void coconut_game_between_levels(void)
+/* v2: the game screen stays through every level change (the original: the coconut game every 3rd) */
+static void level_changes_stay_in_the_game(void)
 {
     CgOptions o = opts();
     int change;
     o.cheat = 1;
     flow_new(&o, CG_START_GAME, 0);
-    for (change = 1; change <= 3; change++) {
+    for (change = 1; change <= 4; change++) {
         steps(400);
         key(CG_FK_CHAR, 'x');   /* cheat: next level */
-        if (change < 3) { steps(400); CHECK(cg_flow_screen(&f) == CG_FS_GAME, "change %d: screen %d", change, cg_flow_screen(&f)); }
+        steps(400);
+        CHECK(cg_flow_screen(&f) == CG_FS_GAME, "change %d: screen %d", change, cg_flow_screen(&f));
     }
-    run_until(CG_FS_COCONUT, 400);
-    drain_sounds();
-    key(CG_FK_ESCAPE, 0);       /* left: 0 coconuts, straight to the next level */
-    cg_flow_step(&f);
-    CHECK(cg_flow_screen(&f) == CG_FS_GAME, "screen %d", cg_flow_screen(&f));
-    steps(400);
-    CHECK(cg_flow_screen(&f) == CG_FS_GAME, "screen %d", cg_flow_screen(&f));
 }
 
-/* test access: a click / tap on the menu's title bar starts the coconut game, below it the game */
-static void coconut_game_from_the_title_bar(void)
+/* v2: the menu's title bar and C (the coconut game's test access before) do nothing; below the title the game */
+static void menu_title_bar_and_c_do_nothing(void)
 {
     static const double Y[2] = {15.0, 58.5};
-    static const int WANT[2] = {CG_FS_COCONUT, CG_FS_GAME};
+    static const int WANT[2] = {CG_FS_MENU, CG_FS_GAME};
     int i;
     for (i = 0; i < 2; i++) {
         CgOptions o = opts();
@@ -557,10 +508,13 @@ static void coconut_game_from_the_title_bar(void)
         flow_new(&o, CG_START_MENU, 0);
         cg_flow_set_viewport(&f, 874.0, 402.0);
         cg_flow_step(&f);
+        if (i == 0) { key(CG_FK_CHAR, 'c'); steps(100); CHECK(cg_flow_screen(&f) == CG_FS_MENU, "C: screen %d", cg_flow_screen(&f)); }
         at(160.0, Y[i], &x, &y);
         cg_flow_pointer(&f, x, y);
         click(CG_PB_LEFT);
-        run_until(WANT[i], 200);
+        steps(100);
+        if (i == 0) CHECK(cg_flow_screen(&f) == CG_FS_MENU, "title bar: screen %d", cg_flow_screen(&f));
+        else run_until(WANT[i], 200);
     }
 }
 
@@ -577,8 +531,8 @@ int main(void)
     T(hall_of_fame_list_follows_a_drag);
     T(relative_paddle_movement);
     T(intro1_clicks_like_the_original);
-    T(coconut_jump_while_walking);
-    T(coconut_bonus_count);
+    T(menu_skips_the_removed_coconut_item);
+    T(level_changes_without_coconut_game);
     T(intros_to_menu_with_music);
     T(menu_h_hall_of_fame_and_back);
     T(one_player_game_esc_no_entry_back_to_menu);
@@ -586,9 +540,8 @@ int main(void)
     T(idle_menu_demo_and_hall_of_fame_in_turns);
     T(menu_test_area_opens_the_name_entry);
     T(hall_of_fame_drag_only_on_the_list);
-    T(coconut_game_from_the_menu);
-    T(coconut_game_between_levels);
-    T(coconut_game_from_the_title_bar);
+    T(level_changes_stay_in_the_game);
+    T(menu_title_bar_and_c_do_nothing);
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "all ok", checks, fails);
     return fails != 0;
 }

@@ -34,8 +34,8 @@ EXPORT("wa_alloc") void *wa_alloc(unsigned long n)
     return (void *)p;
 }
 
-/* file id: 0..14 the stages A..O, 15 Bahn, 16 enemy.bin, 17 gfx.bin, 18 intro1, 19 intro2, 20 menu, 21 hiscore,
- * 22 coconut (.bin), 23..30 the effect WAVs (CG_SND_* order), 31 the music file */
+/* file id: 0..14 the stages A..O, 15 Bahn, 16 enemy.bin, 17 gfx.bin, 18 intro1, 19 intro2, 20 menu, 21 hiscore
+ * (.bin), 22..29 the effect WAVs (CG_SND_* order), 30 the music file (v2: no coconut game) */
 EXPORT("wa_file") void wa_file(int id, const cg_u8 *p, cg_u32 len)
 {
     if (id >= 0 && id < 15) data.stages[id] = p;
@@ -46,9 +46,8 @@ EXPORT("wa_file") void wa_file(int id, const cg_u8 *p, cg_u32 len)
     else if (id == 19) data.intro2 = p;
     else if (id == 20) data.menu = p;
     else if (id == 21) data.hiscore = p;
-    else if (id == 22) data.coconut = p;
-    else if (id >= 23 && id < 31) { wav[id - 23] = p; wav_len[id - 23] = len; }
-    else if (id == 31) { music = p; music_len = len; }
+    else if (id >= 22 && id < 30) { wav[id - 22] = p; wav_len[id - 22] = len; }
+    else if (id == 30) { music = p; music_len = len; }
 }
 
 /* stored: 0 or 100 entries of 12 bytes (8 name characters, the score / 10 as a 32-bit little-endian number) */
@@ -56,7 +55,6 @@ EXPORT("wa_init") int wa_init(int start, cg_u32 seed, int stage, int level, int 
 {
     CgOptions o;
     o.stage = (char)stage; o.level = level; o.pic = 1; o.seed = seed; o.cheat = (cg_u8)cheat; o.demo = (cg_u8)(start == CG_START_DEMO);
-    o.coconut = 1; o.lgame = 0;
     return cg_flow_init(&flow, &data, &o, start, stored);
 }
 

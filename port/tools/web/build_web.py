@@ -83,10 +83,10 @@ window.ASSET={{
 {js}</script>{tail}''')
 
 CORE = ['cg_game', 'cg_render', 'cg_intro1', 'cg_intro1_render', 'cg_intro2', 'cg_intro2_render', 'cg_menu', 'cg_menu_render',
-        'cg_hiscore', 'cg_hiscore_render', 'cg_coconut', 'cg_coconut_render', 'cg_topaz', 'cg_music', 'cg_mixer', 'cg_flow']
+        'cg_hiscore', 'cg_hiscore_render', 'cg_topaz', 'cg_music', 'cg_mixer', 'cg_flow']
 APP_FILES = ([f'game/stages/Stage_{c}.raw' for c in 'ABCDEFGHIJKLMNO'] + ['game/bin/Bahn.raw', 'game/bin/enemy.bin',
-             'game/bin/gfx.bin', 'intro1/bin/intro1.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin',
-             'coconut/bin/coconut.bin'] + [f'game/sound/{n}.wav' for n in ('BallStein', 'BallHolz', 'BallStock', 'StockZerfall',
+             'game/bin/gfx.bin', 'intro1/bin/intro1.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin']
+             + [f'game/sound/{n}.wav' for n in ('BallStein', 'BallHolz', 'BallStock', 'StockZerfall',
              'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp')] + ['intro2/sound/music.bin'])   # = FILES of app/index.html
 
 WASI_VERSION = '34.0'   # = port/scripts/wasi.sh

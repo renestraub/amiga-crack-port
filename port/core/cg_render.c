@@ -372,28 +372,6 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
     if (v->game_paused && v->phase == CG_PLAY) print_text(r, "GAME PAUSED", 80, 150);
 }
 
-/* copperl5: black screen, text colour $ff0 */
-static void render_ccn_bonus(const CgRender *r, const CgGame *g, cg_u32 *out)
-{
-    char shown[8];
-    const char *txt[2];
-    static const int TX[2] = {56, 136}, TY[2] = {73, 98};
-    cg_s32 n = g->ccn_shown % 100000;
-    int k, t, rr, c;
-    for (k = 0; k < W * H; k++) out[k] = 0;
-    shown[0] = '0';
-    for (k = 5; k >= 1; k--) { shown[k] = (char)('0' + n % 10); n /= 10; }
-    shown[6] = '0'; shown[7] = 0;
-    txt[0] = "ADDING BONUS TO YOUR SCORE"; txt[1] = shown;
-    for (t = 0; t < 2; t++)
-        for (k = 0; txt[t][k]; k++)
-            for (rr = 0; rr < 10; rr++) {
-                cg_u8 b = font_row(r, txt[t][k], rr);
-                for (c = 0; c < 8; c++)
-                    if ((b >> (7 - c)) & 1) out[(TY[t] + rr) * W + TX[t] + k * 8 + c] = 0xffff00;
-            }
-}
-
 static cg_u32 rgb(cg_s32 v, int half)
 {
     cg_s32 r = (v >> 8) & 15, g = (v >> 4) & 15, b = v & 15;
@@ -413,7 +391,6 @@ void cg_render(CgRender *r, const CgGame *g, cg_u32 *out)
     const cg_u8 *pal, *ev = r->sec[S_EVENTS], *cy = r->sec[S_CYCLE];
     cg_s32 st[32], c1v[16], c2v[32], f;
     int i, y, x, k = 0, nev = rdu16(ev), pwn = 0, fading;
-    if (g->phase == CG_CCNBONUS) { render_ccn_bonus(r, g, out); return; }
     if (g->game_paused) {   /* Rust composes again while paused */
         CgView v;
         cg_view(g, &v);

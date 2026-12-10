@@ -161,11 +161,7 @@ static void apply_level_change(CgGame *g)
 {
     cg_s32 nl = g->level_no + g->lv_dir;
     if (g->lv_dir > 0 && nl > 32) { g->phase = CG_BLACK; g->finished = 1; return; }   /* EndGame */
-    g->level_no = maxi(1, nl);
-    if (g->opt.coconut) {
-        g->lgame_cnt++;
-        if (g->lgame_cnt == 3) { g->lgame_cnt = 0; g->phase = CG_COCONUT; return; }    /* CCNut, picture stays */
-    }
+    g->level_no = maxi(1, nl);   /* v2: no coconut game (the original: every 3rd change, LGameCnt, the picture stays) */
     g->pic_no = (g->pic_no & 7) + 1;   /* pic_no % 8 + 1 for 1..8 */
     finish_level_change(g);
 }
@@ -176,34 +172,12 @@ static void score_sound(CgGame *g, cg_s32 period)
         sound(g, CG_SND_SCORE, 0, 1, 500, 128, 180, period);
     }
 }
-void cg_coconut_done(CgGame *g, cg_s32 nuts)
-{
-    if (g->phase != CG_COCONUT) return;
-    if (nuts > 0) {
-        g->phase = CG_CCNBONUS;
-        g->ccn_left = nuts * 25; g->ccn_lc = 1; g->ccn_spe = 400; g->ccn_shown = g->score; g->ccn_wait = 0;
-    } else finish_level_change(g);
-}
-static void step_ccn_bonus(CgGame *g)
-{
-    if (g->ccn_left > 0) {
-        g->ccn_shown = g->score;
-        g->score += 5;
-        if (++g->ccn_lc == 4) { g->ccn_lc = 0; g->ccn_spe--; }
-        g->ccn_left--;
-        score_sound(g, g->ccn_spe);
-    } else {
-        if (g->ccn_wait == 0) score_sound(g, 0);
-        if (++g->ccn_wait >= 30) finish_level_change(g);
-    }
-}
 static void restart(CgGame *g)
 {
     int k;
     g->quitting = 0; g->hole_frame = -1; g->finished = 0; g->by_lives = 0; g->stc = 0;
     g->level_no = mini(32, maxi(1, g->opt.level));
     g->pic_no = mini(8, maxi(1, g->opt.pic));
-    g->lgame_cnt = g->opt.lgame;
     score_sound(g, 0);
     g->pending_next = 0;
     g->lives = g->demo ? 0 : 2;
@@ -657,7 +631,6 @@ static void die(CgGame *g)
 static void quit_game(CgGame *g)
 {
     if (g->quitting || g->phase == CG_FADE || g->phase == CG_BLACK || g->phase == CG_GAMEOVER) return;
-    if (g->phase == CG_CCNBONUS) score_sound(g, 0);
     g->quitting = 1; g->game_paused = 0; g->phase = CG_FADE; g->fade_n = 0;
 }
 static void drops(CgGame *g)
@@ -753,8 +726,6 @@ void cg_step(CgGame *g)
             else { g->phase = CG_PLAY; g->pad_x = g->mous_x; }
         }
         break;
-    case CG_COCONUT: break;   /* the flow runs the coconut game */
-    case CG_CCNBONUS: step_ccn_bonus(g); break;
     case CG_LFADE:
         compose(g);
         if (++g->fade_n >= 16) apply_level_change(g);
@@ -793,7 +764,6 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     g->stage = i > 14 ? 14 : (cg_s32)i;
     g->level_no = mini(32, maxi(1, o->level));
     g->pic_no = mini(8, maxi(1, o->pic));
-    g->lgame_cnt = o->lgame;
     g->size = 4; g->mous_x = 60; g->raw_x = 60 * CG_FIX; g->gx = 120 * CG_FIX; g->pad_x = 60;
     g->bx = 82; g->by = 218; g->bdx = 1; g->bdy = -3; g->kept = 1;
     g->demo = o->demo; g->fdir = 1;

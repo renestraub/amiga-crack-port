@@ -3,9 +3,7 @@
  * options, the same scripted input, the same pictures; checked against it before it was removed).
  *   headless --seed 7 --frames 100,300 --out /tmp/c          the game (Stage A level 1), PNG /tmp/c_100.png ...
  *   --stage X --level N --script basic|catch|catch-even|none --demo --next F (cheat + next level at frame F)
- *   --lgame N --nuts N    the level change plays the coconut game, which ends at once with N coconuts
  *   --screen intro1|intro2 [--click F]    hires PNGs (712 x 284 / 640 x 230); click = mouse button at frame F
- *   --screen coconut                      scripted input (see coconut())
  *   --screen menu|hiscore [--score N] [--events "f:action:args,..."]   see screen()
  * Built by port/scripts/ctool.sh headless (build/work/ctools/headless). */
 #include <stdio.h>
@@ -18,7 +16,6 @@
 #include "cg_intro2_render.h"
 #include "cg_menu_render.h"
 #include "cg_hiscore_render.h"
-#include "cg_coconut_render.h"
 #include "assets_embed.h"
 
 /* ---------------------------------------------------------------- PNG (RGB, stored deflate blocks) */
@@ -101,10 +98,10 @@ static void load_default_list(void)
 }
 
 static const char *PHASES[] = {"Play", "Explode", "Slide", "FlashAll", "PDown", "PreStore", "LFade", "Hell", "GameOver",
-                               "Fade", "Black", "Coconut", "CcnBonus"};
+                               "Fade", "Black"};
 
 /* ---------------------------------------------------------------- the game */
-static void game(CgOptions *o, const char *script, long next, int nuts)
+static void game(CgOptions *o, const char *script, long next)
 {
     static CgGame g; static CgRender r; static CgAssets a;
     int i;
@@ -147,38 +144,6 @@ static void game(CgOptions *o, const char *script, long next, int nuts)
                    g.door != 0, g.twoball != 0, g.twoschl != 0, g.revers != 0);
         }
         cg_step(&g);
-        cg_coconut_done(&g, nuts);   /* only acts while the game waits for the coconut game */
-    }
-}
-
-/* ---------------------------------------------------------------- the coconut game */
-/* scripted input (the same formulas as compare_coconut.py): chase the coconut, every 5th stretch walk right / left
- * blindly, a jump now and then, every third stretch uses the mouse direction instead of the keys */
-static void coconut(cg_u32 seed)
-{
-    static CgCoconut c; static CgCoconutRender r;
-    const cg_u8 *b = asset_data[A_COCONUT];
-    long f;
-    cg_coconut_init(&c, cg_coconut_section(b, 0), cg_coconut_section(b, 1), cg_coconut_section(b, 2), cg_coconut_section(b, 3),
-                    cg_coconut_section(b, 4), seed);
-    for (f = 0; f <= last; f++) {
-        long k = f / 70, dir = (k * 7 + k * k) % 5;
-        int mouse = k % 3 == 2, d, rr, ll, res;
-        if (wanted(f)) {
-            cg_coconut_render(&c, b, &r, fb);
-            dump(f, fb, CG_CCN_W, CG_CCN_H);
-            res = cg_coconut_result(&c);
-            if (res < 0) printf("frame %ld: nuts %d result None\n", f, (int)c.nut_counter);
-            else printf("frame %ld: nuts %d result Some(%d)\n", f, (int)c.nut_counter, res);
-        }
-        d = c.n.x - (c.h.x + 21 + (c.h.img >= 10 ? 50 : 0));
-        if (k % 5 == 4) { rr = dir == 0 || dir == 3; ll = dir == 1 || dir == 4; }
-        else { rr = c.n.img == 33 && d > 8; ll = c.n.img == 33 && d < -8; }
-        cg_coconut_key(&c, CG_CK_RIGHT, rr && !mouse);
-        cg_coconut_key(&c, CG_CK_LEFT, ll && !mouse);
-        cg_coconut_key(&c, CG_CK_JUMP, f % 390 == 320);
-        if (mouse) cg_coconut_mouse(&c, (rr ? 3 : ll ? -3 : 0) * 65536);
-        cg_coconut_step(&c);
     }
 }
 
@@ -216,7 +181,7 @@ static void intro(const char *screen, long click)
             while (cg_intro2_take_music(&s, m, 8) > 0) {}
         }
     } else {
-        fprintf(stderr, "--screen game|intro1|intro2|menu|hiscore|coconut\n");
+        fprintf(stderr, "--screen game|intro1|intro2|menu|hiscore\n");
         exit(2);
     }
 }
@@ -264,7 +229,7 @@ static void screen(const char *name, long score)
         static CgMenu m;
         CgMenuOpt o;
         memset(&o, 0, sizeof o);
-        o.stage = 'A'; o.joystick = 1; o.coconut = 1; o.idle_next = CG_M_DEMO; o.idle_frames = CG_MENU_IDLE;
+        o.stage = 'A'; o.joystick = 1; o.idle_next = CG_M_DEMO; o.idle_frames = CG_MENU_IDLE;
         cg_menu_init(&m, &o);
         for (f = 0; f <= last; f++) {
             if (wanted(f)) {
@@ -285,7 +250,6 @@ static void screen(const char *name, long score)
                     if (!strcmp(k, "ArrowDown")) cg_menu_key(&m, CG_MK_DOWN);
                     else if (!strcmp(k, "ArrowUp")) cg_menu_key(&m, CG_MK_UP);
                     else if (!strcmp(k, "Space") || !strcmp(k, "h") || !strcmp(k, "H")) cg_menu_key(&m, CG_MK_HISC);
-                    else if (!strcmp(k, "c") || !strcmp(k, "C")) cg_menu_key(&m, CG_MK_COCONUT);
                     else if (!strcmp(k, "Enter")) cg_menu_key(&m, CG_MK_ENTER);
                 }
             }
@@ -334,7 +298,7 @@ int main(int argc, char **argv)
     CgOptions o;
     const char *script = "basic", *scr = "game";
     long click = -1, next = -1, score = -1;
-    int nuts = 0, i;
+    int i;
     memset(&o, 0, sizeof o);
     o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = 0x12345678u;
     frames[nframes++] = 100;
@@ -353,8 +317,6 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(a, "--out")) out = v;
         else if (!strcmp(a, "--script")) script = v;
-        else if (!strcmp(a, "--lgame")) { o.coconut = 1; o.lgame = atoi(v); }
-        else if (!strcmp(a, "--nuts")) nuts = atoi(v);
         else if (!strcmp(a, "--next")) next = atol(v);
         else if (!strcmp(a, "--screen")) scr = v;
         else if (!strcmp(a, "--click")) click = atol(v);
@@ -364,8 +326,7 @@ int main(int argc, char **argv)
     for (i = 0; i < nframes; i++) if (frames[i] > last) last = frames[i];
     load_default_list();
     if (!strcmp(scr, "menu") || !strcmp(scr, "hiscore")) screen(scr, score);
-    else if (!strcmp(scr, "coconut")) coconut(o.seed);
     else if (strcmp(scr, "game")) intro(scr, click);
-    else game(&o, script, next, nuts);
+    else game(&o, script, next);
     return 0;
 }

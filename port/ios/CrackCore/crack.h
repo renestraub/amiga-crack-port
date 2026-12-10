@@ -35,8 +35,7 @@ enum {
     CRACK_START_MENU = 2,
     CRACK_START_GAME = 3,
     CRACK_START_DEMO = 4,
-    CRACK_START_HISCORE = 5,
-    CRACK_START_COCONUT = 6,
+    CRACK_START_HISCORE = 5,   /* v2: no coconut game (CRACK_START_COCONUT 6, CRACK_SCREEN_COCONUT 7 removed) */
 };
 
 /* named keys; any code >= 0x20 is a Unicode character as typed (0x20 = Space) */
@@ -63,7 +62,6 @@ enum {
     CRACK_SCREEN_DEMO = 4,
     CRACK_SCREEN_HISCORE = 5,
     CRACK_SCREEN_LOADING = 6,
-    CRACK_SCREEN_COCONUT = 7,
 };
 
 /* a touch is CRACK_BUTTON_LEFT */
@@ -95,12 +93,12 @@ void crack_drag(CrackFlow *f, double dy);
 
 uint32_t crack_screen(CrackFlow *f);
 bool crack_paused(CrackFlow *f);
-/* the game screen shows the play field (not the page that adds the coconut game's bonus): show the touch pad */
+/* the game screen shows the play field: show the touch pad */
 bool crack_play_field(CrackFlow *f);
 /* the ball is in play: false while it waits on the paddle (start, after a lost life, next level), during the
  * explosion, the level change and game over: the touch pad is shown bright then */
 bool crack_ball_in_play(CrackFlow *f);
-/* Esc has an effect now (game, coconut game; hall of fame only when Esc closes it): enable / dim a close button */
+/* Esc has an effect now (game; hall of fame only when Esc closes it): enable / dim a close button */
 bool crack_esc_enabled(CrackFlow *f);
 /* new high score: Herby stands in front of the list and the name can be typed (show a soft keyboard) */
 bool crack_name_entry(CrackFlow *f);

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Writes the C file with the data files built into the host programs (desktop app, iOS app, test tools): the same
 files and ids as the web version (port/web/app/crack.c, wa_file), named in assets_embed.h: 0..14 the stages A..O,
-15 Bahn, 16 enemy.bin, 17 gfx.bin, 18 intro1, 19 intro2, 20 menu, 21 hiscore, 22 coconut (.bin), 23..30 the effect
-WAVs (CG_SND_* order), 31 the music file.  Usage: embed.py <out.c>  (rewrites it only when the content changes)"""
+15 Bahn, 16 enemy.bin, 17 gfx.bin, 18 intro1, 19 intro2, 20 menu, 21 hiscore (.bin), 22..29 the effect WAVs
+(CG_SND_* order), 30 the music file (v2: no coconut game; it was 22, the rest one higher).
+Usage: embed.py <out.c>  (rewrites it only when the content changes)"""
 import os
 import pathlib
 import sys
@@ -13,7 +14,7 @@ ASSETS = (ROOT / "build/original/assets" if os.environ.get("CRACK_ORIGINAL", "")
           else ROOT / "build/assets")
 FILES = ([f"game/stages/Stage_{c}.raw" for c in "ABCDEFGHIJKLMNO"]
          + ["game/bin/Bahn.raw", "game/bin/enemy.bin", "game/bin/gfx.bin", "intro1/bin/intro1.bin",
-            "intro2/bin/intro2.bin", "menu/bin/menu.bin", "hiscore/bin/hiscore.bin", "coconut/bin/coconut.bin"]
+            "intro2/bin/intro2.bin", "menu/bin/menu.bin", "hiscore/bin/hiscore.bin"]
          + [f"game/sound/{n}.wav" for n in ("BallStein", "BallHolz", "BallStock", "StockZerfall", "Harve", "Schuss",
                                              "ScoreSound", "SpritePlopp")]
          + ["intro2/sound/music.bin"])

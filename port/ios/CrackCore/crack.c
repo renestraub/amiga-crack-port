@@ -48,11 +48,11 @@ CrackFlow *crack_new(uint32_t seed, uint32_t start, const char *hiscore_json)
     d.bahn = asset_data[A_BAHN]; d.enemy = asset_data[A_ENEMY];
     d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
     d.intro1 = asset_data[A_INTRO1]; d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
-    d.hiscore = asset_data[A_HISCORE]; d.coconut = asset_data[A_COCONUT];
+    d.hiscore = asset_data[A_HISCORE];
     memset(&o, 0, sizeof o);
     o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = seed;
     if (hiscore_json) has = hiscore_from_json(hiscore_json, stored);
-    if (start > CRACK_START_COCONUT) start = CRACK_START_INTRO1;
+    if (start > CRACK_START_HISCORE) start = CRACK_START_INTRO1;
     if (!cg_flow_init(&f->flow, &d, &o, (int)start, has ? stored : 0)) { free(f); return 0; }
     return f;
 }

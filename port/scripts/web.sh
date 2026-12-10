@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # HTML version: regenerate the assets whose sources changed, build build/web, serve it and open it in the browser.
 #   port/scripts/web.sh                 build, serve on http://localhost:8000/, open the app (/app/: the C core, WASM)
-#   port/scripts/web.sh --start menu    the app from a screen: intro2 | menu | game | demo | hiscore | coconut (as the
+#   port/scripts/web.sh --start menu    the app from a screen: intro2 | menu | game | demo | hiscore (as the
 #                                       desktop / iOS START; /app/?start=...)
 #   port/scripts/web.sh --page flow     a page of the HTML reference instead: flow | game | intro1 | intro2 | menu |
-#                                       hiscore | coconut
+#                                       hiscore | coconut (the original's coconut game: only here, v2 has none)
 #   port/scripts/web.sh --build         only build, no server
 #   port/scripts/web.sh --rebuild       regenerate all assets, then build, no server
 #   port/scripts/web.sh --assets        only make the assets that changed (build/assets), no web build; also run
@@ -120,8 +120,8 @@ if [[ $page ]]; then   # a page of the HTML reference
 else                  # the app (port/web/app: the C core in WebAssembly)
     case $start in
         "") path=/app/ ;;
-        intro2|menu|game|demo|hiscore|coconut) path="/app/?start=$start" ;;
-        *) fail "unknown screen '$start' (intro2 menu game demo hiscore coconut)" ;;
+        intro2|menu|game|demo|hiscore) path="/app/?start=$start" ;;
+        *) fail "unknown screen '$start' (intro2 menu game demo hiscore)" ;;
     esac
 fi
 url=http://localhost:$PORT$path

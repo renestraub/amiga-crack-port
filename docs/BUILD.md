@@ -84,7 +84,7 @@ on the first `make desktop` or by `make setup`; it needs only `cc` and `make`, n
 links only system frameworks. (SDL2, not SDL3: SDL3 builds only with CMake.) Linux needs the X11/Wayland and ALSA/
 PulseAudio development headers for the SDL build; Windows is not done yet.
 Options:
-- `--start intro1|intro2|menu|game|demo|hiscore|coconut` (default `intro1`)
+- `--start intro1|intro2|menu|game|demo|hiscore` (default `intro1`)
 - `--stage A..O`, `--level 1..32`, `--seed N`
 - `--cheat`, `--mute`
 - `--resethi` (back to the original hall of fame)
@@ -94,7 +94,7 @@ Options:
 ### iOS app in the simulator
 ```sh
 make ios-run                      # build, start the simulator, launch Crack (intro 1)
-make ios-run START=demo           # skip the intros: intro2 | menu | game | demo | hiscore | coconut
+make ios-run START=demo           # skip the intros: intro2 | menu | game | demo | hiscore
 make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devices available)
 ```
 - The simulator window opens in **DeviceHub** (Xcode 27; older Xcode versions have the Simulator app).
@@ -104,15 +104,12 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
   level) and while paused, faint while the ball is in play. The paddle moves 1.6
   times as far as the finger. Swipes above or beside the pad work too, but touches that start in the bottom 60 points
   are ignored, because swipes there can open the app switcher. The iPad has no pad: the finger can be anywhere (1:1).
-  The page that adds the coconut game's bonus to the score has no pad either (picture centred).
   In the menu, the finger points at the entries. A short tap is a click: it launches the ball, fires the laser
   and picks menu entries. In the hall of fame, swipe up and down on the list to scroll it.
-- Coconut game (every 3rd level change; for tests: tap the title bar "CRACK CRACK CRACK" in the menu): hold ◀ or ▶ to walk, tap the arrow up to jump (also while walking). ◀ and ▶ are wide and apart (the
-  gap on the picture's left edge) so two fingers can rest on them: the one pressed last decides. ✕ leaves it.
 - Stage: tap the STAGE column in the menu to pick A to O.
 - New high score: the on-screen keyboard opens for the name; Return ends it. A tap brings a closed keyboard back.
-- On-screen buttons: ✕ = Esc, in the game, the coconut game and the hall of fame; pause / resume, in the game and
-  the coconut game. Always in the top right corner: ✕ in the corner, pause left of it. In a new-high-score entry the
+- On-screen buttons: ✕ = Esc, in the game and the hall of fame; pause / resume, in the game. Always in the top
+  right corner: ✕ in the corner, pause left of it. In a new-high-score entry the
   ✕ is dimmed (and does nothing) until the name is done and the list shows (`crack_esc_enabled`).
 - The game pauses by itself when the app is left or interrupted (app switcher, call, lock). A tap or the button resumes.
 - Sound follows the silent switch, like most games. In the simulator it plays through the Mac's output.
@@ -162,9 +159,9 @@ make ios-device DEVICE="iPad (4)" # a given device (list: xcrun devicectl list d
 ```sh
 make web                 # make the changed assets, build, serve build/web/ on http://localhost:8000/, open the app
                          # (/app/: the C core in WebAssembly, like the desktop and iOS apps)
-make web START=menu      # the app from a screen (also intro2, game, demo, hiscore, coconut: as for desktop / iOS)
+make web START=menu      # the app from a screen (also intro2, game, demo, hiscore: as for desktop / iOS)
 make web PAGE=flow       # a page of the HTML reference instead (flow = the full flow; game, intro1, intro2, menu,
-                         # hiscore, coconut)
+                         # hiscore, coconut: the original's coconut game, only in the reference)
 make web PORT=8080       # another port
 make web-build           # only make the changed assets and build build/web
 make web-rebuild         # the same with all assets

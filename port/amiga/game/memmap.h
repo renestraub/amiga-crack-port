@@ -67,16 +67,9 @@
 #define GDATA ((cg_u8 *)0x30000)        /* map game game.bin: the game block (with the samples) */
 #define MEM_G_STAGE ((cg_u8 *)0x6c400)  /* map game 6144: the chosen stage file (STAGEBUF) */
 #define MEM_G_PIC ((cg_u8 *)0x6e000)    /* map game 5*26*194: the current background picture (PICBUF) */
-#define MEM_G_BAND ((cg_u8 *)0x76000)   /* map game 35*40: coconut bonus screen band (built after the loads) */
 /* load game game.pk -> GDATA keep */
 /* load game stage*.pk -> MEM_G_STAGE keep GDATA */
 /* load game pic*.pk -> MEM_G_PIC keep GDATA MEM_G_STAGE */
-
-/* ---------------------------------------------------------------- coconut game (inside the game: it overwrites the
- * game's memory; the game loads its block, the stage and the picture again and redraws the screen afterwards) */
-#define MEM_C_PAGE0 ((cg_u8 *)0x24000)  /* map coconut 5*10880: page 0 (5 planes x 10880 bytes) */
-#define MEM_C_PAGE1 ((cg_u8 *)0x31500)  /* map coconut 5*10880: page 1 */
-#define MEM_C_DATA ((cg_u8 *)0x3ea00)   /* map coconut ccn.bin: the coconut block */
-/* load coconut ccn.pk -> MEM_C_DATA keep */
+/* (v2: no coconut game; it overwrote the game's memory and had its bonus screen band at $76000) */
 
 #endif

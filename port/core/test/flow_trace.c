@@ -36,7 +36,7 @@ static void feed(void)
 
 int main(int argc, char **argv)
 {
-    static const char *SCREENS[] = {"Intro1", "Intro2", "Menu", "Game", "Demo", "Hiscore", "Loading", "Coconut"};
+    static const char *SCREENS[] = {"Intro1", "Intro2", "Menu", "Game", "Demo", "Hiscore", "Loading"};
     static const int KEYS[8] = {CG_FK_ESCAPE, CG_FK_ENTER, CG_FK_SPACE, CG_FK_UP, CG_FK_DOWN, CG_FK_LEFT, CG_FK_RIGHT, CG_FK_BACKSPACE};
     static const char CHARS[10] = {'a', 'c', 'd', 'h', 'k', 'x', 'p', '3', 'A', ' '};
     static float l[882], r[882];
@@ -51,7 +51,7 @@ int main(int argc, char **argv)
     for (i = 0; i < 15; i++) d.stages[i] = asset_data[A_STAGE_A + i];
     d.bahn = asset_data[A_BAHN]; d.enemy = asset_data[A_ENEMY]; d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
     d.intro1 = asset_data[A_INTRO1]; d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
-    d.hiscore = asset_data[A_HISCORE]; d.coconut = asset_data[A_COCONUT];
+    d.hiscore = asset_data[A_HISCORE];
     memset(&o, 0, sizeof o);
     o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = seed; o.demo = (cg_u8)(start == CG_START_DEMO);
     if (!cg_flow_init(&f, &d, &o, start, 0)) { fprintf(stderr, "the data is not readable\n"); return 1; }

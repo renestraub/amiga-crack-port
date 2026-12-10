@@ -11,10 +11,10 @@ import wasmtime
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 A = f'{ROOT}/build/assets'
 FILES = ([f'game/stages/Stage_{c}.raw' for c in 'ABCDEFGHIJKLMNO'] + ['game/bin/Bahn.raw', 'game/bin/enemy.bin',
-         'game/bin/gfx.bin', 'intro1/bin/intro1.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin',
-         'coconut/bin/coconut.bin'] + [f'game/sound/{n}.wav' for n in ('BallStein', 'BallHolz', 'BallStock', 'StockZerfall',
+         'game/bin/gfx.bin', 'intro1/bin/intro1.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin']
+         + [f'game/sound/{n}.wav' for n in ('BallStein', 'BallHolz', 'BallStock', 'StockZerfall',
          'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp')] + ['intro2/sound/music.bin'])
-SCREENS = ['Intro1', 'Intro2', 'Menu', 'Game', 'Demo', 'Hiscore', 'Loading', 'Coconut']
+SCREENS = ['Intro1', 'Intro2', 'Menu', 'Game', 'Demo', 'Hiscore', 'Loading']
 KEYS = [0, 1, 2, 4, 5, 6, 7, 3]   # Escape, Enter, Space, Up, Down, Left, Right, Backspace (CG_FK_*)
 CHARS = 'acdhkxp3A '
 

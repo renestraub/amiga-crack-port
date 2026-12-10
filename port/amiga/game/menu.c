@@ -131,7 +131,7 @@ int menu_run(MenuOpt *o, int *idle)
     if (load_block(MDATA, MENU_DISK, md, MD_COUNT)) halt(0xf00);
     disk_keep(0);
     pic = (cg_u8 *)md[MD_PIC];
-    mo.stage = o->stage; mo.joystick = o->joy2; mo.coconut = o->ccn;
+    mo.stage = o->stage; mo.joystick = o->joy2;
     mo.idle_next = (cg_u8)(o->idle_demo ? CG_M_DEMO : CG_M_HISC); mo.idle_frames = IDLE_FRAMES;
     cg_menu_init(&m, &mo);
     menu_copper(pic);
@@ -157,14 +157,13 @@ int menu_run(MenuOpt *o, int *idle)
             else if (k == 0x4d) { suber = (cg_u16)(suber - 0x2000); cg_menu_pointer(&m, -1, -1); }   /* cursor down */
             else if (k == 0x44 || k == 0x43) cg_menu_key(&m, CG_MK_ENTER);  /* Return / Enter */
             else if (k == 0x36) cg_menu_key(&m, CG_MK_HITEST);              /* N: name entry test (not in the original) */
-            else if (k == 0x33) cg_menu_key(&m, CG_MK_COCONUT);             /* C: the coconut game (not in the original) */
         }
         j = REG(JOY0DAT);
         if (j != oldm) { cg_menu_pointer(&m, -1, -1); oldm = j; }   /* moved: MenuCnt from 0 (no position) */
         l = mouse_left(); r = mouse_right();
-        if (!m.stage_active) {   /* the zone of the vertical mouse counter (8 of 32 counts, zone 7 = 6) */
-            int z = (cg_u16)(j - suber) >> 13;
-            cg_menu_select(&m, z == 7 ? 6 : z);
+        if (!m.stage_active) {   /* the zone of the vertical mouse counter (8 of 32 counts, zone 7 = 6; v2: zone 5, the */
+            int z = (cg_u16)(j - suber) >> 13;   /* coconut game switch before, is STAGE too) */
+            cg_menu_select(&m, z >= 5 ? 6 : z);
         }
         if (l && !lmb) cg_menu_down(&m, CG_MB_LEFT, -1, -1);
         if (r && !rmb) cg_menu_down(&m, CG_MB_RIGHT, -1, -1);
@@ -184,11 +183,11 @@ int menu_run(MenuOpt *o, int *idle)
             continue;
         }
         for (i = 0; i < 7; i++) menu_label(i, i == m.mouse_pos);
-        menu_label(7, !m.joy2); menu_label(8, m.joy2); menu_label(9, m.ccn); menu_label(10, !m.ccn);
+        menu_label(7, !m.joy2); menu_label(8, m.joy2);   /* (9, 10: the coconut switch's ON / OFF, v2 removed) */
         set_letter(m.stage, m.sprite);
     }
     music_stop();
     cg_menu_result(&m, &choice, &res, idle);
-    o->stage = res.stage; o->joy2 = res.joystick; o->ccn = res.coconut;
+    o->stage = res.stage; o->joy2 = res.joystick;
     return choice;
 }

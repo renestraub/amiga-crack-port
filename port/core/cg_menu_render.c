@@ -25,9 +25,7 @@ static cg_s32 over(const CgMenu *m, int label)
     if (label <= 6) on = label == m->mouse_pos;
     else if (label == 7) on = !m->joy2;    /* mouse */
     else if (label == 8) on = m->joy2;     /* Joystick */
-    else if (label == 9) on = m->ccn;      /* CCNon */
-    else if (label == 10) on = !m->ccn;    /* CCNoff */
-    else return -1;
+    else return -1;   /* 9 CCNon, 10 CCNoff: v2 no coconut game switch (their text removed from the picture) */
     return on ? MENUCOLOR2 : MENUCOLOR;
 }
 

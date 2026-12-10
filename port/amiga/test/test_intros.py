@@ -30,7 +30,7 @@ def build():
         objs.append(o)
     for src in ['port/amiga/game/main.c', 'port/amiga/game/hw.c', 'port/amiga/game/game.c', 'port/amiga/game/menu.c',
                 'port/amiga/game/hiscore.c', 'port/amiga/game/intro1.c', 'port/amiga/game/intro2.c',
-                'port/amiga/game/coconut.c', 'port/core/cg_game.c', 'port/core/cg_music.c', 'port/core/cg_menu.c', 'port/core/cg_intro1.c', 'port/core/cg_intro2.c', 'port/core/cg_hiscore.c', 'port/core/cg_coconut.c']:
+                'port/core/cg_game.c', 'port/core/cg_music.c', 'port/core/cg_menu.c', 'port/core/cg_intro1.c', 'port/core/cg_intro2.c', 'port/core/cg_hiscore.c']:
         base = f'{W}/{os.path.basename(src)[:-2]}'
         run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-DPROFILE=1', '-DINTROTEST',
              '-Iport/core', '-Iport/amiga/game', '-Ibuild/work/amiga', src, f'-o={base}.s'])

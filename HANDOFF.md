@@ -55,6 +55,12 @@ Per ball ≈ 18 lines (put back 4.5, save + shadow 9.0, ball 4.4). Whole frame (
 - `make setup` builds the vAmiga core + vbench outside CI (`CI` unset). Docs: `docs/BUILD.md` "Amiga frame bench",
   `docs/C_CORE.md` (Tests), CLAUDE.md "Amiga frame budget".
 
+## Done: coconut game removed (`feature/remove-coconut`, 2026-12-10)
+- Gone from v2 everywhere: core (`cg_coconut*` deleted, game / menu / flow without it), desktop, web, iOS, Amiga
+  (`coconut.c`, bonus screen, disk block). Menu picture without the switch (`custom/gfx/MenuGfx.png`). The HTML
+  reference keeps the original's coconut game. Details: `docs/GAMEPLAY_IMPROVEMENTS.md` item 44.
+- Built-in asset ids changed (embed.py / web `wa_file`): WAVs 22..29, music 30.
+
 ## Done: menu 320 x 200 (`feature/menu-200`, 2026-12-10)
 - The menu shows the top 200 of its 256 rows on all platforms (better ratio on iOS, same size as game / hall of
   fame). Wipe 50 frames, test area bottom right (x >= 288, y >= 184). `docs/GAMEPLAY_IMPROVEMENTS.md` item 42.

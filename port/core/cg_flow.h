@@ -1,7 +1,7 @@
 /* The screen flow of the desktop, iOS and web versions (not the Amiga, port/amiga/game/main.c): port of the former
  * Rust flow.rs. Like web/index.html: intro 1 -> intro 2 -> menu -> game -> hall of fame (only when the score makes the
  * list, DoHiScore; name entry) -> menu, with a black loading pause of 40 frames between the screens; an idle menu
- * shows the demo and the hall of fame in turns; every 3rd level change the coconut game (the game waits).
+ * shows the demo and the hall of fame in turns. v2: no coconut game (the original: every 3rd level change).
  *
  * The front end calls cg_flow_step 50 times per second and cg_flow_frame for the picture (w x h pixels 0x00RRGGBB,
  * xdiv = pixels per lores pixel horizontally), shown at the layout (scale and offset of a lores pixel in the viewport,
@@ -18,13 +18,12 @@
 #include "cg_intro2_render.h"
 #include "cg_menu_render.h"
 #include "cg_hiscore_render.h"
-#include "cg_coconut_render.h"
 
 #define CG_LOAD_FRAMES 40     /* the black pause between the screens (web/index.html: LOADMS = 800 ms) */
 #define CG_DRAG_MARGIN 16.0   /* lores pixels around the hall of fame list in which a touch drag still scrolls it */
 
-enum { CG_START_INTRO1, CG_START_INTRO2, CG_START_MENU, CG_START_GAME, CG_START_DEMO, CG_START_HISCORE, CG_START_COCONUT };
-enum { CG_FS_INTRO1, CG_FS_INTRO2, CG_FS_MENU, CG_FS_GAME, CG_FS_DEMO, CG_FS_HISCORE, CG_FS_LOADING, CG_FS_COCONUT };
+enum { CG_START_INTRO1, CG_START_INTRO2, CG_START_MENU, CG_START_GAME, CG_START_DEMO, CG_START_HISCORE };
+enum { CG_FS_INTRO1, CG_FS_INTRO2, CG_FS_MENU, CG_FS_GAME, CG_FS_DEMO, CG_FS_HISCORE, CG_FS_LOADING };
 enum { CG_PB_LEFT, CG_PB_MIDDLE, CG_PB_RIGHT };
 enum { CG_FK_ESCAPE, CG_FK_ENTER, CG_FK_SPACE, CG_FK_BACKSPACE, CG_FK_UP, CG_FK_DOWN, CG_FK_LEFT, CG_FK_RIGHT,
        CG_FK_PAGEUP, CG_FK_PAGEDOWN, CG_FK_HOME, CG_FK_END, CG_FK_CHAR };
@@ -39,7 +38,7 @@ typedef struct { int ev, song; float vol; } CgFlowMusic;
 typedef struct {
     const cg_u8 *stages[15], *bahn, *enemy;   /* the game (game/stages, game/bin) */
     const cg_u8 *gfx; cg_u32 gfx_len;          /* game/bin/gfx.bin */
-    const cg_u8 *intro1, *intro2, *menu, *hiscore, *coconut;   /* <screen>/bin/<screen>.bin */
+    const cg_u8 *intro1, *intro2, *menu, *hiscore;   /* <screen>/bin/<screen>.bin */
 } CgFlowData;
 
 typedef struct {
@@ -54,11 +53,9 @@ typedef struct {
     CgIntro1 i1; CgIntro1Render i1r;
     CgIntro2 i2; CgIntro2Render i2r;
     CgMenu menu;
-    CgGame game; CgRender gr; int parked;   /* parked: the game waits for the coconut game */
+    CgGame game; CgRender gr;
     CgHiscore hi; CgHiscoreRender hir; double hi_acc;
-    CgCoconut ccn; CgCoconutRender ccr;
     /* the flow */
-    cg_u32 ccn_count;
     CgOptions opt;
     CgMenuOpt menu_opt;
     CgHiEntry stored[100]; int has_stored;   /* the hall of fame (none: the default list) */
@@ -74,7 +71,7 @@ typedef struct {
     cg_u32 fb[712 * 284];                    /* the largest picture (intro 1) */
 } CgFlow;
 
-/* opt: game options (stage, level, pic, seed, cheat, lgame); stored: the saved list (100 entries) or 0; returns 0 when
+/* opt: game options (stage, level, pic, seed, cheat); stored: the saved list (100 entries) or 0; returns 0 when
  * the data is not readable */
 int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start, const CgHiEntry *stored);
 void cg_flow_step(CgFlow *f);

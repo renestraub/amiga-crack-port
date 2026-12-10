@@ -312,6 +312,16 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Done (v2, branch `feature/menu-200`): the letters cut once (2026-12-10) into the hand-editable sheet `art/menu_stage_letters.png` (`art/README.md`); `tools/assets/make_menu.py` (`stage_letters` packs the sheet: section 4 of `menu.bin`, `stage.bin` for the Amiga block; `tools/assets/original.sha256` updated), `cg_menu.h` (`CG_MENU_STAGE_*`), `cg_menu_render.c` (drawn on the picture; the sprite code removed), Amiga `menu.c` (drawn into the picture by the CPU from a saved copy of the box, `MEM_M_LETTER`; no sprites any more; the menu copper list moved to $4D800 for the larger block). The HTML reference page keeps the sprite.
 - Amiga cost/risk: none (330 bytes of the menu's free memory, the block about 1 KB larger).
 
+### 44. Remove the coconut game
+- Area: Bonus (Coconut game)
+- Decision (René 2026-12-10): remove the coconut game completely (the bonus game every 3rd level change, its menu switch).
+- Done (v2, branch `feature/remove-coconut`, 2026-12-10):
+  - The menu picture without "COCONUT-GAME: ON / OFF" (`custom/gfx/MenuGfx.png`: the text and its shadow filled with stone texture synthesised from the picture's own stone, about 2,600 pixels).
+  - C core: `cg_coconut.c/.h`, `cg_coconut_render.c/.h` removed; `cg_game` without `CG_COCONUT` / `CG_CCNBONUS`, `LGameCnt` and the bonus count (`CgOptions.coconut` / `.lgame` gone); `cg_menu` without item 5 (the switch; its number stays unused: `CG_MENU_NO_ITEM`, the arrow keys pass over it, its rows select nothing), the title-bar click and key C; `cg_flow` without the coconut screen (`CG_START_COCONUT`, `CG_FS_COCONUT` gone).
+  - Desktop, web, iOS: no coconut screen, no `--start coconut`; the built-in asset ids without the coconut block (WAVs 22..29, music 30); iOS `CoconutPad` removed.
+  - Amiga: `coconut.c`, the bonus screen and the coconut block on the disk removed (code −6.8 KB, BSS −2 KB, disk −64 KB); the menu's mouse zone 5 (the switch) is STAGE too.
+  - Kept: the HTML reference pages (`port/web/coconut`, the reference flow), the coconut assets for them (`make_coconut.py`), `converted/` and the analysis docs (`docs/COCONUT_GAME.md`).
+
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)?
 
