@@ -47,10 +47,17 @@ Per ball ≈ 18 lines (put back 4.5, save + shadow 9.0, ball 4.4). Whole frame (
 - While fading, the tower keeps its band colours, faded like the palette (was: colour 5 of the picture, green).
   `cg_render.c` (`fade_col`), Amiga `game.c` (`tower_fade`). `docs/GAMEPLAY_IMPROVEMENTS.md` item 41.
 
+## Done: `make amiga-bench` (`feature/amiga-bench`, 2026-12-10)
+- `port/scripts/amiga_bench.sh`: BENCH disk → vbench → `port/tools/amiga/bench/report.py` (drawing per number of
+  balls, sections, whole frame). Comparison: `BASE=<git ref>` (built in a worktree, `.buildtools/` shared) or
+  `BASE=<file.adf>`, both runs at once, side by side with the difference. `BALL3=1`, `FRAMES=`, `SNAP=`, `KICK=`.
+- `game.c` BENCH publishes the balls drawn per frame at $1F0; vbench writes it into `sections.csv`.
+- `make setup` builds the vAmiga core + vbench outside CI (`CI` unset). Docs: `docs/BUILD.md` "Amiga frame bench",
+  `docs/C_CORE.md` (Tests), CLAUDE.md "Amiga frame budget".
+
 ## Next tasks
-1. Wire up `make amiga-bench` (BENCH build + vamiga.sh + vbench run), add vamiga.sh to `make setup` (skip in CI),
-   document in `docs/BUILD.md` / `docs/C_CORE.md`.
-2. Next v2 feature (René decides; candidates below and in `docs/GAMEPLAY_IMPROVEMENTS.md`).
+1. Next v2 feature (René decides; candidates below and in `docs/GAMEPLAY_IMPROVEMENTS.md`). For any drawing change on
+   the Amiga: `make amiga-bench BASE=HEAD` before committing.
 
 ## Later: drawing optimisation (when the falling bonus becomes a bob or more bobs come)
 - Outlook: the falling bonus as a bob with shadow ≈ 22 lines → with three balls median ≈ 112, ≈ 73 % of frames over

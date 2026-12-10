@@ -756,7 +756,8 @@ static void draw_hud(cg_s32 lines)
 /* the test bench (BENCH): a border colour per section of the drawing (red = put back under the balls, magenta bricks,
  * blue restores / hole / drops / pause / explosion, yellow save under the balls + shadows, cyan paddles, orange balls,
  * grey lives / HUD) and the beam position at the end of every section k (VPOSR:VHPOSR as one long, stamp 0 = start).
- * After the drawing the stamps go to $1C4.. and the counter at $1C0 is increased (user vectors, unused);
+ * After the drawing the stamps go to $1C4.., the number of balls drawn to $1F0 and the counter at $1C0 is increased
+ * (user vectors, unused);
  * port/tools/amiga/bench/vbench.cpp reads them after every frame. The colours alone cannot be measured in the vertical
  * blank (no picture lines there). Sprites and colours are not part of the drawing (update_copper, logic phase). */
 #ifdef BENCH
@@ -764,11 +765,12 @@ static void draw_hud(cg_s32 lines)
 static cg_u32 bench_t[NSTAMP];
 #define STAMP(k) (bench_t[k] = *(volatile cg_u32 *)(0xdff000 + VPOSR))
 #define SECTION(c, k) (REG(COLOR00) = (c), STAMP(k))
-static void bench_publish(void)
+static void bench_publish(int nb)
 {
     volatile cg_u32 *o = (volatile cg_u32 *)0x1c4;
     int k;
     for (k = 0; k < NSTAMP; k++) o[k] = bench_t[k];
+    *(volatile cg_u32 *)0x1f0 = (cg_u32)nb;   /* after the stamps ($1C4 + 4 * NSTAMP) */
     ++*(volatile cg_u32 *)0x1c0;
 }
 #else
@@ -843,7 +845,7 @@ static void update_display(cg_s32 lines)
     draw_hud(lines);
 #ifdef BENCH
     STAMP(10);
-    bench_publish();
+    bench_publish(nb);
 #endif
 }
 

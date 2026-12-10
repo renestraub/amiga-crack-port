@@ -46,16 +46,18 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   the picture; the whole frame must stay < 313 lines.
 - Raster bars: key **T** in the game sets `COLOR00` (`$DFF180`) red while drawing, green during the logic; HUD POINTS =
   max lines of the last second as `drawing*1000 + whole`.
-- Bench (no manual play): `BENCH=1 port/scripts/amiga.sh` → `build/amiga/crack_bench.adf` (straight into Stage A L1,
-  program-steered paddle, a second ball whenever one ball flies, bonus test row `all`, cheat = no game over, T on).
+- Bench (no manual play): **`make amiga-bench`** (needs the git-ignored `Kickstarts/kick13.rom`) builds the BENCH disk
+  `build/amiga/crack_bench.adf` (straight into Stage A L1, program-steered paddle, a second ball whenever one ball
+  flies, bonus test row `all`, cheat = no game over, T on), runs it in the pinned vAmiga core (`vbench`,
+  `port/tools/amiga/bench/`, built by `port/scripts/vamiga.sh`) and prints `report.py`: drawing per number of balls
+  (median / 95 % / 99 % / max / over 112), sections, whole frame. **Before / after a drawing change:**
+  `make amiga-bench BASE=HEAD` (uncommitted changes vs the last commit; any git ref, built in a worktree, or an ADF);
+  `BALL3=1` dummy third ball, `FRAMES=`, `SNAP=f1,f2` → `snap<f>.ppm`. Output `build/work/bench[-ball3]/`
+  (`report.txt`, `summary.txt` with the micro benchmark, `sections.csv`, `frames.csv`, `worst*.ppm`).
   Measures with **beam stamps**: `STAMP(k)` stores VPOSR:VHPOSR at the end of each drawing section, published after
-  the drawing (counter `$1C0`, stamps `$1C4..`); counters `$1B8` two-ball frames, `$1BC` palette rebuilds; micro
-  benchmark frames 100–107, one item per frame in the border → longs at `$180`. `port/scripts/vamiga.sh` builds the
-  pinned vAmiga core + `vbench` (`port/tools/amiga/bench/`); run
-  `.buildtools/vamiga-6691bdd/build/vbench Kickstarts/kick13.rom build/amiga/crack_bench.adf 20000 build/work/bench`
-  → drawing statistics and 12 sections (stamps), whole frame (colours), `sections.csv`, `frames.csv`, `worst*.ppm`,
-  optional 5th argument `f1,f2,..` → `snap<f>.ppm` (needs the git-ignored Kickstart). The colours alone mismeasure
-  the drawing: the vertical blank has no picture lines (a drawing ending there counts until line ~26).
+  the drawing (counter `$1C0`, stamps `$1C4..`, balls drawn `$1F0`); counters `$1B8` frames with all balls, `$1BC`
+  palette rebuilds; micro benchmark frames 100–107, one item per frame in the border → longs at `$180`. The colours
+  alone mismeasure the drawing: the vertical blank has no picture lines (a drawing ending there counts until line ~26).
 - Two-ball test load for manual play: `TWOBALL=1 port/scripts/amiga.sh` → `build/amiga/crack_twoball.adf` (normal
   game; `force_two` in `game.c` starts a second ball whenever one ball flies, as the bench does). `BALL3=1` with
   `BENCH=1` or `TWOBALL=1`: a draw-only dummy third ball whenever two are drawn (`*_ball3.adf`).
