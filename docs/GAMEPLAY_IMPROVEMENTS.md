@@ -135,7 +135,8 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Area: UI/Score, Intro/Presentation
 - Problem in the original: the stage letter is a hardware sprite (glyph doubled in x and y, one colour) that does not match the rest of the screen.
 - Improvement idea: draw the letter with the game font (`font.bin`, as in the HUD) and a shadow.
-- Priority: (later)
+- Done (v2, 2026-12-10, PR #4): in the menu's own italic font instead of the game font (René's choice), with a
+  shadow, centred after "STAGE:"; the letters in `art/menu_stage_letters.png`. Details: item 43.
 
 ### 17. Main menu: hall of fame item
 - Area: UI/Score, Platform
@@ -148,7 +149,8 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Problem in the original: the coconut game interrupts the main game every 3rd level change.
 - Improvement idea: drop it, with the menu option COCONUT-GAME ON/OFF (and the test key C / title bar tap of the ports).
 - Dependency: it is a source of points (25 steps x +5 per nut); check the score balance without it (and the extra lives from `shiptable`).
-- Priority: (later)
+- Done (v2, 2026-12-10, PR #6): removed on all platforms with the menu switch, key C and the title-bar tap. Details:
+  item 44. Still open: the score balance without the coconut points (see the dependency above).
 
 ### 19. New levels for stages H–O
 - Area: Bricks/Levels
@@ -225,7 +227,9 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Area: Audio
 - Problem in the ports: the original plays the intro 2 songs in the menu; not ported yet (open item in `TODO.md`, faithful port).
 - Improvement idea: port it; optionally also music during the game (the original has none).
-- Priority: (later)
+- Done (faithful port, 2026-12-05): song B of the intro 2 player in the menu and the hall of fame, on all platforms
+  (`cg_flow.c`; Amiga `menu.c` / `hiscore.c`). Still open (v2 idea): music during the game.
+- Priority: (later, for the game music)
 
 ### 32. Remove the reverse paddle bonus
 - Area: Power-ups, Paddle/Control
