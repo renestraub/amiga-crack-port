@@ -4,11 +4,14 @@
  * Display (like game.s): 320 x 200 lores, 6 bitplanes = Extra Half Brite (plane 6 = shadow), copper list with the
  * palette and the per-line colour changes (power tower, colour cycling). Bricks, shadows (ShadowAll), HUD digits,
  * level number, life icons, enemy hole and texts are drawn by the CPU; paddle, explosion, drops and the picture
- * copies by the blitter; ball(s), falling bonus, laser shot and enemy are hardware sprites (slots as in game.s:
- * 0/1 balls, 2 enemy, 6 shot, 7 bonus). Every frame, after the last display line: keys, mouse -> cg_step -> display.
+ * copies by the blitter; falling bonus, laser shot and enemy are hardware sprites (slots as in game.s: 2 enemy,
+ * 6 shot, 7 bonus). v2: the ball(s) are bobs with a shadow (blitter, see "the ball as a bob"), no longer sprites 0/1.
+ * Every frame, after the last display line: the display of the last step, then keys, mouse -> cg_step (v2: in this
+ * order, see game_run).
  *
- * Time measurement (like IFD TIME in game.s), key T: the border is red while the frame's work runs; the POINTS field
- * of the HUD shows the most raster lines one frame needed during the last second (a PAL frame has 313 lines). */
+ * Time measurement (like IFD TIME in game.s), key T: the border is red while the screen is drawn and green while the
+ * logic runs; the POINTS field of the HUD shows the most raster lines of the last second as drawing * 1000 + whole
+ * frame (a PAL frame has 313 lines; drawing must stay below about 112, else the beam reaches the picture first). */
 #include "hw.h"
 #include "gamedata.h"
 
@@ -24,53 +27,72 @@ static const cg_u8 *gdp[GD_COUNT];   /* address of every data entry, filled once
 #define GDW(i) ((const cg_u16 *)gd(i))
 
 /* ---------------------------------------------------------------- copper list and sprites (chip RAM: all of it) */
-static cg_u16 cop[600];
+/* v2: two copper lists of the same layout, each with its own sprite buffers (René 2026-12-09). The logic phase writes
+ * the colours and sprites of the new step into the back list (update_copper, after cg_step, while the beam shows the
+ * picture) and sets COP1LC to it; the copper starts it at the next vertical blank, together with the bobs that the
+ * drawing at line 245 puts on the screen. Colours and sprites are thereby out of the drawing's 112 lines, and the
+ * list on the screen is never written while it is shown. The slot pointers point into list 0; list 1 is reached by
+ * cop_d (byte offset of the list being written). Slots without an event write the spare word after a list's end. */
+#define COP_WORDS 360                    /* the game list needs 336 words (66 events on 32 lines) */
+static cg_u16 cop[2][COP_WORDS];
+static int cop_front;                    /* the list the copper shows (or starts at the next vertical blank) */
+static cg_s32 cop_d;                     /* byte offset of the list being written from list 0 */
+#define CSLOT(p) (*(cg_u16 *)((cg_u8 *)(p) + cop_d))   /* a slot of list 0, in the list being written */
 static cg_u16 *col_top;                  /* the 32 colour values at the top of the frame */
 static cg_u16 *ev_val[80];               /* value word of every colour event */
 static int nev;
 static cg_u16 *c1slot[9], *c2slot[23], *twslot[25];   /* the moving ones by cycle index / tower band */
-static cg_u16 dummy_slot;                              /* for an index without an event */
-static cg_u16 spr_ball[4 + 14], spr_ball2[4 + 14], spr_enemy[4 + 2 * 64], spr_bonus[4 + 26], spr_shot[4 + 10];
+static cg_u16 spr_enemy[2][4 + 2 * 64], spr_bonus[2][4 + 26], spr_shot[2][4 + 10];   /* per copper list */
+static int spr_bonus_k[2] = {-1, -1}, spr_enemy_h[2];   /* the picture in spr_bonus (fcnt), the enemy's height and */
+static cg_s32 spr_enemy_k[2] = {-1, -1};                /* picture key, per buffer */
 static const cg_u16 BALLROWS[7][2] = {{0, 0}, {0x38, 0x04}, {0x7C, 0x02}, {0x78, 0x06}, {0x78, 0x06}, {0x70, 0x0E}, {0x00, 0x3C}};
+static void ball_build(void);   /* v2: the ball as a bob (below) */
 
 static void build_copper(void)
 {
-    static cg_u16 *const spr[8] = {spr_ball, spr_ball2, spr_enemy, spr_null, spr_null, spr_null, spr_shot, spr_bonus};
     const cg_u16 *e = GDW(GD_EVENTS);
-    cg_u16 *p = cop;
-    int i, n = e[0], last = -1;
-    p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
-    p = cmove(p, BPLCON0, 0x6200);   /* 6 planes, lores, colour: Extra Half Brite */
-    p = cmove(p, BPLCON1, 0); p = cmove(p, BPLCON2, 0x24);   /* sprites in front of the playfield */
-    p = cmove(p, BPL1MOD, 0); p = cmove(p, BPL2MOD, 0);
-    for (i = 0; i < 6; i++) {
-        cg_u32 a = (cg_u32)(SCREEN + i * PLANE);
-        p = cmove(p, BPL1PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, BPL1PTH + 4 * i + 2, (cg_u16)a);
+    int b, i, n = e[0];
+    for (b = 0; b < 2; b++) {   /* sprites 0/1 (the balls before v2) and 3-5 unused */
+        cg_u16 *const spr[8] = {spr_null, spr_null, spr_enemy[b], spr_null, spr_null, spr_null, spr_shot[b], spr_bonus[b]};
+        cg_u16 *p = cop[b];
+        int last = -1;
+        p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
+        p = cmove(p, BPLCON0, 0x6200);   /* 6 planes, lores, colour: Extra Half Brite */
+        p = cmove(p, BPLCON1, 0); p = cmove(p, BPLCON2, 0x24);   /* sprites in front of the playfield */
+        p = cmove(p, BPL1MOD, 0); p = cmove(p, BPL2MOD, 0);
+        for (i = 0; i < 6; i++) {
+            cg_u32 a = (cg_u32)(SCREEN + i * PLANE);
+            p = cmove(p, BPL1PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, BPL1PTH + 4 * i + 2, (cg_u16)a);
+        }
+        for (i = 0; i < 8; i++) {
+            cg_u32 a = (cg_u32)spr[i];
+            p = cmove(p, SPR0PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)a);
+        }
+        if (b == 0) col_top = p;
+        for (i = 0; i < 32; i++) p = cmove(p, COLOR00 + 2 * i, 0);
+        if (b == 0) {
+            nev = 0;
+            for (i = 0; i < 9; i++) c1slot[i] = cop[0] + COP_WORDS - 1;   /* the spare word */
+            for (i = 0; i < 23; i++) c2slot[i] = cop[0] + COP_WORDS - 1;
+            for (i = 0; i < 25; i++) twslot[i] = cop[0] + COP_WORDS - 1;
+        }
+        for (i = 0; i < n; i++) {
+            const cg_u16 *x = e + 1 + 4 * i;   /* line, register, kind, value */
+            if (x[0] != last) { p[0] = (cg_u16)(((0x2c + x[0]) << 8) | 0x07); p[1] = 0xfffe; p += 2; last = x[0]; }   /* WAIT */
+            if (b == 0) {
+                ev_val[nev++] = p + 1;
+                if (x[2] == 1 && x[3] < 9) c1slot[x[3]] = p + 1;
+                else if (x[2] == 2 && x[3] < 23) c2slot[x[3]] = p + 1;
+                else if (x[2] == 3 && x[3] < 25) twslot[x[3]] = p + 1;
+            }
+            p = cmove(p, COLOR00 + 2 * x[1], 0);
+        }
+        COP_END(p, cop[b], COP_WORDS - 1);   /* the last word: spare slot */
+        {   static const cg_u16 SHOT[5] = {0x4002, 0xE007, 0xE007, 0x4002, 0};   /* colour 3 = register 31 */
+            for (i = 0; i < 5; i++) { spr_shot[b][2 + 2 * i] = SHOT[i]; spr_shot[b][3 + 2 * i] = SHOT[i]; } }
+        spr_bonus_k[b] = -1; spr_enemy_k[b] = -1;
     }
-    for (i = 0; i < 8; i++) {
-        cg_u32 a = (cg_u32)spr[i];
-        p = cmove(p, SPR0PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)a);
-    }
-    col_top = p;
-    for (i = 0; i < 32; i++) p = cmove(p, COLOR00 + 2 * i, 0);
-    nev = 0;
-    for (i = 0; i < n; i++) {
-        const cg_u16 *x = e + 1 + 4 * i;   /* line, register, kind, value */
-        if (x[0] != last) { p[0] = (cg_u16)(((0x2c + x[0]) << 8) | 0x07); p[1] = 0xfffe; p += 2; last = x[0]; }   /* WAIT */
-        ev_val[nev++] = p + 1;
-        if (x[2] == 1 && x[3] < 9) c1slot[x[3]] = p + 1;
-        else if (x[2] == 2 && x[3] < 23) c2slot[x[3]] = p + 1;
-        else if (x[2] == 3 && x[3] < 25) twslot[x[3]] = p + 1;
-        p = cmove(p, COLOR00 + 2 * x[1], 0);
-    }
-    COP_END(p, cop, 600);
-    for (i = 0; i < 9; i++) if (!c1slot[i]) c1slot[i] = &dummy_slot;
-    for (i = 0; i < 23; i++) if (!c2slot[i]) c2slot[i] = &dummy_slot;
-    for (i = 0; i < 25; i++) if (!twslot[i]) twslot[i] = &dummy_slot;
-    for (i = 0; i < 7; i++) { spr_ball[2 + 2 * i] = BALLROWS[i][0]; spr_ball[3 + 2 * i] = BALLROWS[i][1];
-                              spr_ball2[2 + 2 * i] = BALLROWS[i][0]; spr_ball2[3 + 2 * i] = BALLROWS[i][1]; }
-    {   static const cg_u16 SHOT[5] = {0x4002, 0xE007, 0xE007, 0x4002, 0};   /* colour 3 = register 31 */
-        for (i = 0; i < 5; i++) { spr_shot[2 + 2 * i] = SHOT[i]; spr_shot[3 + 2 * i] = SHOT[i]; } }
+    ball_build();   /* v2: the balls are bobs */
 }
 
 /* ---------------------------------------------------------------- palette (Rust render: INIT, events, fade) */
@@ -80,57 +102,75 @@ static cg_u16 st[32];
  * list2[c2cnt/2 + i], each wrapping after its end index */
 static void cycle_values(void)
 {
+    /* every frame (the counters step every frame): pointers, no indices (vbcc: 32-bit index arithmetic) */
     const cg_u16 *c = GDW(GD_CYCLE);
-    int len1 = c[0], end1 = c[1], end2 = c[3], i, a;
-    const cg_u16 *mem1 = c + 4, *list2 = c + 4 + len1;
-    a = g.c1cnt >> 1;
-    for (i = 0; i < 9; i++) { *c1slot[i] = mem1[a]; if (++a > end1) a = 0; }
-    a = g.c2cnt >> 1;
-    for (i = 0; i < 23; i++) { *c2slot[i] = list2[a]; if (++a > end2) a = 0; }
+    const cg_u16 *mem1 = c + 4, *list2 = c + 4 + c[0], *end1 = mem1 + c[1], *end2 = list2 + c[3], *m;
+    cg_u16 **sl;
+    int i;
+    for (i = 9, sl = c1slot, m = mem1 + (g.c1cnt >> 1); i; i--) { CSLOT(*sl++) = *m; if (++m > end1) m = mem1; }
+    for (i = 23, sl = c2slot, m = list2 + (g.c2cnt >> 1); i; i--) { CSLOT(*sl++) = *m; if (++m > end2) m = list2; }
 }
 
-static cg_s32 pal_key[8] = {-1};   /* inputs of the static palette (see update_colours) */
+/* the power tower bands 1..24 (a function of its own: in update_colours vbcc kept these pointers on the stack, about
+ * 120 cycles per band) */
+static void tower_values(void)
+{
+    cg_u16 **t = twslot + 1;
+    const cg_s16 *pc = g.pw_col + 1;
+    int i;
+    for (i = 24; i; i--) CSLOT(*t++) = (cg_u16)*pc++;
+}
+
+static cg_s32 pal_keys[2][8] = {{-1}, {-1}};   /* inputs of the static palette per copper list (update_colours) */
 
 static void update_colours(void)
 {
     const cg_u16 *e = GDW(GD_EVENTS);
     int black = g.phase == CG_BLACK || g.phase == CG_COCONUT || g.phase == CG_CCNBONUS;   /* (bonus: own copper list) */
     int i, fading = black || g.phase == CG_FADE || g.phase == CG_LFADE || g.phase == CG_HELL;
-    int f = black ? 16 : g.fade_n;
-    cg_s32 key[8];
-    key[0] = g.pic_no; key[1] = g.level_no; key[2] = g.stage; key[3] = g.en_col_on; key[4] = g.en_c1; key[5] = g.en_c2;
-    key[6] = fading; key[7] = fading ? f : 0;
-    for (i = 0; i < 8 && key[i] == pal_key[i]; i++) ;
-    if (i < 8) {   /* palette changed: base colours, level colours 8..13, picture colours, enemy colours, fade */
-        const cg_u16 *init = GDW(GD_INIT), *pal = GDW(GD_PIC_PAL) + 32 * (g.pic_no - 1);
-        const cg_u8 *lv = assets.stages[g.stage] + (g.level_no - 1) * 190;
-        for (i = 0; i < 8; i++) pal_key[i] = key[i];
-        for (i = 0; i < 32; i++) st[i] = init[i];
-        for (i = 0; i < 6; i++) st[8 + i] = (cg_u16)((lv[2 + 2 * i] << 8) | lv[3 + 2 * i]);
-        for (i = 0; i < 31; i++) if (i < 8 || i >= 16) st[i] = pal[i];
+    int f = fading ? (black ? 16 : g.fade_n) : 0;
+    cg_s32 *pal_key = pal_keys[cop_d != 0];   /* of the list being written */
+    if (g.pic_no != pal_key[0] || g.level_no != pal_key[1] || g.stage != pal_key[2] || g.en_col_on != pal_key[3] ||
+        g.en_c1 != pal_key[4] || g.en_c2 != pal_key[5] || fading != pal_key[6] || f != pal_key[7]) {
+        /* palette changed: base colours, level colours 8..13, picture colours, enemy colours, fade */
+        /* pointers, no indices (vbcc: 32-bit index arithmetic at every access; this ran up to ~90 raster lines) */
+        const cg_u16 *init = GDW(GD_INIT), *pal = GDW(GD_PIC_PAL) + ((g.pic_no - 1) << 5), *x;
+        const cg_u8 *lv = assets.stages[g.stage] + (g.level_no - 1) * 190 + 2;
+        cg_u16 *s, *ct, **ev;
+#ifdef BENCH
+        ++*(volatile cg_u32 *)0x1bc;   /* the bench: palette rebuilds */
+#endif
+        pal_key[0] = g.pic_no; pal_key[1] = g.level_no; pal_key[2] = g.stage; pal_key[3] = g.en_col_on;
+        pal_key[4] = g.en_c1; pal_key[5] = g.en_c2; pal_key[6] = fading; pal_key[7] = f;
+        /* 0..7 picture, 8..13 level colours, 14..15 base, 16..30 picture, 31 base */
+        for (i = 8, s = st, x = pal; i; i--) *s++ = *x++;
+        for (i = 6; i; i--, lv += 2) *s++ = (cg_u16)((lv[0] << 8) | lv[1]);
+        *s++ = init[14]; *s++ = init[15];
+        for (i = 15, x = pal + 16; i; i--) *s++ = *x++;
+        *s = init[31];
         if (g.en_col_on) { st[21] = (cg_u16)g.en_c1; st[22] = (cg_u16)g.en_c2; }
         if (fading)
-            for (i = 0; i < 32; i++) {
-                int r = ((st[i] >> 8) & 15) - f, gg = ((st[i] >> 4) & 15) - f, b = (st[i] & 15) - f;
-                st[i] = (cg_u16)(((r < 0 ? 0 : r) << 8) | ((gg < 0 ? 0 : gg) << 4) | (b < 0 ? 0 : b));
+            for (i = 32, s = st; i; i--, s++) {
+                int c = *s, r = ((c >> 8) & 15) - f, gg = ((c >> 4) & 15) - f, b = (c & 15) - f;
+                *s = (cg_u16)(((r < 0 ? 0 : r) << 8) | ((gg < 0 ? 0 : gg) << 4) | (b < 0 ? 0 : b));
             }
-        for (i = 0; i < 32; i++) col_top[2 * i + 1] = st[i];
-        for (i = 0; i < nev; i++) {   /* fixed events; while fading every event shows the plain block (copperl2) */
-            const cg_u16 *x = e + 1 + 4 * i;
-            if (fading) *ev_val[i] = st[x[1]];
-            else if (x[2] == 0) *ev_val[i] = x[3];
+        for (i = 32, s = st, ct = col_top + 1; i; i--, ct += 2) CSLOT(ct) = *s++;
+        for (i = nev, ev = ev_val, x = e + 1; i; i--, ev++, x += 4) {   /* fixed events; while fading every event
+                                                                          * shows the plain block (copperl2) */
+            if (fading) CSLOT(*ev) = st[x[1]];
+            else if (x[2] == 0) CSLOT(*ev) = x[3];
         }
     }
     if (fading) return;
     cycle_values();
-    for (i = 1; i < 25; i++) *twslot[i] = (cg_u16)g.pw_col[i];   /* power tower bands */
+    tower_values();
 }
 
 /* ---------------------------------------------------------------- bitplanes */
 /* the current background picture (5 planes x 26 x 194), read from disk at a level start (LoadBackPic) */
-#define PICBUF ((cg_u8 *)0x6e000)       /* up to $74284; a packed file is read above it, below $78000 */
+#define PICBUF MEM_G_PIC                /* memmap.h; a packed file is read above it, below LOAD_TOP */
 #define PICSIZE (5 * 26 * 194)
-#define STAGEBUF ((cg_u8 *)0x6c400)     /* the chosen stage file (6144 bytes), below PICBUF; the block ends below */
+#define STAGEBUF MEM_G_STAGE            /* the chosen stage file (6144 bytes), below PICBUF */
 static const cg_u8 *pic(void) { return PICBUF; }
 
 static cg_u16 cop_bonus[80];   /* the coconut bonus screen (66 words) */
@@ -138,23 +178,34 @@ static void load_pic(void)
 {
     static const long pic_disk[] = PIC_DISK;
     if (load_packed(PICBUF, pic_disk[(g.pic_no - 1) & 7])) halt(0xf00);
-    set_copper(bonus_on ? cop_bonus : cop);   /* the disk access showed the black copper list */
+    set_copper(bonus_on ? cop_bonus : cop[cop_front]);   /* the disk access showed the black copper list */
 }
 
+/* Blitter cost (CLAUDE.md "Amiga frame budget"): the setup costs the 68000 more than most of these small blits take.
+ * The registers keep their values from blit to blit, so per object the common ones (BLTCON, masks, modulos) are
+ * written once, after waiting (a write while a blit runs would change that blit), and per plane only the pointers and
+ * BLTSIZE. Addresses with shifts (Y40), the wait as a macro (BWAIT): no multiplications, no calls per plane. */
+
 /* restore planes 0..4 from the picture (blitter copy A -> D): rows y0..y1-1, words w0..w1 of a 320 px row
- * (the picture lies at x 16, y 6: screen word w = picture word w-1) */
+ * (the picture lies at x 16, y 6: screen word w = picture word w-1; picture rows of 26 bytes) */
 static void restore(int y0, int y1, int w0, int w1)
 {
-    const cg_u8 *s = pic() + (y0 - 6) * 26 + (w0 - 1) * 2;
-    cg_u8 *d = SCREEN + y0 * 40 + w0 * 2;
+    const cg_u8 *s;
+    cg_u8 *d;
+    cg_u32 py = (cg_u32)(y0 - 6);
     int p, nw = w1 - w0 + 1;
+    cg_u16 sz;
     if (nw <= 0 || y1 <= y0) return;   /* nothing (BLTSIZE 0 would mean 64 words / 1024 rows) */
+    s = pic() + (py << 4) + (py << 3) + (py << 1) + (w0 - 1) * 2;
+    d = SCREEN + Y40(y0) + w0 * 2;
+    sz = (cg_u16)(((y1 - y0) << 6) | nw);
+    BWAIT();
+    REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
+    REG(BLTAMOD) = (cg_u16)(26 - 2 * nw); REG(BLTDMOD) = (cg_u16)(40 - 2 * nw);
     for (p = 0; p < 5; p++, s += 26 * 194, d += PLANE) {
-        bwait();
-        REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
-        REG(BLTAMOD) = (cg_u16)(26 - 2 * nw); REG(BLTDMOD) = (cg_u16)(40 - 2 * nw);
+        BWAIT();
         bptr(BLTAPTH, s); bptr(BLTDPTH, d);
-        REG(BLTSIZE) = (cg_u16)(((y1 - y0) << 6) | nw);
+        REG(BLTSIZE) = sz;
     }
 }
 
@@ -165,14 +216,17 @@ static void clear6(int y0, int y1, int w0, int w1)
     if (nw <= 0 || y1 <= y0) return;
 #ifdef PROFILE   /* the emulator of the tests has no blitter: clear with the CPU there */
     int y, w;
-    for (y = y0; y < y1; y++) for (w = w0; w <= w1; w++) ((cg_u16 *)(SCREEN + 5 * PLANE + y * 40))[w] = 0;
+    for (y = y0; y < y1; y++) for (w = w0; w <= w1; w++) ((cg_u16 *)(SCREEN + 5 * PLANE + Y40(y)))[w] = 0;
     return;
 #endif
-    bwait();
+    BWAIT();
     REG(BLTCON0) = 0x0100; REG(BLTCON1) = 0; REG(BLTDMOD) = (cg_u16)(40 - 2 * nw);
-    bptr(BLTDPTH, SCREEN + 5 * PLANE + y0 * 40 + w0 * 2);
+    bptr(BLTDPTH, SCREEN + 5 * PLANE + Y40(y0) + w0 * 2);
     REG(BLTSIZE) = (cg_u16)(((y1 - y0) << 6) | nw);
 }
+
+/* byte offset of a character's glyph in the font (10 bytes each, from ' '), without a multiplication */
+#define GLYPH(ch) ((((cg_u32)((ch) - 32)) << 3) + (((cg_u32)((ch) - 32)) << 1))
 
 /* hud_num: n characters, the last one at byte offset base of a plane, font bits in all 5 planes (colour 31).
  * old: what is on the screen (n characters, 0 = unknown): only changed characters are drawn. */
@@ -180,13 +234,13 @@ static void font_digits(int base, const char *s, int n, char *old)
 {
     const cg_u8 *font = gd(GD_FONT);
     int k, r;
-    bwait();
+    BWAIT();
     for (k = 0; k < n; k++) {
         const cg_u8 *gl;
         cg_u8 *d;
         if (s[k] == old[k]) continue;
         old[k] = s[k];
-        gl = font + (s[k] - 32) * 10;
+        gl = font + GLYPH(s[k]);
         d = SCREEN + base - (n - 1 - k);
         for (r = 0; r < 10; r++, d += 40) {
             cg_u8 v = gl[r];
@@ -216,10 +270,15 @@ static void draw_level_number(void)   /* HUD level number: 2 digits at bytes 30/
     const cg_u8 *font = gd(GD_FONT);
     int n, r, p;
     num(s, g.level_no, 2);
-    bwait();
-    for (n = 0; n < 2; n++)
-        for (r = 0; r < 10; r++)
-            for (p = 0; p < 5; p++) SCREEN[p * PLANE + (92 + r) * 40 + 30 + n] = font[(s[n] - 32) * 10 + r];
+    BWAIT();
+    for (n = 0; n < 2; n++) {
+        const cg_u8 *gl = font + GLYPH(s[n]);
+        cg_u8 *row = SCREEN + 92 * 40 + 30 + n;
+        for (r = 0; r < 10; r++, row += 40) {
+            cg_u8 v = gl[r], *d = row;
+            for (p = 0; p < 5; p++, d += PLANE) *d = v;
+        }
+    }
 }
 
 /* bricks: what is on the screen per cell (type 1..9, 0 = picture) and flash frame */
@@ -233,7 +292,7 @@ static void draw_cell(int r, int c, int tt, int fk)
         const cg_u16 *t = fk ? (const cg_u16 *)(gd(GD_FLASH) + (fk >= 150 ? 7 + fk - 150 : fk - 2) * 80)
                              : (const cg_u16 *)(gd(GD_TILES) + tt * 80);
         cg_u16 *d = (cg_u16 *)(SCREEN + (7 + r * 8) * 40) + 2 + c;
-        bwait();
+        BWAIT();
         for (p = 0; p < 5; p++, d += (PLANE - 8 * 40) / 2)
             for (y = 0; y < 8; y++, d += 20) *d = *t++;
     }
@@ -272,7 +331,7 @@ static void shadow_all(void)
 {
     int refy;
     clear6(6, 144, 0, 19);
-    bwait();
+    BWAIT();
     for (refy = 1; refy < 15; refy++) shadow_pass(refy);
 }
 
@@ -309,7 +368,7 @@ static void draw_bricks(int all)
         else for (i = 0; i < g.dirty_n; i++) brick_cell(g.dirty[i], &rows);
         if (rows & 0x80000000u) shadow_all();
         else if (rows) {
-            bwait();
+            BWAIT();
             for (r = 0; r < 16; r++) if (rows & (1u << r)) shadow_pass(r);
         }
     }
@@ -337,28 +396,36 @@ static void paddle_restore(int x0)
  * is masked to the visible bits (else the shifter carries the clipped bits into the next row). x0 >= 32. */
 static void bob_blit(const cg_u8 *src, const cg_u8 *mask, const cg_u8 *shadow, int rows, int x0, int y, int sh_dy)
 {
-    int s = x0 & 15, w0 = x0 >> 4, nw = 13 - w0, p, pb = rows * 6;
-    cg_u16 amod, lwm, sz;
-    cg_u8 *d = SCREEN + y * 40 + w0 * 2;
+    int w0 = x0 >> 4, nw = 13 - w0, p;
+    cg_u32 pb = (cg_u32)rows;
+    cg_u16 sh = (cg_u16)((x0 & 15) << 12), amod, cdmod, lwm, sz;
+    cg_u8 *d;
     if (nw <= 0) return;   /* wholly right of x 208 (end of the slide-out): BLTSIZE width 0 would mean 64 words */
     if (nw > 4) nw = 4;
+    pb = (pb << 2) + (pb << 1);   /* rows * 6 bytes per plane */
     amod = (cg_u16)(nw == 4 ? -2 : 6 - 2 * nw);
-    lwm = (cg_u16)(nw == 4 ? 0 : (0xffff << s) & 0xffff);
+    lwm = (cg_u16)(nw == 4 ? 0 : (0xffff << (x0 & 15)) & 0xffff);
+    cdmod = (cg_u16)(40 - 2 * nw);
     sz = (cg_u16)((rows << 6) | nw);
+    d = SCREEN + Y40(y) + w0 * 2;
+    BWAIT();
+    REG(BLTCON0) = (cg_u16)(sh | 0x0fca); REG(BLTCON1) = sh;
+    REG(BLTAFWM) = 0xffff; REG(BLTALWM) = lwm;
+    REG(BLTAMOD) = amod; REG(BLTBMOD) = amod; REG(BLTCMOD) = cdmod; REG(BLTDMOD) = cdmod;
     for (p = 0; p < 5; p++, d += PLANE, src += pb) {
-        bwait();
-        REG(BLTCON0) = (cg_u16)((s << 12) | 0x0fca); REG(BLTCON1) = (cg_u16)(s << 12);
-        REG(BLTAFWM) = 0xffff; REG(BLTALWM) = lwm;
-        REG(BLTAMOD) = amod; REG(BLTBMOD) = amod; REG(BLTCMOD) = (cg_u16)(40 - 2 * nw); REG(BLTDMOD) = (cg_u16)(40 - 2 * nw);
+        BWAIT();
         bptr(BLTAPTH, mask); bptr(BLTBPTH, src); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
         REG(BLTSIZE) = sz;
     }
-    if (shadow) {
-        d = SCREEN + 5 * PLANE + (y + sh_dy) * 40 + w0 * 2;
-        bwait();
-        REG(BLTCON0) = (cg_u16)((s << 12) | 0x0bfa); REG(BLTCON1) = 0;
-        REG(BLTAFWM) = 0xffff; REG(BLTALWM) = lwm;
-        REG(BLTAMOD) = amod; REG(BLTCMOD) = (cg_u16)(40 - 2 * nw); REG(BLTDMOD) = (cg_u16)(40 - 2 * nw);
+    if (shadow) {   /* d is plane 6 now; masks and the A, C, D modulos stay (B is not used: BLTCON1 stays too) */
+        /* v2: plane 6 := 0 under the paddle's mask (D = ~A & C), so a ball shadow lies behind the paddle */
+        BWAIT();
+        REG(BLTCON0) = (cg_u16)(sh | 0x0b0a);
+        bptr(BLTAPTH, mask); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
+        REG(BLTSIZE) = sz;
+        d += Y40(sh_dy);
+        BWAIT();
+        REG(BLTCON0) = (cg_u16)(sh | 0x0bfa);
         bptr(BLTAPTH, shadow); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
         REG(BLTSIZE) = sz;
     }
@@ -380,6 +447,128 @@ static void bob_restore(int x0, int y, int rows)
     restore(y, y + rows, w0, w1);
 }
 
+/* ---------------------------------------------------------------- v2: the ball as a bob (not in the original) */
+/* The ball(s) in the playfield instead of sprites 0/1 (René 2026-12-09; as draw_ball_at / draw_ball_shadow of
+ * port/core/cg_render.c): colours 17..19 (plane 0 = sprite plane A, plane 1 = B, plane 4 = A|B), the shadow bit
+ * under it is kept (darker in brick and paddle shadows); its shadow lies BALL_SH_DX / _DY down right on plane 6 (the
+ * shape moved, minus the ball itself), behind the paddles (bob_blit clears plane 6 under the paddle). One display
+ * buffer: each ball saves the 6 planes under its box (9 rows x 2 words) before anything of it is drawn and puts them
+ * back first thing in the next frame, before the bricks change. Box clipped at the frame (word 13) and at line 200. */
+#define BALL_SH_DX 2
+#define BALL_SH_DY 2
+#define BALL_ROWS (7 + BALL_SH_DY)
+#define BALL_LSH 2   /* the image BALL_LSH columns left of the sprite's (cols 7..12 instead of 9..14): room for the
+                        shadow's right edge in the same word; the box is BALL_LSH pixels further right */
+static cg_u16 ball_img[5][7], ball_mask[7], ball_shadow[BALL_ROWS];   /* one word per row (the sprite's word) */
+#ifdef BALL3
+#define NBALL 3   /* test load (BALL3=1 build): a third ball, drawn only (see ball3_box) */
+#else
+#define NBALL 2
+#endif
+static cg_u16 ball_save[NBALL][6 * BALL_ROWS * 2];
+static int ball_on[NBALL];
+/* per ball, from ball_box: top left of the box on plane 1, shift << 12, box modulo of the screen (40 - 2 * words),
+ * source modulo / last word mask of a 1-word source, BLTSIZE of the box, of the image (7 rows at most) */
+static cg_u8 *ball_d[NBALL];
+static cg_u16 ball_sh[NBALL], ball_cdmod[NBALL], ball_amod[NBALL], ball_lwm[NBALL], ball_sz[NBALL], ball_isz[NBALL];
+
+static void ball_build(void)
+{
+    int k;
+    for (k = 0; k < 7; k++) {
+        cg_u16 a = (cg_u16)(BALLROWS[k][0] << BALL_LSH), b = (cg_u16)(BALLROWS[k][1] << BALL_LSH);
+        ball_img[0][k] = a; ball_img[1][k] = b; ball_img[2][k] = 0; ball_img[3][k] = 0; ball_img[4][k] = a | b;
+        ball_mask[k] = a | b;
+    }
+    for (k = 0; k < BALL_ROWS; k++) {
+        cg_u16 sh = k >= BALL_SH_DY ? (cg_u16)(ball_mask[k - BALL_SH_DY] >> BALL_SH_DX) : 0;
+        ball_shadow[k] = (cg_u16)(sh & ~(k < 7 ? ball_mask[k] : 0));
+    }
+}
+
+/* the box of ball i at core position (h, v) (sprite coordinates: x = 2h - 129, y = v - 44); 0 = nothing visible */
+/* A 1-word-per-row source at the box: 2 words wide (one word read too many, source modulo -2, masked by BLTALWM 0),
+ * at the frame 1 word whose bits shifted out are masked (else the shifter carries them into the next row). */
+static int ball_box(int i, int h, int v)
+{
+    int x = 2 * h - 129 + BALL_LSH, y = v - 44, w0 = x >> 4, s = x & 15, nw = w0 + 1 > 12 ? 1 : 2;
+    int rows = 200 - y < BALL_ROWS ? 200 - y : BALL_ROWS;
+    if (rows <= 0 || y < 0 || w0 < 1 || w0 > 12) return 0;
+    ball_d[i] = SCREEN + Y40(y) + w0 * 2;
+    ball_sh[i] = (cg_u16)(s << 12);
+    ball_cdmod[i] = (cg_u16)(40 - 2 * nw);
+    ball_amod[i] = (cg_u16)(nw == 2 ? -2 : 0);
+    ball_lwm[i] = (cg_u16)(nw == 2 ? 0 : (0xffff << s) & 0xffff);
+    ball_sz[i] = (cg_u16)((rows << 6) | nw);
+    ball_isz[i] = (cg_u16)(((rows < 7 ? rows : 7) << 6) | nw);
+    return 1;
+}
+
+#ifdef BALL3
+/* the dummy third ball (test load, no game state: it hits nothing): ball 1 mirrored between the side walls (h 79..159)
+ * and 40 lines further down, wrapped into v 60..230, so that it moves over the bricks and the free field */
+static int ball3_box(int i)
+{
+    int v = g.by + 40;
+    if (v > 230) v -= 170;
+    return ball_box(i, 238 - g.bx, v);
+}
+#endif
+
+/* save (to = 0) or put back (to = 1) the 6 planes under ball i's box (the buffer: plane after plane, no gaps) */
+static void ball_copy(int i, int back)
+{
+    cg_u8 *scr = ball_d[i], *buf = (cg_u8 *)ball_save[i];
+    cg_u16 sz = ball_sz[i];
+    cg_u32 n = (cg_u32)(sz >> 6) << ((sz & 63) == 2 ? 2 : 1);   /* bytes per plane: rows * 2 * words */
+    int p;
+    BWAIT();
+    REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
+    REG(BLTAMOD) = (cg_u16)(back ? 0 : ball_cdmod[i]); REG(BLTDMOD) = (cg_u16)(back ? ball_cdmod[i] : 0);
+    if (back)
+        for (p = 0; p < 6; p++, scr += PLANE, buf += n) {
+            BWAIT();
+            bptr(BLTAPTH, buf); bptr(BLTDPTH, scr);
+            REG(BLTSIZE) = sz;
+        }
+    else
+        for (p = 0; p < 6; p++, scr += PLANE, buf += n) {
+            BWAIT();
+            bptr(BLTAPTH, scr); bptr(BLTDPTH, buf);
+            REG(BLTSIZE) = sz;
+        }
+}
+
+/* the shadow of ball i: D = A | C on plane 6 */
+static void ball_shadow_blit(int i)
+{
+    cg_u8 *d = ball_d[i] + 5 * PLANE;
+    BWAIT();
+    REG(BLTCON0) = (cg_u16)(ball_sh[i] | 0x0bfa); REG(BLTCON1) = 0;
+    REG(BLTAFWM) = 0xffff; REG(BLTALWM) = ball_lwm[i];
+    REG(BLTAMOD) = ball_amod[i]; REG(BLTCMOD) = ball_cdmod[i]; REG(BLTDMOD) = ball_cdmod[i];
+    bptr(BLTAPTH, ball_shadow); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
+    REG(BLTSIZE) = ball_sz[i];
+}
+
+/* ball i on planes 1..5: cookie cut D = A&B | ~A&C (A mask, B colour plane), plane 6 untouched */
+static void ball_blit(int i)
+{
+    cg_u8 *d = ball_d[i];
+    const cg_u16 *img = ball_img[0];
+    cg_u16 sz = ball_isz[i];
+    int p;
+    BWAIT();
+    REG(BLTCON0) = (cg_u16)(ball_sh[i] | 0x0fca); REG(BLTCON1) = ball_sh[i];
+    REG(BLTAFWM) = 0xffff; REG(BLTALWM) = ball_lwm[i];
+    REG(BLTAMOD) = ball_amod[i]; REG(BLTBMOD) = ball_amod[i]; REG(BLTCMOD) = ball_cdmod[i]; REG(BLTDMOD) = ball_cdmod[i];
+    for (p = 0; p < 5; p++, d += PLANE, img += 7) {
+        BWAIT();
+        bptr(BLTAPTH, ball_mask); bptr(BLTBPTH, img); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
+        REG(BLTSIZE) = sz;
+    }
+}
+
 /* CPU version: only for the slide-out through the left opening (x0 < 32, clipped on the left). Only the visible
  * words (x 32.., at most 3): word k of the shifted row = (source word k-1 : source word k) >> s. Pointers, no
  * array indexing (vbcc multiplies indices with 32-bit helpers: 158k cycles per frame before). */
@@ -388,7 +577,7 @@ static void paddle_cpu(int x0, int ps, int shadow)
 {
     const cg_u16 *pd = (const cg_u16 *)(gd(GD_PADDLE) + ps * 336);   /* 5 colour planes, mask, shadow: 7 x 24 words */
     int s = x0 & 15, w0 = x0 >> 4, k = 2 - w0, r, p;
-    bwait();
+    BWAIT();
     for (; k < 4; k++) {
         const cg_u16 *src = pd + k;
         cg_u16 *row = (cg_u16 *)(SCREEN + 179 * 40) + w0 + k;
@@ -423,14 +612,15 @@ static void expl_blit(int k, int x0)
 static void drop_blit(const cg_u16 *mask, const cg_u16 *tex, int rows, cg_u8 *d, int nw, cg_u16 fwm, cg_u16 lwm)
 {
     int p;
-    cg_u16 smod = (cg_u16)(nw == 2 ? -2 : 0);
+    cg_u16 smod = (cg_u16)(nw == 2 ? -2 : 0), sz = (cg_u16)((rows << 6) | nw);
+    BWAIT();
+    REG(BLTCON0) = 0x8fca; REG(BLTCON1) = 0x8000;   /* A and B shifted by 8 */
+    REG(BLTAFWM) = fwm; REG(BLTALWM) = lwm;
+    REG(BLTAMOD) = smod; REG(BLTBMOD) = smod; REG(BLTCMOD) = (cg_u16)(40 - 2 * nw); REG(BLTDMOD) = (cg_u16)(40 - 2 * nw);
     for (p = 0; p < 5; p++, d += PLANE, tex += 47) {
-        bwait();
-        REG(BLTCON0) = 0x8fca; REG(BLTCON1) = 0x8000;   /* A and B shifted by 8 */
-        REG(BLTAFWM) = fwm; REG(BLTALWM) = lwm;
-        REG(BLTAMOD) = smod; REG(BLTBMOD) = smod; REG(BLTCMOD) = (cg_u16)(40 - 2 * nw); REG(BLTDMOD) = (cg_u16)(40 - 2 * nw);
+        BWAIT();
         bptr(BLTAPTH, mask); bptr(BLTBPTH, tex); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
-        REG(BLTSIZE) = (cg_u16)((rows << 6) | nw);
+        REG(BLTSIZE) = sz;
     }
 }
 
@@ -439,7 +629,7 @@ static void draw_drops(void)
     const cg_u16 *dr = GDW(GD_DROP), *mR = dr, *mL = dr + 15, *tR = dr + 29, *tL = dr + 29 + 5 * 47;
     int off = g.cur_d0, r;
     cg_u8 *q;
-    bwait();
+    BWAIT();
     for (r = 175, q = SCREEN + 5 * PLANE + 175 * 40 + 26; r < 191; r++, q += 40) *q = 0;
     drop_blit(mR, tR + off, 15, SCREEN + 175 * 40 + 24, 2, 0xffff, 0x0000);
     drop_blit(mL, tL + off, 14, SCREEN + 176 * 40 + 2, 1, 0xff00, 0xff00);
@@ -451,13 +641,13 @@ static int hole_drawn = -1;
 static void draw_hole(void)
 {
     const cg_u16 *h = GDW(GD_HOLE) + g.hole_frame * 105;   /* 5 planes x 7 rows x 3 words */
+    cg_u8 *pl = SCREEN + 12;                                 /* word 6 of row 0 */
     int p, r;
-    bwait();
-    for (p = 0; p < 5; p++)
-        for (r = 0; r < 7; r++) {
-            cg_u16 *d = (cg_u16 *)(SCREEN + p * PLANE + r * 40) + 6;
-            d[0] = *h++; d[1] = *h++; d[2] = *h++;
-        }
+    BWAIT();
+    for (p = 0; p < 5; p++, pl += PLANE) {   /* pointers: vbcc would multiply p * PLANE and r * 40 per row */
+        cg_u16 *d = (cg_u16 *)pl;
+        for (r = 0; r < 7; r++, d += 20) { d[0] = *h++; d[1] = *h++; d[2] = *h++; }
+    }
     hole_drawn = g.hole_frame;
 }
 
@@ -470,12 +660,15 @@ static void draw_pause(int on)
     const cg_u8 *font = gd(GD_FONT);
     int n, r, p;
     if (!on) { restore(150, 160, 5, 10); pause_drawn = 0; return; }
-    bwait();
-    for (n = 0; n < 11; n++)
-        for (r = 0; r < 10; r++) {
-            cg_u8 b = font[(T[n] - 32) * 10 + r], *d = SCREEN + (150 + r) * 40 + 10 + n;
+    BWAIT();
+    for (n = 0; n < 11; n++) {
+        const cg_u8 *gl = font + GLYPH(T[n]);
+        cg_u8 *row = SCREEN + 150 * 40 + 10 + n;
+        for (r = 0; r < 10; r++, row += 40) {
+            cg_u8 b = gl[r], *d = row;
             for (p = 0; p < 5; p++, d += PLANE) *d |= b;
         }
+    }
     pause_drawn = 1;
 }
 
@@ -487,15 +680,15 @@ static void draw_lives(void)
     const cg_u16 *ic = (const cg_u16 *)gd(GD_ICON);
     int n, r, p, l = g.lives < 0 ? 0 : g.lives > 5 ? 5 : g.lives;
     restore(192, 200, 8, 12);
-    bwait();
-    for (n = 0; n < l; n++)
-        for (r = 0; r < 8; r++) {
-            cg_u16 m = ic[40 + r];
-            for (p = 0; p < 5; p++) {
-                cg_u16 *d = (cg_u16 *)(SCREEN + p * PLANE + (192 + r) * 40) + 12 - n;
-                *d = (cg_u16)((*d & ~m) | (ic[p * 8 + r] & m));
-            }
+    BWAIT();
+    for (n = 0; n < l; n++) {
+        cg_u16 *row = (cg_u16 *)(SCREEN + 192 * 40) + 12 - n;
+        for (r = 0; r < 8; r++, row += 20) {   /* icon: 5 planes x 8 rows, then the mask */
+            cg_u16 m = ic[40 + r], *d = row;
+            const cg_u16 *src = ic + r;
+            for (p = 0; p < 5; p++, d += PLANE / 2, src += 8) *d = (cg_u16)((*d & ~m) | (*src & m));
         }
+    }
     lives_drawn = g.lives;
 }
 
@@ -509,7 +702,7 @@ static void draw_screen(void)
     cg_u32 *d = (cg_u32 *)(SCREEN + 5 * PLANE);
     int i;
     if (g.pic_no != scr_pic) load_pic();
-    bwait();
+    BWAIT();
     lz_unpack(gd(GD_FRAME), SCREEN, SCREEN + 5 * PLANE);   /* the frame into planes 1..5 */
     for (i = 0; i < PLANE / 4; i++) d[i] = 0;              /* plane 6 (shadows) */
     restore(6, 200, 1, 13);   /* CopyPic: the picture at x 16..223, y 6..199 */
@@ -525,36 +718,78 @@ static void draw_screen(void)
 
 static int show_time;   /* key T: time measurement on (red border while working, POINTS = raster lines) */
 
+/* At most one changed field per frame: a brick hit changes points, score and hi score at once, about 20 raster lines
+ * of digits in one frame; the others follow in the next frames (round robin from the field after the last one). */
 static void draw_hud(cg_s32 lines)
 {
     static const int BASE[4] = {1876, 5556, 7396, 3717};
+    static int next;
     cg_s32 v[4];
-    int i;
+    int i, n;
     char s[7];
     v[0] = show_time ? 0x40000000 + lines : g.points; v[1] = g.score; v[2] = g.hi_score; v[3] = g.place;
-    for (i = 0; i < 4; i++) {
+    for (n = 0, i = next; n < 4; n++, i = (i + 1) & 3) {
         if (v[i] == hud_v[i]) continue;
         hud_v[i] = v[i];
+        next = (i + 1) & 3;
         if (i == 3) { num(s, v[i], 2); font_digits(BASE[i], s, 2, hud_s[i]); }
         else if (i == 0 && show_time) { num(s, lines, 7); font_digits(BASE[i], s, 7, hud_s[i]); }   /* raster lines */
         else { num(s, v[i], 6); s[6] = '0'; font_digits(BASE[i], s, 7, hud_s[i]); }
+        return;
     }
 }
 
 /* ---------------------------------------------------------------- one frame of display update (compose of Rust) */
+/* the test bench (BENCH): a border colour per section of the drawing (red = put back under the balls, magenta bricks,
+ * blue restores / hole / drops / pause / explosion, yellow save under the balls + shadows, cyan paddles, orange balls,
+ * grey lives / HUD) and the beam position at the end of every section k (VPOSR:VHPOSR as one long, stamp 0 = start).
+ * After the drawing the stamps go to $1C4.. and the counter at $1C0 is increased (user vectors, unused);
+ * port/tools/amiga/bench/vbench.cpp reads them after every frame. The colours alone cannot be measured in the vertical
+ * blank (no picture lines there). Sprites and colours are not part of the drawing (update_copper, logic phase). */
+#ifdef BENCH
+#define NSTAMP 11
+static cg_u32 bench_t[NSTAMP];
+#define STAMP(k) (bench_t[k] = *(volatile cg_u32 *)(0xdff000 + VPOSR))
+#define SECTION(c, k) (REG(COLOR00) = (c), STAMP(k))
+static void bench_publish(void)
+{
+    volatile cg_u32 *o = (volatile cg_u32 *)0x1c4;
+    int k;
+    for (k = 0; k < NSTAMP; k++) o[k] = bench_t[k];
+    ++*(volatile cg_u32 *)0x1c0;
+}
+#else
+#define STAMP(k)
+#define SECTION(c, k)
+#endif
+
 static void update_display(cg_s32 lines)
 {
     int show = g.phase == CG_PLAY || g.phase == CG_SLIDE || (g.phase == CG_LFADE && !g.lv_slide);
-    int sprites = show && g.phase != CG_LFADE;
+    int sprites = show && g.phase != CG_LFADE, nb = 0, i;
+    STAMP(0);
+    /* v2: first put back what the balls covered (reverse order), before the bricks change */
+#ifdef BALL3
+    if (ball_on[2]) ball_copy(2, 1);
+    ball_on[2] = 0;
+#endif
+    if (ball_on[1]) ball_copy(1, 1);
+    if (ball_on[0]) ball_copy(0, 1);
+    ball_on[0] = ball_on[1] = 0;
+    SECTION(0xf0f, 1);
     if (g.level_no != scr_level || g.pic_no != scr_pic || g.stage != scr_stage) draw_screen();
     else if (g.bricks_dirty) draw_bricks(0);
+    SECTION(0x00f, 2);
     /* restore the old places of paddles and explosion, then the things on the picture, then draw them anew */
     if (pad_on) paddle_restore(pad_x0);
     if (pad2_on) paddle_restore(pad2_x0);
     if (expl_on) bob_restore(expl_x0, 170, 16);
     pad_on = pad2_on = expl_on = 0;
+    STAMP(3);
     if (g.hole_frame >= 0 && g.hole_frame != hole_drawn) draw_hole();
+    STAMP(4);
     draw_drops();
+    STAMP(5);
     {   int paused = g.game_paused && g.phase == CG_PLAY;
         if (paused != pause_drawn) draw_pause(paused); }
     if (g.phase == CG_EXPLODE && g.exp_k < 18) {   /* Explosion: frame exp_k at the paddle's last place */
@@ -562,6 +797,20 @@ static void update_display(cg_s32 lines)
         expl_blit(g.exp_k, expl_x0);
         expl_on = 1;
     }
+    SECTION(0xff0, 6);
+    if (sprites) {   /* v2: the balls' boxes saved (all before any drawing), their shadows behind the paddles */
+        if (ball_box(0, g.bx, g.by)) nb = 1;
+        if (g.twoball && ball_box(nb, g.b2x, g.b2y)) nb++;
+#ifdef BALL3
+        if (nb == 2 && ball3_box(2)) nb++;
+#endif
+        for (i = 0; i < nb; i++) { ball_copy(i, 0); ball_on[i] = 1; }
+#ifdef BENCH
+        if (nb == NBALL) ++*(volatile cg_u32 *)0x1b8;   /* the bench: frames with all balls drawn (2, BALL3: 3) */
+#endif
+        for (i = 0; i < nb; i++) ball_shadow_blit(i);
+    }
+    SECTION(0x0ff, 7);
     if (show) {
         int sl = g.phase == CG_SLIDE, x0 = sl ? g.slide_x : 32 + g.pad_x, ps = sl ? 4 : g.size;
         if (x0 >= 32) paddle_blit(x0, ps, !sl); else paddle_cpu(x0, ps, !sl);
@@ -574,33 +823,70 @@ static void update_display(cg_s32 lines)
             paddle_blit(32 + x2, ps, 1); pad2_on = 1; pad2_x0 = 32 + x2;
         }
     }
+    SECTION(0xf80, 8);
+    for (i = 0; i < nb; i++) ball_blit(i);   /* v2: the balls in front of the paddles */
+    SECTION(0x888, 9);
     if (g.lives != lives_drawn) draw_lives();
     draw_hud(lines);
-    /* sprites */
+#ifdef BENCH
+    STAMP(10);
+    bench_publish();
+#endif
+}
+
+/* v2: sprites and colours of the step just made into the back copper list (see "copper list and sprites"), then
+ * COP1LC to it: the copper starts it at the next vertical blank (not now: no COPJMP1). Called in the logic phase after
+ * cg_step; with the coconut bonus screen on (its own copper list) the list is written but not started. */
+static void update_copper(void)
+{
+    int b = cop_front ^ 1;
+    int sprites = (g.phase == CG_PLAY || g.phase == CG_SLIDE);   /* as update_display: shown, not in LFADE */
+    cg_u16 *sb = spr_bonus[b], *ss = spr_shot[b], *se = spr_enemy[b];
+    cop_d = b ? COP_WORDS * 2 : 0;
     if (sprites) {
-        spr_pos(spr_ball, g.by, g.bx, 7);
-        spr_pos(spr_ball2, g.b2y, g.b2x, g.twoball ? 7 : 0);
-        if (g.fall && g.fh) {
-            const cg_u16 *b = GDW(GD_BONUS) + g.fcnt * 26;
-            int i;
-            for (i = 0; i < 26; i++) spr_bonus[2 + i] = b[i];
-            spr_pos(spr_bonus, g.fv, g.fh, 13);
-        } else spr_pos(spr_bonus, 0, 0, 0);
-        spr_pos(spr_shot, g.shot_v, g.shot_h, g.shot_v ? 5 : 0);
-        if (g.en_on && g.en_data_on && g.en.v) {
-            const cg_u8 *t = gd(GD_ENEMY) + 2 + 32 + 128 + 20 * g.en_data_t, *te = gd(GD_ENEMY) + 2 + 32 + 128 + 20 * g.en.t;
-            int hd = (t[4] << 8) | t[5], h = (te[4] << 8) | te[5], off = (t[18] << 8) | t[19], i;
-            const cg_u16 *fr = (const cg_u16 *)(gd(GD_ENEMY) + off) + g.en_data_f * hd * 2;
-            if (h > 64) h = 64;
-            for (i = 0; i < 2 * h; i++) spr_enemy[2 + i] = i < 2 * hd ? fr[i] : 0;
-            spr_enemy[2 + 2 * h] = 0; spr_enemy[3 + 2 * h] = 0;
-            spr_pos(spr_enemy, g.en.v, g.en.h, h);
-        } else spr_pos(spr_enemy, 0, 0, 0);
+        if (g.fall && g.fh) {   /* the picture only when its frame changes (spr_bonus is written only here) */
+            if (g.fcnt != spr_bonus_k[b]) {
+                const cg_u16 *s = GDW(GD_BONUS) + g.fcnt * 26;
+                cg_u16 *d = sb + 2;
+                int i;
+                for (i = 26; i; i--) *d++ = *s++;
+                spr_bonus_k[b] = g.fcnt;
+            }
+            spr_pos(sb, g.fv, g.fh, 13);
+        } else spr_pos(sb, 0, 0, 0);
+        spr_pos(ss, g.shot_v, g.shot_h, g.shot_v ? 5 : 0);
+        if (g.en_on && g.en_data_on && g.en.v) {   /* the picture only when frame / type / height change */
+            cg_s32 key = ((cg_s32)g.en_data_t << 16) | ((cg_s32)(g.en.t & 0xff) << 8) | (g.en_data_f & 0xff);
+            if (key != spr_enemy_k[b]) {
+                const cg_u8 *t = gd(GD_ENEMY) + 2 + 32 + 128 + 20 * g.en_data_t, *te = gd(GD_ENEMY) + 2 + 32 + 128 + 20 * g.en.t;
+                int hd = (t[4] << 8) | t[5], h = (te[4] << 8) | te[5], off = (t[18] << 8) | t[19], i;
+                const cg_u16 *fr = (const cg_u16 *)(gd(GD_ENEMY) + off) + g.en_data_f * hd * 2;
+                cg_u16 *d = se + 2;
+                if (h > 64) h = 64;
+                if (hd > h) hd = h;
+                for (i = 2 * hd; i; i--) *d++ = *fr++;
+                for (i = 2 * (h - hd) + 2; i; i--) *d++ = 0;   /* the rest of the height, then the end words */
+                spr_enemy_h[b] = h;
+                spr_enemy_k[b] = key;
+            }
+            spr_pos(se, g.en.v, g.en.h, spr_enemy_h[b]);
+        } else spr_pos(se, 0, 0, 0);
     } else {
-        spr_pos(spr_ball, 0, 0, 0); spr_pos(spr_ball2, 0, 0, 0); spr_pos(spr_bonus, 0, 0, 0);
-        spr_pos(spr_shot, 0, 0, 0); spr_pos(spr_enemy, 0, 0, 0);
+        spr_pos(sb, 0, 0, 0);
+        spr_pos(ss, 0, 0, 0); spr_pos(se, 0, 0, 0);
     }
     update_colours();
+    cop_front = b;
+    if (!bonus_on) { REG(COP1LCH) = (cg_u16)((cg_u32)cop[b] >> 16); REG(COP1LCL) = (cg_u16)(cg_u32)cop[b]; }
+}
+
+/* both copper lists for the current state and the copper on the newer one at once (start of a game / level, after
+ * the coconut game and the disk loads): set_copper restarts it (COPJMP1) */
+static void copper_now(void)
+{
+    update_copper();
+    update_copper();
+    set_copper(cop[cop_front]);
 }
 
 /* ---------------------------------------------------------------- sound (Paula: SoundOn*, Soundi of game.s) */
@@ -701,10 +987,7 @@ static void reset_display(void)
 {
     int i;
     scr_level = scr_pic = scr_stage = -1;
-    for (i = 0; i < 8; i++) pal_key[i] = -1;
-    for (i = 0; i < 9; i++) c1slot[i] = 0;
-    for (i = 0; i < 23; i++) c2slot[i] = 0;
-    for (i = 0; i < 25; i++) twslot[i] = 0;
+    for (i = 0; i < 8; i++) pal_keys[0][i] = pal_keys[1][i] = -1;
 }
 
 static void game_init(const CgOptions *o, const cg_s32 *hiscores)
@@ -749,6 +1032,7 @@ void game_profile(void)
         snd_frame();
         *(volatile cg_u32 *)0x104 = (cg_u32)g.phase;
         update_display(0);
+        update_copper();
     }
 }
 #endif
@@ -766,7 +1050,7 @@ static void game_load(int stage)
  * Black, "ADDING BONUS TO YOUR SCORE" at (56, 73) and the score at (136, 98) as 7 digits ('0', 5 digits, '0': the
  * shown units), colour $ff0 (copperl5 with CopCol5+6); the score is printed before each +5 step. After the count
  * (ENDCCNCNT) the bitplanes are off: black for 30 frames. Here: one plane only for the band of the two lines. */
-#define BONUS_BAND ((cg_u8 *)0x76000)   /* 35 rows x 40 bytes, free in the game (after STAGEBUF) */
+#define BONUS_BAND MEM_G_BAND           /* 35 rows x 40 bytes (memmap.h), built after the loads */
 #define BONUS_Y 73
 #define BONUS_ROWS 35
 static cg_u16 *bonus_slot;              /* BPLCON0 value at the band: 1 plane or none */
@@ -790,7 +1074,7 @@ static void bonus_text(int row, int byte, const char *s, int n, char *old)   /* 
 static void bonus_frame(void)
 {
     char s[7];
-    if (g.phase != CG_CCNBONUS) { bonus_on = 0; set_copper(cop); return; }   /* the next level */
+    if (g.phase != CG_CCNBONUS) { bonus_on = 0; set_copper(cop[cop_front]); return; }   /* the next level */
     if (!bonus_on) {
         cg_u16 *p = cop_bonus;
         int i;
@@ -833,29 +1117,123 @@ static void game_coconut(void)
     update_display(0);   /* draw_screen reads the picture */
     disk_keep(0);
     wait_line(WORK_LINE);
-    set_copper(cop);
+    copper_now();
 }
+
+#ifdef BENCH
+/* the test bench (make amiga-bench): the paddle steered as the catch script of the headless test
+ * (port/core/test/headless.c): under the ball with a changing offset, under a falling bonus while the ball is high or
+ * the bonus is about to be caught; mirrored while the mouse is reversed (bonus 17); a click at frame 10 and every
+ * 300 frames (launch, release a held ball) */
+static void bench_input(cg_s32 f)
+{
+    static const int TAB2[6] = {19, 18, 17, 16, 15, 15}, OFF[5] = {0, 4, -4, 8, -8};
+    cg_s32 t;
+    if (g.fall && g.fh > 0 && (g.by < 150 || (g.fv > 190 && g.by < 195))) t = 2 * (g.fh - 74) - TAB2[g.size];
+    else t = 2 * g.bx - 162 + OFF[(f / 250) % 5];
+    cg_pointer(&g, ((g.revers ? 148 - t : t) + 46) * CG_FIX);
+    if (f == 10 || (f >= 300 && f % 300 == 0)) cg_button(&g, 1);
+    if (f == 12 || (f >= 302 && f % 300 == 2)) cg_button(&g, 0);
+}
+#endif
+
+#if defined(BENCH) || defined(TWOBALL)
+/* test load (bench, TWOBALL=1 build): two balls whenever one ball flies, the worst case of the drawing. Does what the
+ * two-ball bonus does (start_two of the core: the second ball at the first one, mirrored in x, upwards; the core's dy
+ * is a random SHAKE value, here -1 / -2 alternately). After cg_step, before the drawing. */
+static void force_two(void)
+{
+    static int k;
+    if (g.phase == CG_PLAY && !g.twoball && !g.kept && !g.held && !g.game_paused && g.by < 150) {
+        g.twoball = 1; g.b2x = g.bx; g.b2y = g.by; g.b2dx = (cg_s16)-g.bdx; g.b2dy = (cg_s16)(-1 - (k++ & 1));
+    }
+}
+#endif
+
+#ifdef BENCH
+/* micro benchmark (frames 100..107, one item per frame from line 245 before the drawing, so that every item runs in
+ * the border without bitplane DMA): colour clocks (227 per line) of 5 calls each of: nothing (the loop and the
+ * measurement), BWAIT alone, one blit of 1 word (clear6), a 5-plane restore of 8 rows x 4 words, a paddle blit
+ * (7 blits), update_colours (no palette change), cycle_values, the score field of the HUD with +10 points.
+ * Results as longs at $180 (user vectors, unused), read by vbench: [0] = 0xBE4C0001 (marker), [1..8] the clocks. */
+static cg_u32 bench_now(void)
+{
+    cg_u16 v1, h, v2;
+    do { v1 = REG(VPOSR); h = REG(VHPOSR); v2 = REG(VPOSR); } while ((v1 ^ v2) & 1);
+    return (cg_u32)(((v1 & 1) << 8) | (h >> 8)) * 227 + (h & 0xff);
+}
+static void bench_micro(int k)
+{
+    volatile cg_u32 *res = (volatile cg_u32 *)0x180;
+    cg_u32 t;
+    int i;
+    char s[7];
+    BWAIT();
+    t = bench_now();
+    switch (k) {
+    case 0: for (i = 0; i < 5; i++) ; break;
+    case 1: for (i = 0; i < 5; i++) BWAIT(); break;
+    case 2: for (i = 0; i < 5; i++) clear6(200, 201, 2, 2); BWAIT(); break;
+    case 3: for (i = 0; i < 5; i++) restore(179, 187, 5, 8); BWAIT(); break;
+    case 4: for (i = 0; i < 5; i++) paddle_blit(100, 4, 1); BWAIT(); break;
+    case 5: for (i = 0; i < 5; i++) update_colours(); break;
+    case 6: for (i = 0; i < 5; i++) cycle_values(); break;
+    case 7:   /* as draw_hud for the score field; drawn again right after (hud_v / hud_s unknown) */
+        for (i = 0; i < 5; i++) { num(s, g.score + 1 + i, 6); s[6] = '0'; font_digits(5556, s, 7, hud_s[1]); }
+        for (i = 0; i < 7; i++) hud_s[1][i] = 0;
+        hud_v[1] = -1;
+        break;
+    }
+    res[1 + k] = bench_now() - t;
+    if (k == 7) res[0] = 0xBE4C0001u;
+}
+#endif
 
 int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *hi_level)
 {
-    cg_s32 lines = 0, maxl = 0, shown = 0, nframes = 0;
-    int oldx, btn, btn2, res, finished;
+#ifdef BENCH
+    cg_s32 bench_f = 0;
+    show_time = 1;   /* the time measurement on from the start */
+#endif
+    cg_s32 lines = 0, maxl = 0, maxd = 0, shown = 0, nframes = 0;
+    int oldx, btn, btn2, res, finished, pending = 0;
     disk_keep(1);   /* block, stage, picture (game_init): one motor spin-up */
     {   unsigned st = (unsigned char)(o->stage - 'A');
         game_load(st > 14 ? 14 : (int)st); }
     game_init(o, hiscores);
     disk_keep(0);
     wait_line(WORK_LINE);
-    set_copper(cop);
+    copper_now();
     oldx = REG(JOY0DAT) & 0xff;
     btn = mouse_left(); btn2 = mouse_right();
     if (btn) cg_button(&g, 1);
+    /* v2 (René 2026-12-09): first the screen of the last step, then input and logic for the next one. One display
+     * buffer: everything that is drawn has the whole time without picture (line 245 to the top of the next picture,
+     * about 112 lines) and cannot race the beam (the balls flickered with two balls when the logic came first); the
+     * logic then runs while the beam shows the picture. Costs one frame (20 ms) of input latency, as double
+     * buffering would. TIME (key T): red while drawing, green during the logic; POINTS = the most lines of the last
+     * second: drawing * 1000 + whole frame (e.g. 0045130: drawing 45 lines, everything 130 lines). */
     for (;;) {
-        int x, b, b2, k, start, end;
+        int b, k, start, end, dl = 0;
+#ifndef BENCH
+        int x, b2;
+#endif
         wait_line(WORK_LINE);
         start = WORK_LINE;
-        if (show_time) REG(COLOR00) = 0xf00;   /* TIME: red while the frame's work runs */
+#ifdef BENCH
+        if (bench_f >= 100 && bench_f < 108) bench_micro((int)(bench_f - 100));
+#endif
+        if (pending) {
+            if (show_time) REG(COLOR00) = 0xf00;   /* TIME: red while drawing */
+            update_display(shown);
+            dl = line() - start;
+            if (dl < 0) dl += 313;
+        }
+        if (show_time) REG(COLOR00) = 0x0f0;   /* TIME: green during the logic */
         while ((k = read_key()) >= 0) if (!(k & 0x80)) game_key(k);
+#ifdef BENCH
+        bench_input(bench_f++);   /* the test bench: no mouse, the program steers */
+#else
         x = REG(JOY0DAT) & 0xff;
         {   int dx = (x - oldx) & 0xff; if (dx >= 128) dx -= 256; oldx = x;
             if (dx) cg_pointer_rel(&g, dx * (CG_FIX / 2)); }   /* 2 mouse counts = 1 paddle pixel (MouseHandler) */
@@ -863,25 +1241,32 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         if (b != btn) { cg_button(&g, b); btn = b; }
         if (g.demo && b2 && !btn2) { cg_button(&g, 1); cg_button(&g, 0); }   /* demo: any mouse button ends it */
         btn2 = b2;
+#endif
         cg_step(&g);
+#if defined(BENCH) || defined(TWOBALL)
+        if (!g.demo) force_two();
+#endif
         snd_frame();
         if (g.phase == CG_COCONUT) {   /* every 3rd level change with the coconut switch on */
             game_coconut();
             oldx = REG(JOY0DAT) & 0xff;
             b = mouse_left();
             if (b != btn) { cg_button(&g, b); btn = b; }
+            pending = 1;
             continue;
         }
         if (g.phase == CG_CCNBONUS || bonus_on) bonus_frame();
         res = cg_result(&g, score, &finished, hi_level);
         if (res != CG_END_NONE) break;
-        update_display(shown);
+        update_copper();   /* v2: colours + sprites of this step into the back list, shown from the next frame on */
+        pending = 1;       /* the bitplanes: drawn at the start of the next frame */
         end = line();
         if (show_time) REG(COLOR00) = st[0];
         lines = end - start;
         if (lines < 0) lines += 313;
         if (lines > maxl) maxl = lines;
-        if (++nframes == 50) { shown = maxl; maxl = 0; nframes = 0; }
+        if (dl > maxd) maxd = dl;
+        if (++nframes == 50) { shown = maxd * 1000 + maxl; maxl = maxd = 0; nframes = 0; }
     }
     snd_off();
     return res;

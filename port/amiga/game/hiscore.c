@@ -13,8 +13,8 @@
  * Music as on the shipped disk (René commented it out in the source later, tired of it): song B of the intro 2
  * player from the end of ShowScore (all modes), ticked every frame (HiscoreInt); at the end (FMenu2) the master
  * volume falls by 2 per frame to 0 while the screen stays, then the cleanup.
- * Memory: the player $24000..$3F800, the block $3FC00 (HDATA), the screen, the text page, the copper list and the
- * working list after it (up to $76AB0). */
+ * Memory (memmap.h): the player $24000..$3F800, the block $3FC00 (HDATA), the screen, the text page, the copper
+ * list (up to $76620). */
 #include "hw.h"
 #include "gamedata.h"
 #include "cg_hiscore.h"
@@ -23,9 +23,9 @@
 #define TH 1700
 #define HS 60                      /* screen row: 64 px margin + 320 + 96 px margin */
 #define HPL 12000                  /* screen plane */
-#define HDATA ((cg_u8 *)0x3fc00)   /* the block, above the music player (up to $5E2F0) */
-#define HSCR ((cg_u8 *)0x5e400)    /* after the block, 5 x 12000 */
-#define TEXT ((cg_u8 *)0x6d000)    /* 22 x 1700 bytes: up to $76218 */
+#define HDATA MEM_H_DATA           /* the block, above the music player (memmap.h) */
+#define HSCR MEM_H_SCREEN          /* after the block, 5 x 12000 */
+#define TEXT MEM_H_TEXT            /* 22 x 1700 bytes */
 #define HWORK 245
 #define ATTRACT_FRAMES 750
 
@@ -34,7 +34,7 @@ static cg_u8 *base;                /* the picture (40-byte rows); PrintName writ
 static const cg_u8 *font, *mask, *bobs;
 static cg_u8 *t = TEXT;
 #define HCOP_N 400                 /* 67 setup moves, 44 colour events, up to 44 waits, end: 312 words */
-#define hcop ((cg_u16 *)0x76300)   /* after the text page (800 bytes, up to $76620) */
+#define hcop MEM_H_COP             /* after the text page */
 
 /* CodeTabelle of game.s: raw key code -> character; $FF = delete, $FD = end, 0 = none */
 static const cg_u8 CODES[0x4b] = {

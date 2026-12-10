@@ -36,6 +36,19 @@ int main(void)
 #elif defined(PROFILE)
     game_profile();
     return 0;
+#elif defined(BENCH)   /* the test bench (make amiga-bench): straight into the game, the paddle steered by game.c */
+    CgOptions o;
+    cg_s32 score, hl;
+    int i;
+    sys_init();
+    if (disk_read(hilist, HILIST_DISK, HILIST_BYTES)) halt(0xf00);
+    for (i = 0; i < 100; i++) hiscores[i] = hilist[i].score;
+    for (;;) {   /* cheat mode: no game over; a game that ends anyway starts again, always the same (fixed seed) */
+        o.stage = 'A'; o.level = 1; o.pic = 1; o.cheat = 1; o.demo = 0; o.coconut = 0; o.lgame = 0;
+        o.seed = 0x12345678u;
+        game_run(&o, hiscores, &score, &hl);
+    }
+    return 0;
 #else
     MenuOpt mo;
     CgOptions o;

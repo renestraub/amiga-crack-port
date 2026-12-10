@@ -4,16 +4,32 @@
 #   build/amiga/colours.adf   boot test (colour bars)
 #   build/amiga/crack.adf     the game with the C core: menu, game, demo, hall of fame (port/amiga/game, data blocks
 #                             from make_gamedata.py)
+#   BENCH=1: build/amiga/crack_bench.adf instead, the test bench for the frame time (make amiga-bench): straight into
+#            the game, the paddle steered by the program, the bonus test row (CRACK_TEST_BONUS, default all), cheat
+#            mode (no game over), time measurement on (main.c / game.c, BENCH)
+#   TWOBALL=1: build/amiga/crack_twoball.adf instead, the normal game (mouse) with a second ball whenever one ball
+#            flies (the two-ball bonus as a constant test load; game.c, TWOBALL)
+#   BALL3=1: with BENCH=1 or TWOBALL=1, a dummy third ball drawn whenever two are (drawing load only, it hits
+#            nothing; game.c, BALL3): build/amiga/crack_bench_ball3.adf / crack_twoball_ball3.adf
 # Tools: vasm, vlink and vbcc, built from pinned sources into .buildtools/ by port/scripts/amiga_tools.sh (run here when
 # missing). Called by `make amiga`.
 set -euo pipefail
 cd "$(dirname "$0")/../.." # project root
+BENCH=${BENCH:-}
+[[ $BENCH == 0 ]] && BENCH=""
+if [[ $BENCH ]]; then export CRACK_TEST_BONUS=${CRACK_TEST_BONUS:-all}; fi
+TWOBALL=${TWOBALL:-}
+[[ $TWOBALL == 0 ]] && TWOBALL=""
+BALL3=${BALL3:-}
+[[ $BALL3 == 0 ]] && BALL3=""
+[[ -z $BALL3 || $BENCH || $TWOBALL ]] || { echo "BALL3=1 needs BENCH=1 or TWOBALL=1" >&2; exit 1; }
+SUFFIX=${BENCH:+_bench}${TWOBALL:+_twoball}${BALL3:+_ball3}   # ADF name and work folder of a test build
 port/scripts/amiga_tools.sh >/dev/null
 port/scripts/web.sh --assets # build/assets (not in git): made or brought up to date first
 VBCC=.buildtools/amiga/vbccm68k
 VASM=.buildtools/amiga/vasmm68k_mot
 VLINK=.buildtools/amiga/vlink
-W=build/work/amiga
+W=build/work/amiga${SUFFIX//_/-}
 mkdir -p "$W" build/amiga
 PY=.buildtools/venv/bin/python
 [[ -x $PY ]] || PY=python3
@@ -26,7 +42,7 @@ asm68() {
 cc68() {
     local base
     base=$(basename "$1" .c)
-    "$VBCC" -quiet -c99 -cpu=68000 -O=1 -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
+    "$VBCC" -quiet -c99 -cpu=68000 -O=1 ${BENCH:+-DBENCH} ${TWOBALL:+-DTWOBALL} ${BALL3:+-DBALL3} -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
     asm68 "$W/$base.s"
 }
 
@@ -63,16 +79,8 @@ for f in main hw game menu hiscore intro1 intro2 coconut; do
 done
 link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" "$W/cg_menu.o" "$W/cg_intro1.o" "$W/cg_intro2.o" "$W/cg_hiscore.o" "$W/cg_coconut.o" "$W/runtime.o" "$W/music_irq.o"
 printf 'code + data: $12000 .. $%X (limit $24000), BSS: $78000 .. $%X (limit $7BF00)\n' $dend $bend
-(( dend <= 0x24000 )) || { echo "code + data reach the screens' memory at \$24000" >&2; exit 1; }
-(( bend <= 0x7bf00 )) || { echo "BSS beyond \$7BF00 (time measurement of the intros)" >&2; exit 1; }
-# the blocks must fit their memory (addresses: hw.h and the screen files)
-fits() { (( $1 + $(wc -c < "$W/$2") <= $3 )) || { echo "$2 does not fit below \$$(printf %X $3)" >&2; exit 1; }; }
-fits 0x30000 game.bin 0x6c400   # STAGEBUF (game.c)
-fits 0x40000 menu.bin 0x4d000   # above the music player
-fits 0x3fc00 hisc.bin 0x5e400   # above the music player
-fits 0x2a000 intro1.bin 0x53000
-fits 0x3fc80 intro2.bin 0x5e800
-fits 0x3ea00 ccn.bin 0x78000   # the game loads its block and stage again afterwards
+# every region of every screen against the built sizes (port/amiga/game/memmap.h) -> $W/memmap.txt
+"$PY" port/tools/amiga/check_memmap.py port/amiga/game/memmap.h "$W" $dend $bend
 blobs=()
 while read -r b; do blobs+=(--blob "$b"); done < "$W/disk.txt"
-python3 port/tools/amiga/make_adf.py --program "$W/crack.bin" --out build/amiga/crack.adf --version "$(port/scripts/version.sh)" "${blobs[@]}"
+python3 port/tools/amiga/make_adf.py --program "$W/crack.bin" --out "build/amiga/crack$SUFFIX.adf" --version "$(port/scripts/version.sh)" "${blobs[@]}"

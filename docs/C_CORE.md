@@ -238,6 +238,10 @@ René (intros 2026-12-04).
   2026-12-03: `build/amiga/crack.adf` still had the default list after a name entry; a reboot inside vAmiga shows
   the new name). To keep a list, export the disk in vAmiga (drive menu, Export disk) to another file name;
   `port/scripts/amiga.sh` rewrites `crack.adf` with the default list.
+- Memory map: every fixed address is in `port/amiga/game/memmap.h` (since 2026-12-10), with per-phase annotations;
+  `port/scripts/amiga.sh` checks it with `port/tools/amiga/check_memmap.py` (no overlaps within a phase, the regions a
+  load keeps clear of its read area below `LOAD_TOP`, code below $24000) and writes the map with the free gaps to
+  `build/work/amiga*/memmap.txt`. The list below is the history; memmap.h is current.
 - Memory (inside the $11000..$7C000 the bootblock reserves): code + data $12000..about $1F500 (limit $24000, where
   the screens' memory starts; until 2026-12-04 $20000, the fixed address of the music player); BSS $78000..about $7A700 (`link.ld`, limit $7BF00: the time measurement lies above). Screen buffers and copper
   lists lie at fixed addresses per screen:

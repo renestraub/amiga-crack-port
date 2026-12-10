@@ -12,7 +12,7 @@
  * from the background (the original saved the background under each bob).
  *
  * Memory: the game's screen and data block are reused (the game loads its block again afterwards, as game.s
- * reloaded its data after the coconut game): pages $20000 / $2D500, block $3AA00 (CCN_DISK).
+ * reloaded its data after the coconut game): pages $24000 / $31500, block $3EA00 (memmap.h).
  * Input: mouse (only the direction per frame counts, left button = jump), cursor left / right, cursor up or Space =
  * jump. Not in the original (as the other ports): Esc ends the game (0 coconuts), P pauses. */
 #include "hw.h"
@@ -21,9 +21,9 @@
 
 #define CPL 10880                    /* plane stride */
 #define CPAGE_BYTES (5 * CPL)
-#define CPAGE0 ((cg_u8 *)0x24000)
-#define CPAGE1 ((cg_u8 *)0x31500)
-#define CDATA ((cg_u8 *)0x3ea00)     /* the block (ccn.bin), up to $6D798 */
+#define CPAGE0 MEM_C_PAGE0           /* memmap.h */
+#define CPAGE1 MEM_C_PAGE1
+#define CDATA MEM_C_DATA             /* the block (ccn.bin) */
 #define CWORK 298                    /* after the display (DIW ends at line 296) */
 #define TIMEOUT 1583                 /* Timer: StopCnt */
 #define END_WAIT 40                  /* the last picture stays */

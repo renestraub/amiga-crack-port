@@ -43,7 +43,8 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Problem in the original: ball has no shadow, hard to judge its position against the background.
 - Improvement idea: add a shadow under/behind the ball.
 - Amiga cost/risk: medium (extra bob or sprite for the shadow; may need dedicated sprite channel on A500).
-- Priority: (later)
+- Done (v2, branch `feature/ball-shadow`, René 2026-12-09): the ball is a bob instead of hardware sprite 0/1 (a sprite is not affected by Extra Half Brite): it lies in the playfield, darker under brick and paddle shadows, and casts a shadow 2 right / 2 down (the paddle's 3 / 3 was too far for the small ball), behind the ball and the paddles. C core: `cg_render.c` (`draw_ball_at`, `draw_ball_shadow`). Amiga: `port/amiga/game/game.c` ("the ball as a bob": one display buffer, each ball saves the 6 planes under its 9 x 2-word box and puts them back first thing next frame; the paddle blit clears plane 6 under the paddle). Enemy, laser shot and falling bonus stay sprites in front of the ball for now (enemies to be removed, bonus to become a bob: René). Two balls: two bobs. Timing (2026-12-10, after optimising the drawing and a double copper list): drawing median 72 raster lines with two balls, 90 with a dummy third ball (limit 112; HANDOFF.md, CLAUDE.md "Amiga frame budget"); a bonus bob or more bobs need interleaved bitplanes / double buffering.
+- Priority: done
 
 ### 5. Rethink the enemies
 - Area: Bricks/Levels, Difficulty
@@ -280,6 +281,14 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Problem in the original: hitting a row-clear brick (type 14, not a falling bonus) removes the whole row at once (all bricks except indestructible type 8, +10 points each); no animation, only the normal brick sound.
 - Improvement idea: the row breaks slowly, brick by brick from the hit brick outwards (crack, crumble, fall), with a matching breaking sound (a rumble, or a sequence of brick sounds).
 - Analysis: `checkBlock2` / `CheckBlock2` of game.s (type 14 clears `ZSpeicher` row `row*11`); the brick hit animation frames (`DrawFlash`) could be reused.
+- Priority: (later)
+
+### 40. Smooth display on the host apps: decouple the picture from the 50 Hz steps
+- Area: Platform
+- Problem in the original / ports: the game steps at 50 Hz (PAL vblank). The desktop app (`port/desktop/main.c`) steps on a 20 ms timer and shows each new frame without waiting for the display's refresh (60 / 120 Hz on Macs), so frames reach the screen at uneven intervals: the moving ball judders (René 2026-12-09, noticed with the ball shadow; worse when the app runs as a background process, timer throttling by macOS). iOS and the web app show 50 Hz steps on 60 / 120 Hz screens too.
+- Improvement idea: present in step with the display (vsync), keep the game logic at a fixed step; with item 8 (ball position as fixed point from angle and speed) the ball (and paddle) can be drawn at the position interpolated between two steps, so the motion is smooth at any refresh rate. The Amiga version stays at 50 Hz.
+- Amiga cost/risk: none (host apps only).
+- Dependency: item 8.
 - Priority: (later)
 
 ## Open questions
