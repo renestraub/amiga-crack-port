@@ -291,6 +291,13 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Dependency: item 8.
 - Priority: (later)
 
+### 41. Power tower fades with the screen
+- Area: UI/Score
+- Problem in the original: while the screen fades (level change, game over: `fade_n`), the copper's per-line colour changes all show the plain colour of their register (copperl2), so the whole power tower takes colour 5 of the level picture — green — and fades from there instead of from its bands (René 2026-12-10).
+- Improvement: while fading, the tower keeps its band colours (`pw_col`: grey when used up, green..red otherwise), each faded like the palette (every component − f). The other per-line colours (colour cycling, level colours) keep the original behaviour.
+- Amiga cost/risk: none for the drawing (24 copper slots written in the logic phase, only while fading).
+- Done (v2, branch `feature/tower-fade`, 2026-12-10): `cg_render.c` (`fade_col`, tower events applied while fading), Amiga `game.c` (`tower_fade` in `update_colours`). Checked: headless level change (grey tower darkens to black and back), Amiga bench snapshots old vs new (green → grey in the same fade frames).
+
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)?
 

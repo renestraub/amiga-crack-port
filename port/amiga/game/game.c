@@ -121,6 +121,19 @@ static void tower_values(void)
     for (i = 24; i; i--) CSLOT(*t++) = (cg_u16)*pc++;
 }
 
+/* v2: while fading the tower keeps its bands, f steps darker like the palette (the original showed the plain
+ * colour 5 of the picture, green, at every band; cg_render.c does the same) */
+static void tower_fade(int f)
+{
+    cg_u16 **t = twslot + 1;
+    const cg_s16 *pc = g.pw_col + 1;
+    int i;
+    for (i = 24; i; i--) {
+        int c = *pc++, r = ((c >> 8) & 15) - f, gg = ((c >> 4) & 15) - f, b = (c & 15) - f;
+        CSLOT(*t++) = (cg_u16)(((r < 0 ? 0 : r) << 8) | ((gg < 0 ? 0 : gg) << 4) | (b < 0 ? 0 : b));
+    }
+}
+
 static cg_s32 pal_keys[2][8] = {{-1}, {-1}};   /* inputs of the static palette per copper list (update_colours) */
 
 static void update_colours(void)
@@ -161,7 +174,7 @@ static void update_colours(void)
             else if (x[2] == 0) CSLOT(*ev) = x[3];
         }
     }
-    if (fading) return;
+    if (fading) { tower_fade(f); return; }
     cycle_values();
     tower_values();
 }

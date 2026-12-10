@@ -43,6 +43,10 @@
 Per ball ≈ 18 lines (put back 4.5, save + shadow 9.0, ball 4.4). Whole frame (two balls): median 169, 6 frames of
 18,347 over 313. René in vAmiga with three balls (2026-12-10): POINTS max 141–152 / 268, no visible problem.
 
+## Done: power tower fades with the screen (`feature/tower-fade`, 2026-12-10; checked by René in vAmiga)
+- While fading, the tower keeps its band colours, faded like the palette (was: colour 5 of the picture, green).
+  `cg_render.c` (`fade_col`), Amiga `game.c` (`tower_fade`). `docs/GAMEPLAY_IMPROVEMENTS.md` item 41.
+
 ## Next tasks
 1. Wire up `make amiga-bench` (BENCH build + vamiga.sh + vbench run), add vamiga.sh to `make setup` (skip in CI),
    document in `docs/BUILD.md` / `docs/C_CORE.md`.
