@@ -401,6 +401,13 @@ static cg_u32 rgb(cg_s32 v, int half)
     return (cg_u32)(r * 17) << 16 | (cg_u32)(g * 17) << 8 | (cg_u32)(b * 17);
 }
 
+/* a 12-bit colour f steps darker per component (the fade: Dunk / FadeOut) */
+static cg_s32 fade_col(cg_s32 c, cg_s32 f)
+{
+    cg_s32 cr = maxi(((c >> 8) & 15) - f, 0), cg = maxi(((c >> 4) & 15) - f, 0), cb = maxi((c & 15) - f, 0);
+    return (cr << 8) | (cg << 4) | cb;
+}
+
 void cg_render(CgRender *r, const CgGame *g, cg_u32 *out)
 {
     const cg_u8 *pal, *ev = r->sec[S_EVENTS], *cy = r->sec[S_CYCLE];
@@ -439,20 +446,19 @@ void cg_render(CgRender *r, const CgGame *g, cg_u32 *out)
     fading = g->phase == CG_FADE || g->phase == CG_BLACK || g->phase == CG_LFADE || g->phase == CG_HELL;
     f = g->phase == CG_BLACK ? 16 : g->fade_n;
     if (fading)
-        for (i = 0; i < 32; i++) {
-            cg_s32 cr = maxi(((st[i] >> 8) & 15) - f, 0), cg = maxi(((st[i] >> 4) & 15) - f, 0), cb = maxi((st[i] & 15) - f, 0);
-            st[i] = (cr << 8) | (cg << 4) | cb;
-        }
+        for (i = 0; i < 32; i++) st[i] = fade_col(st[i], f);
     for (y = 0; y < H; y++) {
         cg_u32 p[32], ph[32];
-        while (!fading && k < nev && rdu16(ev + 2 + 8 * k) <= y) {
+        while (k < nev && rdu16(ev + 2 + 8 * k) <= y) {
             const cg_u8 *e = ev + 2 + 8 * k;
             cg_s32 val = rdu16(e + 6), reg = e[2], t = e[3], ti = e[4];
             k++;
-            if (t == 1) val = c1v[ti];
-            else if (t == 2) val = c2v[ti];
-            else if (reg == 5) val = g->pw_col[++pwn];   /* the power tower: the untagged colour 5 events in order */
-            st[reg] = val;
+            if (t != 1 && t != 2 && reg == 5) {   /* the power tower: the untagged colour 5 events in order */
+                val = g->pw_col[++pwn];
+                /* v2: while fading the tower keeps its bands and fades with the screen (the original showed the
+                 * plain colour 5 of the picture, green, for every event) */
+                st[5] = fading ? fade_col(val, f) : val;
+            } else if (!fading) st[reg] = t == 1 ? c1v[ti] : t == 2 ? c2v[ti] : val;
         }
         for (i = 0; i < 32; i++) { p[i] = rgb(st[i], 0); ph[i] = rgb(st[i], 1); }
         for (x = 0; x < W; x++) {
