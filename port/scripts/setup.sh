@@ -7,6 +7,7 @@
 #   SDL2             built from source into .buildtools/ for the desktop app (scripts/sdl.sh, pinned, no Homebrew)
 #   wasi-sdk         clang + wasm-ld for the web version on WebAssembly (scripts/wasi.sh, pinned release in .buildtools/)
 #   Amiga tools      vasm, vlink, vbcc built from pinned sources into .buildtools/ (scripts/amiga_tools.sh)
+#   vAmiga core      + vbench for make amiga-bench (scripts/vamiga.sh; pinned source, CMake; not in CI)
 # Used by `make setup` and by the GitHub workflow.
 set -euo pipefail
 cd "$(dirname "$0")/.." # port/
@@ -33,6 +34,11 @@ scripts/wasi.sh
 
 say "Amiga tools (vasm, vlink, vbcc)"
 scripts/amiga_tools.sh
+
+if [[ -z ${CI:-} ]]; then   # not in CI: no Kickstart there, and the core build takes minutes
+    say "vAmiga core + vbench for the Amiga frame bench (make amiga-bench)"
+    scripts/vamiga.sh
+fi
 
 say "XcodeGen"
 # pinned release, kept in the project (.buildtools/, git-ignored): no Homebrew needed, same version on every machine.

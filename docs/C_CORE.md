@@ -92,6 +92,17 @@ machine68k (68000 emulator, `.buildtools/venv`) for the emulator test below.
   per routine and the most expensive ticks, `--original` the original player.
 - `port/core/test/test_div128.py`: the player's `DIV128` (v / 128 without a division) against the real division,
   Mac and 68000 (`test/div128_test.c`).
+- `make amiga-bench` (`port/scripts/amiga_bench.sh`, 2026-12-10): the frame time of the game screen on an emulated
+  A500. machine68k has no custom chips, so this runs the whole BENCH disk in the vAmiga core: `port/scripts/vamiga.sh`
+  builds vAmiga (pinned commit, pinned CMake; GPL v3, a test tool only) and `vbench`
+  (`port/tools/amiga/bench/vbench.cpp`), which runs the disk frame by frame in warp mode (Kickstart 1.3 from
+  `Kickstarts/`, OCS, 512 KB chip). The BENCH build of `game.c` publishes per frame the beam position at the end of
+  each drawing section (`STAMP`, VPOSR:VHPOSR, $1C4..) and the number of balls drawn ($1F0); vbench resolves the read
+  races of VPOSR / VHPOSR at a line change, writes `sections.csv` (colour clocks per section) and `frames.csv` (the
+  whole frame from the timing colours of the border), keeps the 3 slowest pictures. `port/tools/amiga/bench/report.py`
+  prints the statistics, with `BASE=` two runs side by side (a git ref is built in a worktree of
+  `build/work/bench-base-src`, sharing `.buildtools/`). Usage: `docs/BUILD.md`; numbers: `HANDOFF.md`; the budget:
+  `CLAUDE.md` "Amiga frame budget".
 
 ## Software renderer (`port/core/cg_render.c`, 2026-12-05)
 - The plan (René, 2026-12-05: "it's time to move everything to the C core"): 1. the game screen on the C core in the

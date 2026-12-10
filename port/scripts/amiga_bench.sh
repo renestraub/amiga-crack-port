@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# The frame bench of the Amiga version (make amiga-bench): builds the BENCH disk, runs it in the vAmiga core (vbench,
+# built by port/scripts/vamiga.sh) and prints the report (port/tools/amiga/bench/report.py). With BASE the same bench
+# runs on a base version too (both at once) and the report puts them side by side with the difference.
+# Options (environment, as make passes them):
+#   FRAMES=20000          frames to emulate (the game starts after about 400; 20,000 take about 20 s)
+#   BALL3=1               the dummy third ball (amiga.sh BALL3): build/amiga/crack_bench_ball3.adf
+#   SNAP=f1,f2,...        save these frames as <out>/snap<f>.ppm
+#   BASE=<git ref>        compare with that commit: built in a temporary worktree (build/work/bench-base-src, the
+#                         tools of .buildtools/ shared), with the same BALL3; e.g. BASE=v2, BASE=HEAD (the
+#                         uncommitted changes against the last commit), BASE=HEAD~1
+#   BASE=<file.adf>       compare with a bench disk built before
+#   KICK=<rom>            Kickstart 1.3 (default Kickstarts/kick13.rom; git-ignored, not in the repository)
+# Output: build/work/bench[-ball3]/ (summary.txt = vbench's own summary, report.txt, frames.csv, sections.csv,
+# worst1..3.ppm, snap<f>.ppm), the base run in build/work/bench[-ball3]-base/.
+set -euo pipefail
+cd "$(dirname "$0")/../.." # project root
+
+FRAMES=${FRAMES:-20000}
+BALL3=${BALL3:-}
+[[ $BALL3 == 0 ]] && BALL3=""
+SNAP=${SNAP:-}
+BASE=${BASE:-}
+KICK=${KICK:-Kickstarts/kick13.rom}
+PY=.buildtools/venv/bin/python
+[[ -x $PY ]] || PY=python3
+
+[[ -f $KICK ]] || { echo "error: no Kickstart 1.3 at $KICK (git-ignored; put your kick13.rom there or set KICK=)" >&2; exit 1; }
+
+suffix=${BALL3:+_ball3}
+out=build/work/bench${suffix//_/-}
+adf=build/amiga/crack_bench$suffix.adf
+
+vbench=$(port/scripts/vamiga.sh | tail -1)   # builds the vAmiga core once (a few minutes), then only vbench
+echo "bench disk$( [[ $BALL3 ]] && echo ' (three balls)'): $adf"
+BENCH=1 BALL3=$BALL3 port/scripts/amiga.sh >/dev/null
+
+base_adf=""
+if [[ $BASE ]]; then
+    if [[ -f $BASE ]]; then
+        base_adf=$BASE
+    else   # a git ref: build it in a worktree of its own
+        rev=$(git rev-parse --verify --quiet "$BASE^{commit}") || { echo "error: BASE=$BASE is neither a file nor a commit" >&2; exit 1; }
+        wt=build/work/bench-base-src
+        git worktree remove --force "$wt" 2>/dev/null || rm -rf "$wt"
+        git worktree prune
+        git worktree add --detach --quiet "$wt" "$rev"
+        trap 'git worktree remove --force "$wt" 2>/dev/null || true' EXIT
+        ln -s "$PWD/.buildtools" "$wt/.buildtools"   # the pinned tools, not built again
+        echo "base: $BASE ($(git log -1 --format='%h %s' "$rev"))"
+        (cd "$wt" && BENCH=1 BALL3=$BALL3 port/scripts/amiga.sh >/dev/null) \
+            || { echo "error: the base does not build (BENCH=1 port/scripts/amiga.sh in $wt)" >&2; exit 1; }
+        base_adf=$out-base.adf
+        cp "$wt/build/amiga/crack_bench$suffix.adf" "$base_adf" 2>/dev/null \
+            || cp "$wt/build/amiga/crack_bench.adf" "$base_adf"   # a base without BALL3: its two-ball disk
+    fi
+fi
+
+run() {   # run <adf> <out dir>
+    rm -rf "${2:?}" && mkdir -p "$2"
+    "$vbench" "$KICK" "$1" "$FRAMES" "$2" ${SNAP:+"$SNAP"} > "$2/summary.txt" 2>&1 \
+        || { cat "$2/summary.txt" >&2; echo "error: vbench failed on $1" >&2; return 1; }
+}
+echo "emulating $FRAMES frames ..."
+if [[ $base_adf ]]; then
+    run "$adf" "$out" & p1=$!
+    run "$base_adf" "$out-base" & p2=$!
+    wait $p1 && wait $p2
+    "$PY" port/tools/amiga/bench/report.py "$out" "$out-base" | tee "$out/report.txt"
+else
+    run "$adf" "$out"
+    "$PY" port/tools/amiga/bench/report.py "$out" | tee "$out/report.txt"
+fi
+echo "details: $out/summary.txt (micro benchmark, slowest frames), $out/report.txt, $out/*.csv, $out/worst*.ppm"

@@ -36,6 +36,8 @@ make setup
   180 MB) into `.buildtools/` (`port/scripts/wasi.sh`; on Linux run it by hand);
 - builds the **Amiga tools** vasm 2.0f, vlink 0.17a and vbcc 0.9i from pinned, checksum-verified sources into
   `.buildtools/` (`port/scripts/amiga_tools.sh`, a few seconds; links in `.buildtools/amiga/`);
+- builds the **vAmiga core** (pinned source, with a pinned CMake) and `vbench` for the Amiga frame bench into
+  `.buildtools/vamiga-<commit>/` (`port/scripts/vamiga.sh`, a few minutes once; not in CI);
 - creates the **Python environment** `.buildtools/venv` with the pinned packages of `tools/requirements.txt`;
 - downloads **XcodeGen** (a pinned version, checksum-verified) into `.buildtools/`. Homebrew is not needed;
 - downloads the **iOS simulator** if none is installed (about 8 GB; this takes a while);
@@ -258,6 +260,23 @@ make converted      # converted/ again from amiga/ (by hand, when the original o
 port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack   # PNG dumps (port/core/test/headless.c)
 ```
 - Comparing the C core and HTML pixel by pixel: see `port/tools/compare/README.md`.
+
+### Amiga frame bench
+The Amiga version must draw each frame in the 112 raster lines below the picture (`CLAUDE.md`, "Amiga frame
+budget"). `make amiga-bench` measures it without playing: it builds the bench disk (the paddle steered by the program,
+two balls most of the time), runs it in the vAmiga emulator core for 20,000 frames (about 20 s) and prints the
+drawing time per frame in raster lines: over all frames and per number of balls, the sections of the drawing, the
+whole frame. It needs a Kickstart 1.3 ROM at `Kickstarts/kick13.rom` (copyrighted, git-ignored: bring your own).
+```sh
+make amiga-bench                    # the current code
+make amiga-bench BASE=HEAD          # uncommitted changes vs the last commit, side by side with the difference
+make amiga-bench BASE=v2            # any git ref (built in a temporary worktree) or BASE=<file.adf>
+make amiga-bench BALL3=1            # with a dummy third ball (drawn only)
+make amiga-bench FRAMES=5000 SNAP=1000,2000   # shorter; snapshots build/work/bench/snap<f>.ppm
+```
+Output in `build/work/bench/` (`-ball3` with `BALL3=1`, the base in `...-base/`): `report.txt`, `summary.txt`
+(vbench's own: micro benchmark, slowest frames), `sections.csv` / `frames.csv` (per frame), `worst1..3.ppm`.
+The vAmiga core (GPL v3) is a test tool only and never part of the game.
 - Screenshot of the running simulator:
   `xcrun simctl io booted screenshot shot.png`
 

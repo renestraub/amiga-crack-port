@@ -10,7 +10,8 @@
 // is seen only at the first visible line: a drawing that ends in the blank is measured too long. Exact: the beam
 // stamps of game.c (the position at the end of each section, read from memory after every frame) give the drawing
 // and its sections; the colours give the whole frame (its end lies in the picture).
-// Writes <out>/frames.csv (frame, drawing, whole: colours), <out>/sections.csv (stamps: colour clocks per section)
+// Writes <out>/frames.csv (frame, drawing, whole: colours), <out>/sections.csv (stamps: colour clocks per section,
+// balls drawn)
 // and <out>/worst<k>.ppm (the pictures of the slowest drawings) and prints a summary.
 //   vbench <kick13.rom> <disk.adf> <frames> <out dir> [f1,f2,...]   (optional: <out>/snap<f>.ppm of these frames)
 #include "VAmiga.h"
@@ -38,7 +39,7 @@ static const char *const SEC_NAME[NSEC] = {"put back under the balls", "bricks",
 static const int CLK = 227, FRAME_CLK = 313 * 227;   // colour clocks per line / per frame
 
 struct Sample { long frame; int draw, whole; };
-struct Stamps { long frame; int sec[NSEC]; };   // colour clocks per section
+struct Stamps { long frame; int sec[NSEC]; int balls; };   // colour clocks per section, balls drawn ($1F0)
 struct Worst { int draw; long frame; std::vector<u32> tex; };
 
 static void process(const void *, Message, std::exception_ptr) {}
@@ -109,7 +110,7 @@ int main(int argc, char **argv)
             u32 c = rd32(0x1c0);
             if (c != cnt) {
                 if (f - last_cnt_f == 1) {
-                    Stamps x{f, {0}};
+                    Stamps x{f, {0}, (int)rd32(0x1f0)};   // balls: 0 on a disk from before 2026-12-10
                     int prevc = clk(rd32(0x1c4)), ok = 1;
                     for (int k = 0; k < NSEC; k++) {
                         u32 p = rd32(0x1c8 + 4 * (u32)k);
@@ -179,13 +180,13 @@ int main(int argc, char **argv)
     if (csv) {
         std::fprintf(csv, "frame,total");
         for (int k = 0; k < NSEC; k++) std::fprintf(csv, ",s%d", k);
-        std::fprintf(csv, "\n");
+        std::fprintf(csv, ",balls\n");
         for (auto &x : st) {
             int tot = 0;
             for (int k = 0; k < NSEC; k++) tot += x.sec[k];
             std::fprintf(csv, "%ld,%d", x.frame, tot);
             for (int k = 0; k < NSEC; k++) std::fprintf(csv, ",%d", x.sec[k]);
-            std::fprintf(csv, "\n");
+            std::fprintf(csv, ",%d\n", x.balls);
         }
         std::fclose(csv);
     }

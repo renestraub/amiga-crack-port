@@ -5,7 +5,7 @@
 ## General
 ##   help          this list (default target)
 ##   setup         one-time tool setup (Xcode check, Python venv, SDL2, wasi-sdk, Amiga tools, XcodeGen,
-##                 iOS simulator)
+##                 iOS simulator; outside CI also the vAmiga core for amiga-bench)
 ##   check-tools   report which required tools are present or missing (installs nothing)
 ##   build         build everything without running it: web pages, desktop app, Amiga disk, iOS simulator app
 ##                 (the iOS part on macOS only; ios-device builds the signed app)
@@ -27,6 +27,10 @@
 ##
 ## Amiga
 ##   amiga         build the Amiga version -> build/amiga/crack.adf (vasm, vlink, vbcc built into .buildtools/ first)
+##   amiga-bench   frame bench: the BENCH disk in the vAmiga core (vbench), report of the drawing time per frame
+##                 (needs Kickstarts/kick13.rom; vAmiga core built into .buildtools/ once) -> build/work/bench/
+##                   BASE=<git ref>|<file.adf>   also run a base version, report side by side (e.g. BASE=v2)
+##                   BALL3=1  dummy third ball   FRAMES=20000   SNAP=f1,f2 (snapshots)   KICK=<rom>
 ##
 ## HTML version
 ##   web           web-build, then serve build/web/ and open the browser (Ctrl+C stops)
@@ -47,7 +51,7 @@
 ##   ios-device    build signed, install and launch on a connected device (needs port/ios/Local.xcconfig)
 ##                   DEVICE="iPad (4)"                         device (default: first paired one)
 ##                   START=...                                 as for ios-run
-.PHONY: help setup check-tools build test check-assets converted amiga clean desktop web web-build web-rebuild assets ios-project ios-sim ios-run ios-device
+.PHONY: help setup check-tools build test check-assets converted amiga clean amiga-bench desktop web web-build web-rebuild assets ios-project ios-sim ios-run ios-device
 
 # ORIGINAL=1: the scripts see CRACK_ORIGINAL=1. The assets are made by the scripts themselves (web.sh --assets in the
 # desktop, iOS, Amiga and test builds), so no target needs another one first.
@@ -86,6 +90,9 @@ converted:
 
 amiga:
 	port/scripts/amiga.sh
+
+amiga-bench:
+	FRAMES="$(FRAMES)" BALL3="$(BALL3)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
 
 clean: # only git-ignored files that the other targets build again
 	rm -rf build port/ios/Crack.xcodeproj tools/*/__pycache__ port/tools/*/__pycache__
