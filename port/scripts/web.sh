@@ -57,7 +57,7 @@ if [[ $mode == setup ]]; then python_env; $PY -I -c 'import numpy, PIL; print("n
 # read converted/ only (made by `make converted`, port/scripts/converted.sh)
 G=converted/gfx
 components=(
-  "game|tools/assets/make_game.py|converted/tables/game.json converted/stages/Stage_?.raw $G/BackPic?.png $G/Back.png $G/gfx.json converted/bin/Bahn.bin converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/*.wav converted/data/hiscore_data.jsonc"
+  "game|tools/assets/make_game.py|converted/tables/game.json converted/stages/Stage_?.raw $G/BackPic?.png $G/Back.png $G/gfx.json converted/bin/Bahn.bin converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/*.wav converted/data/hiscore_data.jsonc art/game_pic?.png art/game_frame.png"
   "menu|tools/assets/make_menu.py|$G/MenuGfx.png $G/gfx.json converted/data/font.bin converted/data/menu_copper.json art/menu_stage_letters.png"
   "hiscore|tools/assets/make_hiscore.py|converted/tables/hiscore.json $G/HiBobs.png $G/gfx.json converted/data/hi_index.png converted/data/hiscore_data.jsonc"
   "intro1|tools/assets/make_intro1.py|converted/tables/intro1.json $G/Intro1_Bobs.png $G/Intro1_Gfx.png $G/gfx.json"
@@ -133,4 +133,12 @@ if curl -sf "http://localhost:$PORT/index.html" 2>/dev/null | grep -q 'CRACK - g
 fi
 say "serving build/web/ on http://localhost:$PORT/ (Ctrl+C stops): $url"
 (sleep 1 && $opener "$url") &
-exec python3 -m http.server "$PORT" --bind 127.0.0.1 -d build/web
+# no-store: the browser would otherwise keep crack.wasm and the assets of an earlier build (no request at all)
+exec python3 -c '
+import functools, http.server, sys
+class H(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), functools.partial(H, directory="build/web")).serve_forever()
+' "$PORT"

@@ -114,13 +114,13 @@ machine68k (68000 emulator, `.buildtools/venv`) for the emulator test below.
   before `slide_x` moves ...) and coloured it at render time. The C core has an empty `compose(g)` at the same points;
   with `CG_VIEW` (default except vbcc on the 68000) it copies what is drawn into `g->view` (`CgView`: positions,
   frames, HUD values, the brick cells and kept flash frames). `cg_render` draws that view (`build_base` = load_level's
-  background with the level number, `build_layer` = bricks + ShadowAll, rebuilt when a cell changed; `compose`: HUD,
-  hole, drops, paddles, bonus, shot, enemy, balls, explosion, life icons, GAME PAUSED) and colours it from the state at
+  background with the level number, `build_layer` = bricks + their shadows (v2: 2 down right, `main`: ShadowAll), rebuilt when a cell changed; `compose`: HUD,
+  hole, drops (v2: none), paddles, bonus, shot, enemy, balls, explosion, life icons, GAME PAUSED) and colours it from the state at
   render time (frame colours, level colours from z[2..13], the picture's palette, enemy colours 21/22, colour cycling
   from the cycle counters, the copper events per line with the power tower, fades); while paused it takes the view
   anew, as Rust did. Output 320x200 0x00RRGGBB. `CgRender` holds three 64,000-byte index buffers.
 - Graphics: `build/assets/game/bin/gfx.bin` (432 KB, `make_game.py`): "CGFX", version, 15 section offsets; frame picture,
-  background pictures, palettes, initial colours, copper events, cycle lists, brick tiles, flash frames, drops, paddles,
+  background pictures, palettes, initial colours, copper events, cycle lists, brick tiles, flash frames, drops (v2: unused), paddles,
   life icon, explosion, falling bonus, hole frames, font (layout in make_game.py). Enemy sprites from `enemy.bin`.
 - Check: see Tests (C core with renderer = Rust core, every pixel, about 246,000 frames).
 
@@ -545,15 +545,16 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   shadow plane (`clear6`), the paddle (cookie cut with shift as `DrawSchlaeger`, 5 colour planes + shadow D = A|C;
   4-word blit with BLTALWM = 0, clipped at x 208 by a narrower blit whose last word is masked to the visible bits so
   the shifter carries nothing into the next row; nothing at all when wholly right of x 208, since a BLTSIZE width of
-  0 means 64 words), the explosion (same cookie cut, 48 x 16), the side drops (`MakeBlitz`, shift 8). CPU: brick
+  0 means 64 words), the explosion (same cookie cut, 48 x 16), the side drops (`MakeBlitz`, shift 8; v2: removed). CPU: brick
   tiles, HUD digits (only changed characters), level number, life icons, shadows, enemy hole, GAME PAUSED, the paddle
   while it slides out on the left (the blitter cannot clip on the left: the mask applies before the shift; only the
   visible words, with pointers: array indexing made vbcc multiply and cost more than a frame). `bwait()` before
   every blit and before the CPU draws into the screen.
-- Shadows: `ShadowAll` at a level start and whenever a brick appears in an empty cell (restart, new level with the
-  same picture); for removed bricks one `Shadow` pass per changed row, as `DrawBlock` of game.s. Tested in Python on
-  all levels of stages A-G: one pass per row equals `ShadowAll` for removed bricks (5,178 single, 2,884 multiple
-  changes); for added bricks it does not (old shadow bits stay), hence `ShadowAll` there.
+- Shadows (v2: 2 pixels down right; `main` keeps game.s's `ShadowAll` / `Shadow` with 4): an empty cell's 8 plane-6
+  words follow from its upper-left, upper and left neighbours (`shade_cell`); after a cell changed between empty and
+  brick that cell and the 3 its shadow falls on (`shade_around`); at a level start or a full redraw `shade_all`
+  (blitter clear, then only the cells with shadow bits). Paddle shadow: the mask for 2 (`make_gamedata.py`), drawn
+  2 lines lower.
 - Sprites as in game.s: 0/1 balls, 2 enemy, 6 laser shot, 7 falling bonus (data copied each frame).
 - Input: mouse counter JOY0DAT (2 counts = 1 paddle pixel, `cg_pointer_rel`), left button CIA-A PRA bit 6 (right
   button POTINP bit 10: ends the demo, like the left one).

@@ -2,7 +2,7 @@
  * scripted input, PNG dumps of chosen frames. Port of the former Rust example crack-core/examples/headless.rs (same
  * options, the same scripted input, the same pictures; checked against it before it was removed).
  *   headless --seed 7 --frames 100,300 --out /tmp/c          the game (Stage A level 1), PNG /tmp/c_100.png ...
- *   --stage X --level N --script basic|catch|catch-even|none --demo --next F (cheat + next level at frame F)
+ *   --stage X --level N --script basic|catch|catch-even|none --demo --next F (cheat + next level at frame F) --pause F (pause key at frame F)
  *   --screen intro1|intro2 [--click F]    hires PNGs (712 x 284 / 640 x 230); click = mouse button at frame F
  *   --screen menu|hiscore [--score N] [--events "f:action:args,..."]   see screen()
  * Built by port/scripts/ctool.sh headless (build/work/ctools/headless). */
@@ -73,6 +73,7 @@ static void write_png(const char *path, const cg_u32 *px, int w, int h)
 /* ---------------------------------------------------------------- options */
 static long frames[4096]; static int nframes = 0; static long last = 0;
 static const char *out = "/tmp/crack";
+static long pause_at = -1;   /* --pause f: the pause key before step f */
 static int wanted(long f) { int i; for (i = 0; i < nframes; i++) if (frames[i] == f) return 1; return 0; }
 static void dump(long f, const cg_u32 *px, int w, int h)
 {
@@ -134,6 +135,7 @@ static void game(CgOptions *o, const char *script, long next)
             if (f == 12) cg_button(&g, 0);
         }
         if (f == next) { cg_key(&g, CG_KEY_CHEAT); cg_key(&g, CG_KEY_NEXTLEVEL); }
+        if (f == pause_at) cg_key(&g, CG_KEY_PAUSE);
         if (wanted(f)) {
             cg_render(&r, &g, fb);
             dump(f, fb, 320, 200);
@@ -322,6 +324,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--click")) click = atol(v);
         else if (!strcmp(a, "--events")) parse_events(v);
         else if (!strcmp(a, "--score")) score = atol(v);
+        else if (!strcmp(a, "--pause")) pause_at = atol(v);
     }
     for (i = 0; i < nframes; i++) if (frames[i] > last) last = frames[i];
     load_default_list();

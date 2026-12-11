@@ -14,6 +14,13 @@ enum { S_FRAME, S_BACKPIC, S_PAL, S_INIT, S_EVENTS, S_CYCLE, S_TILES, S_FLASH, S
 static const cg_s32 TAB[6] = {140, 142, 144, 146, 148, 148};   /* tabelle (as in cg_game.c) */
 static const cg_s32 TAB3[6] = {150, 150, 152, 152, 152, 152};  /* tabelle3 */
 static const cg_u16 BALL[7][2] = {{0, 0}, {0x38, 0x04}, {0x7C, 0x02}, {0x78, 0x06}, {0x78, 0x06}, {0x70, 0x0E}, {0x00, 0x3C}};
+/* v2 (René 2026-12-11): the ball's colours, shaded with light from the top left, in colours that are the same in every
+ * level and not changed by the copper (0 black, 1 $FFF, 2 $DDD, 3 $CCC, 7 $777; the original's sprite colours 17 / 18
+ * were mid-greys, hard to see). Rows 1..6, columns 9..14 of the shape BALL (same pixels; 0xff = not the ball); the
+ * Amiga draws the same table (game.c BALLCOL). */
+static const cg_u8 BALLCOL[6][6] = {
+    {0xff, 2, 1, 1, 2, 0xff}, {2, 1, 1, 2, 3, 7}, {1, 1, 2, 3, 3, 7},
+    {2, 2, 3, 3, 7, 7}, {3, 3, 3, 7, 7, 0}, {0xff, 7, 7, 7, 0, 0xff}};
 
 static cg_u32 rd32(const cg_u8 *p) { return (cg_u32)p[0] << 24 | (cg_u32)p[1] << 16 | (cg_u32)p[2] << 8 | p[3]; }
 static cg_s32 rdu16(const cg_u8 *p) { return (p[0] << 8) | p[1]; }
@@ -78,24 +85,14 @@ static void build_base(CgRender *r, int level_no, int pic_no)
 }
 
 /* ---------------------------------------------------------------- drawing */
-static void andw(cg_u8 *sh, int o, cg_u32 m)
-{
-    if (o + 1 < 8000) { cg_u32 v = (((cg_u32)sh[o] << 8) | sh[o + 1]) & m; sh[o] = (cg_u8)(v >> 8); sh[o + 1] = (cg_u8)v; }
-}
-static void orw(cg_u8 *sh, int o, cg_u32 m)
-{
-    if (o + 1 < 8000) { cg_u32 v = (((cg_u32)sh[o] << 8) | sh[o + 1]) | m; sh[o] = (cg_u8)(v >> 8); sh[o + 1] = (cg_u8)v; }
-}
-static void orb(cg_u8 *sh, int o, cg_u8 m) { if (o < 8000) sh[o] |= m; }
+/* v2 (René 2026-12-11): bricks and paddle cast their shadow SHADOW_D pixels down right, as the balls and the life icons
+ * (original: bricks 4 by ShadowAll, paddle 3 from the Back sheet's shadow shape): the shape shifted, not on itself */
+enum { SHADOW_D = 2 };
 
 static void build_layer(CgRender *r, const CgView *v)
 {
-    static const int O1[8] = {162, 202, 242, 282, 322, 362, 402, 442}, O2[4] = {320, 360, 400, 440};
-    static const int O3[4] = {162, 202, 242, 282}, O4[4] = {322, 362, 402, 442};
-    cg_u8 sh[8000];
-    int i, rr, c, y, x, refy;
+    int i, rr, c, y, x;
     for (i = 0; i < W * H; i++) r->layer[i] = r->base[i];
-    for (i = 0; i < 8000; i++) sh[i] = 0;
     for (rr = 0; rr < 16; rr++)
         for (c = 0; c < 11; c++) {
             int tt = v->z[rr * 11 + c] & 31, fk = v->fkeep[rr * 11 + c];
@@ -107,64 +104,32 @@ static void build_layer(CgRender *r, const CgView *v)
             for (y = 0; y < 8; y++)
                 for (x = 0; x < 16; x++) r->layer[(7 + rr * 8 + y) * W + 32 + c * 16 + x] = tile[y * 16 + x];
         }
-    /* ShadowAll */
-    for (refy = 1; refy < 15; refy++) {
-        int a1 = 284 + (refy - 1) * 320, a2 = (refy - 1) * 11, ylo, d5, k;
-        for (ylo = 0; ylo < 3; ylo++) {
-            for (d5 = 1; d5 < 12; d5++) {
-#define CELL(k) (a2 + (k) < 176 ? v->z[a2 + (k)] : 0)
-                if (CELL(0) == 0) {
-                    for (k = 0; k < 8; k++) andw(sh, a1 + O1[k], 0x0f);
-                    for (k = 0; k < 4; k++) andw(sh, a1 + O2[k], 0xf000);
-                } else {
-                    if (d5 != 11 && CELL(1) == 0) for (k = 0; k < 4; k++) orb(sh, a1 + O3[k], 0xf0);
-                    if (CELL(11) == 0) for (k = 0; k < 4; k++) orw(sh, a1 + O2[k], 0x0fff);
-                    if (d5 != 11 && CELL(12) == 0) for (k = 0; k < 4; k++) orb(sh, a1 + O4[k], 0xf0);
+    /* the brick shadows (ShadowAll: brick rows 0..13 only, nothing right of x 207, not on bricks) */
+    for (rr = 0; rr < 14; rr++)
+        for (c = 0; c < 11; c++) {
+            if (!v->z[rr * 11 + c]) continue;
+            for (y = 0; y < 8; y++)
+                for (x = 0; x < 16; x++) {
+                    int px = 32 + c * 16 + x + SHADOW_D, py = 7 + rr * 8 + y + SHADOW_D, cr = (py - 7) >> 3;
+                    if (px >= 208 || (cr < 16 && v->z[cr * 11 + ((px - 32) >> 4)])) continue;
+                    r->layer[py * W + px] |= 32;
                 }
-#undef CELL
-                a2++;
-                a1 += 2;
-            }
-            a1 += 320 - 22;
         }
-    }
-    for (y = 0; y < H; y++)
-        for (x = 0; x < W; x++)
-            if ((sh[y * 40 + (x >> 3)] >> (7 - (x & 7))) & 1) r->layer[y * W + x] |= 32;
     for (i = 0; i < 176; i++) { r->z[i] = v->z[i]; r->fkeep[i] = v->fkeep[i]; }
     r->layer_ok = 1;
 }
 
-static void blit(CgRender *r, const cg_u8 *mask, const cg_u8 *tex, int texlen, int rows, int x0, int y0, int off, int sh)
-{
-    int rr, k, p;
-    for (rr = 0; rr < rows; rr++) {
-        cg_s32 m = rdu16(mask + 2 * rr) >> sh;
-        if (m == 0) continue;
-        for (k = 0; k < 16; k++) {
-            cg_u8 c = 0;
-            int i;
-            if (!((m >> (15 - k)) & 1)) continue;
-            for (p = 0; p < 5; p++) {
-                cg_s32 t = off + rr < texlen ? rdu16(tex + 2 * (p * texlen + off + rr)) : 0;
-                c |= (cg_u8)((((t >> sh) >> (15 - k)) & 1) << p);
-            }
-            i = (y0 + rr) * W + x0 + k;
-            r->idx[i] = (cg_u8)((r->idx[i] & 32) | c);
-        }
-    }
-}
-
 static void draw_paddle(CgRender *r, int x0, int ps, int shadow)
 {
-    const cg_u8 *col = r->sec[S_PADDLE] + ps * 384, *mask = col + 6 * 384, *shd = col + 12 * 384;
+    const cg_u8 *col = r->sec[S_PADDLE] + ps * 384, *mask = col + 6 * 384;
     int rr, c;
-    if (shadow)
+    if (shadow)   /* v2: the mask SHADOW_D down right, without the paddle itself */
         for (rr = 0; rr < 8; rr++)
             for (c = 0; c < 48; c++) {
-                int x = x0 + c;
-                if (x < 32 || x >= 208) continue;
-                if (shd[rr * 48 + c]) r->idx[(182 + rr) * W + x] |= 32;
+                int sr = rr + SHADOW_D, sc = c + SHADOW_D, x = x0 + sc;
+                if (!mask[rr * 48 + c] || x < 32 || x >= 208) continue;
+                if (sr < 8 && sc < 48 && mask[sr * 48 + sc]) continue;
+                r->idx[(179 + sr) * W + x] |= 32;
             }
     for (rr = 0; rr < 8; rr++)
         for (c = 0; c < 48; c++) {
@@ -193,7 +158,7 @@ static void draw_sprite16(CgRender *r, int sx, int sy, const cg_u8 *rows, int n,
 /* v2 (not in the original, René 2026-12-09): the ball is a bob instead of hardware sprite 0/1, so it lies in the
  * playfield like the paddle: its pixels (colour 16 + A + 2B = 17..19, the registers the sprite used) keep the shadow
  * bit, i.e. it is darkened under brick and paddle shadows (Extra Half Brite), and it casts a shadow itself: its
- * shape on the shadow plane, BALL_SHADOW_DX / _DY down right (the paddle's 3 / 3 is too far for the small ball),
+ * shape on the shadow plane, BALL_SHADOW_DX / _DY down right (as bricks and paddle, SHADOW_D),
  * behind the paddles and the balls. Ball and shadow are clipped to the playing field (x 32..207 as the paddle, y from
  * the top of the background picture). The remaining sprites (enemy, laser shot, falling bonus) stay in front.
  * Ball position: sprite coordinates of the core (screen x = 2 * h - 129, y = v - 44). */
@@ -204,12 +169,12 @@ static int paddle_covers(CgRender *r, int x0, int ps, int px, int py)
     int c = px - x0, rr = py - PADDLE_Y;
     return c >= 0 && c < 48 && rr >= 0 && rr < 8 && mask[rr * 48 + c];
 }
-/* the ball's colour at screen pixel (px, py) for a ball at core position (x, y): 0 = not covered, else 1..3 */
+/* does a ball at core position (x, y) cover screen pixel (px, py) */
 static int ball_pixel(int x, int y, int px, int py)
 {
     int c = px - (2 * x - 129), k = py - (y - 44);
     if (c < 0 || c >= 16 || k < 0 || k >= 7) return 0;
-    return ((BALL[k][0] >> (15 - c)) & 1) | (((BALL[k][1] >> (15 - c)) & 1) << 1);
+    return ((BALL[k][0] | BALL[k][1]) >> (15 - c)) & 1;
 }
 static int in_field(int px, int py) { return px >= FIELD_X0 && px < FIELD_X1 && py >= FIELD_Y0 && py < H; }
 static void draw_ball_shadow(CgRender *r, const CgView *v, int x, int y)
@@ -233,8 +198,9 @@ static void draw_ball_at(CgRender *r, int x, int y)
     int sx = 2 * x - 129, sy = y - 44, k, c;
     for (k = 0; k < 7; k++)
         for (c = 0; c < 16; c++) {
-            int px = sx + c, py = sy + k, col = ball_pixel(x, y, px, py);
-            if (col && in_field(px, py)) r->idx[py * W + px] = (cg_u8)((r->idx[py * W + px] & 32) | (16 + col));
+            int px = sx + c, py = sy + k;
+            if (ball_pixel(x, y, px, py) && in_field(px, py))
+                r->idx[py * W + px] = (cg_u8)((r->idx[py * W + px] & 32) | BALLCOL[k - 1][c - 9]);
         }
 }
 
@@ -292,6 +258,11 @@ static void draw_hud(CgRender *r, const CgView *v)
     hud_num(r, 3717, pl, 2);
 }
 
+/* v2: the text in colour TEXT_COL (original: OR 31, the copper's cycling colour, hard to read) with a drop shadow
+ * TEXT_SH pixels down right on the EHB shadow bit, not under the text itself (draw_pause on the Amiga). Colour 1 =
+ * $FFF in every level palette, not changed by the copper. */
+enum { TEXT_SH = 1, TEXT_COL = 1 };
+
 static void print_text(CgRender *r, const char *s, int x, int y)
 {
     int n, rr, c;
@@ -299,13 +270,19 @@ static void print_text(CgRender *r, const char *s, int x, int y)
         for (rr = 0; rr < 10; rr++) {
             cg_u8 b = font_row(r, s[n], rr);
             for (c = 0; c < 8; c++)
-                if ((b >> (7 - c)) & 1) r->idx[(y + rr) * W + x + n * 8 + c] |= 31;
+                if ((b >> (7 - c)) & 1) r->idx[(y + rr + TEXT_SH) * W + x + n * 8 + c + TEXT_SH] |= 32;
+        }
+    for (n = 0; s[n]; n++)
+        for (rr = 0; rr < 10; rr++) {
+            cg_u8 b = font_row(r, s[n], rr);
+            cg_u8 *p = r->idx + (y + rr) * W + x + n * 8;
+            for (c = 0; c < 8; c++)
+                if ((b >> (7 - c)) & 1) p[c] = TEXT_COL;
         }
 }
 
 static void compose(CgRender *r, const CgGame *g, const CgView *v)
 {
-    const cg_u8 *d = r->sec[S_DROPS];
     int i, rr, x, lfade_ok;
     if (v->level_no != r->base_level || v->pic_no != r->base_pic) build_base(r, v->level_no, v->pic_no);
     if (r->layer_ok) {   /* the bricks drawn last time: rebuilt only when a cell changed (Rust: bricks_dirty) */
@@ -316,10 +293,7 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
     for (i = 0; i < W * H; i++) r->idx[i] = r->layer[i];
     draw_hud(r, v);
     draw_hole(r, v);
-    for (rr = 0; rr < 16; rr++)
-        for (x = 208; x < 216; x++) r->idx[(175 + rr) * W + x] &= 31;
-    blit(r, d, d + 58, 47, 15, 200, 175, v->cur_d0, 0);                 /* right drop */
-    blit(r, d + 30, d + 58 + 5 * 47 * 2, 47, 14, 16, 176, v->cur_d0, 8); /* left drop */
+    /* v2: no drops (MakeBlitz): the bamboos' openings are closed in the pictures (make_game.py close_bamboo_v2) */
     lfade_ok = v->phase == CG_LFADE && !v->lv_slide;
     /* not in Hell/PreStore: NextLevel rebuilds the screen, the paddle is drawn again from WaitStart on */
     if (v->phase == CG_PLAY || v->phase == CG_SLIDE || lfade_ok) {
@@ -359,14 +333,16 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
                 }
             }
     }
-    {   /* MakeLives: one icon per spare life (max 5) at x = 192 - 16 i, y = 192 */
-        const cg_u8 *col = r->sec[S_ICON], *mask = col + 128;
+    {   /* MakeLives: one icon per spare life (max 5); v2: icon 15x7 with a drop shadow 2 down right on the shadow bit
+         * in a 32x9 cell (make_game.py lives) at x = 191 - 17 i, y = 191 (original: 16x8 at 192 - 16 i, 192) */
+        const cg_u8 *col = r->sec[S_ICON], *mask = col + 288, *shd = col + 576;
         int n, c;
         for (n = 0; n < mini(maxi(v->lives, 0), 5); n++)
-            for (rr = 0; rr < 8; rr++)
-                for (c = 0; c < 16; c++) {
-                    int k = rr * 16 + c, j = (192 + rr) * W + 192 - 16 * n + c;
+            for (rr = 0; rr < 9; rr++)
+                for (c = 0; c < 17; c++) {
+                    int k = rr * 32 + c, j = (191 + rr) * W + 191 - 17 * n + c;
                     if (mask[k]) r->idx[j] = (cg_u8)((r->idx[j] & 32) | col[k]);
+                    else if (shd[k]) r->idx[j] |= 32;
                 }
     }
     if (v->game_paused && v->phase == CG_PLAY) print_text(r, "GAME PAUSED", 80, 150);

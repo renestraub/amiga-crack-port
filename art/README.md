@@ -1,11 +1,12 @@
 # art/ — artwork of the improved version (v2)
 
-Hand-made pictures that are not in the original game, read by the asset generators (`tools/assets/make_*.py`)
-on every build. Edit them in any paint program that keeps an **indexed** PNG (8-bit, palette), then
+The pictures of v2: new ones and v2 reworks of original pictures (the originals of v2), read by the asset generators
+(`tools/assets/make_*.py`) on every build. Edit them in any paint program that keeps an **indexed** PNG (8-bit, palette), then
 `make web-build` / `make build`; the build checks each file and stops with a message if it does not fit.
 
 Unlike `converted/` (the faithful conversion, made by `make converted`, never edited) and `custom/` (edited copies
-of converted files), these files have no counterpart in the original. They are used by both the default and the
+of converted files, which replace them everywhere, also on the HTML reference), these files are v2 only: new artwork, or
+a rework the v2 code uses while the HTML reference keeps the original. They are used by both the default and the
 original build (`ORIGINAL=1`), but only by v2 code.
 
 ## Files
@@ -22,3 +23,22 @@ original build (`ORIGINAL=1`), but only by v2 code.
   partly one row up, like the picture's text.
 - Read by `tools/assets/make_menu.py` (section 4 of `menu.bin` for the desktop / iOS / web renderer, `stage.bin`
   for the Amiga menu block); drawn by `port/core/cg_menu_render.c` and `port/amiga/game/menu.c`.
+
+### `game_pic1.png` … `game_pic8.png` — the game's background pictures (v2)
+- 208 × 194 pixels each, placed at x 16, y 6 of the game screen (CopyPic); pixel = colour number 0..31.
+- The v2 rework of the original `BackPic1..8` (made once on 2026-12-11; the original stays in `converted/` and in the
+  HTML reference): the left bamboo 1 pixel left (its black gap at x 31 like the right one's at x 208, the picture from
+  x 32, without CopyPic's blanked columns), the picture up to the top bamboo (CopyPic's cleared rows y 7, 8 kept, y 6
+  = the 1-pixel gap), the bamboo openings of the drops (y 175..190) closed. Details: `docs/GAMEPLAY_IMPROVEMENTS.md`
+  item 45.
+- The PNG palette is the picture's palette, for viewing only: the game takes the colours from the original picture
+  (`backpic_palettes.json`). Colours 0..7 are the same in every picture; 8..15 are changed by the copper (brick rows,
+  power tower), 21 / 22 by the enemies, 31 cycles (keep these out of the picture).
+- Read by `tools/assets/make_game.py` (`BackPic1-8_index_v2.png`, `gfx.bin` section 1 for the desktop / iOS / web
+  renderer; the Amiga game block via `port/tools/amiga/make_gamedata.py`).
+
+### `game_frame.png` — the game frame (v2)
+- 320 × 200 pixels, pixel = colour number 0..31 (palette: picture 1's, for viewing only). The picture covers x 16..223,
+  y 6..199 of it; what shows is the top bar (y 0..5), the power tower and the HUD.
+- The original `frame_index.png` with the left bamboo's top end (y 0..5) 1 pixel left, to match the pictures.
+- Read by `tools/assets/make_game.py` (`frame_index_v2.png`, `gfx.bin` section 0; Amiga via `make_gamedata.py`).

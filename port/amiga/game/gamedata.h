@@ -19,10 +19,9 @@ enum {
     GD_ENEMY,
     GD_HISCORE,  /* 100 scores (score / 10) */
     GD_BONUS,    /* 11 frames x 13 rows x 2 words (falling bonus sprite) */
-    GD_ICON,     /* life icon: 5 planes x 8 words, mask 8 words */
+    GD_ICON,     /* life icon (v2): 5 planes, mask, shadow, each 9 rows x 2 words (32x9) */
     GD_STAGE_MAP,/* 15 bytes: stage A..O -> stage file on the disk (STAGE_DISK in disk.h, 6144 bytes, packed) */
     GD_EXPL,     /* 18 explosion frames x (5 colour planes + mask) x 16 rows x 3 words */
-    GD_DROP,     /* drop masks right (15 words) and left (14), textures right and left (5 planes x 47 words) */
     GD_HOLE,     /* 11 enemy hole frames x 5 planes x 7 rows x 3 words */
     GD_COUNT
 };

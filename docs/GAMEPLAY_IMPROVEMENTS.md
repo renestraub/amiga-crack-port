@@ -243,19 +243,22 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Problem in the original: neighbouring bricks are separated by a black vertical line, so a row looks like single tiles instead of a wall.
 - Improvement idea: draw the bricks without the gap (change the brick graphics, or draw them overlapping by one pixel).
 - Analysis: (todo) check whether the line is part of the brick tiles (Back sheet, `DrawBlock`) or the background between the 16 px cells.
-- Priority: (later)
+- Done (v2, branch `feature/game-screen-polish`, 2026-12-11): the line is colour 0 in column 0 of every brick tile, copied by `DrawBlock`; bricks widened. Details: item 45.
+- Priority: done
 
 ### 34. Shadow for the life icons
 - Area: UI/Score, Intro/Presentation
 - Problem in the original: the small paddles showing the remaining lives (`MakeLives`, bottom right of the playfield) have no shadow, unlike the paddle and the bricks.
 - Improvement idea: add the same half-bright shadow as the paddle (EHB plane, offset down/right).
-- Priority: (later)
+- Done (v2, branch `feature/game-screen-polish`, 2026-12-11): 2-pixel drop shadow, icons moved to x 191 − 17 n, y 191. Details: item 45.
+- Priority: done
 
 ### 35. Shadow for "GAME PAUSED"
 - Area: UI/Score, Intro/Presentation
 - Problem in the original: the pause text (colour 31, `Printtext`) has no shadow and can be hard to read on the background picture.
 - Improvement idea: draw a shadow (half-bright or black, 1 px down/right) under the text.
-- Priority: (later)
+- Done (v2, branch `feature/game-screen-polish`, 2026-12-11): 1-pixel shadow, text in colour 1 instead of the cycling 31. Details: item 45.
+- Priority: done
 
 ### 36. Check the ball / brick collision
 - Area: Ball/Physics
@@ -325,6 +328,36 @@ Living list of things the author (René) sees as deficiencies or improvement opp
   - Desktop, web, iOS: no coconut screen, no `--start coconut`; the built-in asset ids without the coconut block (WAVs 22..29, music 30); iOS `CoconutPad` removed.
   - Amiga: `coconut.c`, the bonus screen and the coconut block on the disk removed (code −6.8 KB, BSS −2 KB, disk −64 KB); the menu's mouse zone 5 (the switch) is STAGE too.
   - Kept: the HTML reference pages (`port/web/coconut`, the reference flow), the coconut assets for them (`make_coconut.py`), `converted/` and the analysis docs (`docs/COCONUT_GAME.md`).
+
+### 45. Game screen: bricks without the black line, left border aligned, life icons with a shadow
+- Area: Graphics (game screen)
+- Problem in the original: a 1-pixel black vertical line between neighbouring bricks, none between the rows. Cause: every 16 × 8 brick cell of the Back sheet (tiles 0..9 at y 0, and the 14 hit-animation frames) has colour 0 in column 0; `DrawBlock` copies the whole cell with the blitter (minterm `$9F0`, D = A, 5 planes, no mask), so the column shows as colour 0 = black. The brick itself is 15 × 8 with a bevel (light colour 1 top / left, dark 6 bottom / right). The life icons had no shadow.
+- Done (v2, branch `feature/game-screen-polish`, 2026-12-10, René):
+  - Bricks: `make_game.py` drops column 0 of every tile and hit frame and repeats column 8 (`bricks.json`, `gfx.bin` sections 6 / 7), so the brick fills its cell and the bevels of neighbours meet (dark 6 | light 1), as between the rows. ShadowAll unchanged.
+  - Life icons: a drop shadow 2 pixels down right on the EHB shadow bit (1 pixel was hardly visible, René); icon + shadow are 17 × 9, so the icons moved to x 191 − 17 n, y 191 (original 192 − 16 n, 192): the right-most shadow ends at x 207, the left-most icon starts at x 123 (`lives.json`: colour, mask, shadow in a 32 × 9 cell; `gfx.bin` section 10). Core: `cg_render.c` MakeLives; Amiga: `draw_lives` restores and clears plane 6 of rows 191..199, words 7..12, then draws each row shifted by x & 15 through a long (only when the lives change; the balls' boxes save and restore all 6 planes).
+  - Left border: with the bricks filling x 32..47, the left bamboo moves 1 pixel left, so its black gap to the field is x 31 (as the right one's is x 208) and the picture starts at x 32. The original picture starts at x 33 (BackPic column 16 is the black gap), and CopyPic's `and.b #%10011111` blanked columns 17, 18 (x 33, 34) on every row: 3 black columns in the original game. v2: BackPic columns 9..16 (bamboo, its node rings bulging to columns 10 and 16, the gap) 1 left, the picture extended by its first column, no `and.b`; the frame's rows 0..5 (the bamboo's top end and the crossing with the top bar) 1 left as well. The v2 pictures and frame are artwork since 2026-12-11 (René: originals of v2, not regenerated): `art/game_pic1..8.png`, `art/game_frame.png` (made once by the generator code of this item, `art/README.md`); `make_game.py` checks them and writes `BackPic1-8_index_v2.png`, `frame_index_v2.png` (C core `gfx.bin` sections 0 / 1, Amiga `make_gamedata.py`).
+  - Shadows (René 2026-12-11: the bricks stood out too far): bricks and paddle cast their shadow 2 pixels down right, as the balls and the life icons (original: bricks 4 / 4 by ShadowAll, paddle 3 / 3 from the Back sheet). `cg_render.c` computes both from the shapes (brick cells shifted, not on bricks, not right of x 207, brick rows 0..13 as ShadowAll; paddle mask shifted without the paddle itself); the ShadowAll emulation and the sheet shadow are no longer used there. Amiga (`game.c`): `shadow_pass` (ShadowAll's fixed word masks) replaced by `shade_cell` (an empty cell's 8 plane-6 words from its upper-left, upper and left neighbours: rows 0..1 `$C000` / `$3FFF`, rows 2..7 `$C000`), `shade_around` after a cell changed between empty and brick (the cell and the 3 its shadow falls on), `shade_all` at a level start or a full redraw (plane 6 cleared by blitter, then a pointer loop writes only the cells with shadow bits); paddle shadow data made from the mask for 2 (`make_gamedata.py pad_shadow`), drawn 2 lines below the paddle. Bench (`BASE=HEAD`): bricks section 1.2 → 1.0 lines on average, frames over 112 lines 1.05 % → 0.10 % (the old Shadow passes on brick hits cost more).
+  - Brick bevel (René 2026-12-11: the white edge and the bottom / right edge too bright): top / left edge colour 1 `$FFF` → 2 `$DDD`, bottom / right edge 6 `$C97` → 7 `$777` (`make_game.py bevel`, tiles and hit frames; colours 0..7 are the same in every level palette, the flash's white inside the brick stays). No drawing cost. Considered: the half-bright brick colour as the dark edge (EHB), nicer on orange, but it needs plane 6 under every brick on the Amiga.
+  - "GAME PAUSED" (René 2026-12-11): colour 1 (`$FFF` in every level palette, not changed by the copper; the original ORs 31, which `ColorCycle1` cycles on lines 2..156, hard to read) with a drop shadow 1 pixel down right on the EHB shadow bit, plane 6 cleared under the text (`cg_render.c print_text`, `TEXT_COL`, `TEXT_SH`; Amiga `draw_pause`: plane 0 set, planes 1..4 cleared under the text, only on pause / resume; resume restores rows 150..160 and clears their plane 6). Headless: `--pause F`.
+  - Top edge (René 2026-12-11): CopyPic also cleared picture rows 1, 2 (y 7, 8), so 3 black rows lay under the top bamboo; v2 keeps the picture's rows 1, 2 (they hold picture, only the top bar's node ring outlines are black), leaving row 0 (y 6) as the 1-pixel gap of the sides.
+  - Ball colours (René 2026-12-11: the ball was hard to see on the pictures): the 6 x 6 ball shaded with light from the top left (white highlight, greys, a `$777` rim and black at the bottom right) in colours 0..7, which are the same in every level and not touched by the copper; before: the sprite colours 17 / 18 (`$BBC` / `$99A`, mid-greys). Same shape, so collisions and cost are unchanged. Core `cg_render.c BALLCOL`, Amiga `game.c BALLCOL` (`ball_build` makes the 5 planes). Considered: a black outline (item 47).
+  - Drops removed, bamboos closed (René 2026-12-11): the two animated drops (`MakeBlitz`) falling through openings in the left and right bamboo at y 175..190 are gone; the openings are closed in the pictures (`art/game_pic1..8.png`: left a node at y 175 in the bamboo's 27-row rhythm, right a plain segment; BackPic4 had 2 stray pixels in the right gap). Core: no drop blits (`gfx.bin` section 8 unused); Amiga: `draw_drops` and the `GD_DROP` block removed (bench: 2 balls median drawing 57.8 lines, 99 % 69.1, nothing over 112). The game logic still counts `lcnt` / `cur_d0`. Open: the door bonus (15) showed "door open" only by freezing the drops; it has no visual cue now (item 46).
+  - The HTML reference keeps the original tiles, icon, pictures and frame (`frame_data.json`, `flash.json`, `icon.json`, `BackPic1-8_index.png`, `frame_index.png` unchanged).
+
+### 46. Door bonus (15): show that the door is open
+- Area: Graphics / bonus (game screen)
+- Problem: bonus 15 (`level` / `g->door`) lets the paddle leave the field at the left (previous level) or right (next level) side. In the original the only sign was that the side drops froze (`cur_d0 = 0`); since item 45 removed the drops and closed the bamboo openings, an open door has no visual cue at all.
+- Improvement idea (René 2026-12-11: note for later): while the door is open, open the bamboos again at the paddle's height, i.e. the black gap at y 175..190 (left x 26..30, right x 209..213; closed in `art/game_pic1..8.png`, the original rows are in `BackPic1-8_index.png`), so pushing the paddle into the side visibly is an exit. Variants: only the gap; the gap plus a short animation when the door opens; colour cue (e.g. the gap in the cycling colour 31).
+- Amiga cost/risk: low. Draw / restore the two 5 x 16 gaps only when `door` changes (blitter clear of planes 1..5 or a picture restore), not per frame; the closed bamboo comes back with `restore` from the picture. C core: in `compose` (or `build_base` keyed on `door`).
+- Analysis: `door` is set in `catchBonus` and cleared by ClearBonus (lost ball, level change), so the gap opens and closes only at those events. Check the slide-out (`start_slide`) still looks right with the paddle passing the gap.
+- Priority: (later)
+
+### 47. Ball with a black outline
+- Area: Graphics (ball)
+- Problem: the ball is small (6 x 6); even shaded in fixed colours (item 45) it can be lost on busy pictures.
+- Improvement idea (René 2026-12-11: for the gameplay improvements): the shaded ball plus a 1-pixel black outline, 8 x 8; in the mock-up (2026-12-11) by far the best visible on every picture. Comes together with the gameplay work, since the drawn ball would be 1 pixel larger all round than the ball the logic moves (it would seem to bounce a pixel early at walls, bricks and paddle): either accept, or adapt the collision limits / a bigger ball.
+- Amiga cost/risk: low to medium. The bob grows from 7 to 8 image rows (box 9 -> 10 rows with the shadow) and 1 column on each side (`BALL_LSH`, the box may need a third word more often); bench before / after.
+- Priority: (later, with the gameplay improvements)
 
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)?

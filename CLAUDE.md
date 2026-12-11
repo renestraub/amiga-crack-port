@@ -79,9 +79,11 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 - Pointer in 1/256 px (`CG_FIX`); Amiga: 2 mouse counts = 1 paddle pixel. Menu selects by absolute pointer position
   (deliberate deviation, René 2026-11-14).
 - No runtime 32-bit division on the Amiga (`div10 = x*205>>11`, exact to 1028); core state 16-bit where possible.
-- Display semantics: colour index bit 32 = EHB shadow plane (bricks `ShadowAll`, paddle shadow 3 right / 3 down);
+- Display semantics: colour index bit 32 = EHB shadow plane (bricks `ShadowAll`, paddle shadow 3 right / 3 down; v2: both
+  2 / 2 as balls and life icons);
   copper per-line colours: power tower = colour 5, level colours 8–13, colour cycling (`ColorCycle1`) on 31, enemy
-  colours 21/22; each level picture sets colours 0–7 and 16–30 (incl. sprite / ball colours 17–19).
+  colours 21/22; each level picture sets colours 0–7 and 16–30 (incl. sprite / ball colours 17–19; v2:
+  the ball bob uses the fixed colours 0–7, `BALLCOL`).
 - Ball–enemy collision = emulated `CLXDAT` bit 9 in software (`enemy_hit`, frame just shown) — independent of how the
   ball is drawn.
 - Level change: fanfare + power-tower countdown (+2 power / +1 score per frame until > 230), 16-frame Dunk fade,
@@ -114,8 +116,9 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 `gfx/*.png` indexed PNG (pixel = colour number, PLTE = original palette, bob sheets slot 32 = transparent) +
 `gfx.json` (offsets, `palette_editable`), `tables/*.json` (source tables), `stages/Stage_A-O.raw`, `bin/` (Bahn, Music,
 maske), `sound/*.wav` + `music_song{A,B}.mp3`, `data/` (frame / menu / hall-of-fame tables and index PNGs).
-`custom/<same path>` overrides a converted file (checked: size, mode, editable palette slots). `art/`: v2 artwork with
-no original counterpart (e.g. `menu_stage_letters.png`), hand-edited, read by the generators (`art/README.md`).
+`custom/<same path>` overrides a converted file (checked: size, mode, editable palette slots). `art/`: v2 artwork, new
+(`menu_stage_letters.png`) or v2 reworks the HTML reference does not use (`game_pic1..8.png`, `game_frame.png`),
+hand-edited, read by the generators (`art/README.md`).
 → `tools/assets/make_*.py` (every build, hash-stamped) → **`build/assets/<screen>/`** (not in git): HTML form
 (`data/*.json`, `img/*.png`, `sound/*`, `manifest.json`) and C form (`bin/<screen>.bin` = "CGFX" container of sections,
 stage files, `Bahn.raw`, `enemy.bin`, effect WAVs, `music.bin`).

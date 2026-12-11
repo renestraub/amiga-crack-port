@@ -36,6 +36,24 @@ def flash_frame(d0):
     o=22+2*d0; y,xb=o//40,o%40
     return [sum(px(p,y+r,xb*8+c)<<p for p in range(5)) for r in range(8) for c in range(16)]
 P.json('flash',{'a':[flash_frame(d) for d in range(2,9)],'b':[flash_frame(d) for d in range(150,157)]})
+# v2 (René 2026-12-10): the C core and the Amiga draw changed copies; icon.json / flash.json / frame_data.json stay the
+# original for the HTML reference page.
+# Bricks: every 16x8 cell of the Back sheet has colour 0 in column 0 (DrawBlock copies the whole cell, so a black line
+# shows between the bricks; there is none between the rows). v2 drops that column and repeats column 8, so the brick
+# fills its cell with the 1 pixel bevel all round (light 1 top / left, dark 6 bottom / right).
+def widen(t): return [v for r in range(8) for v in t[r*16+1:r*16+9]+t[r*16+8:r*16+16]]
+assert all(t[r*16]==0 for t in [flash_frame(d) for d in list(range(2,9))+list(range(150,157))] for r in range(8))
+# Life icons: the icon (15x7, rows 1..7 / columns 1..15 of its 16x8 cell) at the top left of a 32x9 cell, with a drop
+# shadow 2 pixels down right (EHB shadow plane: the mask shifted, without the icon itself), so icon + shadow are 17x9;
+# drawn at x 191 - 17 n, y 191 (cg_render.c, Amiga draw_lives)
+LIVES_SH=2
+def lv_cell(a): return [a[(r+1)*16+c+1] if r<7 and c<15 else 0 for r in range(9) for c in range(32)]
+lives={'col':lv_cell(icon['col']),'mask':lv_cell(icon['mask'])}
+lives['shadow']=[int(r>=LIVES_SH and c>=LIVES_SH and lives['mask'][(r-LIVES_SH)*32+c-LIVES_SH] and not lives['mask'][r*32+c])
+                 for r in range(9) for c in range(32)]
+assert all(icon['mask'][c]==0 for c in range(16)) and all(icon['mask'][r*16]==0 for r in range(8))
+assert not any(lives['shadow'][r*32+c] for r in range(9) for c in range(17,32))
+P.json('lives',lives)
 FONT=open(src('data/font.bin'),'rb').read()
 P.bin('font',FONT,'font.bin',component='common')
 
@@ -50,19 +68,32 @@ for L in 'ABCDEFGHIJKLMNO':
         for bcol,btype in cells: sb[14+5*11+bcol]=btype
     P.bin('stages.'+L,bytes(sb),f'Stage_{L}.raw','stages')
 # --- background pictures BackPic1..8 (CopyPic of game.s): one gray PNG 208 x (8*194), value = colour index, + 32-colour palette each
-pals=[]; rows=[]
+pals=[]; rows=[]; rows_v2=[]
+def index_rows(bp):
+    planes=[np.unpackbits(np.frombuffer(bytes(bp[p_*5044:(p_+1)*5044]),np.uint8)).reshape(194,208) for p_ in range(5)]
+    return sum(planes[p_].astype(np.uint8)<<p_ for p_ in range(5))
+# v2: the C core and the Amiga draw the pictures and the frame of art/ (art/README.md: game_pic1..8.png, game_frame.png;
+# made once on 2026-12-11 from these originals: left bamboo 1 pixel left, picture from x 32 and up to the top bamboo,
+# bamboo openings of the drops closed). The PNG's palette is for viewing only: the colours come from the originals.
+def art_png(name,w,h):
+    im=Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../art',name))
+    assert im.mode=='P' and im.size==(w,h), f'art/{name}: must be an indexed PNG of {w} x {h} (is {im.mode} {im.size})'
+    a=np.array(im,np.uint8); assert a.max()<32, f'art/{name}: colour numbers 0..31 only (has {a.max()})'
+    return a
 for n in range(1,9):
     bp=bytearray(gfx_bytes(f'BackPic{n}'))
+    rows_v2.append(art_png(f'game_pic{n}.png',208,194))
     for p_ in range(5):
         for r in (1,2):
             o=p_*5044+r*26+2; bp[o:o+22]=bytes(22)          # CopyPic: clear 11 words in rows 1 and 2
     for p_ in range(5):
         for r in range(194): bp[p_*5044+r*26+2]&=0b10011111  # and.b #%10011111 on byte 2 of every row
     pals.append([int.from_bytes(bp[25220+2*i:25222+2*i],'big') for i in range(32)])
-    planes=[np.unpackbits(np.frombuffer(bytes(bp[p_*5044:(p_+1)*5044]),np.uint8)).reshape(194,208) for p_ in range(5)]
-    rows.append(sum(planes[p_].astype(np.uint8)<<p_ for p_ in range(5)))
+    rows.append(index_rows(bp))
 bio=io.BytesIO(); Image.fromarray(np.vstack(rows),'L').save(bio,'PNG',optimize=True)
 P.json('backpic_palettes',pals); P.png('backpics',bio.getvalue(),'BackPic1-8_index.png')
+bio=io.BytesIO(); Image.fromarray(np.vstack(rows_v2),'L').save(bio,'PNG',optimize=True)
+P.png('backpics_v2',bio.getvalue(),'BackPic1-8_index_v2.png')   # C core and Amiga (the HTML page: the one above)
 # falling bonus sprite (fspr1 of game.s): 11 animation frames, 13 rows each, two words per row (sprite plane A, B: colour = A+2*B -> register 28+colour); frame k starts 60 bytes after frame k-1, frame 0 right after the 4 byte header
 brows=GT['fspr1_rows']
 bframes=[brows[1+15*k:1+15*k+13] for k in range(11)]; assert len(bframes[10])==13
@@ -123,22 +154,34 @@ P.png('frame_index',open(src('data/frame_index.png'),'rb').read(),'frame_index.p
 #  0 frame picture 320x200 | 1 background pictures 8 x 208x194 | 2 their palettes 8 x 32 words | 3 initial colours
 #  32 words | 4 copper events: count, then line (word), register, tag (0, 1 = c1, 2 = c2), tag index, 0, value (word)
 #  | 5 colour cycling: n1, end1, n2, end2, list1, list2 (words) | 6 brick tiles 10 x 16x8 | 7 flash frames 7 + 7 x 16x8
-#  | 8 drops: mask right 15, left 14 words, textures right, left 5 planes x 47 words | 9 paddles: colours, masks,
-#  shadows 6 sizes x 48x8 each | 10 life icon: colours, mask 16x8 | 11 explosion 18 x (colours, mask 48x16) | 12 falling
+#  (6, 7: v2 widened, bricks.json)
+#  | 8 drops: mask right 15, left 14 words, textures right, left 5 planes x 47 words (v2: unused) | 9 paddles: colours, masks,
+#  shadows 6 sizes x 48x8 each | 10 life icon (v2 lives.json): colours, mask, shadow 32x9 | 11 explosion 18 x (colours, mask 48x16) | 12 falling
 #  bonus 11 frames x 13 rows x 2 words | 13 enemy hole 11 x 48x7 | 14 font (10 bytes per character from ' ')
 fd=json.load(open(src('data/frame_data.json')))
-fi=np.array(Image.open(src('data/frame_index.png')).convert('L'),np.uint8); assert fi.shape==(200,320)
+assert all(t[r*16]==0 for t in fd['tiles'] for r in range(8))
+# v2: softer bevel, top / left edge colour 1 ($FFF) -> 2 ($DDD), bottom / right edge 6 ($C97) -> 7 ($777); colours
+# 0..7 are the same in every level palette. The flash's white inside the brick stays.
+def bevel(t):
+    e=lambda r,c,v: 2 if v==1 and (r==0 or c==0) else 7 if v==6 and (r==7 or c==15) else v
+    return [e(i>>4,i&15,v) for i,v in enumerate(t)]
+bricks={'tiles':[bevel(widen(t)) for t in fd['tiles']],
+        'flash':[bevel(widen(flash_frame(d))) for d in list(range(2,9))+list(range(150,157))]}
+P.json('bricks',bricks)
+fi=art_png('game_frame.png',320,200)   # v2 frame (art/)
+bio=io.BytesIO(); Image.fromarray(fi,'L').save(bio,'PNG',optimize=True)
+P.png('frame_index_v2',bio.getvalue(),'frame_index_v2.png')
 w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
 TAGS={None:(0,0)}
 evb=struct.pack('>H',len(fd['events']))
 for e in fd['events']:
     t,ti=(0,0) if e['tag'] is None else ({'c1':1,'c2':2}[e['tag'][0]],e['tag'][1])
     evb+=struct.pack('>HBBBBH',e['line'],e['reg'],t,ti,0,e['val']&0xffff)
-secs=[fi.tobytes(), np.vstack(rows).astype(np.uint8).tobytes(), w16(v for p_ in pals for v in p_), w16(fd['init'][:32]), evb,
+secs=[fi.tobytes(), np.vstack(rows_v2).astype(np.uint8).tobytes(), w16(v for p_ in pals for v in p_), w16(fd['init'][:32]), evb,
       struct.pack('>4H',len(fd['list1']),fd['end1'],len(fd['list2']),fd['end2'])+w16(fd['list1'])+w16(fd['list2']),
-      bytes(v for t in fd['tiles'] for v in t), bytes(v for k in 'ab' for fr in [flash_frame(d) for d in (range(2,9) if k=='a' else range(150,157))] for v in fr),
+      bytes(v for t in bricks['tiles'] for v in t), bytes(v for fr in bricks['flash'] for v in fr),
       w16(drop['mR'])+w16(drop['mL'])+w16(v for p_ in drop['tR'] for v in p_)+w16(v for p_ in drop['tL'] for v in p_),
-      bytes(v for k in ('col','mask','shadow') for sz in pad[k] for v in sz), bytes(icon['col']+icon['mask']),
+      bytes(v for k in ('col','mask','shadow') for sz in pad[k] for v in sz), bytes(lives['col']+lives['mask']+lives['shadow']),
       bytes(v for e in expl for v in e['col']+e['mask']), w16(v for fr in bframes for r in fr for v in r),
       bytes(v for fr in hole for v in fr), FONT]
 assert len(secs[1])==8*194*208 and len(secs[6])==1280 and len(secs[13])==11*336

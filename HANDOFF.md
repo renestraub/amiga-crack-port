@@ -55,6 +55,15 @@ Per ball ≈ 18 lines (put back 4.5, save + shadow 9.0, ball 4.4). Whole frame (
 - `make setup` builds the vAmiga core + vbench outside CI (`CI` unset). Docs: `docs/BUILD.md` "Amiga frame bench",
   `docs/C_CORE.md` (Tests), CLAUDE.md "Amiga frame budget".
 
+## Done: game screen polish (`feature/game-screen-polish`, 2026-12-10)
+- Bricks without the black line between them (colour 0 in column 0 of every Back-sheet tile, copied by `DrawBlock`);
+  left bamboo 1 pixel left with a single black gap, picture from x 32 (the original's CopyPic blanked x 33, 34); life
+  icons with a 2-pixel drop shadow, at x 191 − 17 n, y 191; brick and paddle shadows 2 / 2 (C core and Amiga; Amiga
+  bricks section faster); softer brick bevel (edges colour 2 `$DDD` / 7 `$777` instead of 1 / 6);
+  "GAME PAUSED" in white (colour 1, not cycled) with a 1-pixel drop shadow; picture up to the top bamboo (1-pixel gap); ball shaded in the fixed colours 0..7 (outline idea: item 47); side drops removed, bamboos closed
+  (open: the door bonus has no visual cue now, `docs/GAMEPLAY_IMPROVEMENTS.md` item 46). Data from the generator (`make_game.py` → `bricks.json`, `lives.json`,
+  `BackPic1-8_index_v2.png`, `frame_index_v2.png` from the artwork `art/game_pic1..8.png`, `art/game_frame.png`); HTML reference unchanged. Details: `docs/GAMEPLAY_IMPROVEMENTS.md` item 45.
+
 ## Done: coconut game removed (`feature/remove-coconut`, 2026-12-10)
 - Gone from v2 everywhere: core (`cg_coconut*` deleted, game / menu / flow without it), desktop, web, iOS, Amiga
   (`coconut.c`, bonus screen, disk block). Menu picture without the switch (`custom/gfx/MenuGfx.png`). The HTML

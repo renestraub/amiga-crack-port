@@ -24,7 +24,7 @@ ASSETS = f'{ROOT}/build/original/assets' if os.environ.get('CRACK_ORIGINAL', '')
 A =f'{ASSETS}/game'
 # entry order: keep in step with port/amiga/game/gamedata.h
 GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'sound', 'bahn',
-        'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'drop', 'hole']
+        'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'hole']   # v2: no drops
 INTRO1 = ['page', 'herby', 'logo', 'text', 'tables']
 INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim']
 MENU = ['pic', 'pal', 'copper', 'stage']
@@ -83,7 +83,7 @@ def sound_bank():
 def pic_files():
     """the 8 background pictures (5 planes x 26 x 194): separate packed files on the disk, the game reads the current
     one at a level start (as LoadBackPic in game.s)"""
-    a = np.array(Image.open(f'{A}/img/BackPic1-8_index.png'))
+    a = np.array(Image.open(f'{A}/img/BackPic1-8_index_v2.png'))
     return [planes(a[194 * k:194 * (k + 1)], 5) for k in range(8)]
 
 
@@ -104,7 +104,7 @@ def game_block():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from lzpack import pack, unpack
     # the frame (5 x 8000, no shadow pixels), packed: unpacked into the screen at a level start
-    fr = planes(np.array(Image.open(f'{A}/img/frame_index.png')), 5)
+    fr = planes(np.array(Image.open(f'{A}/img/frame_index_v2.png')), 5)
     e['frame'] = pack(fr)
     assert unpack(e['frame'], len(fr))[0] == fr
     e['pic_pal'] = b''.join(words(p) for p in json.load(open(f'{A}/data/backpic_palettes.json')))  # 8 x 32 colours
@@ -122,12 +122,17 @@ def game_block():
     e['events'] = words([len(ev)]) + b''.join(words(t) for t in ev)
     mem1 = fd['list1'] + fd['list2']
     e['cycle'] = words([len(mem1), fd['end1'], len(fd['list2']), fd['end2']]) + words(mem1) + words(fd['list2'])
-    e['tiles'] = b''.join(cell_planes(t, 16, 8, 5) for t in fd['tiles'])                         # 10 x 80 bytes
-    fl = json.load(open(f'{A}/data/flash.json'))
-    e['flash'] = b''.join(cell_planes(t, 16, 8, 5) for t in fl['a'] + fl['b'])                    # 7 + 7 x 80 bytes
+    bk = json.load(open(f'{A}/data/bricks.json'))   # v2: bricks without the black column (make_game.py)
+    e['tiles'] = b''.join(cell_planes(t, 16, 8, 5) for t in bk['tiles'])                         # 10 x 80 bytes
+    e['flash'] = b''.join(cell_planes(t, 16, 8, 5) for t in bk['flash'])                          # 7 + 7 x 80 bytes
     pd = json.load(open(f'{A}/data/paddle.json'))
+    # v2: the shadow 2 down right (as cg_render.c draw_paddle; the sheet's shadow is the one for 3): the mask shifted 2
+    # right, without the paddle 2 rows lower; game.c draws it 2 rows below the paddle
+    def pad_shadow(m, d=2):
+        assert not any(m[r * 48 + c] for r in range(8) for c in range(48 - d, 48))
+        return [int(c >= d and m[r * 48 + c - d] and not (r + d < 8 and m[(r + d) * 48 + c])) for r in range(8) for c in range(48)]
     e['paddle'] = b''.join(cell_planes(pd['col'][s], 48, 8, 5) + cell_planes(pd['mask'][s], 48, 8, 1) +
-                           cell_planes(pd['shadow'][s], 48, 8, 1) for s in range(6))               # 6 x (240 + 48 + 48)
+                           cell_planes(pad_shadow(pd['mask'][s]), 48, 8, 1) for s in range(6))     # 6 x (240 + 48 + 48)
     e['font'] = open(f'{ASSETS}/common/bin/font.bin', 'rb').read()
     # the samples (SoundFX without NussFangen, from the WAVs); the stages are separate files on the disk, stage_map:
     # stage A..O -> stage file
@@ -138,14 +143,12 @@ def game_block():
     e['enemy'] = open(f'{A}/bin/enemy.bin', 'rb').read()
     e['hiscore'] = b''.join(struct.pack('>i', x[1]) for x in json.load(open(f'{A}/data/hiscore_default.json')))
     e['bonus'] = b''.join(words(r) for fr in json.load(open(f'{A}/data/bonus.json')) for r in fr)  # 11 x 13 x 2 words
-    ic = json.load(open(f'{A}/data/icon.json'))
-    e['icon'] = cell_planes(ic['col'], 16, 8, 5) + cell_planes(ic['mask'], 16, 8, 1)
+    ic = json.load(open(f'{A}/data/lives.json'))   # v2: 32x9 cell with a drop shadow (make_game.py)
+    e['icon'] = (cell_planes(ic['col'], 32, 9, 5) + cell_planes(ic['mask'], 32, 9, 1) +
+                 cell_planes(ic['shadow'], 32, 9, 1))   # 7 x 9 rows x 2 words
     # explosion (Explosion): 18 frames of 48 x 16: 5 colour planes + mask, 16 rows x 3 words each
     e['expl'] = b''.join(cell_planes(f['col'], 48, 16, 5) + cell_planes(f['mask'], 48, 16, 1)
                          for f in json.load(open(f'{A}/data/explosion.json')))
-    # drops (MakeBlitz): mask right (15 rows), mask left (14), texture right / left (5 planes x 47 rows), 16-bit words
-    dr = json.load(open(f'{A}/data/drop.json'))
-    e['drop'] = words(dr['mR']) + words(dr['mL']) + b''.join(words(t) for t in dr['tR']) + b''.join(words(t) for t in dr['tL'])
     # enemy hole (DrawLoch): 11 frames of 48 x 7, 5 planes x 7 rows x 3 words
     e['hole'] = b''.join(cell_planes(h, 48, 7, 5) for h in json.load(open(f'{A}/data/enemy.json'))['hole'])
     return e
