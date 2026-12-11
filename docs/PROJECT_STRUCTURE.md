@@ -276,5 +276,5 @@ The HTML version was made first from the assembly source and is the reference; t
 | `port/ios/Local.xcconfig` | personal signing settings |
 
 ## More
-Build and run: [BUILD.md](BUILD.md). Disk layout and file formats: [../README.md](../README.md),
+Build and run: [BUILD.md](BUILD.md). Disk layout and file formats: [ORIGINAL_DISK.md](ORIGINAL_DISK.md),
 [game_analysis.md](game_analysis.md). C core: [C_CORE.md](C_CORE.md); the former Rust port: [RUST_PORT.md](RUST_PORT.md). Open work: [TODO.md](TODO.md).
