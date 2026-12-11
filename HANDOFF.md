@@ -1,11 +1,11 @@
-# Handoff (2026-12-11, ball model: PR from `feature/ball-model` to v2)
+# Handoff (2026-12-11, ball model merged into v2)
 
 ## State
 - **`main`** = the faithful version, released as `v1.0.0` (GitHub release: `crack-1.0.0.adf`, web zip, macOS zip).
   Fixes only.
-- **`v2`** = the improved version, at `2b50435` "v2: game screen polish (#8)". PRs #1–#8 merged (squash from #4 on).
-- **`feature/ball-model`** (10 commits on `v2`): the gameplay work below, pushed with a PR to `v2` (squash when
-  merged). New work: `feature/<name>` from `v2`, PR back to `v2` (squash).
+- **`v2`** = the improved version, at `4230fb1` "v2: new ball model, start aiming, magnet rework, loop nudge (#9)".
+  PRs #1–#9 merged (squash from #4 on). No feature branch open. New work: `feature/<name>` from `v2`, PR back to
+  `v2` (squash).
 - All platforms run on the one C core: desktop (SDL2), iOS (simulator + device), web (WASM), Amiga (bare metal,
   vAmiga A500 512 KB). `make build`, `make test` (80 + 31 checks), `make check-assets` pass on `v2`.
 - Asset pipeline: `converted/` (reproducible by `make converted`, never edited) → `custom/` (edited copies, replace
@@ -39,7 +39,7 @@
   - The HTML reference keeps the original graphics (`frame_data.json`, `flash.json`, `icon.json`,
     `BackPic1-8_index.png`, `frame_index.png`).
 
-- **Ball model (`feature/ball-model`, items 8, 36, 12, 48, 2, 21 in part; design and checks: `docs/BALL_MODEL.md`):**
+- **#9 Ball model (items 8, 36, 12, 48, 2, 21 in part; design and checks: `docs/BALL_MODEL.md`):**
   - Ball in screen pixels × `CG_FIX`, fixed 3.0 px per frame (3 sub-steps), 25 angles of 2.5° (`VEL`), swept
     axis-separated collision; walls at the field edges; a ball side spanning two bricks hits both.
   - Paddle mirrors the angle, bent by its movement over the last 4 frames (≤ 20°); hit = any touch + 2 px, over the
@@ -57,7 +57,7 @@
     black pixel (`art/game_lives.png`).
   - 68000 build identical to the host (`emu_compare.py`); the logic costs ~4,000 cycles per frame more.
 
-## Amiga numbers now (`make amiga-bench`, 2026-12-11, `feature/ball-model`)
+## Amiga numbers now (`make amiga-bench`, 2026-12-11, after #9)
 | drawing, raster lines (limit 112) | median | 95 % | 99 % | max | over 112 |
 |---|---|---|---|---|---|
 | one ball | 41.1 | 43.8 | 59.7 | 63.8 | 0 % |
@@ -70,7 +70,7 @@ type 14, redrawing up to 11 bricks with two balls: item 39 or a brick-redraw bud
 - Game screen memory: 124 KB free at `$4D360..$6C400` (second screen / background buffer would fit; `memmap.txt`).
 
 ## Next tasks (René decides)
-0. Merge the `feature/ball-model` PR. Open on the ball model: item 12 stays open (René not 100 % satisfied with
+0. Open on the ball model: item 12 stays open (René not 100 % satisfied with
    the paddle); demo / Auto paddle bend (it bends the ball flat: no bend for them?); aim pointer colour (colour
    cycling, check later); item 21 rest (slow hunts for the last bricks); item 50 (show when the magnet is armed);
    item 49 (menu: selected stage highlighted).
