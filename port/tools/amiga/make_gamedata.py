@@ -24,7 +24,7 @@ ASSETS = f'{ROOT}/build/original/assets' if os.environ.get('CRACK_ORIGINAL', '')
 A =f'{ASSETS}/game'
 # entry order: keep in step with port/amiga/game/gamedata.h
 GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'sound', 'bahn',
-        'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'hole']   # v2: no drops
+        'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'hole', 'padmag']   # v2: no drops; magnet paddles
 INTRO1 = ['page', 'herby', 'logo', 'text', 'tables']
 INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim']
 MENU = ['pic', 'pal', 'copper', 'stage']
@@ -111,8 +111,10 @@ def game_block():
     e['init'] = words(fd['init'])
     # copper events of the game screen (Rust render): line (0 = first display line), register, kind, value
     # kind 0 = fixed value, 1 = colour cycle 1 entry (value = index), 2 = cycle 2 entry, 3 = power tower band (value = k)
+    # v2: with the magnet events (make_game.py: colours 9..12 at the paddle's top row), in line order
+    mag = json.load(open(f'{A}/data/magnet.json'))
     ev, n = [], 1
-    for x in fd['events']:
+    for x in sorted(fd['events'] + mag['events'], key=lambda x: x['line']):
         if x['tag']:
             ev.append((x['line'], x['reg'], 1 if x['tag'][0] == 'c1' else 2, x['tag'][1]))
         elif x['reg'] == 5:
@@ -133,6 +135,8 @@ def game_block():
         return [int(c >= d and m[r * 48 + c - d] and not (r + d < 8 and m[(r + d) * 48 + c])) for r in range(8) for c in range(48)]
     e['paddle'] = b''.join(cell_planes(pd['col'][s], 48, 8, 5) + cell_planes(pd['mask'][s], 48, 8, 1) +
                            cell_planes(pad_shadow(pd['mask'][s]), 48, 8, 1) for s in range(6))     # 6 x (240 + 48 + 48)
+    # v2 magnet paddles (hold bonus on): only the 5 colour planes differ, mask and shadow from 'paddle'
+    e['padmag'] = b''.join(cell_planes(c, 48, 8, 5) for c in mag['paddle_col'])                    # 6 x 240
     e['font'] = open(f'{ASSETS}/common/bin/font.bin', 'rb').read()
     # the samples (SoundFX without NussFangen, from the WAVs); the stages are separate files on the disk, stage_map:
     # stage A..O -> stage file

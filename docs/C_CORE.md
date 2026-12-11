@@ -559,7 +559,7 @@ Runs at 50 Hz on vAmiga, confirmed by René.
 - Input: mouse counter JOY0DAT (2 counts = 1 paddle pixel, `cg_pointer_rel`), left button CIA-A PRA bit 6 (right
   button POTINP bit 10: ends the demo, like the left one).
   Keyboard without the OS: CIA-A serial register (ICR bit 3), handshake KDAT low for 3 raster lines (CRA bit 6),
-  raw code = ~byte rotated right; keys as in the other ports: Esc, Space, C, X, Y/Z, D, E/N, 0-5, L, K, S, R.
+  raw code = ~byte rotated right; keys as in the other ports: Esc, Space, C, X, Y/Z, M (v2), D, E/N, 0-5, L, K, S, R.
 - Time measurement (like `IFD TIME`), key T: the border is red while the frame's work runs and the POINTS field
   shows the most raster lines one frame needed during the last second. Off at the start (POINTS = the points).
 - Data block (120.5 KB, 84 KB packed): the frame is LZ-packed inside the block and unpacked into the screen at a
@@ -637,7 +637,7 @@ Game screen, sound (S1, S2 done and confirmed on vAmiga, 2026-12-04):
 
 Input:
 - [x] I1 Keyboard (CIA-A serial port, raw key codes): Esc (end the game), Space (pause), and the test keys of the
-      ports (cheat C, X/Y levels, D, E/N, 0-5, L, K, S, R).
+      ports (cheat C, X/Y levels, M magnet bonus (v2), D, E/N, 0-5, L, K, S, R).
 - [x] I2 Mouse: 2 counts = 1 paddle pixel, as MouseHandler; the speed feels right on vAmiga (René, 2026-12-04).
 
 Other screens and the flow (F1-F5 done and confirmed on vAmiga, 2026-12-03 / 04):

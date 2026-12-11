@@ -1,5 +1,7 @@
 # Ball physics of Crack (game.s: movespr2, CheckBlock, checkball, checkspry)
 
+**v2:** this is the original model, kept on `main`; the v2 branch replaces it with `docs/BALL_MODEL.md`.
+
 Decoded from the 1995 source (`amiga/source/game.s`: `MoveSpr` ~1100, `CheckBlock` 6089, `checkball` 5921). Faithful, including the flaws. Ported into `port/web/game/game_demo.html` (`ballStep`, `checkBlock`, `checkBall`).
 
 ## Units and variables

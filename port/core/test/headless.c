@@ -123,8 +123,8 @@ static void game(CgOptions *o, const char *script, long next)
             if (f >= 3) {
                 static const int TAB2[6] = {19, 18, 17, 16, 15, 15}, OFF[5] = {0, 4, -4, 8, -8};
                 int even = !strcmp(script, "catch-even") ? ~1 : ~0, t;
-                if (g.fall && g.fh > 0 && (g.by < 150 || (g.fv > 190 && g.by < 195))) t = (2 * (g.fh - 74) - TAB2[g.size]) & even;
-                else t = 2 * g.bx - 162 + OFF[f / 250 % 5];
+                if (g.fall && g.fh > 0 && (CG_BALL_Y(&g) < 107 || (g.fv > 190 && CG_BALL_Y(&g) < 152))) t = (2 * (g.fh - 74) - TAB2[g.size]) & even;
+                else t = CG_BALL_X(&g) - 42 + OFF[f / 250 % 5];
                 cg_pointer(&g, rnd((double)((g.revers ? 148 - t : t) + 46) * CG_FIX));
             }
         }

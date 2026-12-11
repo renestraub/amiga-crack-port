@@ -73,7 +73,9 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   digits with a trailing 0).
 - Ball and sprites in hardware-sprite coordinates: screen x = 2·h − 129, y = v − 44; ball state are 8-bit values
   (wrap, signed direction bytes `s8`/`neg8`). Walls: reverse at bx ≤ 79 / ≥ 159, top at by ≤ 53; lost at by > 250;
-  random push after a brick hit (`move_ball`).
+  random push after a brick hit (`move_ball`). v2: replaced by the ball model of `docs/BALL_MODEL.md` (ball in
+  screen pixels × `CG_FIX`, fixed speed, velocity table, swept collision, paddle angle by hit position); enemy,
+  falling bonus and laser shot keep the sprite coordinates.
 - Randomness: the original reads CIA-A TOD (`Rnd`, `$BFE801`); the core uses a seeded LCG per screen
   (`seed*1664525+1013904223 >> 24`). The **number and order of `rnd()` calls** define behaviour and the tests.
 - Pointer in 1/256 px (`CG_FIX`); Amiga: 2 mouse counts = 1 paddle pixel. Menu selects by absolute pointer position
@@ -82,7 +84,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 - Display semantics: colour index bit 32 = EHB shadow plane (bricks `ShadowAll`, paddle shadow 3 right / 3 down; v2: both
   2 / 2 as balls and life icons);
   copper per-line colours: power tower = colour 5, level colours 8–13, colour cycling (`ColorCycle1`) on 31, enemy
-  colours 21/22; each level picture sets colours 0–7 and 16–30 (incl. sprite / ball colours 17–19; v2:
+  colours 21/22 (v2: colours 9–12 = the magnet paddle's blue / red from the paddle's top row, y 181); each level picture sets colours 0–7 and 16–30 (incl. sprite / ball colours 17–19; v2:
   the ball bob uses the fixed colours 0–7, `BALLCOL`).
 - Ball–enemy collision = emulated `CLXDAT` bit 9 in software (`enemy_hit`, frame just shown) — independent of how the
   ball is drawn.
@@ -117,7 +119,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 `gfx.json` (offsets, `palette_editable`), `tables/*.json` (source tables), `stages/Stage_A-O.raw`, `bin/` (Bahn, Music,
 maske), `sound/*.wav` + `music_song{A,B}.mp3`, `data/` (frame / menu / hall-of-fame tables and index PNGs).
 `custom/<same path>` overrides a converted file (checked: size, mode, editable palette slots). `art/`: v2 artwork, new
-(`menu_stage_letters.png`) or v2 reworks the HTML reference does not use (`game_pic1..8.png`, `game_frame.png`),
+(`menu_stage_letters.png`) or v2 reworks the HTML reference does not use (`game_pic1..8.png`, `game_frame.png`, `game_lives.png`),
 hand-edited, read by the generators (`art/README.md`).
 → `tools/assets/make_*.py` (every build, hash-stamped) → **`build/assets/<screen>/`** (not in git): HTML form
 (`data/*.json`, `img/*.png`, `sound/*`, `manifest.json`) and C form (`bin/<screen>.bin` = "CGFX" container of sections,

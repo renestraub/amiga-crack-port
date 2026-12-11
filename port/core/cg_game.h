@@ -54,7 +54,8 @@ enum { CG_SND_BRICK, CG_SND_WALL, CG_SND_PADDLE, CG_SND_EXPLOSION, CG_SND_FANFAR
 enum {
     CG_KEY_PAUSE, CG_KEY_LOSELIFE, CG_KEY_ENLARGE, CG_KEY_NORMAL, CG_KEY_RESTART, CG_KEY_SOUND, CG_KEY_DOOR,
     CG_KEY_SIZE0, CG_KEY_SIZE1, CG_KEY_SIZE2, CG_KEY_SIZE3, CG_KEY_SIZE4, CG_KEY_SIZE5,
-    CG_KEY_CHEAT, CG_KEY_NEXTLEVEL, CG_KEY_PREVLEVEL, CG_KEY_QUIT, CG_KEY_ENEMY
+    CG_KEY_CHEAT, CG_KEY_NEXTLEVEL, CG_KEY_PREVLEVEL, CG_KEY_QUIT, CG_KEY_ENEMY,
+    CG_KEY_MAGNET   /* v2 test key (cheat mode): the hold (magnet) bonus 12 on */
 };
 enum { CG_END_NONE, CG_END_QUIT, CG_END_OVER, CG_END_DEMO };
 
@@ -69,6 +70,11 @@ typedef struct {
 } CgSound;
 
 #define CG_FIX 256   /* pointer positions: 1/256 game pixel */
+/* v2 ball model (docs/BALL_MODEL.md): the ball is 6 x 6; its position is the top-left screen pixel x CG_FIX */
+#define CG_BALL_SUB 3                       /* sub-steps per frame, at most 1 px each: speed 3.0 px per frame */
+#define CG_AIM_OFF 127                      /* cg_aim / CgView.aim_k: no start aim pointer */
+#define CG_BALL_X(g) ((cg_s32)((g)->bx >> 8))   /* whole screen pixels of ball 1 (b2x / b2y the same for ball 2) */
+#define CG_BALL_Y(g) ((cg_s32)((g)->by >> 8))
 #define CG_MAXSND 16
 #define CG_MAXDIRTY 24
 
@@ -89,9 +95,11 @@ typedef struct {
  * The colours (palette, fades, power tower, colour cycling) are taken from CgGame when rendering, as in Rust. */
 typedef struct {
     cg_s16 phase, slide_x, pad_x, size, fh, fv, fcnt, shot_v, shot_h;
-    cg_s16 en_v, en_h, en_t, en_data_t, en_data_f, bx, by, b2x, b2y, exp_k, exp_x, lives, cur_d0, hole_frame;
+    cg_s16 en_v, en_h, en_t, en_data_t, en_data_f, bx, by, b2x, b2y, exp_k,   /* balls: screen pixels, top-left */ exp_x, lives, cur_d0, hole_frame;
     cg_s16 level_no, pic_no;
     cg_u8 lv_slide, twoschl, fall, en_on, en_data_on, twoball, game_paused;
+    cg_s16 aim_k;                  /* v2: the start aim pointer's angle index (cg_aim_dots), CG_AIM_OFF = none */
+    cg_u8 magnet;                  /* v2: the hold bonus is on (the paddle's blue / red ends) */
     cg_s32 points, score, hi_score, place;
     cg_u8 z[176], fkeep[176];      /* the brick cells (z[14..189] of CgGame) and their kept flash frames */
 } CgView;
@@ -121,16 +129,22 @@ typedef struct {
     cg_u8 fl_any;                  /* some fl[] entry may be set (flash_step skips the loop otherwise) */
     cg_s16 fa_k;
     /* paddle / mouse */
-    cg_s16 size, mous_x, pad_x, ext, ex_cnt, out_level, slide_dir, slide_x, slide_k, dist, prev_m;
+    cg_s16 size, mous_x, pad_x, ext, ex_cnt, out_level, slide_dir, slide_x, slide_k;
+    cg_s16 dist, mhist[4], mh_i;   /* paddle movement over the last 4 frames (MousX now - 4 frames ago, > 0 = right) */
+    cg_s16 aim_k, aim_d, aim_t, aim_mx;   /* v2 start aim: signed angle index, swing direction, frame count, MousX seen */
+    cg_s16 stuck;   /* v2: reflections since a brick last changed (a loop: the ball is nudged, STUCK_N in cg_game.c) */
     cg_s32 raw_x, gx;              /* CG_FIX units */
     cg_u8 door;
-    /* ball */
-    cg_s16 bx, by, bdx, bdy, x, y, ch, demo_rnd, pw_cnt2;
+    /* ball (v2 ball model, docs/BALL_MODEL.md): bx, by = the visible ball's top-left screen pixel in CG_FIX units
+     * (CG_BALL_X / CG_BALL_Y: whole pixels); bvx, bvy = velocity per sub-step (CG_BALL_SUB sub-steps per frame) */
+    cg_s32 bx, by;
+    cg_s16 bvx, bvy, demo_rnd, pw_cnt2;
     cg_s32 waiter;                 /* counts while the button is held: keep the full range */
-    cg_u8 changed, kept, demo, pressed, btn, lost, held;
+    cg_u8 kept, demo, pressed, btn, lost, held;
     /* bonuses */
     cg_u8 smash, hold, autop, laser, revers, twoschl, twoball, fall;
-    cg_s16 b2x, b2y, b2dx, b2dy, fh, fv, fcnt, fdir, bonus_type, shot_v, shot_e, shot_h;
+    cg_s32 b2x, b2y;
+    cg_s16 b2vx, b2vy, fh, fv, fcnt, fdir, bonus_type, shot_v, shot_e, shot_h;
     /* enemies */
     cg_u8 away, en_on, en_data_on, en_col_on;
     cg_s16 loch_cnt, loch_dir, hole_frame, f2cnt, old_shap, en_data_t, en_data_f, en_c1, en_c2;
@@ -163,6 +177,11 @@ void cg_button(CgGame *g, int down);
 void cg_key(CgGame *g, int key);
 int cg_result(const CgGame *g, cg_s32 *score, int *finished, cg_s32 *hi_level);   /* CG_END_* */
 cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max);
+/* v2 start aim pointer: CG_AIM_DOTS dots of 2 x 2 pixels; dot i's top-left = (centre x + dx[i] - 1, centre y - dy[i] - 1)
+ * with the ball's centre (bx + 3, by + 3); all dots lie in the 16 x 16 box from (cx - 1 or cx - 15 for k < 0, cy - 19) */
+#define CG_AIM_DOTS 4
+void cg_aim_dots(cg_s32 k, cg_s16 dx[CG_AIM_DOTS], cg_s16 dy[CG_AIM_DOTS]);
+cg_s32 cg_aim(const CgGame *g);   /* the pointer's angle index now, CG_AIM_OFF = not shown (never with a laser shot) */
 #if CG_VIEW
 void cg_view(const CgGame *g, CgView *v);         /* the drawn state now (also used for g->view at compose) */
 #endif

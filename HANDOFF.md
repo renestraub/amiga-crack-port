@@ -1,12 +1,13 @@
-# Handoff (2026-12-11, game screen polish merged into v2)
+# Handoff (2026-12-11, ball model: PR from `feature/ball-model` to v2)
 
 ## State
 - **`main`** = the faithful version, released as `v1.0.0` (GitHub release: `crack-1.0.0.adf`, web zip, macOS zip).
   Fixes only.
 - **`v2`** = the improved version, at `2b50435` "v2: game screen polish (#8)". PRs #1–#8 merged (squash from #4 on).
-  No feature branch open; working tree clean. New work: `feature/<name>` from `v2`, PR back to `v2` (squash).
+- **`feature/ball-model`** (10 commits on `v2`): the gameplay work below, pushed with a PR to `v2` (squash when
+  merged). New work: `feature/<name>` from `v2`, PR back to `v2` (squash).
 - All platforms run on the one C core: desktop (SDL2), iOS (simulator + device), web (WASM), Amiga (bare metal,
-  vAmiga A500 512 KB). `make build`, `make test` (31 checks), `make check-assets` pass on `v2`.
+  vAmiga A500 512 KB). `make build`, `make test` (80 + 31 checks), `make check-assets` pass on `v2`.
 - Asset pipeline: `converted/` (reproducible by `make converted`, never edited) → `custom/` (edited copies, replace
   converted files everywhere) → `art/` (v2 artwork, used by v2 code only; `art/README.md`) → `build/assets` (made by
   every build, not in git). `ORIGINAL=1` + `tools/assets/original.sha256` keep the faithful assets checked.
@@ -38,23 +39,47 @@
   - The HTML reference keeps the original graphics (`frame_data.json`, `flash.json`, `icon.json`,
     `BackPic1-8_index.png`, `frame_index.png`).
 
-## Amiga numbers now (`make amiga-bench`, 2026-12-11, after #8)
+- **Ball model (`feature/ball-model`, items 8, 36, 12, 48, 2, 21 in part; design and checks: `docs/BALL_MODEL.md`):**
+  - Ball in screen pixels × `CG_FIX`, fixed 3.0 px per frame (3 sub-steps), 25 angles of 2.5° (`VEL`), swept
+    axis-separated collision; walls at the field edges; a ball side spanning two bricks hits both.
+  - Paddle mirrors the angle, bent by its movement over the last 4 frames (≤ 20°); hit = any touch + 2 px, over the
+    stretch the paddle moved since the last frame; paddle 2 px lower (y 181).
+  - Start aim: a dotted pointer (colour 31, Amiga sprite 6) swings ±50°, the click launches; auto launch after 5 s
+    without paddle movement (also with the button held); the ball stays on the moving paddle while the button is
+    held.
+  - Magnet (hold bonus 12): catches only with the button held, aimed like the start, the game runs on during the
+    hold; blue / red paddle ends (colours 9..12 from y 181, `magnet.json`, `gfx.bin` section 15, `GD_PADMAG`).
+    Test key: cheat mode C, then M.
+  - Loop nudge: after 20 reflections without a brick change the ball is turned by 1..4 angle steps at walls and
+    bricks (the enemies are no longer needed to break loops).
+  - Amiga: mouse read just before the drawing (paddle 1 frame sooner). Desktop: SDL relative mouse while playing;
+    web: pointer lock with a "click to capture the mouse" hint. Cheat mode keeps 3 lives. Life icon without its
+    black pixel (`art/game_lives.png`).
+  - 68000 build identical to the host (`emu_compare.py`); the logic costs ~4,000 cycles per frame more.
+
+## Amiga numbers now (`make amiga-bench`, 2026-12-11, `feature/ball-model`)
 | drawing, raster lines (limit 112) | median | 95 % | 99 % | max | over 112 |
 |---|---|---|---|---|---|
-| one ball | 40.1 | 41.3 | 58.6 | 64.0 | 0 % |
-| two balls | 57.8 | 68.8 | 69.1 | 105.7 | 0 % |
+| one ball | 41.1 | 43.8 | 59.7 | 63.8 | 0 % |
+| two balls | 58.9 | 70.3 | 87.7 | 127.3 | 0.04 % |
 
-(Before #8: two balls median 72, 99 % 123, 1.6 % over. The cheaper brick shadows and the removed drops did it.)
-- Code + data `$12000..$204B0` (15.2 KB free below `$24000`); BSS `$78000..$7B510` (2.5 KB free below `$7BF00`).
+(The game plays differently now, so the bench path differs from #8. The frames over 112 are the row-clear brick,
+type 14, redrawing up to 11 bricks with two balls: item 39 or a brick-redraw budget. Once one such frame reached
+322 of 313 lines in total.)
+- Code + data `$12000..$20ADC` (13.3 KB free below `$24000`); BSS `$78000..$7B584` (2.4 KB free below `$7BF00`).
 - Game screen memory: 124 KB free at `$4D360..$6C400` (second screen / background buffer would fit; `memmap.txt`).
 
 ## Next tasks (René decides)
+0. Merge the `feature/ball-model` PR. Open on the ball model: item 12 stays open (René not 100 % satisfied with
+   the paddle); demo / Auto paddle bend (it bends the ball flat: no bend for them?); aim pointer colour (colour
+   cycling, check later); item 21 rest (slow hunts for the last bricks); item 50 (show when the magnet is armed);
+   item 49 (menu: selected stage highlighted).
 1. Small, screen polish: item 22 (power tower warning: blink / sound when low), item 46 (door bonus 15 shows
    nothing now: open the bamboo gaps while the door is open).
 2. Larger, own branches: items 37 + 7 (bonus type on the brick and distinct falling bonus pictures), 38 (animate
-   bonus bricks), 39 (row clear animation + sound), 47 (ball with a black outline, with the gameplay
-   improvements), 30 (CRT look), 29 (iPhone side margins), 40 (smooth host display, after item 8).
-3. Gameplay improvements (items 1–3, 5, 8–12, 21, 36 …): not started.
+   bonus bricks), 39 (row clear animation + sound; also fixes the two-ball drawing spike), 30 (CRT look), 29 (iPhone side margins), 40 (smooth host display, after item 8).
+3. Gameplay improvements left: items 1 (wider paddle), 3 (bonus fall speed), 5 (enemies: to be removed), 9 (speed
+   by level, if too easy), 11 (three balls). Done: 2, 8, 36; closed: 10, 47.
 - For any drawing change on the Amiga: `make amiga-bench BASE=HEAD` before committing; check visually with
   headless renders (`port/scripts/ctool.sh headless --run …`; run through `ctool.sh`, the bare binary may be stale)
   and in vAmiga.
@@ -74,6 +99,8 @@
 - **Amiga raster budget:** one display buffer, 112 lines for all drawing. Level changes (disk loads) are expected
   outliers in the bench; the base build of a `BASE=` comparison may not record them (max not comparable).
 - Bonus 15 (door) has no visual cue since the drops are gone (item 46).
+- Bonus test row: `CRACK_TEST_BONUS` did not reach the headless tool in this session (no catches); scratch
+  programs set `g.hold` directly instead. Check before relying on it.
 - Sprites (enemy, laser shot, falling bonus) draw in front of the ball bobs; the falling bonus has no shadow.
 - Two balls on the Amiga: one ball's shadow can darken the other ball where they overlap (the C core excludes both).
 - `gfx.bin` section 8 (drops) and the core's `lcnt` / `cur_d0` counting are unused leftovers on v2 (harmless).

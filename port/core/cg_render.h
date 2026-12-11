@@ -11,7 +11,7 @@
 #define CG_H 200
 
 typedef struct {
-    const cg_u8 *sec[15];          /* the sections of gfx.bin (see make_game.py) */
+    const cg_u8 *sec[16];          /* the sections of gfx.bin (see make_game.py) */
     cg_u32 font_len;
     cg_s16 c1init[16], c2init[32]; /* colour cycling registers before the first step (the copper list's values) */
     cg_s16 n1, n2;

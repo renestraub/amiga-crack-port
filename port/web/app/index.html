@@ -8,7 +8,9 @@
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; }
   canvas { display: block; width: 100vw; height: 100vh; }
-  #msg { position: fixed; left: 0; right: 0; top: 45%; text-align: center; color: #888; font: 14px sans-serif; }
+  #msg { position: fixed; left: 0; right: 0; top: 45%; text-align: center; color: #888; font: 14px sans-serif; pointer-events: none; }
+  #msg.hint { right: auto; transform: translate(-50%, -50%); white-space: nowrap; padding: 0.6em 1.2em; border-radius: 8px;
+              color: #fff; background: rgba(0, 0, 0, 0.75); border: 2px solid #fff; font: bold 24px sans-serif; }
 </style>
 </head>
 <body>
@@ -98,6 +100,31 @@ function draw() {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(pic, l[1] * dpr, l[2] * dpr, fw / xd * l[0] * dpr, fh * l[0] * dpr);
   canvas.style.cursor = w.wa_cursor_visible() ? 'default' : 'none';
+  lockPointer();
+}
+
+// Pointer lock while playing (not paused): the mouse cannot leave the page and the paddle follows the raw movement,
+// as the mouse counters on the Amiga. The browser locks only on a click and frees the mouse on Escape; then the next
+// click in the game locks it again. Free in the other screens and while paused.
+const LOCK_MSG = 'click to capture the mouse';
+const locked = () => document.pointerLockElement === canvas;
+let touched = false;   // a touch device: no pointer lock
+const wantLock = () => !touched && w.wa_screen() === 3 && !w.wa_paused();   // CG_FS_GAME
+function lockPointer() {
+  const want = wantLock();
+  if (!want && locked()) document.exitPointerLock();
+  if (want && !locked() && !msg.textContent) msg.textContent = LOCK_MSG;
+  if ((!want || locked()) && msg.textContent === LOCK_MSG) msg.textContent = '';
+  const hint = msg.textContent === LOCK_MSG;
+  msg.classList.toggle('hint', hint);
+  if (hint) {   // the middle of the play field: x 32..208, y 6..174 of the 320 x 200 game picture
+    const l = new Float64Array(w.memory.buffer, w.wa_layout(), 3);
+    msg.style.left = (l[1] + 120 * l[0]) + 'px'; msg.style.top = (l[2] + 90 * l[0]) + 'px';
+  } else msg.style.left = msg.style.top = '';
+}
+function requestLock() {
+  if (!wantLock() || locked() || !canvas.requestPointerLock) return;
+  try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* refused */ }
 }
 
 function save() {
@@ -127,10 +154,17 @@ function startAudio() {   // browsers start the sound only after a user action
 function input() {
   const pos = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   canvas.addEventListener('mousemove', e => {
+    if (locked()) { w.wa_pointer_move(e.movementX); return; }
     w.wa_pointer(...pos(e));
     w.wa_mouse_motion(e.movementX, e.movementY);   // raw movement: the hall of fame list
   });
-  canvas.addEventListener('mousedown', e => { startAudio(); w.wa_pointer(...pos(e)); w.wa_button([0, 1, 2][e.button] ?? 0, 1); e.preventDefault(); });
+  canvas.addEventListener('mousedown', e => {
+    startAudio();
+    if (!locked()) w.wa_pointer(...pos(e));
+    w.wa_button([0, 1, 2][e.button] ?? 0, 1);
+    requestLock();
+    e.preventDefault();
+  });
   addEventListener('mouseup', e => w.wa_button([0, 1, 2][e.button] ?? 0, 0));
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('wheel', e => { w.wa_wheel(e.deltaMode === 1 ? e.deltaY * 100 : e.deltaY); e.preventDefault(); }, {passive: false});
@@ -149,7 +183,7 @@ function input() {
   // touch: the finger is the pointer and the left button; moving it moves the paddle and scrolls the hall of fame
   let tx = 0, ty = 0;
   canvas.addEventListener('touchstart', e => {
-    startAudio();
+    startAudio(); touched = true;
     const t = e.changedTouches[0], [x, y] = pos(t);
     tx = x; ty = y;
     w.wa_drag_begin(x, y); w.wa_pointer(x, y); w.wa_button(0, 1);

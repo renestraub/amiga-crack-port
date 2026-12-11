@@ -43,15 +43,19 @@ P.json('flash',{'a':[flash_frame(d) for d in range(2,9)],'b':[flash_frame(d) for
 # fills its cell with the 1 pixel bevel all round (light 1 top / left, dark 6 bottom / right).
 def widen(t): return [v for r in range(8) for v in t[r*16+1:r*16+9]+t[r*16+8:r*16+16]]
 assert all(t[r*16]==0 for t in [flash_frame(d) for d in list(range(2,9))+list(range(150,157))] for r in range(8))
-# Life icons: the icon (15x7, rows 1..7 / columns 1..15 of its 16x8 cell) at the top left of a 32x9 cell, with a drop
-# shadow 2 pixels down right (EHB shadow plane: the mask shifted, without the icon itself), so icon + shadow are 17x9;
-# drawn at x 191 - 17 n, y 191 (cg_render.c, Amiga draw_lives)
+# Life icons (v2): art/game_lives.png, the icon 15x7 (pixel = colour number 0..31, 32 = transparent; made from rows
+# 1..7 / columns 1..15 of the original 16x8 icon, René 2026-12-11: without its black pixel at the top of the right cap)
+# at the top left of a 32x9 cell, with a drop shadow 2 pixels down right (EHB shadow plane: the mask shifted, without
+# the icon itself), so icon + shadow are 17x9; drawn at x 191 - 17 n, y 191 (cg_render.c, Amiga draw_lives)
 LIVES_SH=2
-def lv_cell(a): return [a[(r+1)*16+c+1] if r<7 and c<15 else 0 for r in range(9) for c in range(32)]
-lives={'col':lv_cell(icon['col']),'mask':lv_cell(icon['mask'])}
+_lv=Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../art/game_lives.png'))
+assert _lv.mode=='P' and _lv.size==(15,7), f'art/game_lives.png: must be an indexed PNG of 15 x 7 (is {_lv.mode} {_lv.size})'
+_lv=np.array(_lv,np.uint8)
+assert all(v<32 or v==32 for v in _lv.flat), 'art/game_lives.png: colour numbers 0..31, 32 = transparent'
+lives={'col':[int(_lv[r,c]) if r<7 and c<15 and _lv[r,c]<32 else 0 for r in range(9) for c in range(32)],
+       'mask':[int(r<7 and c<15 and _lv[r,c]<32) for r in range(9) for c in range(32)]}
 lives['shadow']=[int(r>=LIVES_SH and c>=LIVES_SH and lives['mask'][(r-LIVES_SH)*32+c-LIVES_SH] and not lives['mask'][r*32+c])
                  for r in range(9) for c in range(32)]
-assert all(icon['mask'][c]==0 for c in range(16)) and all(icon['mask'][r*16]==0 for r in range(8))
 assert not any(lives['shadow'][r*32+c] for r in range(9) for c in range(17,32))
 P.json('lives',lives)
 FONT=open(src('data/font.bin'),'rb').read()
@@ -157,7 +161,8 @@ P.png('frame_index',open(src('data/frame_index.png'),'rb').read(),'frame_index.p
 #  (6, 7: v2 widened, bricks.json)
 #  | 8 drops: mask right 15, left 14 words, textures right, left 5 planes x 47 words (v2: unused) | 9 paddles: colours, masks,
 #  shadows 6 sizes x 48x8 each | 10 life icon (v2 lives.json): colours, mask, shadow 32x9 | 11 explosion 18 x (colours, mask 48x16) | 12 falling
-#  bonus 11 frames x 13 rows x 2 words | 13 enemy hole 11 x 48x7 | 14 font (10 bytes per character from ' ')
+#  bonus 11 frames x 13 rows x 2 words | 13 enemy hole 11 x 48x7 | 14 font (10 bytes per character from ' ') | 15 v2
+#  magnet paddles: colours 6 sizes x 48x8 (masks, shadows: section 9)
 fd=json.load(open(src('data/frame_data.json')))
 assert all(t[r*16]==0 for t in fd['tiles'] for r in range(8))
 # v2: softer bevel, top / left edge colour 1 ($FFF) -> 2 ($DDD), bottom / right edge 6 ($C97) -> 7 ($777); colours
@@ -172,9 +177,28 @@ fi=art_png('game_frame.png',320,200)   # v2 frame (art/)
 bio=io.BytesIO(); Image.fromarray(fi,'L').save(bio,'PNG',optimize=True)
 P.png('frame_index_v2',bio.getvalue(),'frame_index_v2.png')
 w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
+# v2 magnet (hold bonus 12) indicator (René 2026-12-11): while the bonus is on, the paddle's ends are blue (left) and
+# red (right), as on a magnet: each end with its ring (left columns 0..4, right the last 4) in a light and a dark shade
+# (the paddle's light colours 1, 4, 17 -> light, 6, 7 -> dark). Colours 9..12: the brick row colours, which nothing
+# uses below the bricks (no picture, frame or bob has colours 8..15 there); four copper events set them at the paddle's
+# top row (y 181). magnet.json: the events and the paddles' colours for port/tools/amiga/make_gamedata.py.
+MAG_Y=181
+MAG_COL={9:0x6AF,10:0x24A,11:0xF66,12:0xA22}   # blue light, dark; red light, dark
+def magnet_paddle(col,mask):
+    w=max(c+1 for r in range(8) for c in range(48) if mask[r*48+c])
+    def m(r,c,v):
+        if not mask[r*48+c] or 4<c<w-4: return v
+        light=v in (1,4,17)
+        return (9 if light else 10) if c<=4 else (11 if light else 12)
+    return [m(i//48,i%48,v) for i,v in enumerate(col)]
+padmag=[magnet_paddle(pad['col'][s],pad['mask'][s]) for s in range(6)]
+mag_events=[{'line':MAG_Y,'reg':r,'val':v,'tag':None} for r,v in sorted(MAG_COL.items())]
+events=sorted(fd['events']+mag_events,key=lambda e:e['line'])   # stable: the original order within a line
+assert [e for e in events if e not in mag_events]==fd['events']
+P.json('magnet',{'events':mag_events,'paddle_col':padmag})
 TAGS={None:(0,0)}
-evb=struct.pack('>H',len(fd['events']))
-for e in fd['events']:
+evb=struct.pack('>H',len(events))
+for e in events:
     t,ti=(0,0) if e['tag'] is None else ({'c1':1,'c2':2}[e['tag'][0]],e['tag'][1])
     evb+=struct.pack('>HBBBBH',e['line'],e['reg'],t,ti,0,e['val']&0xffff)
 secs=[fi.tobytes(), np.vstack(rows_v2).astype(np.uint8).tobytes(), w16(v for p_ in pals for v in p_), w16(fd['init'][:32]), evb,
@@ -183,7 +207,7 @@ secs=[fi.tobytes(), np.vstack(rows_v2).astype(np.uint8).tobytes(), w16(v for p_ 
       w16(drop['mR'])+w16(drop['mL'])+w16(v for p_ in drop['tR'] for v in p_)+w16(v for p_ in drop['tL'] for v in p_),
       bytes(v for k in ('col','mask','shadow') for sz in pad[k] for v in sz), bytes(lives['col']+lives['mask']+lives['shadow']),
       bytes(v for e in expl for v in e['col']+e['mask']), w16(v for fr in bframes for r in fr for v in r),
-      bytes(v for fr in hole for v in fr), FONT]
+      bytes(v for fr in hole for v in fr), FONT, bytes(v for sz in padmag for v in sz)]
 assert len(secs[1])==8*194*208 and len(secs[6])==1280 and len(secs[13])==11*336
 P._w('bin','gfx.bin',cgfx(secs))   # not in the manifest: the HTML page draws itself
 print(P.write())

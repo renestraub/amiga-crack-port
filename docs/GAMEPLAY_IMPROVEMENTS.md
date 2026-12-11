@@ -2,7 +2,7 @@
 
 Living list of things the author (René) sees as deficiencies or improvement opportunities in the original 1986 Amiga game. Used later as the design input for the "Improved" mode of the new codebase (HTML demo -> macOS/iOS -> new Amiga 500 version).
 
-**Status: ideas only. Nothing on this list is to be implemented now.** The current work is analysing and faithfully re-creating the original; these items are for a later phase.
+**Status:** the faithful version is `main` (v1.0.0); items are implemented on the `v2` branch one by one (marked "Done").
 
 ## How to use this list
 - Add items as they come up; don't filter yet.
@@ -28,7 +28,8 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Improvement idea: check playfield dimensions versus the set of possible ball directions; with continuous angles and small paddle-based variation, repeating loops should disappear.
 - Amiga cost/risk: low.
 - Analysis: (todo) check playfield size, step tables and whether the ball path can fall into closed loops.
-- Priority: (later)
+- Done (v2, René 2026-12-11): the v2 ball model (item 8: 25 angles, the paddle's bend) and the loop nudge
+  (`docs/BALL_MODEL.md`, Loops) break repeating paths.
 
 ### 3. Bonus falling speed
 - Area: Power-ups
@@ -75,22 +76,25 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Problem in the original: ball moves in discrete steps per vblank (n pixels left/right, up/down), so speed depends on the angle; at "higher" angles the ball is faster.
 - Improvement idea: store ball position as fixed-point (or float in ports), compute each frame position += speed * (cos, sin) of the angle, round to pixel for drawing. Constant speed for all angles.
 - Amiga cost/risk: low to medium (fixed-point math, sin/cos table lookup; no float needed).
-- Analysis: (todo) document the original step tables and effective speed per angle for the "Classic" mode.
-- Priority: (later)
+- Analysis: dx is always ±1 (2 px per frame), dy 1..5: about 5 directions, 2.2 to 5.4 px per frame (`ball_physics.md`).
+- Done (v2, branch `feature/ball-model`, 2026-12-11): `docs/BALL_MODEL.md`. Position in screen pixels × 256, one fixed speed (3.0 px per frame, René: a bit slower than the original's typical 3.6), 49 directions from a velocity table (−60°..+60° from vertical); reflections negate a component. No "Classic" switch: the classic game is `main` (René 2026-12-11).
+- Priority: done
 
 ### 9. Slower start speed, speed up with level
 - Area: Ball/Physics, Difficulty
 - Problem in the original: ball speed is too high at the start.
 - Improvement idea: start slower and increase gradually with level number.
 - Amiga cost/risk: low.
-- Priority: (later)
+- Decision (René 2026-12-11, with item 8): one fixed speed, 3.0 px per frame (the original's typical 3.6); no rise per level for now.
+- Priority: (later, if the fixed speed feels too easy)
 
 ### 10. Low-pass filtering of paddle movement
 - Area: Paddle/Control
 - Problem in the original: paddle position precision is limited by raw input.
 - Improvement idea: slight low-pass filter (e.g. exponential smoothing) of the input to get higher effective position precision. Check latency trade-off; keep it small.
 - Amiga cost/risk: low (a few fixed-point operations per frame); input device on Amiga is mouse counters.
-- Priority: (later)
+- Closed (René 2026-12-11): not needed; the paddle feel is fine with the v2 changes (sub-pixel pointer, mouse
+  capture, easier paddle hits, 1 frame less delay on the Amiga; item 12). No filter added.
 
 ### 11. Multi-ball bonus (3 balls)
 - Area: Power-ups
@@ -106,7 +110,15 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Improvement idea: define a new reflection model, e.g. angle depends on hit position along the paddle, optionally plus paddle velocity; keep a minimum vertical component so the ball never becomes (nearly) horizontal.
 - Amiga cost/risk: low (table based).
 - Dependency: item 8; also related to item 2.
-- Analysis: (todo) document how the original computes the bounce.
+- Analysis: `ball_physics.md` "Paddle": only the two edge positions set dx; the paddle speed changes dy.
+- v2 (branch `feature/ball-model`, 2026-12-11): first the hit position alone picked the angle (centre straight up, ends 60°); René: too different from the original, the in / out mirroring was missing. Now the paddle mirrors the angle wherever the ball hits, bent by the paddle's movement with less effect than the original (René): 2.5° per px/frame of the paddle's speed over the last 4 frames, at most 20° (`docs/BALL_MODEL.md`).
+- Easier to hit (René 2026-12-11, vAmiga: short moves too short or overshooting): the paddle hit counts any touch
+  plus 2 px at both ends, over the stretch the paddle moved since the last frame; the Amiga draws the paddle at
+  the mouse read just before the drawing (1 frame less delay). Details: `docs/BALL_MODEL.md` (Paddle).
+- Desktop (René 2026-12-11: the mouse could leave the window and the paddle stopped): the mouse is captured while a game is played (SDL relative mode; not in the demo, not while paused), the paddle follows the mouse movement as on the Amiga (`port/desktop/main.c`). Web: the same with pointer lock
+  (`port/web/app/index.html`); the browser locks only on a click (the launch click, or a hint "click to capture the
+  mouse") and frees the mouse on Escape; not on touch devices.
+- Status: open (René 2026-12-11: the gameplay is OK, but not 100 % satisfied with the paddle solution yet).
 - Priority: (later)
 
 ### 13. Hall of fame in the demo cycle: scroll through the list
@@ -170,6 +182,9 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Problem in the original: the last few bricks can take very long when the ball repeats the same path.
 - Improvement idea: after N seconds without a brick hit, nudge the ball (small change of angle or position).
 - Dependency: related to items 2, 8 and 12.
+- Done in part (v2, René 2026-12-11: the ball got stuck in loops, especially in levels with indestructible bricks;
+  only an enemy hit broke them, and the enemies may go): loop nudge, see `docs/BALL_MODEL.md` (Loops). It breaks
+  exact loops; slow hunts for hard-to-reach last bricks (no loop) remain.
 - Priority: (later)
 
 ### 22. Power tower warning
@@ -266,7 +281,8 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Analysis so far (`ball_physics.md`, "Known flaws"): only two probe points per frame and probe 2 is skipped when probe 1 hits (corner hits, tunnelling at dy=4); x advances even when probe 1 hit; a destroyed brick adds one extra y step; random +-1 pushes after a hit; columns 11-12 alias into the next row; coarse x steps (2 px per unit).
 - Improvement idea: collect concrete cases (screenshots / seeds + frames in the headless HTML), then a new collision model: sweep the ball path, find the first brick edge hit, reflect on that edge (corner = both), no random pushes.
 - Dependency: items 2, 8, 12, 21.
-- Priority: (later)
+- Done (v2, branch `feature/ball-model`, 2026-12-11): sub-steps of at most 1 px, x and y moved apart, the leading side tested against the brick cells (both cells when it spans two, René), walls at the field edges x 32 / 208 (René; the original turned 6 / 4 px inside), no random pushes (`docs/BALL_MODEL.md`).
+- Priority: done
 
 ### 37. Show the bonus type in the bonus brick
 - Area: Power-ups, Bricks/Levels
@@ -337,6 +353,7 @@ Living list of things the author (René) sees as deficiencies or improvement opp
   - Life icons: a drop shadow 2 pixels down right on the EHB shadow bit (1 pixel was hardly visible, René); icon + shadow are 17 × 9, so the icons moved to x 191 − 17 n, y 191 (original 192 − 16 n, 192): the right-most shadow ends at x 207, the left-most icon starts at x 123 (`lives.json`: colour, mask, shadow in a 32 × 9 cell; `gfx.bin` section 10). Core: `cg_render.c` MakeLives; Amiga: `draw_lives` restores and clears plane 6 of rows 191..199, words 7..12, then draws each row shifted by x & 15 through a long (only when the lives change; the balls' boxes save and restore all 6 planes).
   - Left border: with the bricks filling x 32..47, the left bamboo moves 1 pixel left, so its black gap to the field is x 31 (as the right one's is x 208) and the picture starts at x 32. The original picture starts at x 33 (BackPic column 16 is the black gap), and CopyPic's `and.b #%10011111` blanked columns 17, 18 (x 33, 34) on every row: 3 black columns in the original game. v2: BackPic columns 9..16 (bamboo, its node rings bulging to columns 10 and 16, the gap) 1 left, the picture extended by its first column, no `and.b`; the frame's rows 0..5 (the bamboo's top end and the crossing with the top bar) 1 left as well. The v2 pictures and frame are artwork since 2026-12-11 (René: originals of v2, not regenerated): `art/game_pic1..8.png`, `art/game_frame.png` (made once by the generator code of this item, `art/README.md`); `make_game.py` checks them and writes `BackPic1-8_index_v2.png`, `frame_index_v2.png` (C core `gfx.bin` sections 0 / 1, Amiga `make_gamedata.py`).
   - Shadows (René 2026-12-11: the bricks stood out too far): bricks and paddle cast their shadow 2 pixels down right, as the balls and the life icons (original: bricks 4 / 4 by ShadowAll, paddle 3 / 3 from the Back sheet). `cg_render.c` computes both from the shapes (brick cells shifted, not on bricks, not right of x 207, brick rows 0..13 as ShadowAll; paddle mask shifted without the paddle itself); the ShadowAll emulation and the sheet shadow are no longer used there. Amiga (`game.c`): `shadow_pass` (ShadowAll's fixed word masks) replaced by `shade_cell` (an empty cell's 8 plane-6 words from its upper-left, upper and left neighbours: rows 0..1 `$C000` / `$3FFF`, rows 2..7 `$C000`), `shade_around` after a cell changed between empty and brick (the cell and the 3 its shadow falls on), `shade_all` at a level start or a full redraw (plane 6 cleared by blitter, then a pointer loop writes only the cells with shadow bits); paddle shadow data made from the mask for 2 (`make_gamedata.py pad_shadow`), drawn 2 lines below the paddle. Bench (`BASE=HEAD`): bricks section 1.2 → 1.0 lines on average, frames over 112 lines 1.05 % → 0.10 % (the old Shadow passes on brick hits cost more).
+  - Life icons (René 2026-12-11): the black pixel (colour 0) at the top of the icon's right cap removed; the icon is now the hand-editable `art/game_lives.png` (`art/README.md`; the original `icon.json` for the HTML reference unchanged).
   - Brick bevel (René 2026-12-11: the white edge and the bottom / right edge too bright): top / left edge colour 1 `$FFF` → 2 `$DDD`, bottom / right edge 6 `$C97` → 7 `$777` (`make_game.py bevel`, tiles and hit frames; colours 0..7 are the same in every level palette, the flash's white inside the brick stays). No drawing cost. Considered: the half-bright brick colour as the dark edge (EHB), nicer on orange, but it needs plane 6 under every brick on the Amiga.
   - "GAME PAUSED" (René 2026-12-11): colour 1 (`$FFF` in every level palette, not changed by the copper; the original ORs 31, which `ColorCycle1` cycles on lines 2..156, hard to read) with a drop shadow 1 pixel down right on the EHB shadow bit, plane 6 cleared under the text (`cg_render.c print_text`, `TEXT_COL`, `TEXT_SH`; Amiga `draw_pause`: plane 0 set, planes 1..4 cleared under the text, only on pause / resume; resume restores rows 150..160 and clears their plane 6). Headless: `--pause F`.
   - Top edge (René 2026-12-11): CopyPic also cleared picture rows 1, 2 (y 7, 8), so 3 black rows lay under the top bamboo; v2 keeps the picture's rows 1, 2 (they hold picture, only the top bar's node ring outlines are black), leaving row 0 (y 6) as the 1-pixel gap of the sides.
@@ -357,7 +374,48 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Problem: the ball is small (6 x 6); even shaded in fixed colours (item 45) it can be lost on busy pictures.
 - Improvement idea (René 2026-12-11: for the gameplay improvements): the shaded ball plus a 1-pixel black outline, 8 x 8; in the mock-up (2026-12-11) by far the best visible on every picture. Comes together with the gameplay work, since the drawn ball would be 1 pixel larger all round than the ball the logic moves (it would seem to bounce a pixel early at walls, bricks and paddle): either accept, or adapt the collision limits / a bigger ball.
 - Amiga cost/risk: low to medium. The bob grows from 7 to 8 image rows (box 9 -> 10 rows with the shadow) and 1 column on each side (`BALL_LSH`, the box may need a third word more often); bench before / after.
-- Priority: (later, with the gameplay improvements)
+- Closed (René 2026-12-11, after the gameplay work): the ball stays 6 x 6 without an outline.
+
+### 48. Aim the start
+- Area: Gameplay (ball start)
+- Problem (beta tester, 2026-12-11): the ball always leaves the paddle in the same direction (32.5° right of
+  vertical), so some levels are hard to start.
+- Improvement (René 2026-12-11: option B, auto launch option 2, of: paddle movement bends the launch / swinging aim
+  pointer / hold-and-drag aiming / random start angle): a dotted pointer above the waiting ball swings between 50°
+  left and right; the click launches at its angle. The 5 s auto launch counts only while the paddle stands still.
+  Details: `docs/BALL_MODEL.md` (Paddle). Not the demo / Auto paddle. Also for a ball held by the hold (magnet)
+  bonus (René 2026-12-11): the pointer starts at the angle it would leave at; the magnet catches only while the
+  button is held at the paddle (else the ball bounces), the next click launches; while the bonus is on, the
+  paddle's ends are blue (left) and red (right). Test: in cheat mode (C) the key M turns
+  the hold bonus on (all ports and the Amiga).
+- Amiga cost/risk: none in the drawing (sprite 6, written in the logic phase).
+- Status: done (2026-12-11), on `feature/ball-model`.
+- Open (René 2026-12-11): check the pointer's colour later: the colour cycling (colour 31) may not be the right
+  look; alternatives would need a free sprite colour (17..19 / 25..27 are picture colours).
+
+### 49. Menu: the selected stage highlighted as the other settings
+- Area: UI (main menu)
+- Problem: the settings show their chosen value highlighted (MOUSE / JOYSTICK: the chosen one in `MENUCOLOR2`
+  $ECA, the other in `MENUCOLOR` $965; `over()` in `cg_menu_render.c`). The stage letter after "STAGE:" is drawn
+  in colour 27 (`CG_MENU_STAGE_COL`), which follows the STAGE item's bar (bright only while the pointer is on that
+  item), so the chosen stage does not stand out as a selected setting does.
+- Improvement idea (René 2026-12-11): show the stage letter always highlighted, the same as the chosen value of
+  the other settings (e.g. `MENUCOLOR2`, keeping the shadow).
+- Amiga cost/risk: low. Amiga `menu.c` draws the letter into the picture; it needs a colour register that stays
+  $ECA (one not changed by the copper per line), or the copper sets the letter's register on its rows.
+- Priority: (later)
+
+### 50. Magnet paddle: show when it is ready to catch
+- Area: Graphics / bonus (hold bonus 12)
+- Problem: the magnet catches only while the left mouse button is held (item 48); the paddle shows that the bonus is
+  on (blue / red ends) but not whether it is armed right now.
+- Improvement idea (René 2026-12-11, note for later): while the button is held (the magnet would catch), show the
+  paddle's ends differently: brighter or darker blue / red, or colour-cycled.
+- Amiga cost/risk: none to low. The ends use colours 9..12, set by copper events at the paddle's top row
+  (`magnet.json`, Amiga `ev_val` slots): a second value set (or a cycle) written into those 4 slots when the button
+  state changes, no extra drawing; the software renderer the same in its event loop. Touch: the finger counts as
+  held, so it would always show armed there.
+- Priority: (later)
 
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)?

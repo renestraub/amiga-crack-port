@@ -37,6 +37,9 @@ static SDL_Window *window;
 static SDL_Renderer *ren;
 static SDL_Texture *tex;
 static int tex_w, tex_h, cursor_shown = -1;
+/* v2: the mouse is captured (SDL relative mode) while a game is played (not in the demo, not paused): the paddle
+ * follows the mouse movement, as the Amiga's mouse counters, and the pointer cannot leave the window */
+static int captured;
 static double pixel_ratio = 1.0;   /* drawable pixels per window point (Retina: 2) */
 
 /* ---------------------------------------------------------------- the hall of fame file (SaveHiScore) */
@@ -275,13 +278,14 @@ static int handle(const SDL_Event *e)   /* 0: quit */
         if (e->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) viewport();
         break;
     case SDL_MOUSEMOTION:
+        if (captured) { cg_flow_pointer_move(&flow, e->motion.xrel * pixel_ratio); break; }
         cg_flow_pointer(&flow, e->motion.x * pixel_ratio, e->motion.y * pixel_ratio);
         /* raw movement: the hall of fame list scrolls with it (JOY0DAT) */
         cg_flow_mouse_motion(&flow, e->motion.xrel * pixel_ratio, e->motion.yrel * pixel_ratio);
         break;
     case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP:
         if ((k = pointer_button(e->button.button)) < 0) break;
-        cg_flow_pointer(&flow, e->button.x * pixel_ratio, e->button.y * pixel_ratio);
+        if (!captured) cg_flow_pointer(&flow, e->button.x * pixel_ratio, e->button.y * pixel_ratio);
         cg_flow_button(&flow, k, e->type == SDL_MOUSEBUTTONDOWN);
         feed_mixer();
         break;
@@ -336,6 +340,8 @@ static void step(void)
         SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE);   /* the system pointer is only used in the menu */
         cursor_shown = show;
     }
+    show = cg_flow_screen(&flow) == CG_FS_GAME && !cg_flow_game_paused(&flow);   /* capture the mouse */
+    if (show != captured && SDL_SetRelativeMouseMode(show ? SDL_TRUE : SDL_FALSE) == 0) captured = show;
 }
 
 static const char *HELP =
@@ -344,7 +350,7 @@ static const char *HELP =
     "Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, click bottom right = name entry test, right/left button on STAGE = next/previous stage, Esc quit;\n"
     "idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n"
     "Hall of fame: mouse/wheel/arrows/PgUp/PgDn/Home/End scroll, H hidden credits, Esc close.\n"
-    "Game: Esc end, Space pause, Enter/click launch, mouse = paddle, R restart, S sound, E/N paddle size, 0-5 size, D lose life, L door, C cheat (X next / Y previous level)\n";
+    "Game: Esc end, Space pause, Enter/click launch, mouse = paddle (captured while playing, free when paused), R restart, S sound, E/N paddle size, 0-5 size, D lose life, L door, C cheat (X next / Y previous level, M magnet bonus)\n";
 
 int main(int argc, char **argv)
 {

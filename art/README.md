@@ -42,3 +42,14 @@ original build (`ORIGINAL=1`), but only by v2 code.
   y 6..199 of it; what shows is the top bar (y 0..5), the power tower and the HUD.
 - The original `frame_index.png` with the left bamboo's top end (y 0..5) 1 pixel left, to match the pictures.
 - Read by `tools/assets/make_game.py` (`frame_index_v2.png`, `gfx.bin` section 0; Amiga via `make_gamedata.py`).
+
+### `game_lives.png` — the life icon (v2)
+- 15 × 7 pixels, pixel = colour number 0..31, **32** = transparent (magenta in the palette); palette: picture 1's,
+  for viewing only (colours 0..7 are the same in every level).
+- Made once on 2026-12-11 from the original 16 × 8 icon (`DrawLive`, the Back sheet at x 160; rows 1..7, columns
+  1..15, as v2 draws it) without its black pixel (colour 0) at the top of the right cap (René: "small black dots").
+  The original stays in `icon.json` for the HTML reference.
+- Drawn at x 191 − 17 n, y 191 with a drop shadow 2 pixels down right, computed from the icon's shape (so the
+  shadow follows any edit).
+- Read by `tools/assets/make_game.py` (`lives.json`, `gfx.bin` section 10; the Amiga via `make_gamedata.py`);
+  drawn by `port/core/cg_render.c` and `port/amiga/game/game.c` (`draw_lives`).

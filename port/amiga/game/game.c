@@ -32,7 +32,7 @@ static const cg_u8 *gdp[GD_COUNT];   /* address of every data entry, filled once
  * drawing at line 245 puts on the screen. Colours and sprites are thereby out of the drawing's 112 lines, and the
  * list on the screen is never written while it is shown. The slot pointers point into list 0; list 1 is reached by
  * cop_d (byte offset of the list being written). Slots without an event write the spare word after a list's end. */
-#define COP_WORDS 360                    /* the game list needs 336 words (66 events on 32 lines) */
+#define COP_WORDS 360                    /* the game list needs 346 words (70 events on 33 lines; v2 magnet) */
 static cg_u16 cop[2][COP_WORDS];
 static int cop_front;                    /* the list the copper shows (or starts at the next vertical blank) */
 static cg_s32 cop_d;                     /* byte offset of the list being written from list 0 */
@@ -41,9 +41,11 @@ static cg_u16 *col_top;                  /* the 32 colour values at the top of t
 static cg_u16 *ev_val[80];               /* value word of every colour event */
 static int nev;
 static cg_u16 *c1slot[9], *c2slot[23], *twslot[25];   /* the moving ones by cycle index / tower band */
-static cg_u16 spr_enemy[2][4 + 2 * 64], spr_bonus[2][4 + 26], spr_shot[2][4 + 10];   /* per copper list */
+static cg_u16 spr_enemy[2][4 + 2 * 64], spr_bonus[2][4 + 26], spr_shot[2][4 + 2 * 16];   /* per copper list */
 static int spr_bonus_k[2] = {-1, -1}, spr_enemy_h[2];   /* the picture in spr_bonus (fcnt), the enemy's height and */
 static cg_s32 spr_enemy_k[2] = {-1, -1};                /* picture key, per buffer */
+static cg_s32 spr_shot_k[2];   /* v2: what spr_shot holds: CG_AIM_OFF = the laser shot, else the start aim pointer's k */
+static void shot_image(cg_u16 *s);
 static const cg_u16 BALLROWS[7][2] = {{0, 0}, {0x38, 0x04}, {0x7C, 0x02}, {0x78, 0x06}, {0x78, 0x06}, {0x70, 0x0E}, {0x00, 0x3C}};
 /* v2: the ball's colours (as cg_render.c BALLCOL): rows 1..6, columns 9..14 of BALLROWS, 0xff = not the ball */
 static const cg_u8 BALLCOL[6][6] = {
@@ -91,8 +93,7 @@ static void build_copper(void)
             p = cmove(p, COLOR00 + 2 * x[1], 0);
         }
         COP_END(p, cop[b], COP_WORDS - 1);   /* the last word: spare slot */
-        {   static const cg_u16 SHOT[5] = {0x4002, 0xE007, 0xE007, 0x4002, 0};   /* colour 3 = register 31 */
-            for (i = 0; i < 5; i++) { spr_shot[b][2 + 2 * i] = SHOT[i]; spr_shot[b][3 + 2 * i] = SHOT[i]; } }
+        shot_image(spr_shot[b]); spr_shot_k[b] = CG_AIM_OFF;
         spr_bonus_k[b] = -1; spr_enemy_k[b] = -1;
     }
     ball_build();   /* v2: the balls are bobs */
@@ -405,16 +406,27 @@ static void draw_bricks(int all)
     g.dirty_all = 0;
 }
 
-/* paddle (DrawSchlaeger): 48 x 8 at x0, y 179, shadow on plane 6 (v2: 2 down right, original 3), clipped to x 32..207 */
+/* paddle (DrawSchlaeger): 48 x 8 at x0, y PAD_Y, shadow on plane 6 (v2: 2 down right, original 3), clipped to x 32..207.
+ * v2: y 181 (the original 179, René 2026-12-11: a little more time to react), the explosion with it; the shadow ends
+ * at y 190, above the life icons (191..) */
+#define PAD_Y 181
+#define EXPL_Y 172
 static int pad_on, pad_x0, pad2_on, pad2_x0;
+/* v2 (René 2026-12-11: hard to hit the ball in vAmiga): the mouse is read just before the drawing (game_run), so the
+ * paddle is drawn at the newest MousX, one frame (20 ms) sooner than the step's pad_x; the ball waiting on it
+ * (ready_step: rest_x) and the aim pointer follow. The logic still runs after the drawing, with the same input. Not
+ * while paused (the paddle stands) nor in the other phases. */
+static int fresh_pad(void) { return g.phase == CG_PLAY && !g.game_paused; }
+static cg_s32 pad_now(void) { return fresh_pad() ? g.mous_x : g.pad_x; }
+static cg_s32 ball0_x(void) { return fresh_pad() && g.kept ? (g.mous_x & ~1) + 44 : CG_BALL_X(&g); }
 
 static void paddle_restore(int x0)
 {
     int w0 = x0 >> 4, w1 = (x0 + 47) >> 4;
     if (w0 < 2) w0 = 2;
     if (w1 > 12) w1 = 12;
-    restore(179, 187, w0, w1);
-    clear6(181, 189, w0, w1);
+    restore(PAD_Y, PAD_Y + 8, w0, w1);
+    clear6(PAD_Y + 2, PAD_Y + 10, w0, w1);
 }
 
 /* a 48 px wide object with the blitter (DrawSchlaeger, Explosion): per colour plane a cookie cut D = A&B | ~A&C
@@ -459,11 +471,11 @@ static void bob_blit(const cg_u8 *src, const cg_u8 *mask, const cg_u8 *shadow, i
     }
 }
 
-/* the paddle (DrawSchlaeger): size ps, at x0, y 179, shadow 2 lines lower (v2; its data 2 right, make_gamedata.py) */
-static void paddle_blit(int x0, int ps, int shadow)
+/* the paddle (DrawSchlaeger): size ps, at x0, y PAD_Y, shadow 2 lines lower (v2; its data 2 right, make_gamedata.py) */
+static void paddle_blit(int x0, int ps, int shadow, int magnet)
 {
     const cg_u8 *pd = gd(GD_PADDLE) + ps * 336;   /* 5 colour planes, mask, shadow: 48 bytes each */
-    bob_blit(pd, pd + 240, shadow ? pd + 288 : 0, 8, x0, 179, 2);
+    bob_blit(magnet ? gd(GD_PADMAG) + ps * 240 : pd, pd + 240, shadow ? pd + 288 : 0, 8, x0, PAD_Y, 2);   /* v2 magnet */
 }
 
 /* restore the picture under a 48 px object at x0 (rows y .. y+rows-1), clipped to x 32..207 */
@@ -520,12 +532,13 @@ static void ball_build(void)   /* once at start: multiplications and indexing do
     }
 }
 
-/* the box of ball i at core position (h, v) (sprite coordinates: x = 2h - 129, y = v - 44); 0 = nothing visible */
+/* the box of ball i at screen pixel (bx, by), the visible ball's top-left (v2 ball model; the image rows are the
+ * original sprite's: the ball in columns 9..14, rows 1..6, so the sprite is at (bx - 9, by - 1)); 0 = nothing visible */
 /* A 1-word-per-row source at the box: 2 words wide (one word read too many, source modulo -2, masked by BLTALWM 0),
  * at the frame 1 word whose bits shifted out are masked (else the shifter carries them into the next row). */
-static int ball_box(int i, int h, int v)
+static int ball_box(int i, int bx, int by)
 {
-    int x = 2 * h - 129 + BALL_LSH, y = v - 44, w0 = x >> 4, s = x & 15, nw = w0 + 1 > 12 ? 1 : 2;
+    int x = bx - 9 + BALL_LSH, y = by - 1, w0 = x >> 4, s = x & 15, nw = w0 + 1 > 12 ? 1 : 2;
     int rows = 200 - y < BALL_ROWS ? 200 - y : BALL_ROWS;
     if (rows <= 0 || y < 0 || w0 < 1 || w0 > 12) return 0;
     ball_d[i] = SCREEN + Y40(y) + w0 * 2;
@@ -539,13 +552,13 @@ static int ball_box(int i, int h, int v)
 }
 
 #ifdef BALL3
-/* the dummy third ball (test load, no game state: it hits nothing): ball 1 mirrored between the side walls (h 79..159)
- * and 40 lines further down, wrapped into v 60..230, so that it moves over the bricks and the free field */
+/* the dummy third ball (test load, no game state: it hits nothing): ball 1 mirrored between the side walls (x 32..202)
+ * and 40 lines further down, wrapped into y 17..187, so that it moves over the bricks and the free field */
 static int ball3_box(int i)
 {
-    int v = g.by + 40;
-    if (v > 230) v -= 170;
-    return ball_box(i, 238 - g.bx, v);
+    int y = CG_BALL_Y(&g) + 40;
+    if (y > 187) y -= 170;
+    return ball_box(i, 234 - CG_BALL_X(&g), y);
 }
 #endif
 
@@ -614,8 +627,8 @@ static void paddle_cpu(int x0, int ps, int shadow)
     BWAIT();
     for (; k < 4; k++) {
         const cg_u16 *src = pd + k;
-        cg_u16 *row = (cg_u16 *)(SCREEN + 179 * 40) + w0 + k;
-        cg_u16 *srow = (cg_u16 *)(SCREEN + 5 * PLANE + 181 * 40) + w0 + k;
+        cg_u16 *row = (cg_u16 *)(SCREEN + PAD_Y * 40) + w0 + k;
+        cg_u16 *srow = (cg_u16 *)(SCREEN + 5 * PLANE + (PAD_Y + 2) * 40) + w0 + k;
         for (r = 0; r < 8; r++, src += 3, row += 20, srow += 20) {
             const cg_u16 *q = src;
             cg_u16 *d = row;
@@ -628,13 +641,13 @@ static void paddle_cpu(int x0, int ps, int shadow)
 }
 #undef SW
 
-/* explosion (Explosion): frame k (0..17) of 48 x 16 at x0, y 170 */
+/* explosion (Explosion): frame k (0..17) of 48 x 16 at x0, y EXPL_Y */
 static int expl_on, expl_x0;
 
 static void expl_blit(int k, int x0)
 {
     const cg_u8 *e = gd(GD_EXPL) + k * 576;   /* 5 colour planes + mask, 96 bytes each */
-    bob_blit(e, e + 480, 0, 16, x0, 170, 0);
+    bob_blit(e, e + 480, 0, 16, x0, EXPL_Y, 0);
 }
 
 /* the enemy hole in the top border (DrawLoch): frame k, 48 x 7 at x 96, y 0, planes 1-5 (stays on the screen) */
@@ -805,7 +818,7 @@ static void update_display(cg_s32 lines)
     /* restore the old places of paddles and explosion, then the things on the picture, then draw them anew */
     if (pad_on) paddle_restore(pad_x0);
     if (pad2_on) paddle_restore(pad2_x0);
-    if (expl_on) bob_restore(expl_x0, 170, 16);
+    if (expl_on) bob_restore(expl_x0, EXPL_Y, 16);
     pad_on = pad2_on = expl_on = 0;
     STAMP(3);
     if (g.hole_frame >= 0 && g.hole_frame != hole_drawn) draw_hole();
@@ -820,8 +833,8 @@ static void update_display(cg_s32 lines)
     }
     SECTION(0xff0, 6);
     if (sprites) {   /* v2: the balls' boxes saved (all before any drawing), their shadows behind the paddles */
-        if (ball_box(0, g.bx, g.by)) nb = 1;
-        if (g.twoball && ball_box(nb, g.b2x, g.b2y)) nb++;
+        if (ball_box(0, ball0_x(), CG_BALL_Y(&g))) nb = 1;
+        if (g.twoball && ball_box(nb, (int)(g.b2x >> 8), (int)(g.b2y >> 8))) nb++;
 #ifdef BALL3
         if (nb == 2 && ball3_box(2)) nb++;
 #endif
@@ -833,15 +846,15 @@ static void update_display(cg_s32 lines)
     }
     SECTION(0x0ff, 7);
     if (show) {
-        int sl = g.phase == CG_SLIDE, x0 = sl ? g.slide_x : 32 + g.pad_x, ps = sl ? 4 : g.size;
-        if (x0 >= 32) paddle_blit(x0, ps, !sl); else paddle_cpu(x0, ps, !sl);
+        int sl = g.phase == CG_SLIDE, x0 = sl ? g.slide_x : 32 + pad_now(), ps = sl ? 4 : g.size;
+        if (x0 >= 32) paddle_blit(x0, ps, !sl, g.hold && !sl); else paddle_cpu(x0, ps, !sl);   /* cpu: the slide */
         pad_on = 1; pad_x0 = x0;
         if (g.twoschl && !sl) {
-            cg_s32 m = g.pad_x, t3 = g.size < 2 ? 150 : 152, tab = 140 + 2 * (g.size < 5 ? g.size : 4);
+            cg_s32 m = pad_now(), t3 = g.size < 2 ? 150 : 152, tab = 140 + 2 * (g.size < 5 ? g.size : 4);
             cg_s32 x2 = t3 - m;   /* pad2(): max(1, min(TAB[size], TAB3[size] - m)) */
             if (x2 > tab) x2 = tab;
             if (x2 < 1) x2 = 1;
-            paddle_blit(32 + x2, ps, 1); pad2_on = 1; pad2_x0 = 32 + x2;
+            paddle_blit(32 + x2, ps, 1, 0); pad2_on = 1; pad2_x0 = 32 + x2;
         }
     }
     SECTION(0xf80, 8);
@@ -855,6 +868,39 @@ static void update_display(cg_s32 lines)
 #endif
 }
 
+/* sprite 6: the laser shot (5 rows, colour 3 = register 31), the rows behind it zero (the end words) */
+static void shot_image(cg_u16 *s)
+{
+    static const cg_u16 SHOT[5] = {0x4002, 0xE007, 0xE007, 0x4002, 0};
+    int i;
+    for (i = 0; i < 5; i++) { s[2 + 2 * i] = SHOT[i]; s[3 + 2 * i] = SHOT[i]; }
+    s[12] = 0; s[13] = 0;
+}
+/* v2: sprite 6 as the start aim pointer of angle index k (cg_aim_dots; as cg_render.c): 16 rows from the ball's centre
+ * y - 19, 16 columns from its centre x - 1 (k >= 0) or - 15 (k < 0); 2 x 2 dots in colour 3 (register 31, as the shot,
+ * which never flies while the pointer is shown). Logic phase, only when k changes. */
+static void aim_image(cg_u16 *s, cg_s32 k)
+{
+    cg_s16 dx[CG_AIM_DOTS], dy[CG_AIM_DOTS];
+    cg_u16 *d = s + 2;
+    int i;
+    for (i = 2 * 16 + 2; i; i--) *d++ = 0;   /* 16 rows + the end words */
+    cg_aim_dots(k, dx, dy);
+    for (i = 0; i < CG_AIM_DOTS; i++) {
+        int c = dx[i] + (k < 0 ? 14 : 0), r = 18 - dy[i];   /* the dot's left column / top row in the box */
+        cg_u16 m = (cg_u16)(0xC000 >> c);
+        s[2 + 2 * r] |= m; s[3 + 2 * r] |= m; s[4 + 2 * r] |= m; s[5 + 2 * r] |= m;
+    }
+}
+
+/* the aim pointer's sprite at the ball (top-left x bx; sprite x 1-pixel exact: H0 in word 1) */
+static void aim_place(cg_u16 *ss, cg_s32 aim, cg_s32 bx)
+{
+    cg_s32 hx = bx + 3 - (aim < 0 ? 15 : 1) + 129;
+    spr_pos(ss, CG_BALL_Y(&g) + 3 - 19 + 44, hx >> 1, 16);
+    ss[1] |= (cg_u16)(hx & 1);
+}
+
 /* v2: sprites and colours of the step just made into the back copper list (see "copper list and sprites"), then
  * COP1LC to it: the copper starts it at the next vertical blank (not now: no COPJMP1). Called in the logic phase after
  * cg_step. */
@@ -863,6 +909,7 @@ static void update_copper(void)
     int b = cop_front ^ 1;
     int sprites = (g.phase == CG_PLAY || g.phase == CG_SLIDE);   /* as update_display: shown, not in LFADE */
     cg_u16 *sb = spr_bonus[b], *ss = spr_shot[b], *se = spr_enemy[b];
+    cg_s32 aim;
     cop_d = b ? COP_WORDS * 2 : 0;
     if (sprites) {
         if (g.fall && g.fh) {   /* the picture only when its frame changes (spr_bonus is written only here) */
@@ -875,7 +922,14 @@ static void update_copper(void)
             }
             spr_pos(sb, g.fv, g.fh, 13);
         } else spr_pos(sb, 0, 0, 0);
-        spr_pos(ss, g.shot_v, g.shot_h, g.shot_v ? 5 : 0);
+        aim = cg_aim(&g);
+        if (aim != CG_AIM_OFF) {   /* v2 start aim pointer instead of the shot */
+            if (aim != spr_shot_k[b]) { aim_image(ss, aim); spr_shot_k[b] = aim; }
+            aim_place(ss, aim, CG_BALL_X(&g));
+        } else {
+            if (spr_shot_k[b] != CG_AIM_OFF) { shot_image(ss); spr_shot_k[b] = CG_AIM_OFF; }
+            spr_pos(ss, g.shot_v, g.shot_h, g.shot_v ? 5 : 0);
+        }
         if (g.en_on && g.en_data_on && g.en.v) {   /* the picture only when frame / type / height change */
             cg_s32 key = ((cg_s32)g.en_data_t << 16) | ((cg_s32)(g.en.t & 0xff) << 8) | (g.en_data_f & 0xff);
             if (key != spr_enemy_k[b]) {
@@ -995,6 +1049,7 @@ static void game_key(int k)
     case 0x01: case 0x02: case 0x03: case 0x04: case 0x05: cg_key(&g, CG_KEY_SIZE0 + k); break;   /* 1..5 */
     case 0x28: cg_key(&g, CG_KEY_DOOR); break;        /* L */
     case 0x27: cg_key(&g, CG_KEY_ENEMY); break;       /* K */
+    case 0x37: cg_key(&g, CG_KEY_MAGNET); break;      /* M: v2, cheat mode: the hold bonus */
     case 0x21: cg_key(&g, CG_KEY_SOUND); break;       /* S */
     case 0x13: cg_key(&g, CG_KEY_RESTART); break;     /* R */
     case 0x14: show_time = !show_time; break;         /* T: time measurement (not in the original) */
@@ -1040,12 +1095,12 @@ void game_profile(void)
         *(volatile cg_u32 *)0x100 = (cg_u32)i;   /* frame number for the profiler (cycles per frame) */
         *(volatile cg_u32 *)0x108 = (cg_u32)&g;  /* the game state, for tests (brick grid) */
 #if defined(PROFILE_LOSE)   /* from this frame on the paddle stays at the left edge: game over, restart (tests) */
-        cg_pointer(&g, (i < PROFILE_LOSE ? 2 * g.bx - 162 + 46 : 0) * CG_FIX);
+        cg_pointer(&g, (i < PROFILE_LOSE ? CG_BALL_X(&g) + 4 : 0) * CG_FIX);
 #elif defined(PROFILE_DOOR)   /* at this frame the door opens and the paddle goes left: slide-out (tests) */
         if (i == PROFILE_DOOR) cg_key(&g, CG_KEY_DOOR);
-        cg_pointer(&g, (i < PROFILE_DOOR ? 2 * g.bx - 162 + 46 : 0) * CG_FIX);
+        cg_pointer(&g, (i < PROFILE_DOOR ? CG_BALL_X(&g) + 4 : 0) * CG_FIX);
 #else
-        cg_pointer(&g, (2 * g.bx - 162 + 46) * CG_FIX);
+        cg_pointer(&g, (CG_BALL_X(&g) + 4) * CG_FIX);
 #endif
         cg_button(&g, i >= 10 && i < 12);
         cg_step(&g);
@@ -1076,8 +1131,8 @@ static void bench_input(cg_s32 f)
 {
     static const int TAB2[6] = {19, 18, 17, 16, 15, 15}, OFF[5] = {0, 4, -4, 8, -8};
     cg_s32 t;
-    if (g.fall && g.fh > 0 && (g.by < 150 || (g.fv > 190 && g.by < 195))) t = 2 * (g.fh - 74) - TAB2[g.size];
-    else t = 2 * g.bx - 162 + OFF[(f / 250) % 5];
+    if (g.fall && g.fh > 0 && (CG_BALL_Y(&g) < 107 || (g.fv > 190 && CG_BALL_Y(&g) < 152))) t = 2 * (g.fh - 74) - TAB2[g.size];
+    else t = CG_BALL_X(&g) - 42 + OFF[(f / 250) % 5];
     cg_pointer(&g, ((g.revers ? 148 - t : t) + 46) * CG_FIX);
     if (f == 10 || (f >= 300 && f % 300 == 0)) cg_button(&g, 1);
     if (f == 12 || (f >= 302 && f % 300 == 2)) cg_button(&g, 0);
@@ -1086,13 +1141,13 @@ static void bench_input(cg_s32 f)
 
 #if defined(BENCH) || defined(TWOBALL)
 /* test load (bench, TWOBALL=1 build): two balls whenever one ball flies, the worst case of the drawing. Does what the
- * two-ball bonus does (start_two of the core: the second ball at the first one, mirrored in x, upwards; the core's dy
- * is a random SHAKE value, here -1 / -2 alternately). After cg_step, before the drawing. */
+ * two-ball bonus does (start_two of the core: the second ball at the first one, upwards, to the other side; the
+ * core's angle is random, here the first ball's, mirrored). After cg_step, before the drawing. */
 static void force_two(void)
 {
-    static int k;
-    if (g.phase == CG_PLAY && !g.twoball && !g.kept && !g.held && !g.game_paused && g.by < 150) {
-        g.twoball = 1; g.b2x = g.bx; g.b2y = g.by; g.b2dx = (cg_s16)-g.bdx; g.b2dy = (cg_s16)(-1 - (k++ & 1));
+    if (g.phase == CG_PLAY && !g.twoball && !g.kept && !g.held && !g.game_paused && CG_BALL_Y(&g) < 107) {
+        g.twoball = 1; g.b2x = g.bx; g.b2y = g.by; g.b2vx = (cg_s16)-g.bvx;
+        g.b2vy = (cg_s16)(g.bvy < 0 ? g.bvy : -g.bvy);   /* upward, mirrored */
     }
 }
 #endif
@@ -1121,8 +1176,8 @@ static void bench_micro(int k)
     case 0: for (i = 0; i < 5; i++) ; break;
     case 1: for (i = 0; i < 5; i++) BWAIT(); break;
     case 2: for (i = 0; i < 5; i++) clear6(200, 201, 2, 2); BWAIT(); break;
-    case 3: for (i = 0; i < 5; i++) restore(179, 187, 5, 8); BWAIT(); break;
-    case 4: for (i = 0; i < 5; i++) paddle_blit(100, 4, 1); BWAIT(); break;
+    case 3: for (i = 0; i < 5; i++) restore(PAD_Y, PAD_Y + 8, 5, 8); BWAIT(); break;
+    case 4: for (i = 0; i < 5; i++) paddle_blit(100, 4, 1, 0); BWAIT(); break;
     case 5: for (i = 0; i < 5; i++) update_colours(); break;
     case 6: for (i = 0; i < 5; i++) cycle_values(); break;
     case 7:   /* as draw_hud for the score field; drawn again right after (hud_v / hud_s unknown) */
@@ -1158,7 +1213,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
      * buffer: everything that is drawn has the whole time without picture (line 245 to the top of the next picture,
      * about 112 lines) and cannot race the beam (the balls flickered with two balls when the logic came first); the
      * logic then runs while the beam shows the picture. Costs one frame (20 ms) of input latency, as double
-     * buffering would. TIME (key T): red while drawing, green during the logic; POINTS = the most lines of the last
+     * buffering would; v2: the mouse is read before the drawing, so the paddle has it back (pad_now). TIME (key T): red while drawing, green during the logic; POINTS = the most lines of the last
      * second: drawing * 1000 + whole frame (e.g. 0045130: drawing 45 lines, everything 130 lines). */
     for (;;) {
         int b, k, start, end, dl = 0;
@@ -1169,6 +1224,13 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         start = WORK_LINE;
 #ifdef BENCH
         if (bench_f >= 100 && bench_f < 108) bench_micro((int)(bench_f - 100));
+#endif
+#ifndef BENCH
+        x = REG(JOY0DAT) & 0xff;   /* v2: before the drawing, so the paddle is drawn at it (pad_now) */
+        {   int dx = (x - oldx) & 0xff; if (dx >= 128) dx -= 256; oldx = x;
+            if (dx) cg_pointer_rel(&g, dx * (CG_FIX / 2)); }   /* 2 mouse counts = 1 paddle pixel (MouseHandler) */
+        {   cg_s32 aim = cg_aim(&g);   /* the aim pointer of the list starting at the next vertical blank: at the ball */
+            if (aim != CG_AIM_OFF && aim == spr_shot_k[cop_front]) aim_place(spr_shot[cop_front], aim, ball0_x()); }
 #endif
         if (pending) {
             if (show_time) REG(COLOR00) = 0xf00;   /* TIME: red while drawing */
@@ -1181,9 +1243,6 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
 #ifdef BENCH
         bench_input(bench_f++);   /* the test bench: no mouse, the program steers */
 #else
-        x = REG(JOY0DAT) & 0xff;
-        {   int dx = (x - oldx) & 0xff; if (dx >= 128) dx -= 256; oldx = x;
-            if (dx) cg_pointer_rel(&g, dx * (CG_FIX / 2)); }   /* 2 mouse counts = 1 paddle pixel (MouseHandler) */
         b = mouse_left(); b2 = mouse_right();
         if (b != btn) { cg_button(&g, b); btn = b; }
         if (g.demo && b2 && !btn2) { cg_button(&g, 1); cg_button(&g, 0); }   /* demo: any mouse button ends it */

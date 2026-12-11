@@ -1,0 +1,157 @@
+# v2 ball model (items 8, 12, 36 of GAMEPLAY_IMPROVEMENTS.md)
+
+Branch `feature/ball-model` (from `v2`). Status: **implemented** (C core, software renderer, Amiga), to be tried by
+playing. Decisions (René 2026-12-11): v2 replaces the original ball behaviour (the classic one is `main` / v1.0.0, no
+switch); the paddle sets the angle by the hit position only; one fixed speed, 3.0 px per frame (a bit slower than
+the original's typical 3.6); walls at the field edges; a leading side on two bricks hits both; the ball stays 6 × 6
+(item 47, the 8 × 8 outline ball, comes later and adapts the collision).
+
+## What the original does (summary of `ball_physics.md`)
+- Position in hardware-sprite units: x in 2-pixel steps, y in 1-pixel steps, 8-bit wrap.
+- dx is always ±1 (2 px per frame), dy 1..5 px per frame: about 5 directions, and the speed depends on the angle
+  (2.2 to 5.4 px per frame). With so few directions the ball falls into repeating paths (items 2, 21).
+- Two probe points per frame, the second skipped after a hit; a random ±1 push after a hit; one extra pixel down
+  per destroyed brick; columns 11, 12 alias into the next row.
+- Paddle: only the two edge positions change the angle (dx = ±1); the paddle's movement changes dy.
+- The visible ball (sprite columns 9..14) bounces at x 38 and x 203, i.e. 6 px / 4 px inside the 32..207 field.
+
+## The new model
+
+### State
+- Position `bx, by`: the visible ball's top-left pixel in screen coordinates, in 1/256 px (`CG_FIX`, `cg_s32`).
+- Velocity `bvx, bvy`: 1/256 px per sub-step (`cg_s16`, at most 256). The second ball the same (`b2*`).
+- `CG_BALL_X(g)` / `CG_BALL_Y(g)` give whole pixels; `CgView` gets them; renderers and the Amiga `ball_box` use
+  screen pixels directly (no `2h − 129`). The drawn image is still the original sprite's (ball in columns 9..14,
+  rows 1..6), drawn at (x − 9, y − 1).
+
+### Speed and directions
+- One fixed speed: `CG_BALL_SUB` (3) sub-steps per frame of 1 px each = 3.0 px per frame (150 px/s). To tune it,
+  change the sub-steps or scale the table (its comment has the one-line generator).
+- Directions: `VEL[k] = {vx, vy}` per sub-step for k × 2.5°, k = 0..24 (0..60° from vertical; sign = direction,
+  so 49 directions). The ball is never flatter than 30° from horizontal.
+- Walls, bricks and paddle reflect by negating `bvx` or `bvy`, so the speed stays exactly constant and no
+  multiplication runs during play, which keeps the Amiga cheap.
+
+### Movement and brick collision (sweep)
+Per frame and ball, the move is split into `CG_BALL_SUB` sub-steps of at most 1 px. Each sub-step:
+1. Move x by `bvx / n`. If the ball's leading side (right edge when moving right, left edge otherwise) enters a
+   brick cell (at most 2 cells: the ball spans at most 2 rows), hit those bricks, undo the x move and negate `bvx`
+   (unless every brick hit was destroyed under `smash`).
+2. The same for y with the top / bottom edge (at most 2 columns).
+3. Walls: left at x 32, right at x 208 (the field edges, where the bricks end), top at y 6 (top of the picture,
+   brick row 0). Reflect by negating, as for bricks.
+- After a reflection the ball leaves the cell, so a brick is not hit twice in a row. A corner hit reflects only on
+  the axis that collided, as the moves are separate; a ball entering a corner exactly gets x first, then y.
+- Brick effects as before (`brick_hit`, was `check_block2`; also used by the laser shot: destroy / multi-hit / indestructible flash / bonus brick starts the
+  falling bonus / row clear, score, sounds), without the original's reflection side effects.
+- Removed: the random pushes (and their `rnd()` calls), the extra pixel down after a hit, the two-probe scheme, the
+  column 11/12 aliasing, the 8-bit wraps.
+
+### Paddle
+- Paddle 2 px lower than the original's (René 2026-12-11: a little more time to react): top y 181 instead of 179;
+  the ball heights, the bonus catch window, the laser start and the explosion moved with it (+ 2). Its shadow ends at
+  y 190, just above the life icons, so 2 px is the most without moving them.
+- Hit when the ball moves down with its top at y 178..181 (the original's window + 2, checked in every sub-step that
+  moves y) and it touches the paddle (x 32 + MousX, `PW` wide) or comes within `PAD_TOL` = 2 px of its ends, **over
+  the whole stretch the paddle moved since the last frame** (from MousX one frame ago to now: a fast paddle cannot
+  jump over the ball). René 2026-12-11 (in vAmiga the ball was sometimes hard to hit: short moves too short or
+  overshooting); the original and the first v2 version: the paddle now, at least 2 px overlap. The ball is put at
+  y 176 (on the paddle).
+- Amiga input delay (same report): the mouse is read just before the drawing and the paddle (and the ball waiting
+  on it, and the aim pointer) is drawn at that newest MousX (`pad_now`, `ball0_x` in `game.c`): 1 frame less from
+  the hand to the screen (about 1.6 -> 0.6 frames plus the display); the logic uses the same input as before.
+  vAmiga adds its own delay and probably the host's mouse acceleration: check its mouse settings / a real Amiga.
+- **The bounce mirrors the angle (out = in, upward), wherever the ball hits** (René 2026-12-11, after a first
+  try with the hit position alone: too different from the original, the in / out mirroring was missing), **bent by
+  the paddle's movement**, with less effect than the original (René): 1 angle step (2.5°) per px/frame of the
+  paddle's average speed over the last 4 frames (`dist` = MousX now − 4 frames ago, `mhist`), in the direction it
+  moves, at most `SPIN_MAX` = 8 steps (20°), within 60° of vertical (a strong bend can turn a steep ball to the
+  other side). First try: the movement of the hit frame alone, 1 step per 2 px, at most 4: René saw hardly any
+  effect (and on the hosts the pointer updates at the display rate, so a single 50 Hz frame often has no movement).
+  The original: any movement in the frame changes dy by one step (10..30°), moving left always makes the ball
+  steeper. The second paddle (bonus 17) does not bend it (the original's `dist2` is never updated).
+- Effect on the program-steered paddle (demo, auto bonus 13, the test scripts): it follows the ball, so it moves
+  with the ball at the hit and bends it flatter; in 20 test runs more than half of the paddle hits ended at 60°.
+- Not used (first try, replaced): the hit position picking the angle (centre straight up, the ends 60°).
+- Hold bonus (12), v2 (René 2026-12-11): **it catches only while the mouse button is held** when the ball meets the
+  paddle; otherwise the ball bounces as usual. A caught ball leaves with the next click (letting go of the button
+  held for the catch does not launch it), or by the auto launch. On touch the finger counts as the held button, so
+  it always catches there (as before).
+- Magnet indicator (René 2026-12-11): while the hold bonus is on, the paddle's ends are blue (left) and red
+  (right), as on a magnet: each end with its ring in a light and a dark shade (`make_game.py magnet_paddle`). Colours
+  9..12 (brick row colours, unused below the bricks), set by four extra copper events at the paddle's top row (y 181;
+  `magnet.json`); `cg_render.c` draws the paddle from `gfx.bin` section 15, the Amiga from `GD_PADMAG` (6 × 240 bytes,
+  mask and shadow from `GD_PADDLE`): no extra drawing cost.
+- Hold bonus (12): the ball sticks at its hit position and is aimed as at the start (René 2026-12-11): the
+  pointer starts at the angle the ball would leave at (the mirrored, bent hit direction, within 50°) and swings
+  towards vertical first; same release and auto release. Before: it left in the direction of that hit.
+  The game runs on while the ball is held (René 2026-12-11; before, and the original: everything stopped):
+  enemies, falling bonus, hole, power tower, a second ball; the enemy does not collide during the hold (it would
+  turn the held ball). A second ball reaching the paddle during the hold bounces; when the hold catches ball 2, it
+  becomes ball 1 and the other one flies on. The start wait still stops the game (as WaitStart).
+- Launch from the start position (beta tester, René 2026-12-11: some levels are hard to start when the ball always
+  leaves the same way): **the player aims**. A pointer of 4 dots (2 × 2 px, 6..18 px from the ball's centre) above
+  the waiting ball swings between 50° left and 50° right of vertical, one 2.5° step every 2 frames (1.6 s side to
+  side), starting at the old launch angle 32.5° right (`LAUNCH_K`) and moving towards vertical. The click freezes its
+  angle (while the button is held; the ball and the pointer still move with the paddle, René 2026-12-11: they
+  stayed behind before) and the release launches at its angle. Auto launch after 5 s (`WAIT_AUTO`, 250
+  frames as before) counted only while the paddle stands still: any paddle movement restarts the count, so the
+  player is never rushed while moving to a spot. The count also runs while the button is held (angle locked) and
+  launches then too (René 2026-12-11; before, as the original: only after the release). Not for the demo and the Auto paddle (fixed `LAUNCH_K`, as before).
+  Also for a ball held by the hold bonus (see below). Hidden while a laser shot still flies (same sprite on the
+  Amiga; possible when the hold bonus replaced the laser). No `rnd()` calls.
+  Drawing: `cg_aim()` / `cg_aim_dots()` (core), `cg_render.c` in colour 31 (the cycling colour, as the laser
+  shot); Amiga: hardware sprite 6 (the laser shot's: never both, the laser is cleared before every start), image
+  rebuilt in the logic phase only when the angle changes, 1-pixel exact x (H0 bit): no cost in the drawing budget.
+  The paddle 2 px lower (see Paddle) moves the waiting ball and the pointer with it.
+  The dots may reach over the bamboo frame next to a wall (sprites are in front, as the shot).
+
+### Other users of the ball
+- Enemy collision (`enemy_hit`, `CLXDAT` emulation) unchanged, in pixel coordinates; the "shake" after an enemy
+  hit picks random `VEL` entries and directions (`rnd()` calls as before: one per ball).
+- Two-ball bonus (16): the second ball starts at the first one's position, mirrored x, random `VEL` entry.
+- Lost: the ball's top is below y 200 (off screen; the original: sprite y > 250).
+- Auto paddle (bonus 13) and demo: the paddle centre `auto_off` px beside the ball's (a new random offset −8..7
+  at each paddle hit, one `rnd()` call; with the centre always under the ball, it would only go straight up).
+- Amiga bench / two-ball steering (`force_two`, `PROFILE_*`), headless and `emu_trace` scripts: in pixels.
+
+### Platforms
+- C core `cg_game.c` (logic), `cg_render.c` (ball and shadow at pixel positions); Amiga `game.c` (`ball_box`,
+  steering helpers). The HTML reference pages stay the original.
+- Amiga cost: logic only (≈ 3 sub-steps × 2 axes × ≤ 2 cell lookups per ball, shifts and adds, `row * 11` by
+  shifts); the drawing is unchanged. Check the whole frame stays < 313 lines with `make amiga-bench`.
+- Tests: `flow_test` checks behaviour, not exact scores; the demo and seeded runs change (fewer `rnd()` calls).
+  `emu_compare.py` (68000 vs host build of the same code) stays valid.
+
+## Checked (2026-12-11)
+- `make test` (80 + 31 checks); `emu_compare.py` scripts 0 and 2: 68000 build identical to the host build.
+- Invariants over 20 seeded runs × 30,000 frames (various stages and levels, a steered paddle, cheat on): the ball
+  never inside a brick, never past a wall, speed constant (|v|² = 256² ± rounding).
+- Logic cost on the 68000 (`emu_compare.py`, 1 ball, incl. the test loop): 159,220 cycles per frame vs 155,352 on
+  `v2`, i.e. ~3,900 cycles (~9 raster lines) more; it runs during the picture.
+- `make amiga-bench BASE=HEAD`: drawing per ball count unchanged (1 ball median 40.2, 2 balls 57.9 lines), whole
+  frame max 287 < 313. One frame of 7,542 with two balls drew 124.8 lines: a row-clear brick (type 14: up to 11
+  bricks redrawn in one frame, ~37 lines) together with the hole and the HUD. Not the ball model: the base run never
+  hit a row-clear brick on its path. Fix with item 39 (the row breaks brick by brick) or by postponing brick redraws
+  past a budget.
+
+## Loops (René 2026-12-11)
+- The angle only changes at the paddle (and an enemy hit), so the ball could loop for ever between walls and
+  indestructible bricks, or through a paddle standing still. `stuck` counts reflections (walls, bricks, paddle)
+  since a brick last changed (destroyed, or a multi-hit brick hit; not an indestructible one) and is reset at every
+  start. After `STUCK_N` = 20, every further reflection off a wall or a brick (not the paddle: the player's aim
+  stays) turns the ball by 1..a angle steps, left or right at random, a = 1 growing by 1 every 8 reflections up to
+  `NUDGE_MAX` = 4 (10°); one `rnd()` call per nudge, no division.
+- Checked: 40 runs × 30,000 frames with a paddle standing still half of the time: frames in exact loops (the ball
+  state repeating with no brick change) 66,442 -> 11,611, runs ending in a loop 4 -> 0. Invariants (walls, bricks,
+  speed) unchanged; `emu_compare.py` identical.
+
+## Open
+- Start aim pointer colour (René 2026-12-11: not sure about the colour cycling): check later.
+- Play-testing: done (René 2026-12-11: the gameplay is OK).
+- Item 21: the loop nudge (below) breaks exact loops; long hunts for hard-to-reach last bricks without a loop
+  remain (longest stretch without a score with the program-steered paddle: 7,004 frames, 140 s).
+
+## Later, on top of this
+- Item 21: slow hunts for the last bricks without a loop (item 2: done with the loop nudge).
+- Item 11 (three balls), 40 (interpolated display on the hosts). Items 10 and 47: closed (René 2026-12-11).

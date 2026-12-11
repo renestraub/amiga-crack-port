@@ -10,7 +10,7 @@
 #define W CG_W
 #define H CG_H
 enum { S_FRAME, S_BACKPIC, S_PAL, S_INIT, S_EVENTS, S_CYCLE, S_TILES, S_FLASH, S_DROPS, S_PADDLE, S_ICON, S_EXPL, S_BONUS,
-       S_HOLE, S_FONT };
+       S_HOLE, S_FONT, S_PADMAG };
 static const cg_s32 TAB[6] = {140, 142, 144, 146, 148, 148};   /* tabelle (as in cg_game.c) */
 static const cg_s32 TAB3[6] = {150, 150, 152, 152, 152, 152};  /* tabelle3 */
 static const cg_u16 BALL[7][2] = {{0, 0}, {0x38, 0x04}, {0x7C, 0x02}, {0x78, 0x06}, {0x78, 0x06}, {0x70, 0x0E}, {0x00, 0x3C}};
@@ -39,13 +39,13 @@ int cg_render_init(CgRender *r, const cg_u8 *gfx, cg_u32 len)
     for (i = 0; i < sizeof(*r); i++) p[i] = 0;
     if (len < 8 || gfx[0] != 'C' || gfx[1] != 'G' || gfx[2] != 'F' || gfx[3] != 'X' || rdu16(gfx + 4) != 1) return 0;
     n = (cg_u32)rdu16(gfx + 6);
-    if (n < 15 || len < 8 + 4 * n) return 0;
-    for (i = 0; i < 15; i++) {
+    if (n < 16 || len < 8 + 4 * n) return 0;
+    for (i = 0; i < 16; i++) {
         cg_u32 o = rd32(gfx + 8 + 4 * i);
         if (o >= len) return 0;
         r->sec[i] = gfx + o;
     }
-    r->font_len = len - rd32(gfx + 8 + 4 * S_FONT);
+    r->font_len = rd32(gfx + 8 + 4 * S_PADMAG) - rd32(gfx + 8 + 4 * S_FONT);   /* the font: up to the next section */
     /* the colour cycling registers before the first ColorCycle1: the values of the tagged copper events */
     ev = r->sec[S_EVENTS];
     n = (cg_u32)rdu16(ev);
@@ -119,9 +119,12 @@ static void build_layer(CgRender *r, const CgView *v)
     r->layer_ok = 1;
 }
 
-static void draw_paddle(CgRender *r, int x0, int ps, int shadow)
+#define PADDLE_TOP 181   /* v2: the paddle's top row (the original 179; cg_game.c PAD_TOP + 5) */
+#define EXPL_TOP 172     /* the explosion's top row (the original 170), + 2 with the paddle */
+/* magnet: v2, the hold bonus is on: the paddle with the blue / red ends (make_game.py magnet_paddle) */
+static void draw_paddle(CgRender *r, int x0, int ps, int shadow, int magnet)
 {
-    const cg_u8 *col = r->sec[S_PADDLE] + ps * 384, *mask = col + 6 * 384;
+    const cg_u8 *col = (magnet ? r->sec[S_PADMAG] : r->sec[S_PADDLE]) + ps * 384, *mask = r->sec[S_PADDLE] + 6 * 384 + ps * 384;
     int rr, c;
     if (shadow)   /* v2: the mask SHADOW_D down right, without the paddle itself */
         for (rr = 0; rr < 8; rr++)
@@ -129,14 +132,14 @@ static void draw_paddle(CgRender *r, int x0, int ps, int shadow)
                 int sr = rr + SHADOW_D, sc = c + SHADOW_D, x = x0 + sc;
                 if (!mask[rr * 48 + c] || x < 32 || x >= 208) continue;
                 if (sr < 8 && sc < 48 && mask[sr * 48 + sc]) continue;
-                r->idx[(179 + sr) * W + x] |= 32;
+                r->idx[(PADDLE_TOP + sr) * W + x] |= 32;
             }
     for (rr = 0; rr < 8; rr++)
         for (c = 0; c < 48; c++) {
             int x = x0 + c, i;
             if (x < 32 || x >= 208) continue;
             if (!mask[rr * 48 + c]) continue;
-            i = (179 + rr) * W + x;
+            i = (PADDLE_TOP + rr) * W + x;
             r->idx[i] = (cg_u8)((r->idx[i] & 32) | col[rr * 48 + c]);
         }
 }
@@ -161,25 +164,26 @@ static void draw_sprite16(CgRender *r, int sx, int sy, const cg_u8 *rows, int n,
  * shape on the shadow plane, BALL_SHADOW_DX / _DY down right (as bricks and paddle, SHADOW_D),
  * behind the paddles and the balls. Ball and shadow are clipped to the playing field (x 32..207 as the paddle, y from
  * the top of the background picture). The remaining sprites (enemy, laser shot, falling bonus) stay in front.
- * Ball position: sprite coordinates of the core (screen x = 2 * h - 129, y = v - 44). */
-enum { BALL_SHADOW_DX = 2, BALL_SHADOW_DY = 2, FIELD_X0 = 32, FIELD_X1 = 208, FIELD_Y0 = 6, PADDLE_Y = 179 };
+ * Ball position (v2 ball model): the visible ball's top-left screen pixel; the BALL rows are the original sprite's
+ * (the ball in columns 9..14, rows 1..6), so the sprite is at (x - 9, y - 1). */
+enum { BALL_SHADOW_DX = 2, BALL_SHADOW_DY = 2, FIELD_X0 = 32, FIELD_X1 = 208, FIELD_Y0 = 6, PADDLE_Y = PADDLE_TOP };
 static int paddle_covers(CgRender *r, int x0, int ps, int px, int py)
 {
     const cg_u8 *mask = r->sec[S_PADDLE] + ps * 384 + 6 * 384;
     int c = px - x0, rr = py - PADDLE_Y;
     return c >= 0 && c < 48 && rr >= 0 && rr < 8 && mask[rr * 48 + c];
 }
-/* does a ball at core position (x, y) cover screen pixel (px, py) */
+/* does a ball at (x, y) cover screen pixel (px, py) */
 static int ball_pixel(int x, int y, int px, int py)
 {
-    int c = px - (2 * x - 129), k = py - (y - 44);
+    int c = px - (x - 9), k = py - (y - 1);
     if (c < 0 || c >= 16 || k < 0 || k >= 7) return 0;
     return ((BALL[k][0] | BALL[k][1]) >> (15 - c)) & 1;
 }
 static int in_field(int px, int py) { return px >= FIELD_X0 && px < FIELD_X1 && py >= FIELD_Y0 && py < H; }
 static void draw_ball_shadow(CgRender *r, const CgView *v, int x, int y)
 {
-    int sx = 2 * x - 129 + BALL_SHADOW_DX, sy = y - 44 + BALL_SHADOW_DY, k, c;
+    int sx = x - 9 + BALL_SHADOW_DX, sy = y - 1 + BALL_SHADOW_DY, k, c;
     int x0 = 32 + v->pad_x, x2 = v->twoschl ? 32 + maxi(1, mini(TAB[v->size], TAB3[v->size] - v->pad_x)) : -1000;
     for (k = 0; k < 7; k++) {
         cg_u16 bits = (cg_u16)(BALL[k][0] | BALL[k][1]);
@@ -195,7 +199,7 @@ static void draw_ball_shadow(CgRender *r, const CgView *v, int x, int y)
 }
 static void draw_ball_at(CgRender *r, int x, int y)
 {
-    int sx = 2 * x - 129, sy = y - 44, k, c;
+    int sx = x - 9, sy = y - 1, k, c;
     for (k = 0; k < 7; k++)
         for (c = 0; c < 16; c++) {
             int px = sx + c, py = sy + k;
@@ -299,14 +303,24 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
     if (v->phase == CG_PLAY || v->phase == CG_SLIDE || lfade_ok) {
         int sl = v->phase == CG_SLIDE;
         int x0 = sl ? v->slide_x : 32 + v->pad_x, ps = sl ? 4 : v->size;
-        draw_paddle(r, x0, ps, !sl);
-        if (v->twoschl && !sl) draw_paddle(r, 32 + maxi(1, mini(TAB[v->size], TAB3[v->size] - v->pad_x)), ps, 1);
+        draw_paddle(r, x0, ps, !sl, v->magnet && !sl);
+        if (v->twoschl && !sl) draw_paddle(r, 32 + maxi(1, mini(TAB[v->size], TAB3[v->size] - v->pad_x)), ps, 1, 0);
         if (v->phase != CG_LFADE) {
             /* v2: the balls as bobs (shadows first, then the balls), the sprites in front of them */
             draw_ball_shadow(r, v, v->bx, v->by);
             if (v->twoball) draw_ball_shadow(r, v, v->b2x, v->b2y);
             draw_ball_at(r, v->bx, v->by);
             if (v->twoball) draw_ball_at(r, v->b2x, v->b2y);
+            if (v->aim_k != CG_AIM_OFF) {   /* v2 start aim pointer: as the laser shot, colour 31 (the Amiga: the shot's sprite 6) */
+                cg_s16 dx[CG_AIM_DOTS], dy[CG_AIM_DOTS];
+                int k, cx = v->bx + 3, cy = v->by + 3;
+                cg_aim_dots(v->aim_k, dx, dy);
+                for (k = 0; k < CG_AIM_DOTS; k++)
+                    for (rr = 0; rr < 4; rr++) {
+                        int px = cx + dx[k] - 1 + (rr & 1), py = cy - dy[k] - 1 + (rr >> 1);
+                        if (px >= 0 && px < 320 && py >= 0 && py < 200) r->idx[py * W + px] = 31;
+                    }
+            }
             if (v->fall && v->fh != 0)   /* falling bonus */
                 draw_sprite16(r, 2 * v->fh - 129, v->fv - 44, r->sec[S_BONUS] + v->fcnt * 13 * 4, 13, 28);
             if (v->shot_v != 0) {   /* laser shot */
@@ -328,7 +342,7 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
             for (c = 0; c < 48; c++) {
                 int k = rr * 48 + c;
                 if (mask[k]) {
-                    int j = (170 + rr) * W + x0 + c;
+                    int j = (EXPL_TOP + rr) * W + x0 + c;
                     if (j >= 0 && j < W * H) r->idx[j] = (cg_u8)((r->idx[j] & 32) | col[k]);
                 }
             }

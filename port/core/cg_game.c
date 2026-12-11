@@ -6,15 +6,38 @@ static const cg_s32 TAB[6] = {140, 142, 144, 146, 148, 148};   /* tabelle: max M
 static const cg_s32 PW[6] = {36, 34, 32, 30, 28, 28};          /* paddle widths in pixels */
 static const cg_s32 TAB2[6] = {19, 18, 17, 16, 15, 15};        /* tabelle2: paddle width in ball units */
 static const cg_s32 TAB3[6] = {150, 150, 152, 152, 152, 152};  /* tabelle3 (second paddle) */
-static const cg_s8 SHAKE[8][2] = {{1, -1}, {-1, -3}, {1, -2}, {-1, -3}, {-1, -1}, {-1, -2}, {1, -2}, {1, -1}};
+/* v2 ball model (docs/BALL_MODEL.md): the velocity per sub-step (1/256 px, at most 1 px) for the angle k * 2.5 deg
+ * from vertical, k = 0..24 (0..60 deg): {round(256 sin a), round(256 cos a)}; the signs give the direction. The
+ * speed (CG_BALL_SUB px per frame) is the same at every angle; reflections only negate a component. Made by
+ *   python3 -c "import math; print([(round(256*math.sin(math.radians(k*2.5))), round(256*math.cos(math.radians(k*2.5)))) for k in range(25)])" */
+static const cg_s16 VEL[25][2] = {
+    {0, 256}, {11, 256}, {22, 255}, {33, 254}, {44, 252}, {55, 250}, {66, 247}, {77, 244}, {88, 241}, {98, 237},
+    {108, 232}, {118, 227}, {128, 222}, {138, 216}, {147, 210}, {156, 203}, {165, 196}, {173, 189}, {181, 181},
+    {189, 173}, {196, 165}, {203, 156}, {210, 147}, {216, 138}, {222, 128}};
+enum {
+    FIELD_L = 32, FIELD_R = 208, FIELD_T = 6,   /* walls: the field x 32..207, top of the picture (brick row 0) */
+    BRICK_ROWS = 16,                            /* bricks: 11 columns of 16 px from x 32, 16 rows of 8 px from y 6 */
+    /* v2 (René 2026-12-11): the paddle 2 px lower than the original's (y 181 instead of 179: a little more time to
+     * react; its shadow then ends at y 190, just above the life icons), all paddle heights below + 2 */
+    PAD_TOP = 176,                              /* ball top after a paddle hit (the original's y 217 + 2) */
+    PAD_Y0 = 178, PAD_Y1 = 181,                 /* ball top range of a paddle hit, moving down (original y 219..222) */
+    BALL_REST = 177,                            /* ball top while it waits on the paddle (original y 218 + 2) */
+    BALL_LOST = 200,                            /* ball top at which it is lost (below the picture) */
+    LAUNCH_K = 13,                              /* launch: 32.5 deg right of vertical (the original's dx 1, dy -3) */
+    AIM_MAX = 20,                               /* start aim: up to 50 deg either side of vertical */
+    AIM_RATE = 2,                               /* start aim: frames per 2.5 deg step (a side to side swing 1.6 s) */
+    WAIT_AUTO = 250,                            /* start: the ball leaves by itself after 5 s without paddle movement */
+    SPIN_MAX = 8,                               /* paddle speed: 1 angle step per px/frame, at most 8 (20 deg) */
+    PAD_TOL = 2,                                /* paddle hit: px beyond each end that still count */
+    STUCK_N = 20,                               /* reflections without a brick change before the ball is nudged */
+    NUDGE_MAX = 4                               /* the nudge: up to 4 angle steps (10 deg), growing every 8 reflections */
+};
 static const cg_s32 SHIPTABLE[8] = {2500, 5000, 10000, 25000, 100000, 250000, 0x7fffffff, 0x7fffffff};
 static const cg_s32 ORG[25] = {0x0f0, 0x2f0, 0x3f0, 0x4f0, 0x5f0, 0x6f0, 0x7f0, 0x8f0, 0x9f0, 0xaf0, 0xbf0, 0xce0, 0xdd0,
                                0xed0, 0xfc0, 0xfb0, 0xfa0, 0xf90, 0xf80, 0xf70, 0xf60, 0xf50, 0xf30, 0xf00, 0xf00};
 #define GREY 0xa9b
 static const cg_u16 BALL[7][2] = {{0, 0}, {0x38, 0x04}, {0x7C, 0x02}, {0x78, 0x06}, {0x78, 0x06}, {0x70, 0x0E}, {0x00, 0x3C}};
 
-static cg_s32 s8(cg_s32 v) { v &= 255; return v >= 128 ? v - 256 : v; }
-static int neg8(cg_s32 v) { return (v & 128) != 0; }
 static cg_s32 mini(cg_s32 a, cg_s32 b) { return a < b ? a : b; }
 static cg_s32 maxi(cg_s32 a, cg_s32 b) { return a > b ? a : b; }
 static cg_s32 rd16(const cg_u8 *p) { return (cg_s16)((p[0] << 8) | p[1]); }
@@ -50,6 +73,7 @@ static void die(CgGame *g);
 static void start_slide(CgGame *g, cg_s32 d);
 static void set_raw(CgGame *g, cg_s32 v);
 static void start_ready(CgGame *g);
+static void aim_start(CgGame *g, cg_s32 k);
 static void load_level(CgGame *g);
 static void quit_game(CgGame *g);
 static void restart(CgGame *g);
@@ -230,10 +254,45 @@ static void start_restore(CgGame *g, int flash_all)
 }
 static void start_flash_all(CgGame *g) { g->phase = CG_FLASHALL; g->fa_k = 0; create_flash(g); }
 
+/* ---------------------------------------------------------------- ball direction and rest position */
+/* the velocity of angle k (-24..24, negative = left), upward or downward */
+static void ball_dir(cg_s16 *vx, cg_s16 *vy, cg_s32 k, int up)
+{
+    cg_s32 a = k < 0 ? -k : k;
+    if (a > 24) a = 24;
+    *vx = (cg_s16)(k < 0 ? -VEL[a][0] : VEL[a][0]);
+    *vy = (cg_s16)(up ? -VEL[a][1] : VEL[a][1]);
+}
+/* the start aim pointer: dots at 6, 10, 14, 18 px from the ball's centre, {dx, dy} per angle index 0..AIM_MAX. Made by
+ *   python3 -c "import math; print([[(round(d*math.sin(math.radians(k*2.5))), round(d*math.cos(math.radians(k*2.5)))) for d in (6,10,14,18)] for k in range(21)])" */
+static const cg_s8 AIM[AIM_MAX + 1][CG_AIM_DOTS][2] = {
+    {{0, 6}, {0, 10}, {0, 14}, {0, 18}}, {{0, 6}, {0, 10}, {1, 14}, {1, 18}}, {{1, 6}, {1, 10}, {1, 14}, {2, 18}},
+    {{1, 6}, {1, 10}, {2, 14}, {2, 18}}, {{1, 6}, {2, 10}, {2, 14}, {3, 18}}, {{1, 6}, {2, 10}, {3, 14}, {4, 18}},
+    {{2, 6}, {3, 10}, {4, 14}, {5, 17}}, {{2, 6}, {3, 10}, {4, 13}, {5, 17}}, {{2, 6}, {3, 9}, {5, 13}, {6, 17}},
+    {{2, 6}, {4, 9}, {5, 13}, {7, 17}}, {{3, 5}, {4, 9}, {6, 13}, {8, 16}}, {{3, 5}, {5, 9}, {6, 12}, {8, 16}},
+    {{3, 5}, {5, 9}, {7, 12}, {9, 16}}, {{3, 5}, {5, 8}, {8, 12}, {10, 15}}, {{3, 5}, {6, 8}, {8, 11}, {10, 15}},
+    {{4, 5}, {6, 8}, {9, 11}, {11, 14}}, {{4, 5}, {6, 8}, {9, 11}, {12, 14}}, {{4, 4}, {7, 7}, {9, 10}, {12, 13}},
+    {{4, 4}, {7, 7}, {10, 10}, {13, 13}}, {{4, 4}, {7, 7}, {10, 9}, {13, 12}}, {{5, 4}, {8, 6}, {11, 9}, {14, 12}}};
+void cg_aim_dots(cg_s32 k, cg_s16 dx[CG_AIM_DOTS], cg_s16 dy[CG_AIM_DOTS])
+{
+    cg_s32 a = k < 0 ? -k : k, i;
+    if (a > AIM_MAX) a = AIM_MAX;
+    for (i = 0; i < CG_AIM_DOTS; i++) { dx[i] = (cg_s16)(k < 0 ? -AIM[a][i][0] : AIM[a][i][0]); dy[i] = AIM[a][i][1]; }
+}
+/* the signed angle index k of a velocity (vx is always a VEL entry) */
+static cg_s32 ball_k(cg_s32 vx)
+{
+    cg_s32 a = vx < 0 ? -vx : vx, k = 0;
+    while (k < 24 && VEL[k][0] < a) k++;
+    return vx < 0 ? -k : k;
+}
+/* the waiting ball's x on the paddle (the original's (MousX >> 1) + 82 in sprite units) */
+static cg_s32 rest_x(const CgGame *g) { return (cg_s32)((g->mous_x & ~1) + 44) * CG_FIX; }
+
 /* ---------------------------------------------------------------- paddle */
 static void auto_paddle(CgGame *g)
-{
-    cg_s32 v = 2 * g->bx - 162;
+{   /* the paddle centred under the ball */
+    cg_s32 v = CG_BALL_X(g) + 3 - FIELD_L - (PW[g->size] >> 1);
     g->raw_x = v * CG_FIX;
     g->out_level = 0;
     g->mous_x = v <= 0 ? 1 : v >= TAB[g->size] ? TAB[g->size] : v;
@@ -274,23 +333,50 @@ static void start_ready(CgGame *g)
     g->demo_rnd = rnd(g) & 63;                 /* the demo launches the ball after 0..63 frames */
     g->twoschl = 0; g->revers = 0; g->twoball = 0; g->held = 0; g->kept = 1; g->waiter = 0; g->pressed = 0;
     g->raw_x = 0; g->mous_x = 1;
-    g->bx = ((g->mous_x >> 1) + 82) & 255; g->by = 218; g->bdx = 1; g->bdy = -3;
-    g->lost = 0; g->prev_m = g->mous_x; g->dist = 0;
+    g->bx = rest_x(g); g->by = BALL_REST * CG_FIX; ball_dir(&g->bvx, &g->bvy, LAUNCH_K, 1);
+    g->lost = 0;
     set_raw(g, rv(g, home(g)));
     g->pad_x = g->mous_x;
-    g->bx = ((g->mous_x >> 1) + 82) & 255;
-    g->prev_m = g->mous_x;
+    g->bx = rest_x(g);
+    g->dist = 0; g->mh_i = 0; g->mhist[0] = g->mhist[1] = g->mhist[2] = g->mhist[3] = g->mous_x;
+    aim_start(g, LAUNCH_K);
+    g->stuck = 0;
+}
+/* v2 (beta tester, René 2026-12-11): the player picks the start angle. A pointer above the waiting ball swings from
+ * side to side; the click launches the ball at its angle (frozen while the button is held). Not the demo / Auto
+ * paddle (LAUNCH_K). Also a ball held by the hold bonus (René 2026-12-11; before: it left as it came): the pointer
+ * starts at the angle the ball would leave at. */
+static int aiming(const CgGame *g) { return g->kept && !g->demo && !g->autop; }
+/* shown in play; hidden while a laser shot still flies (it can, when the hold bonus replaced the laser), which has
+ * the same sprite on the Amiga */
+cg_s32 cg_aim(const CgGame *g) { return g->phase == CG_PLAY && aiming(g) && !g->shot_v ? g->aim_k : CG_AIM_OFF; }
+/* the pointer from angle index k on, swinging towards vertical first */
+static void aim_start(CgGame *g, cg_s32 k)
+{
+    g->aim_k = (cg_s16)maxi(-AIM_MAX, mini(AIM_MAX, k)); g->aim_d = g->aim_k > 0 ? -1 : 1; g->aim_t = 0;
+    g->aim_mx = g->mous_x;
 }
 static void ready_step(CgGame *g)
 {
     if (g->demo || g->autop) auto_paddle(g);
-    if (!g->pressed) {
-        g->bx = ((g->mous_x >> 1) + 82) & 255;
-        if (!g->held) g->by = 218;
-        g->waiter++;
+    /* v2 (René 2026-12-11): the ball (and the aim pointer) stays on the paddle while the button is held; the press
+     * only freezes the angle. The original: the ball stopped where it was while the button was down. */
+    g->bx = rest_x(g);
+    if (!g->held) g->by = BALL_REST * CG_FIX;
+    /* v2 (René 2026-12-11): the auto launch counts on while the button is held (the angle locked), and launches
+     * then too; the original waited for the release */
+    g->waiter++;
+    if (aiming(g)) {
+        if (!g->pressed && ++g->aim_t >= AIM_RATE) {
+            g->aim_t = 0;
+            if (g->aim_k + g->aim_d > AIM_MAX || g->aim_k + g->aim_d < -AIM_MAX) g->aim_d = (cg_s16)-g->aim_d;
+            g->aim_k = (cg_s16)(g->aim_k + g->aim_d);
+        }
+        if (!g->pressed) ball_dir(&g->bvx, &g->bvy, g->aim_k, 1);
+        if (g->mous_x != g->aim_mx) { g->aim_mx = g->mous_x; g->waiter = 0; }   /* moving: no auto launch */
     }
     if (g->demo && g->waiter >= g->demo_rnd) g->kept = 0;   /* demo: launch after DemoRnd frames */
-    if ((g->pressed || g->waiter > 250) && !g->btn) g->kept = 0;
+    if ((g->pressed && !g->btn) || g->waiter > WAIT_AUTO) g->kept = 0;
 }
 
 /* ---------------------------------------------------------------- falling bonuses */
@@ -307,8 +393,10 @@ static void clear_bonus(CgGame *g)
 }
 static void cfall(CgGame *g) { g->fh = 0; g->fall = 0; g->score += 10; sfx_period(g, CG_SND_FANFARE, 35, 2, 170); }   /* SoundOn7 */
 static void start_two(CgGame *g)
-{
-    g->twoball = 1; g->b2x = g->bx; g->b2y = g->by; g->b2dx = -g->bdx; g->b2dy = SHAKE[rnd(g) & 7][1];
+{   /* the second ball at the first one's place, upward, to the other side, 10..47.5 deg from vertical */
+    cg_s32 k = 4 + (rnd(g) & 15);
+    g->twoball = 1; g->b2x = g->bx; g->b2y = g->by;
+    ball_dir(&g->b2vx, &g->b2vy, g->bvx > 0 ? -k : k, 1);
 }
 static void catch_bonus(CgGame *g)
 {
@@ -335,8 +423,8 @@ static void swap_balls(CgGame *g)
     cg_s32 t;
     t = g->bx; g->bx = g->b2x; g->b2x = t;
     t = g->by; g->by = g->b2y; g->b2y = t;
-    t = g->bdx; g->bdx = g->b2dx; g->b2dx = t;
-    t = g->bdy; g->bdy = g->b2dy; g->b2dy = t;
+    t = g->bvx; g->bvx = g->b2vx; g->b2vx = (cg_s16)t;
+    t = g->bvy; g->bvy = g->b2vy; g->b2vy = (cg_s16)t;
 }
 static void move_fspr(CgGame *g)
 {
@@ -345,7 +433,7 @@ static void move_fspr(CgGame *g)
     g->fcnt += g->fdir;
     if (g->fcnt == 10) g->fdir = -1;
     else if (g->fcnt == 0) g->fdir = 1;
-    if (!g->demo && g->fv > 220 && g->fv <= 232) {
+    if (!g->demo && g->fv > 222 && g->fv <= 234) {   /* v2: + 2, the paddle 2 px lower */
         cg_s32 p = (((g->mous_x & 255) >> 1) + 74) & 255;
         if (g->fh > p && g->fh <= p + TAB2[g->size]) { catch_bonus(g); return; }
         if (g->twoschl) {
@@ -356,24 +444,25 @@ static void move_fspr(CgGame *g)
     if (g->fv > 240) { g->fall = 0; g->fh = 0; }
 }
 
-/* ---------------------------------------------------------------- bricks and ball (CheckBlock, checkball, movespr2) */
-static cg_s32 check_block2(CgGame *g, cg_s32 col, cg_s32 row, cg_s32 d4)
+/* ---------------------------------------------------------------- bricks and ball (v2 ball model, docs/BALL_MODEL.md) */
+/* a brick cell hit by the ball or the laser shot (the effects of CheckBlock2): 0 = empty, 1 = hit (the ball
+ * reflects), 2 = destroyed while smash is on (the ball flies on) */
+static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
 {
     cg_s32 ci, cell, tt;
-    int destroy = 0, notdel = 0;
-    g->changed = 0;
-    ci = 14 + col + row * 11;
-    if (ci < 0 || ci >= 800) return d4;
+    int destroy = 0;
+    if (col < 0 || col > 10 || row < 0 || row >= BRICK_ROWS) return 0;
+    ci = 14 + col + (row << 3) + (row << 1) + row;   /* row * 11 */
     cell = g->z[ci];
     tt = cell & 31;
-    if (tt == 0) return d4;
-    if (tt == 8) notdel = 1;
+    if (tt == 0) return 0;
+    if (tt == 8) ;
     else if (tt <= 6) destroy = 1;
     else if (tt == 14) {
         int k;
         g->score += 10;
         for (k = 0; k < 11; k++) {
-            cg_s32 j = 14 + row * 11 + k;
+            cg_s32 j = ci - col + k;
             if (g->z[j] != 8 && g->z[j] != 0) { g->z[j] = 0; dirty(g, j - 14); }
         }
         g->bricks_dirty = 1;
@@ -383,139 +472,160 @@ static cg_s32 check_block2(CgGame *g, cg_s32 col, cg_s32 row, cg_s32 d4)
         cg_s32 v = (cell - 32) & 255;
         g->z[ci] = (cg_u8)v;
         dirty(g, ci - 14);
-        if (v == 7) destroy = 1; else notdel = 1;
+        if (v == 7) destroy = 1;
     } else destroy = 1;
+    if (tt != 8) g->stuck = 0;   /* a brick changed (not an indestructible one): no loop */
     if (destroy) {
         g->z[ci] = 0;
         dirty(g, ci - 14);
         g->score += 5;
         g->bricks_dirty = 1;
-        if (!g->smash) { d4 = s8(-d4); g->changed = 1; g->y += 1; sfx(g, CG_SND_BRICK, 4, 0); }
-    } else if (notdel) {
-        d4 = s8(-d4);
-        g->changed = 1;
-        g->fl[ci - 14] = tt == 8 ? 149 : 1;
-        g->fl_any = 1;
-        sfx(g, CG_SND_WALL, 2, 1);
+        if (g->smash) return 2;
+        sfx(g, CG_SND_BRICK, 4, 0);
+        return 1;
     }
-    return d4;
-}
-static cg_s32 check_block(CgGame *g, cg_s32 d5, cg_s32 d6, cg_s32 d4)
-{
-    cg_s32 d1 = d5 & 255, d2 = d6 & 255, col, row;
-    if (!(d1 > 78)) return d4;
-    d1 -= 78;
-    d2 = (d2 - 50) & 255;
-    col = d1 >> 3;
-    row = d2 >> 3;
-    if (col == 13) col = 11;
-    return check_block2(g, col, row, d4);
-}
-/* paddle at p: returns 1 and the new dx in *a when the ball x d1 is over it */
-static int hit_p(const CgGame *g, cg_s32 p, cg_s32 d1, cg_s32 d3, cg_s32 *a)
-{
-    cg_s32 p2;
-    if (d1 < p) return 0;
-    *a = d3;
-    if (d1 == p) *a = 255;
-    p2 = (p + TAB2[g->size]) & 255;
-    if (d1 > p2) return 0;
-    if (d1 == p2) *a = 1;
+    g->fl[ci - 14] = tt == 8 ? 149 : 1;   /* not destroyed: flash */
+    g->fl_any = 1;
+    sfx(g, CG_SND_WALL, 2, 1);
     return 1;
 }
-static void check_ball(CgGame *g)
+/* v2 (René 2026-12-11: the ball could loop for ever between walls and indestructible bricks; only an enemy hit
+ * changed its angle, and the enemies may go): after STUCK_N reflections without a brick changing (paddle hits count
+ * too), every further reflection off a wall or a brick turns the ball by 1..a angle steps (2.5 deg each), left or
+ * right at random, a growing from 1 to NUDGE_MAX, until a brick changes. Not at the paddle (the player's aim stays).
+ * Called after the reflection (the component negated). In 40 test runs with a paddle standing still half of the
+ * time: frames in exact loops 66,442 -> 12,064, runs ending in a loop 4 -> 0. */
+static void bounced(CgGame *g)
 {
-    cg_s32 d1 = g->bx, d2 = g->by, d3 = g->bdx & 255, d4 = g->bdy & 255, dd = g->dist, a;
-    int hit;
-    if (neg8(d4)) return;
-    if (d2 <= 218 || d2 > 222) return;
-    hit = hit_p(g, (((g->mous_x & 255) >> 1) + 74) & 255, d1, d3, &a);
-    if (!hit && g->twoschl) {
-        hit = hit_p(g, (((pad2(g, g->mous_x) & 255) >> 1) + 74) & 255, d1, d3, &a);
-        dd = 0;   /* dist2 is never updated in the one-player game */
-    }
-    if (!hit) return;
-    d3 = a;
-    d2 = 217;
-    sfx(g, CG_SND_PADDLE, 4, 0);
-    if (g->hold) { g->kept = 1; g->waiter = 0; g->held = 1; g->pressed = g->btn; }
-    else if (dd != 0) {
-        if (dd > 0) {
-            if (d4 != 0) { d4 = (d4 + 1) & 255; if (!(d4 > 4)) d4 = 3; }
-        } else if (d3 != 0) {
-            if (!neg8(d3)) { d4 = (d4 - 1) & 255; if (d4 == 0) d4 = 1; }
-            else { d4 = (d4 + 1) & 255; if (!(d4 > 4)) d4 = 3; }
-        }
-    }
-    d4 = (-d4) & 255;
-    g->bdy = s8(d4); g->bdx = s8(d3); g->by = d2; g->bx = d1;
+    cg_s32 k, a, r;
+    if (g->stuck < 2000) g->stuck++;
+    if (g->stuck <= STUCK_N) return;
+    a = 1 + ((g->stuck - STUCK_N) >> 3);   /* the largest step: 1, growing by 1 every 8 reflections, NUDGE_MAX */
+    if (a > NUDGE_MAX) a = NUDGE_MAX;
+    r = rnd(g);
+    k = (r >> 1) & 3;                        /* the step: 1..a (no division on the 68000) */
+    if (k >= a) k = a - 1;
+    k = ball_k(g->bvx) + ((r & 1) ? k + 1 : -(k + 1));
+    if (k > 24) k = 23;
+    if (k < -24) k = -23;
+    ball_dir(&g->bvx, &g->bvy, k, g->bvy < 0);
 }
+/* the brick at screen pixel (px, py) */
+static int cell_hit(CgGame *g, cg_s32 px, cg_s32 py)
+{
+    if (px < FIELD_L || px >= FIELD_R || py < FIELD_T) return 0;
+    return brick_hit(g, (px - FIELD_L) >> 4, (py - FIELD_T) >> 3);
+}
+/* the ball's leading side from pixel (x0, y0) to (x1, y1) entered the bricks there: both cells are hit when the
+ * side spans two; 1 = the ball reflects */
+static int side_hit(CgGame *g, cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)
+{
+    int r = cell_hit(g, x0, y0), r2 = 0;
+    if (((x0 - FIELD_L) >> 4) != ((x1 - FIELD_L) >> 4) || ((y0 - FIELD_T) >> 3) != ((y1 - FIELD_T) >> 3))
+        r2 = cell_hit(g, x1, y1);
+    return r == 1 || r2 == 1;
+}
+/* v2 (René 2026-12-11: in vAmiga the ball was sometimes hard to hit): a paddle that moved from screen x p0 to p1
+ * since the last frame hits a ball touching any place it swept (a fast paddle no longer jumps over the ball), with
+ * PAD_TOL px more at both ends (any touch counts, plus a little). The original: the paddle now, at least 2 px
+ * overlap. */
+static int pad_hit(const CgGame *g, cg_s32 p0, cg_s32 p1)
+{
+    cg_s32 x = CG_BALL_X(g), lo = mini(p0, p1), hi = maxi(p0, p1);
+    return x + 5 >= lo - PAD_TOL && x <= hi + PW[g->size] - 1 + PAD_TOL;
+}
+/* the ball moved down into the paddle line: 0 = no hit, 1 = bounced, 2 = caught (hold bonus). The bounce mirrors
+ * the ball's angle (out = in, upward) wherever it hits (René 2026-12-11), bent in the direction the paddle moves:
+ * 1 angle step (2.5 deg) per px/frame of its average speed over the last 4 frames, at most SPIN_MAX steps, within
+ * 60 deg of vertical (the original: any movement in the frame changes dy by a step, 10..30 deg). The second paddle
+ * (bonus 17) does not bend it (the original: dist2 is never updated). */
+static int check_pad(CgGame *g)
+{
+    cg_s32 y = CG_BALL_Y(g), d = 0, m0;
+    int hit;
+    if (g->bvy <= 0 || y < PAD_Y0 || y > PAD_Y1) return 0;
+    m0 = g->mhist[(g->mh_i - 2) & 3];   /* MousX one frame ago (the newest entry is MousX now, see cg_step) */
+    hit = pad_hit(g, FIELD_L + m0, FIELD_L + g->mous_x);
+    if (hit) d = g->dist < 0 ? -((-g->dist) >> 2) : g->dist >> 2;   /* px per frame */
+    else if (g->twoschl) hit = pad_hit(g, FIELD_L + pad2(g, m0), FIELD_L + pad2(g, g->mous_x));
+    if (!hit) return 0;
+    if (d > SPIN_MAX) d = SPIN_MAX;
+    if (d < -SPIN_MAX) d = -SPIN_MAX;
+    g->by = PAD_TOP * CG_FIX;
+    ball_dir(&g->bvx, &g->bvy, ball_k(g->bvx) + d, 1);
+    if (g->stuck < 2000) g->stuck++;   /* counts towards a loop, never nudged here */
+    sfx(g, CG_SND_PADDLE, 4, 0);
+    /* v2: the hold bonus catches only while the button is held (René 2026-12-11: otherwise the ball bounces as
+     * usual); the held ball is aimed as at the start, the pointer from the angle it would leave at, and leaves with
+     * the next click (pressed = 0: the button still down from the catch does not count). A second ball meeting the
+     * paddle while one is held bounces. */
+    if (g->hold && !g->kept && g->btn) {
+        g->kept = 1; g->waiter = 0; g->held = 1; g->pressed = 0; aim_start(g, ball_k(g->bvx)); return 2;
+    }
+    return 1;
+}
+/* one frame of ball 1 (ball 2: swapped in), n = 1 or 2: CG_BALL_SUB sub-steps of at most 1 px, x and y apart;
+ * the leading side entering a brick or a wall undoes that axis' move and negates its velocity */
 static void move_ball(CgGame *g, int n)
 {
-    cg_s32 d1 = g->bx, d2 = g->by, d3 = g->bdx & 255, d4 = g->bdy & 255;
-    int down, right, top;
-    g->x = d1; g->y = d2;
-    down = !neg8(d4); right = !neg8(d3);
-    g->ch = right && !down ? 1 : right && down ? 2 : !right && down ? 3 : 4;
-    d2 = (d2 + d4) & 255;
-    g->x = d1; g->y = d2;
-    top = g->ch == 1 || g->ch == 4;
-    g->bdy = s8(check_block(g, d1 + 3, top ? d2 : d2 + 6, g->bdy));
-    g->x += d3;
-    if (!g->changed) {
-        cg_s32 px = g->ch == 1 || g->ch == 2 ? g->x + 6 : g->x;
-        g->bdx = s8(check_block(g, px, g->y + 3, g->bdx));
-    }
-    d1 = g->x; d2 = g->y;
-    if (d1 <= 160 && g->changed) {   /* random push after a hit */
-        switch (g->ch) {
-        case 1: if (rnd(g) & 1) d1++; break;
-        case 2: if (d1 >= 79 && (rnd(g) & 1)) d2--; break;
-        case 3: if (d1 <= 150 && (rnd(g) & 1)) d1++; break;
-        default: if (d2 <= 180 && !(rnd(g) & 1)) d2++; break;
+    int s;
+    for (s = 0; s < CG_BALL_SUB; s++) {
+        cg_s32 x0 = CG_BALL_X(g), y0 = CG_BALL_Y(g), x, y;
+        g->bx += g->bvx;
+        x = CG_BALL_X(g);
+        if (x != x0) {
+            cg_s32 px = g->bvx > 0 ? x + 5 : x;
+            if (x < FIELD_L || x + 5 >= FIELD_R) {
+                g->bx -= g->bvx; g->bvx = (cg_s16)-g->bvx; sfx(g, CG_SND_WALL, 2, 1); bounced(g);
+            } else if (side_hit(g, px, y0, px, y0 + 5)) { g->bx -= g->bvx; g->bvx = (cg_s16)-g->bvx; bounced(g); }
+            x = CG_BALL_X(g);
+        }
+        g->by += g->bvy;
+        y = CG_BALL_Y(g);
+        if (y != y0) {
+            cg_s32 py = g->bvy > 0 ? y + 5 : y;
+            if (y < FIELD_T) {
+                g->by -= g->bvy; g->bvy = (cg_s16)-g->bvy; sfx(g, CG_SND_WALL, 2, 1); bounced(g);
+            } else if (side_hit(g, x, py, x + 5, py)) { g->by -= g->bvy; g->bvy = (cg_s16)-g->bvy; bounced(g); }
+            else if (check_pad(g) == 2) break;
         }
     }
-    if ((d1 & 255) <= 79) { if (neg8(g->bdx & 255)) { g->bdx = s8(-g->bdx); sfx(g, CG_SND_WALL, 2, 1); } }
-    else if ((d1 & 255) >= 159) { if (!neg8(g->bdx & 255)) { g->bdx = s8(-g->bdx); sfx(g, CG_SND_WALL, 2, 1); } }
-    if (neg8(g->bdy & 255) && (d2 & 255) <= 53) { g->bdy = s8(-g->bdy); sfx(g, CG_SND_WALL, 2, 1); }
-    g->bx = d1 & 255; g->by = d2 & 255;
-    if (g->by > 250) {
+    if (CG_BALL_Y(g) >= BALL_LOST) {
         if (!g->twoball) g->lost = 1;
         else {
             g->twoball = 0;
-            if (n == 1) { g->bx = g->b2x; g->by = g->b2y; g->bdx = g->b2dx; g->bdy = g->b2dy; }
+            if (n == 1) { g->bx = g->b2x; g->by = g->b2y; g->bvx = g->b2vx; g->bvy = g->b2vy; }
         }
     }
-    check_ball(g);
-    if (g->changed) g->by = (g->by + 1) & 255;
     if (g->lost) { g->lost = 0; die(g); }
 }
-static void ball_step(CgGame *g)
+/* held: ball 1 is held on the paddle (only ball 2 moves). v2: when the hold bonus catches ball 2, it becomes ball 1
+ * (the held one) and the other one flies on as ball 2 (before: the game stopped with ball 2 frozen in the air) */
+static void ball_step(CgGame *g, int held)
 {
-    move_ball(g, 1);
-    if (g->twoball && !g->kept) { swap_balls(g); move_ball(g, 2); swap_balls(g); }
+    if (!held) move_ball(g, 1);
+    if (g->twoball && (held || !g->kept)) {
+        swap_balls(g); move_ball(g, 2);
+        if (!(g->kept && !held && g->twoball)) swap_balls(g);   /* ball 2 caught: stays swapped in as ball 1 */
+    }
 }
 
 /* ---------------------------------------------------------------- laser (DoLaser + MoveShoot) */
 static void laser_step(CgGame *g)
 {
-    cg_u8 save_ch; cg_s32 save_y; int hit = 0, k;
+    int hit = 0, k;
     static const cg_s32 OFF[2] = {73, 81};
     if (g->laser) g->size = 5;
     if (g->laser && g->size == 5 && g->btn && g->shot_v == 0) {
-        g->shot_v = 224; g->shot_e = 229; g->shot_h = (((g->mous_x & 255) >> 1) + 84) & 255;
+        g->shot_v = 226; g->shot_e = 231;   /* v2: + 2, the paddle 2 px lower */ g->shot_h = (((g->mous_x & 255) >> 1) + 84) & 255;
         g->power_soll += 5;
         sfx(g, CG_SND_SHOT, 13, 3);
     }
     if (g->shot_v == 0) return;
     g->shot_v -= 6; g->shot_e -= 6;
     if (g->shot_v < 54) { g->shot_v = 0; return; }
-    save_ch = g->changed; save_y = g->y;
-    for (k = 0; k < 2; k++) {
-        check_block2(g, (g->shot_h - OFF[k]) >> 3, (g->shot_v - 50) >> 3, 0);
-        if (g->changed) { hit = 1; break; }
-    }
-    g->changed = save_ch; g->y = save_y;
+    for (k = 0; k < 2; k++)   /* the original's units (sprite x, y); a brick destroyed under smash: on to k = 1 */
+        if (brick_hit(g, (g->shot_h - OFF[k]) >> 3, (g->shot_v - 50) >> 3) == 1) { hit = 1; break; }
     if (hit) g->shot_v = 0;
 }
 
@@ -592,7 +702,7 @@ static int enemy_hit(const CgGame *g)
     ex = 2 * g->en.h - 129;
     ey = g->en.v - 44;
     for (n = 0; n < (g->twoball ? 2 : 1); n++) {
-        cg_s32 sx = 2 * (n ? g->b2x : g->bx) - 129, sy = (n ? g->b2y : g->by) - 44, d = sx - ex;
+        cg_s32 sx = ((n ? g->b2x : g->bx) >> 8) - 9, sy = ((n ? g->b2y : g->by) >> 8) - 1, d = sx - ex;   /* sprite */
         if (d <= -16 || d >= 16) continue;
         for (r = 0; r < 7; r++) {
             cg_s32 py = sy + r, er = py - ey;
@@ -607,11 +717,12 @@ static int enemy_hit(const CgGame *g)
     return 0;
 }
 static void check_coll(CgGame *g)
-{   /* Zitter (both balls get dx,dy from shake_table[Rnd&7]), SoundOn4, enemy gone */
-    cg_s32 k = rnd(g) & 7;
-    g->bdx = SHAKE[k][0]; g->bdy = SHAKE[k][1];
-    k = rnd(g) & 7;
-    g->b2dx = SHAKE[k][0]; g->b2dy = SHAKE[k][1];
+{   /* Zitter: both balls get a random upward direction (v2: 10..47.5 deg left or right of vertical), SoundOn4,
+     * enemy gone */
+    cg_s32 r = rnd(g), k = 4 + ((r >> 1) & 15);
+    ball_dir(&g->bvx, &g->bvy, r & 1 ? -k : k, 1);
+    r = rnd(g); k = 4 + ((r >> 1) & 15);
+    ball_dir(&g->b2vx, &g->b2vy, r & 1 ? -k : k, 1);
     sfx(g, CG_SND_PLOPP, 15, 2);
     g->en_on = 0;
     g->away = 0;
@@ -657,8 +768,9 @@ void cg_step(CgGame *g)
         if (g->game_paused) { compose(g); break; }
         handle_schlaeger(g);
         g->pad_x = g->mous_x;
-        g->dist = g->prev_m - g->mous_x;
-        g->prev_m = g->mous_x;
+        g->dist = (cg_s16)(g->mous_x - g->mhist[g->mh_i]);   /* the movement over the last 4 frames */
+        g->mhist[g->mh_i] = g->mous_x;
+        g->mh_i = (g->mh_i + 1) & 3;
         if (g->pending_next) {
             if (!g->btn) { g->pending_next = 0; level_change(g, 1, 0); } else compose(g);
             break;
@@ -666,11 +778,16 @@ void cg_step(CgGame *g)
         flash_step(g);
         if ((g->demo || g->autop) && !g->kept) auto_paddle(g);
         if (!g->demo) laser_step(g);
-        if (g->kept) { ready_step(g); compose(g); }
+        /* v2 (René 2026-12-11): while the hold bonus holds the ball, the game runs on (enemies, falling bonus, hole,
+         * power, a second ball); the enemy does not collide then (it would turn the held ball). The start wait still
+         * stops everything, as the original's WaitStart. */
+        if (g->kept && !g->held) { ready_step(g); compose(g); }
         else {
-            int hit_e = enemy_hit(g);   /* CheckColl reads the collision of the frame just shown */
-            ball_step(g);
+            int held = g->kept, hit_e = held ? 0 : enemy_hit(g);   /* CheckColl reads the frame just shown */
+            if (held) ready_step(g);
+            ball_step(g, held);
             if (hit_e && g->en_on && g->phase == CG_PLAY) check_coll(g);
+            if (held) compose(g);
             move_fspr(g);
             move_f2spr(g);
             do_loch(g);
@@ -682,11 +799,11 @@ void cg_step(CgGame *g)
     case CG_EXPLODE:
         compose(g);
         if (++g->exp_k >= 18) {
-            g->lives--;
-            if (g->lives < 0) {
-                if (g->cheat && !g->demo) { g->lives = 0; start_restore(g, 1); }
-                else { g->phase = CG_GAMEOVER; g->go_wait = 25; g->by_lives = 1; }
-            } else start_restore(g, 1);
+            if (g->cheat && !g->demo) {   /* v2 (René 2026-12-11): cheat keeps at least the 3 lives of the start */
+                if (g->lives < 2) g->lives = 2;
+                start_restore(g, 1);
+            } else if (--g->lives < 0) { g->phase = CG_GAMEOVER; g->go_wait = 25; g->by_lives = 1; }
+            else start_restore(g, 1);
         }
         break;
     case CG_SLIDE:
@@ -717,7 +834,7 @@ void cg_step(CgGame *g)
         break;
     case CG_PRESTORE:
         g->pad_x = g->mous_x;
-        if (g->kept) { g->bx = ((g->mous_x >> 1) + 82) & 255; g->by = 218; }
+        if (g->kept) { g->bx = rest_x(g); g->by = BALL_REST * CG_FIX; }
         g->pw_col[23 - g->rp_k] = ORG[23 - g->rp_k];
         g->pw_d0 = -1;
         compose(g);
@@ -765,7 +882,7 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     g->level_no = mini(32, maxi(1, o->level));
     g->pic_no = mini(8, maxi(1, o->pic));
     g->size = 4; g->mous_x = 60; g->raw_x = 60 * CG_FIX; g->gx = 120 * CG_FIX; g->pad_x = 60;
-    g->bx = 82; g->by = 218; g->bdx = 1; g->bdy = -3; g->kept = 1;
+    g->bx = 44 * CG_FIX; g->by = BALL_REST * CG_FIX; ball_dir(&g->bvx, &g->bvy, LAUNCH_K, 1); g->kept = 1;
     g->demo = o->demo; g->fdir = 1;
     g->hole_frame = -1; g->old_shap = -1;
     g->phase = CG_PLAY;
@@ -816,6 +933,9 @@ void cg_key(CgGame *g, int k)
     case CG_KEY_CHEAT: g->cheat = !g->cheat; break;
     case CG_KEY_NEXTLEVEL: if (g->cheat && g->phase == CG_PLAY && !g->game_paused) start_slide(g, 1); break;
     case CG_KEY_PREVLEVEL: if (g->cheat && g->phase == CG_PLAY && !g->game_paused) start_slide(g, -1); break;
+    case CG_KEY_MAGNET:   /* v2 (René 2026-12-11, a test case): as catching bonus 12, without score and sound */
+        if (g->cheat && !g->demo && g->phase == CG_PLAY && !g->game_paused) { clear_bonus(g); g->hold = 1; }
+        break;
     default:
         if (k >= CG_KEY_SIZE0 && k <= CG_KEY_SIZE5) { g->size = k - CG_KEY_SIZE0; g->ext = 0; set_raw(g, g->raw_x); }
         break;
@@ -840,9 +960,12 @@ void cg_view(const CgGame *g, CgView *v)
     v->shot_v = g->shot_v; v->shot_h = g->shot_h;
     v->en_on = g->en_on; v->en_v = g->en.v; v->en_h = g->en.h; v->en_t = g->en.t;
     v->en_data_on = g->en_data_on; v->en_data_t = g->en_data_t; v->en_data_f = g->en_data_f;
-    v->bx = g->bx; v->by = g->by; v->twoball = g->twoball; v->b2x = g->b2x; v->b2y = g->b2y;
+    v->bx = (cg_s16)CG_BALL_X(g); v->by = (cg_s16)CG_BALL_Y(g); v->twoball = g->twoball;
+    v->b2x = (cg_s16)(g->b2x >> 8); v->b2y = (cg_s16)(g->b2y >> 8);
     v->exp_k = g->exp_k; v->exp_x = g->exp_x; v->lives = g->lives; v->game_paused = g->game_paused;
     v->cur_d0 = g->cur_d0; v->hole_frame = g->hole_frame;
+    v->aim_k = (cg_s16)cg_aim(g);
+    v->magnet = g->hold != 0;
     v->points = g->points; v->score = g->score; v->hi_score = g->hi_score; v->place = g->place;
     v->level_no = g->level_no; v->pic_no = g->pic_no;
     for (i = 0; i < 176; i++) { v->z[i] = g->z[14 + i]; v->fkeep[i] = g->fkeep[i]; }

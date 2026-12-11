@@ -23,6 +23,7 @@ enum {
     GD_STAGE_MAP,/* 15 bytes: stage A..O -> stage file on the disk (STAGE_DISK in disk.h, 6144 bytes, packed) */
     GD_EXPL,     /* 18 explosion frames x (5 colour planes + mask) x 16 rows x 3 words */
     GD_HOLE,     /* 11 enemy hole frames x 5 planes x 7 rows x 3 words */
+    GD_PADMAG,   /* v2: 6 magnet paddles (blue / red ends) x 5 colour planes x 8 rows x 3 words */
     GD_COUNT
 };
 
