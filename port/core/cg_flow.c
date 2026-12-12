@@ -148,14 +148,16 @@ int cg_flow_ball_in_play(const CgFlow *f)
 int cg_flow_hi_level(const CgFlow *f) { return f->hi_level; }
 int cg_flow_hiscore_list_pos(const CgFlow *f) { return f->screen == S_HISCORE ? f->hi.img_x : -1; }
 
-const cg_u32 *cg_flow_frame(CgFlow *f, int *w, int *h, int *xdiv)
+const cg_u32 *cg_flow_frame(CgFlow *f, int *w, int *h, int *xdiv) { return cg_flow_frame_at(f, 256, w, h, xdiv); }
+
+const cg_u32 *cg_flow_frame_at(CgFlow *f, int a, int *w, int *h, int *xdiv)
 {
     int i;
     switch (f->screen) {
     case S_INTRO1: cg_intro1_render(&f->i1, f->d.intro1, 0, &f->i1r, f->fb); break;
     case S_INTRO2: cg_intro2_render(&f->i2, f->d.intro2, &f->i2r, f->fb); break;
     case S_MENU: cg_menu_render(&f->menu, f->d.menu, f->fb); break;
-    case S_GAME: cg_render(&f->gr, &f->game, f->fb); break;
+    case S_GAME: cg_render_at(&f->gr, &f->game, a, f->fb); break;   /* item 40: blended (the other screens: not yet) */
     case S_HISCORE: cg_hiscore_render(&f->hi, f->d.hiscore, &f->hir, f->fb); break;
     default: for (i = 0; i < f->fb_w * f->fb_h; i++) f->fb[i] = 0; break;
     }

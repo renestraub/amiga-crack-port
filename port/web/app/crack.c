@@ -81,6 +81,8 @@ static void feed_mixer(void)
 
 EXPORT("wa_step") void wa_step(void) { cg_flow_step(&flow); feed_mixer(); }
 EXPORT("wa_frame") const cg_u32 *wa_frame(void) { return cg_flow_frame(&flow, &fw, &fh, &fx); }
+/* item 40: the moving objects a / 256 of the way from the step before to the last one (a = time since the step) */
+EXPORT("wa_frame_at") const cg_u32 *wa_frame_at(int a) { return cg_flow_frame_at(&flow, a, &fw, &fh, &fx); }
 EXPORT("wa_frame_w") int wa_frame_w(void) { return fw; }
 EXPORT("wa_frame_h") int wa_frame_h(void) { return fh; }
 EXPORT("wa_frame_xdiv") int wa_frame_xdiv(void) { return fx; }

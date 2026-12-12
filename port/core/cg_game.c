@@ -66,7 +66,15 @@ static cg_s32 ekind(const CgGame *g, cg_s32 k, cg_s32 i) { return g->a->enemy[2 
 /* drawing is the platform's job; at the points where the Rust core composed its picture, the snapshot for the
  * software renderer (CgView, cg_render.c) */
 #if CG_VIEW
-#define compose(g) cg_view((g), &(g)->view)
+/* item 40: the snapshot of the step before is kept for the blended drawing (cg_render_at), moved on once per step */
+static void compose_view(CgGame *g)
+{
+    if (g->view_frame != g->frame + 1) {
+        g->prev = g->view; g->prev_frame = g->view_frame; g->view_frame = g->frame + 1;
+    }
+    cg_view(g, &g->view);
+}
+#define compose(g) compose_view(g)
 #else
 #define compose(g)
 #endif
@@ -977,6 +985,7 @@ void cg_view(const CgGame *g, CgView *v)
     v->cur_d0 = g->cur_d0; v->hole_frame = g->hole_frame;
     v->aim_k = (cg_s16)cg_aim(g);
     v->magnet = g->hold != 0;
+    v->kept = g->kept;
     v->points = g->points; v->score = g->score; v->hi_score = g->hi_score; v->place = g->place;
     v->level_no = g->level_no; v->pic_no = g->pic_no;
     for (i = 0; i < 176; i++) { v->z[i] = g->z[14 + i]; v->fkeep[i] = g->fkeep[i]; }

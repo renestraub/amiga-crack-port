@@ -133,6 +133,16 @@ a better sound hint in the web app.
 - Improvement idea: present in step with the display (vsync), keep the game logic at a fixed step; with item 8 (ball position as fixed point from angle and speed) the ball (and paddle) can be drawn at the position interpolated between two steps, so the motion is smooth at any refresh rate. The Amiga version stays at 50 Hz.
 - Amiga cost/risk: none (host apps only).
 - Dependency: item 8.
+- v2 (branch `feature/smooth-display`, 2026-12-12): desktop presents with vsync (SDL Metal renderer; measured: 60
+  presents and 50 steps per second on a 60 Hz display, gaps 16.9–17.1 ms; every 5–8 s one present waits two refreshes
+  inside SDL / macOS). The core keeps the step before's snapshot (`CgGame.prev`, host builds only) and
+  `cg_render_at` / `cg_flow_frame_at` draw the balls, falling bonus, laser shot, enemy and slide-out in between (a =
+  time since the last step / 20 ms); the paddle and a ball waiting on it at the newest input (no added delay); no
+  blending across jumps (more than 8 px per step, phase or level change). Desktop (every refresh), web (every
+  animation frame), iOS (every display frame in the game). Switches: `CRACK_BLEND=0`, `CRACK_FPS=1`, web `?blend=0`
+  (`docs/BUILD.md`). Test: `flow_test` `blend_ends_are_the_two_steps`. Not yet: the other screens (intros, menu, hall
+  of fame scroll) still step at 50 Hz; iPhone ProMotion stays at 60 Hz unless `CADisableMinimumFrameDurationOnPhone`
+  is set in Info.plist.
 
 ## Low
 

@@ -164,21 +164,28 @@ static void viewport(void)
     cg_flow_set_viewport(&flow, pw, ph);   /* in drawable pixels, as the pointer coordinates */
 }
 
-static void draw(void)
+/* item 40: with vsync every display refresh presents. a = 0..256: how far the display is from the step before to
+ * the last step (the game screen draws its moving objects in between, cg_flow_frame_at); a < 0: no blending (only
+ * a new picture after a step, the texture shown again otherwise; CRACK_BLEND=0) */
+static void draw(int new_frame, int a)
 {
-    int fw, fh, xd;
-    const cg_u32 *px = cg_flow_frame(&flow, &fw, &fh, &xd);
+    static int fw, fh, xd;
     double s, ox, oy;
+    if (a >= 0 || new_frame || !tex) {
+        const cg_u32 *px = cg_flow_frame_at(&flow, a < 0 ? 256 : a, &fw, &fh, &xd);
+        if (fw > 0) {
+            if (!tex || tex_w != fw || tex_h != fh) {
+                if (tex) SDL_DestroyTexture(tex);
+                tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STREAMING, fw, fh);   /* 0x00RRGGBB */
+                tex_w = fw; tex_h = fh;
+            }
+            SDL_UpdateTexture(tex, NULL, px, fw * 4);
+        }
+    }
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
-    if (fw > 0) {
+    if (fw > 0 && tex) {
         SDL_Rect dst;
-        if (!tex || tex_w != fw || tex_h != fh) {
-            if (tex) SDL_DestroyTexture(tex);
-            tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STREAMING, fw, fh);   /* 0x00RRGGBB */
-            tex_w = fw; tex_h = fh;
-        }
-        SDL_UpdateTexture(tex, NULL, px, fw * 4);
         cg_flow_layout(&flow, &s, &ox, &oy);
         dst.x = (int)(ox < 0 ? 0 : ox + 0.5);
         dst.y = (int)(oy < 0 ? 0 : oy + 0.5);
@@ -328,6 +335,26 @@ static double now_ms(void)
     return (double)SDL_GetPerformanceCounter() * 1000.0 / (double)SDL_GetPerformanceFrequency();
 }
 
+/* CRACK_FPS=1: once a second the presents, the steps, the longest gap between two presents (ms) and the waits of
+ * the no-vsync fallback to stderr */
+static int fps_log, fps_waits;
+static double fps_ev, fps_st, fps_dr;   /* this pass: events, steps, draw + present (ms) */
+static void fps_count(int steps)
+{
+    static double t0, last, gap, g_ev, g_st, g_dr;
+    static int presents, nsteps, g_n;
+    double t = now_ms();
+    if (t0 == 0) t0 = last = t;
+    if (t - last > gap) { gap = t - last; g_ev = fps_ev; g_st = fps_st; g_dr = fps_dr; g_n = steps; }
+    last = t;
+    presents++; nsteps += steps;
+    if (t - t0 >= 1000.0) {
+        fprintf(stderr, "presents %d, steps %d, longest gap %.1f ms (events %.1f, %d steps %.1f, draw %.1f), waits %d\n",
+                presents, nsteps, gap, g_ev, g_n, g_st, g_dr, fps_waits);
+        t0 = t; presents = nsteps = fps_waits = 0; gap = 0;
+    }
+}
+
 static void step(void)
 {
     const CgHiEntry *saved;
@@ -359,7 +386,8 @@ int main(int argc, char **argv)
     CgFlowData d;
     CgOptions o;
     int start = CG_START_INTRO1, mute = 0, reset_hi = 0, i, running = 1;
-    double next;
+    int blend = !getenv("CRACK_BLEND") || strcmp(getenv("CRACK_BLEND"), "0") != 0;   /* item 40: CRACK_BLEND=0 = off */
+    double next, last_present = 0;
     SDL_Event ev;
 
     memset(&o, 0, sizeof o);
@@ -410,7 +438,10 @@ int main(int argc, char **argv)
         window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 3 * ASPECT_W, 3 * ASPECT_H,
                                   SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     }
-    if (!window || !(ren = SDL_CreateRenderer(window, -1, 0))) {
+    /* item 40: present in step with the display (vsync); the game still steps at 50 Hz by the clock */
+    if (window && !(ren = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC)))
+        ren = SDL_CreateRenderer(window, -1, 0);
+    if (!window || !ren) {
         fprintf(stderr, "SDL: %s\n", SDL_GetError());
         return 1;
     }
@@ -419,20 +450,47 @@ int main(int argc, char **argv)
     if (!mute) audio_open();
     viewport();
     feed_mixer();   /* requests made by cg_flow_init (the intro music) */
+    if (getenv("CRACK_FPS")) {   /* item 40 check: vsync on? then presents per second = the display's refresh */
+        SDL_RendererInfo ri;
+        fps_log = 1;
+        if (SDL_GetRendererInfo(ren, &ri) == 0)
+            fprintf(stderr, "renderer %s, vsync %s, blending %s\n", ri.name,
+                    (ri.flags & SDL_RENDERER_PRESENTVSYNC) ? "on" : "off", blend ? "on" : "off (CRACK_BLEND=0)");
+    }
 
     next = now_ms();
     while (running) {
-        double t;
+        double t, t_ev = now_ms(), t_st;
         int n = 0;
         while (running && SDL_PollEvent(&ev)) running = handle(&ev);
         flush_pending();
         t = now_ms();
+        t_st = t;
         while (t >= next && n < 5) { step(); next += FRAME_MS; n++; }
         if (t >= next) next = t + FRAME_MS;   /* too far behind: skip */
         if (cg_flow_quit_requested(&flow)) break;
-        if (n > 0) draw();
+        if (fps_log) { fps_ev = t_st - t_ev; fps_st = now_ms() - t_st; }
+        /* vsync: every pass presents and waits for the display's refresh (60 / 120 Hz), so the frames reach the
+         * screen at even times. Metal's present itself may come back at once (it waits when the next frame is
+         * drawn), so the test is the time since the last present: under 2 ms = no vsync (none, a hidden window on
+         * macOS), the loop would spin: then wait a little, at most 4 ms and not past the next step. */
+        if (fps_log) fps_dr = now_ms();
+        if (blend) {   /* how far from the last step (next - FRAME_MS) to the next */
+            double a = (now_ms() - (next - FRAME_MS)) * 256.0 / FRAME_MS;
+            draw(n > 0, a < 0 ? 0 : a > 256 ? 256 : (int)a);
+        } else draw(n > 0, -1);
         t = now_ms();
-        if (running && next > t && SDL_WaitEventTimeout(&ev, (int)(next - t) + 1)) running = handle(&ev);
+        if (fps_log) fps_dr = t - fps_dr;
+        if (running && t - last_present < 2.0) {
+            double w = next - t;
+            if (w > 4.0) w = 4.0;
+            if (w > 0) {
+                if (fps_log) fps_waits++;
+                if (SDL_WaitEventTimeout(&ev, (int)w)) running = handle(&ev);
+            }
+        }
+        last_present = t;
+        if (fps_log) fps_count(n);
     }
     if (audio_dev) SDL_CloseAudioDevice(audio_dev);
     SDL_Quit();

@@ -186,6 +186,43 @@ static void ball_never_steeper_than_5_degrees(void)
     CHECK(flying > 10000 && !bad, "in flight: %d frames, %d steep", flying, bad);
 }
 
+/* item 40: the blended picture (cg_render_at) at a = 0 is the step before's picture, at 256 the last step's
+ * (compared as colour indices: the colour cycling changes the colours every step); only steps where nothing but
+ * the ball moved (bricks, HUD, lives the same, no enemy, no falling bonus, the paddle still) */
+static CgRender rnd_r;
+static cg_u32 rnd_out[CG_W * CG_H];
+static cg_u8 idx_prev[CG_W * CG_H], idx_0[CG_W * CG_H];
+static void blend_ends_are_the_two_steps(void)
+{
+    CgOptions o = opts();
+    int f, same = 0, diff = 0, mid = 0, have = 0;
+    CHECK(cg_render_init(&rnd_r, fd.gfx, fd.gfx_len), "gfx.bin");
+    game_new(&o);
+    CHECK(to_play(), "level start not reached");
+    cg_button(&g, 1); cg_button(&g, 0);
+    for (f = 0; f < 400; f++) {
+        const CgView *p = &g.prev, *c;
+        CgView pv = *p;
+        cg_s32 sc = g.view.score, pt = g.view.points;
+        cg_step(&g);
+        c = &g.view;
+        if (have && c->phase == CG_PLAY && pv.phase == CG_PLAY && !c->kept && !pv.kept && !c->en_on && !pv.en_on &&
+            !c->fall && !pv.fall && !c->twoball && c->score == sc && c->points == pt && c->lives == pv.lives &&
+            !memcmp(c->z, g.prev.z, sizeof c->z) && c->pad_x == g.prev.pad_x) {
+            cg_render_at(&rnd_r, &g, 0, rnd_out);
+            memcpy(idx_0, rnd_r.idx, sizeof idx_0);
+            if (!memcmp(idx_0, idx_prev, sizeof idx_0)) same++; else diff++;
+            cg_render_at(&rnd_r, &g, 128, rnd_out);
+            if (memcmp(rnd_r.idx, idx_0, sizeof idx_0)) mid++;   /* half way: the ball elsewhere */
+        }
+        cg_render(&rnd_r, &g, rnd_out);
+        memcpy(idx_prev, rnd_r.idx, sizeof idx_prev);
+        have = 1;
+    }
+    CHECK(same > 100 && !diff && mid > same / 2, "a = 0 as the step before: %d same, %d different; half way moved: %d",
+          same, diff, mid);
+}
+
 /* v2: no coconut game: every level change goes straight to the next level with the next picture */
 static void level_changes_without_coconut_game(void)
 {
@@ -648,6 +685,7 @@ int main(void)
     T(hall_of_fame_list_follows_a_drag);
     T(relative_paddle_movement);
     T(ball_never_steeper_than_5_degrees);
+    T(blend_ends_are_the_two_steps);
     T(intro1_clicks_like_the_original);
     T(menu_items_values_and_keys);
     T(level_changes_without_coconut_game);

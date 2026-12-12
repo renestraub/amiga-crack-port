@@ -77,6 +77,9 @@ void crack_free(CrackFlow *f);
 
 void crack_step(CrackFlow *f);
 CrackFrame crack_frame(CrackFlow *f);
+/* item 40: the same, the moving objects of the game a / 256 of the way from the step before to the last step
+ * (a = the time since the last step / 20 ms; 256 = crack_frame), for every display frame */
+CrackFrame crack_frame_at(CrackFlow *f, int32_t a);
 void crack_set_viewport(CrackFlow *f, double w, double h);
 CrackLayout crack_layout(CrackFlow *f);
 

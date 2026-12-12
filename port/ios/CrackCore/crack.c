@@ -84,12 +84,14 @@ void crack_step(CrackFlow *f)
     if (f->audio) pthread_mutex_unlock(&f->audio->lock);
 }
 
-CrackFrame crack_frame(CrackFlow *f)
+CrackFrame crack_frame(CrackFlow *f) { return crack_frame_at(f, 256); }
+
+CrackFrame crack_frame_at(CrackFlow *f, int32_t a)
 {
     CrackFrame r = {0, 0, 0, 1};
     int w, h, xd;
     if (!f) return r;
-    r.pixels = cg_flow_frame(&f->flow, &w, &h, &xd);
+    r.pixels = cg_flow_frame_at(&f->flow, (int)a, &w, &h, &xd);
     r.w = (uint32_t)w; r.h = (uint32_t)h; r.xdiv = (uint32_t)xd;
     return r;
 }

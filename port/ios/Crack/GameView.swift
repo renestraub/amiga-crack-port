@@ -119,6 +119,8 @@ final class GameView: UIView {
             draw()
             updateButtons()
             updatePad(steps: n)
+        } else if crack_screen(flow) == UInt32(CRACK_SCREEN_GAME) {
+            draw() // item 40: in the game every display frame, the moving objects in between two steps
         }
     }
 
@@ -212,7 +214,8 @@ final class GameView: UIView {
     }
 
     private func draw() {
-        let f = crack_frame(flow)
+        // item 40: a = how far the display is from the last step to the next (0..256)
+        let f = crack_frame_at(flow, Int32(min(256, max(0, (behind / Self.frameTime * 256).rounded()))))
         guard let px = f.pixels, f.w > 0, f.h > 0 else { return }
         let (w, h) = (Int(f.w), Int(f.h))
         // 0x00RRGGBB words, read as little-endian xRGB

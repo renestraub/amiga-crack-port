@@ -69,11 +69,12 @@ async function main() {
   addEventListener('resize', resize);
   input();
   let last = performance.now(), acc = 0;
+  const blend = q.get('blend') !== '0';   // item 40: ?blend=0 = the picture of the last step only
   const frame = t => {
     acc = Math.min(acc + (t - last), 200);   // after a pause in the background: no burst of catch-up steps
     last = t;
     while (acc >= 20) { w.wa_step(); acc -= 20; save(); }   // 50 Hz, as the Amiga
-    draw();
+    draw(blend ? Math.min(256, Math.round(acc * 256 / 20)) : 256);   // item 40: in between two steps
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -85,8 +86,8 @@ function resize() {
   w.wa_viewport(innerWidth, innerHeight);
 }
 
-function draw() {
-  const p = w.wa_frame(), fw = w.wa_frame_w(), fh = w.wa_frame_h(), xd = w.wa_frame_xdiv();
+function draw(a) {
+  const p = w.wa_frame_at(a), fw = w.wa_frame_w(), fh = w.wa_frame_h(), xd = w.wa_frame_xdiv();
   if (!fw) return;
   if (pic.width !== fw || pic.height !== fh) { pic.width = fw; pic.height = fh; }
   const src = new Uint32Array(w.memory.buffer, p, fw * fh), img = pctx.createImageData(fw, fh), d = new Uint32Array(img.data.buffer);

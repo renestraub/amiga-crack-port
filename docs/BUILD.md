@@ -94,6 +94,12 @@ Options:
 
 `build/macos/crack --help` lists all options and keys; `--mute` runs without sound.
 
+Display (item 40 of `docs/GAMEPLAY_IMPROVEMENTS.md`): the game steps at 50 Hz, the app presents with vsync at the
+display's rate and draws the moving objects of the game in between two steps. Environment switches:
+`CRACK_BLEND=0` (no blending: each step's picture until the next, to compare), `CRACK_FPS=1` (once a second to
+stderr: renderer, vsync, presents, steps, the longest gap between two presents and where that pass spent its time).
+The web app: `?blend=0` in the URL; iOS blends always.
+
 ### iOS app in the simulator
 ```sh
 make ios-run                      # build, start the simulator, launch Crack (intro 1)

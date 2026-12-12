@@ -23,5 +23,8 @@ typedef struct {
 
 int cg_render_init(CgRender *r, const cg_u8 *gfx, cg_u32 len);   /* 0: not a gfx.bin */
 void cg_render(CgRender *r, const CgGame *g, cg_u32 *out);       /* the frame after the last step (or input) */
+/* item 40: the moving objects a / 256 of the way from the step before to the last step (256 = cg_render), for a
+ * display faster than 50 Hz: a = the time since the last step / 20 ms */
+void cg_render_at(CgRender *r, const CgGame *g, int a, cg_u32 *out);
 
 #endif

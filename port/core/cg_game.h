@@ -100,6 +100,7 @@ typedef struct {
     cg_u8 lv_slide, twoschl, fall, en_on, en_data_on, twoball, game_paused;
     cg_s16 aim_k;                  /* v2: the start aim pointer's angle index (cg_aim_dots), CG_AIM_OFF = none */
     cg_u8 magnet;                  /* v2: the hold bonus is on (the paddle's blue / red ends) */
+    cg_u8 kept;                    /* the ball waits on the paddle (it moves with the paddle: never blended) */
     cg_s32 points, score, hi_score, place;
     cg_u8 z[176], fkeep[176];      /* the brick cells (z[14..189] of CgGame) and their kept flash frames */
 } CgView;
@@ -162,6 +163,8 @@ typedef struct {
     cg_s16 nsnd;
 #if CG_VIEW
     CgView view;                   /* the last composed picture */
+    CgView prev;                   /* item 40: the picture of the step before (cg_render_at blends the two) */
+    cg_u32 view_frame, prev_frame; /* frame number + 1 of view and prev (blended only when they are neighbours) */
 #endif
 } CgGame;
 /* 16-bit fields where the values allow it (bytes, small counters): on the 68000 a 32-bit access costs two bus

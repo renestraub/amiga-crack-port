@@ -376,7 +376,38 @@ static cg_s32 fade_col(cg_s32 c, cg_s32 f)
     return (cr << 8) | (cg << 4) | cb;
 }
 
-void cg_render(CgRender *r, const CgGame *g, cg_u32 *out)
+/* item 40: a value a / 256 of the way from p to c, if it moved at most lim (else the jump is shown as it is) */
+static int lerp(int p, int c, int a, int lim)
+{
+    int d = c - p;
+    if (d > lim || d < -lim) return c;
+    return d < 0 ? p - ((-d * a + 128) >> 8) : p + ((d * a + 128) >> 8);   /* rounded to the nearer pixel */
+}
+/* the picture a / 256 of the way from the step before (prev) to the last step (view): the moving objects in
+ * between; everything else (bricks, HUD, the paddle and a ball waiting on it: the newest input, no delay) as in
+ * view. Not across a phase or level change, nor when the two pictures are not of neighbouring steps. */
+static const CgView *blend_view(const CgGame *g, int a, CgView *o)
+{
+    const CgView *p = &g->prev, *c = &g->view;
+    if (a >= 256 || g->view_frame != g->prev_frame + 1 || p->phase != c->phase || p->level_no != c->level_no ||
+        p->pic_no != c->pic_no || c->game_paused)
+        return c;
+    if (a < 0) a = 0;
+    *o = *c;
+    if (!c->kept && !p->kept) { o->bx = (cg_s16)lerp(p->bx, c->bx, a, 8); o->by = (cg_s16)lerp(p->by, c->by, a, 8); }
+    if (c->twoball && p->twoball) { o->b2x = (cg_s16)lerp(p->b2x, c->b2x, a, 8); o->b2y = (cg_s16)lerp(p->b2y, c->b2y, a, 8); }
+    if (c->fall && p->fall && c->fh && p->fh) { o->fh = (cg_s16)lerp(p->fh, c->fh, a, 8); o->fv = (cg_s16)lerp(p->fv, c->fv, a, 8); }
+    if (c->shot_v && p->shot_v) { o->shot_h = (cg_s16)lerp(p->shot_h, c->shot_h, a, 12); o->shot_v = (cg_s16)lerp(p->shot_v, c->shot_v, a, 12); }
+    if (c->en_on && p->en_on && c->en_v && p->en_v && c->en_t == p->en_t) {
+        o->en_h = (cg_s16)lerp(p->en_h, c->en_h, a, 8); o->en_v = (cg_s16)lerp(p->en_v, c->en_v, a, 8);
+    }
+    if (c->phase == CG_SLIDE) o->slide_x = (cg_s16)lerp(p->slide_x, c->slide_x, a, 16);
+    return o;
+}
+
+void cg_render(CgRender *r, const CgGame *g, cg_u32 *out) { cg_render_at(r, g, 256, out); }
+
+void cg_render_at(CgRender *r, const CgGame *g, int a, cg_u32 *out)
 {
     const cg_u8 *pal, *ev = r->sec[S_EVENTS], *cy = r->sec[S_CYCLE];
     cg_s32 st[32], c1v[16], c2v[32], f;
@@ -385,7 +416,10 @@ void cg_render(CgRender *r, const CgGame *g, cg_u32 *out)
         CgView v;
         cg_view(g, &v);
         compose(r, g, &v);
-    } else compose(r, g, &g->view);
+    } else {
+        CgView b;
+        compose(r, g, blend_view(g, a, &b));
+    }
     /* the colours of the level (load_level): frame colours, level colours 8..13, the picture's palette, enemy 21/22 */
     pal = r->sec[S_PAL] + (g->pic_no - 1) * 64;
     for (i = 0; i < 32; i++) st[i] = rdu16(r->sec[S_INIT] + 2 * i);

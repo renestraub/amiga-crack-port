@@ -77,6 +77,9 @@ typedef struct {
 int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start, const CgHiEntry *stored);
 void cg_flow_step(CgFlow *f);
 const cg_u32 *cg_flow_frame(CgFlow *f, int *w, int *h, int *xdiv);
+/* item 40: the same, the moving objects a / 256 of the way from the step before to the last one (a = the time since
+ * the last step / 20 ms; 256 = cg_flow_frame); for displays faster than 50 Hz. Only the game screen blends. */
+const cg_u32 *cg_flow_frame_at(CgFlow *f, int a, int *w, int *h, int *xdiv);
 void cg_flow_set_viewport(CgFlow *f, double w, double h);
 void cg_flow_layout(const CgFlow *f, double *scale, double *ox, double *oy);
 /* input, viewport coordinates */
