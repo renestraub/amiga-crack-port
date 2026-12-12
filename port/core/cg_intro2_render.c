@@ -70,11 +70,12 @@ void cg_intro2_render(const CgIntro2 *s, const cg_u8 *bin, CgIntro2Render *rr, c
                         if ((mask[r * 18 + (x >> 3)] >> (7 - (x & 7))) & 1) rr->idx[(62 + r) * W + 95 + x] = s->sbuf[r * 160 + x];
         }
     }
-    for (r = 0; r < VR; r++) {   /* the colours per line: COLOR00 $222, the sky gradient (29), the scroller letters (31) */
+    for (r = 0; r < VR; r++) {   /* the colours per line: COLOR00 (the original $222; v2 black, René 2026-12-12: the
+                                  * background and the rows the fade clears), the sky gradient (29), the scroller (31) */
         cg_u32 p[32];
         int line = 56 + r, v = 15;
         for (i = 0; i < 32; i++) p[i] = base_pal[i];
-        p[0] = c12(2, 2, 2);
+        p[0] = c12(0, 0, 0);
         for (i = 0; i < 11; i++) if (line >= T[i].line) { v = T[i].v; break; }
         p[29] = c12(0, 0, v);
         if (line >= 0x76) p[31] = c12(9, 5, 0);

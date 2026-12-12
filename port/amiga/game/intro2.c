@@ -2,7 +2,7 @@
  *
  * Display as the original: pages of 48-byte rows (384 px), shown from byte 8 with modulo 8 (DIW $3881..$14c1,
  * DDF $38..$d0), so a bob at x >= 320 runs into the hidden margin and enters at the left edge of the next row.
- * Double-buffered. Copper: COLOR00 $222 from line $38, the sky gradient in COLOR29, COLOR31 $950 from line $76
+ * Double-buffered. Copper: COLOR00 $222 from line $38 (v2: $000, René 2026-12-12: black background and fade), the sky gradient in COLOR29, COLOR31 $950 from line $76
  * (scroller letters), from line 263 a hires 1-plane bitmap with the copyright line (colour 1 per line).
  * Herbies: 64 x 72 blitter bobs (cookie cut, 4 words, the shifted-out bits dropped as in intro2.rs), clipped at
  * page row 209 (the lores picture ends at row 207). The vine is sprite 4 (3 px, colours 25-27). The scroller runs
@@ -264,7 +264,7 @@ static void i2_step(void)
 static void i2_build_copper(void)
 {
     static const struct { cg_u16 line, reg, val; } EV[] = {   /* the waits of copperl (intro2.S) */
-        {0x20, 29, 0x00f}, {0x38, 0, 0x222}, {0x40, 29, 0x00e}, {0x58, 29, 0x00d}, {0x60, 29, 0x00c},
+        {0x20, 29, 0x00f}, {0x38, 0, 0x000}, {0x40, 29, 0x00e}, {0x58, 29, 0x00d}, {0x60, 29, 0x00c},
         {0x70, 29, 0x00b}, {0x76, 31, 0x950}, {0x80, 29, 0x00a}, {0x90, 29, 0x009}, {0xa0, 29, 0x008},
         {0xb0, 29, 0x007}, {0xc0, 29, 0x006}, {0xd0, 29, 0x005}, {0xe0, 29, 0x004}, {0x60, 29, 0x003}};
     cg_u16 *p = cop2;
@@ -311,7 +311,7 @@ static void i2_show(void)
     if (st != col_state) {   /* the colours change only with the phase */
         col_state = st;
         for (i = 0; i < 32; i++) *col_slot[i] = black ? 0 : pal[i];
-        *c0_slot = black ? 0 : 0x222;
+        *c0_slot = 0;   /* v2: always black (the original $222 from line $38) */
         *c31_slot = black ? 0 : 0x950;
         for (i = 0; i < 13; i++) *c29_slot[i] = black ? 0 : EV29[i];
         for (i = 0; i < 9; i++) *grad_slot[i] = s.phase == CG_I2_BOOT ? 0 : GRAD[i];
