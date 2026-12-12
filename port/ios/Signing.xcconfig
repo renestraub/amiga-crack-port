@@ -1,6 +1,6 @@
 // Signing for a real iPhone/iPad. The defaults below work for the simulator (no signing) and the GitHub build.
 // Your own team and app ID go into Local.xcconfig next to this file (git-ignored; copy Local.xcconfig.example).
-// Simulator builds do not need it; `make ios-device` does.
+// Simulator builds do not need it; `make ios-run DEVICE=1` does.
 PRODUCT_BUNDLE_IDENTIFIER = com.example.crack
 CODE_SIGN_STYLE = Automatic
 DEVELOPMENT_TEAM =

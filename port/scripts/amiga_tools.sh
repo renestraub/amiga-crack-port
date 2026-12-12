@@ -6,7 +6,7 @@
 # and links to them in .buildtools/amiga/ (vasmm68k_mot, vlink, vbccm68k): the build scripts and tests use these, so a
 # version change is made only here.
 # Safe to run again: does nothing when the versions are built. Needs only cc and make. Called by `make setup` and
-# `make amiga`.
+# `make amiga-build`.
 # Sources: vasm and vlink from their GitHub mirrors at a fixed commit (the authors' server sun.hasenbraten.de answered
 # 403 on 2026-12-02); vbcc from www.ibaug.de, which only offers the current release under a fixed name (vbcc.tar.gz =
 # 0.9i since 2026-01-11): if it is replaced, the checksum fails; then pin the new release here on purpose.

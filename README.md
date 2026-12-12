@@ -71,35 +71,43 @@ Nothing is installed system-wide; `make clean` removes all build output and keep
 
 ## Running the apps
 
+Every app has two targets: `<app>-build` only builds it, `<app>-run` builds and starts it. The options are the same
+for both.
+
 ### Desktop
 ```sh
-make desktop                # build and start (build/macos/crack)
-make desktop START=menu     # skip the intros: intro2 | menu | game | demo | hiscore
+make desktop-build          # → build/macos/crack
+make desktop-run            # build and start
+make desktop-run START=menu # skip the intros: intro2 | menu | game | demo | hiscore
 ```
 
 ### Web browser
 ```sh
-make web                    # build, serve on http://localhost:8000/ and open the game (Ctrl+C stops)
-make web START=game         # start at a given screen, as for the desktop
-make web PAGE=game          # open a page of the HTML reference instead
+make web-build              # → build/web
+make web-run                # build, serve on http://localhost:8000/ and open the game (Ctrl+C stops)
+make web-run START=game     # start at a given screen, as for the desktop
+make web-run PAGE=game      # open a page of the HTML reference instead
 ```
 `build/web` is a complete static site and can be copied to any web server.
 
 ### iPhone / iPad
 ```sh
-make ios-run                # build and launch in the iOS simulator
+make ios-build              # build for the iOS simulator
+make ios-run                # build and launch in the simulator
 make ios-run START=demo     # start at a given screen
-make ios-device             # build, install and launch on a connected device
+make ios-run DEVICE=1       # build, install and launch on a connected device (or DEVICE="iPad (4)")
 ```
 A device build needs a (free) Apple ID in Xcode and the file `port/ios/Local.xcconfig` with your team and app ID;
 the steps are in [docs/BUILD.md](docs/BUILD.md).
 
 ### Amiga
 ```sh
-make amiga                  # → build/amiga/crack.adf
+make amiga-build            # → build/amiga/crack.adf
+make amiga-run              # build and open it in vAmiga (needs Kickstarts/kick13.rom)
 ```
 Boot the disk on a real Amiga or in an emulator such as [vAmiga](https://dirkwhoffmann.github.io/vAmiga/): an A500
-with Kickstart 1.3, 512 KB chip RAM, PAL. Kickstart ROMs are copyrighted and not part of this repository.
+with Kickstart 1.3, 512 KB chip RAM, PAL. `make amiga-run` sets up vAmiga this way by itself. Kickstart ROMs are
+copyrighted and not part of this repository: put your own Kickstart 1.3 at `Kickstarts/kick13.rom`.
 
 ### The original version of the assets
 ```sh

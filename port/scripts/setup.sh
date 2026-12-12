@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.." # port/
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 fail() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
-[[ "$(uname)" == Darwin ]] || fail "the iOS build needs macOS (the desktop app builds anywhere with cc and make: make desktop)"
+[[ "$(uname)" == Darwin ]] || fail "the iOS build needs macOS (the desktop app builds anywhere with cc and make: make desktop-build)"
 
 say "Xcode"
 dev=$(xcode-select -p 2>/dev/null || true)
@@ -70,4 +70,4 @@ if [[ -f ios/project.yml ]]; then
     echo "port/ios/Crack.xcodeproj generated"
 fi
 
-say "setup done: make test, make desktop, make ios-sim"
+say "setup done: make test, make desktop-run, make ios-build"

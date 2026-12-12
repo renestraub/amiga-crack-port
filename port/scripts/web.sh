@@ -6,7 +6,6 @@
 #   port/scripts/web.sh --page flow     a page of the HTML reference instead: flow | game | intro1 | intro2 | menu |
 #                                       hiscore | coconut (the original's coconut game: only here, v2 has none)
 #   port/scripts/web.sh --build         only build, no server
-#   port/scripts/web.sh --rebuild       regenerate all assets, then build, no server
 #   port/scripts/web.sh --assets        only make the assets that changed (build/assets), no web build; also run
 #                                       by the desktop, iOS, Amiga and test builds before they use the assets
 #   port/scripts/web.sh --all-assets    make all assets, no web build (make check-assets)
@@ -14,7 +13,7 @@
 #   PORT=8080 port/scripts/web.sh       another port
 # Assets (build/assets, not in git): a component is made again when it is missing or when the hash of its sources
 # (generator, converted/ files, the edited copies in custom/) differs from the last time
-# (build/work/assets/<component>.sha). The web build itself needs only Python. Called by `make web` etc.
+# (build/work/assets/<component>.sha). The web build itself needs only Python. Called by `make web-run`, `make web-build`, `make build`.
 #   CRACK_ORIGINAL=1 (make ... ORIGINAL=1): the original version, from converted/ only (custom/ is ignored), into
 #   build/original/assets instead of build/assets; build/web is built from there.
 set -euo pipefail
@@ -28,7 +27,6 @@ while [[ $# -gt 0 ]]; do
         --start) start=${2:?--start needs a screen}; shift ;;
         --page) page=${2:?--page needs a page}; shift ;;
         --build) mode=build ;;
-        --rebuild) mode=rebuild ;;
         --assets) mode=assets ;;
         --all-assets) mode=all-assets ;;
         --setup) mode=setup ;;
@@ -94,7 +92,7 @@ for p in "${components[@]}"; do
     [[ $name == game ]] && extra="CRACK_TEST_BONUS=${CRACK_TEST_BONUS:-}" # bonus test patch changes the stage files
     hash=$( { shasum "${files[@]}"; echo "$extra"; } | shasum | cut -d' ' -f1)
     stamp=$stamps/$name.sha
-    if [[ $mode != rebuild && $mode != all-assets && -f $out/$name/manifest.json ]]; then
+    if [[ $mode != all-assets && -f $out/$name/manifest.json ]]; then
         [[ -f $stamp && $(cat "$stamp") == "$hash" ]] && continue
     fi
     [[ ${PY:-} ]] || python_env
@@ -126,19 +124,45 @@ else                  # the app (port/web/app: the C core in WebAssembly)
 fi
 url=http://localhost:$PORT$path
 opener=open; command -v open >/dev/null || opener=xdg-open
-if curl -sf "http://localhost:$PORT/index.html" 2>/dev/null | grep -q 'CRACK - game flow'; then
-    say "already served on port $PORT: $url"
-    $opener "$url"
-    exit 0
+# A server already on the port: ours from this checkout (it serves build/web from the disk, so a new build shows
+# without a restart) is used again; ours from another checkout / worktree is stopped and started here; anything else
+# is an error with its name (no Python "address already in use" traceback).
+pid=$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | head -1 || true)
+if [[ $pid ]]; then
+    cmd=$(ps -o command= -p "$pid" 2>/dev/null || true)
+    cwd=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' || true)
+    if [[ $cmd == *http.server*build/web* && $cwd == "$PWD" ]]; then
+        say "already served on port $PORT (process $pid): $url"
+        $opener "$url"
+        exit 0
+    elif [[ $cmd == *http.server*build/web* ]]; then
+        say "stopping the web server of $cwd on port $PORT (process $pid)"
+        kill "$pid"
+        for _ in $(seq 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+    else
+        fail "port $PORT is used by another program (process $pid: ${cmd%% *}); stop it or use PORT=8080"
+    fi
 fi
 say "serving build/web/ on http://localhost:$PORT/ (Ctrl+C stops): $url"
 (sleep 1 && $opener "$url") &
-# no-store: the browser would otherwise keep crack.wasm and the assets of an earlier build (no request at all)
+# no-store: the browser would otherwise keep crack.wasm and the assets of an earlier build (no request at all).
+# Quiet: no traceback for a connection the browser dropped, none for Ctrl+C, one line if the port is taken.
 exec python3 -c '
-import functools, http.server, sys
+import errno, functools, http.server, sys
 class H(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
-http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), functools.partial(H, directory="build/web")).serve_forever()
+class S(http.server.ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
+try:
+    S(("127.0.0.1", int(sys.argv[1])), functools.partial(H, directory="build/web")).serve_forever()
+except KeyboardInterrupt:
+    print("\nweb server stopped")
+except OSError as e:
+    if e.errno != errno.EADDRINUSE:
+        raise
+    sys.exit(f"error: port {sys.argv[1]} is already in use (PORT=8080 for another one)")
 ' "$PORT"

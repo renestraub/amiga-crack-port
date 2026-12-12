@@ -1,5 +1,6 @@
 # Crack - build entry points. The real work is in port/scripts/ (the GitHub workflow calls the same commands).
 # `make` or `make help` prints the lines marked ## below; keep them up to date with the targets.
+# Scheme: every app has <app>-build (build only) and <app>-run (build, then start); the options are the same for both.
 ## Usage: make <target> [OPTION=value ...]
 ##
 ## General
@@ -7,53 +8,60 @@
 ##   setup         one-time tool setup (Xcode check, Python venv, SDL2, wasi-sdk, Amiga tools, XcodeGen,
 ##                 iOS simulator; outside CI also the vAmiga core for amiga-bench)
 ##   check-tools   report which required tools are present or missing (installs nothing)
-##   build         build everything without running it: web pages, desktop app, Amiga disk, iOS simulator app
-##                 (the iOS part on macOS only; ios-device builds the signed app)
+##   build         build all apps without running them: web, desktop, Amiga disk, iOS simulator app
+##                 (the iOS part on macOS only)
 ##   test          the C core's host tests (screens, flow, the iOS app's C interface)
 ##   check-assets  make all assets from scratch; fail if the original version differs from
 ##                 tools/assets/original.sha256
 ##   converted     make converted/ from the original (amiga/data, amiga/source): the generators' input;
-##                 by hand when the original or a converter changes, then make web-build / make build
+##                 by hand when the original or a converter changes, then make build
 ##                 (edited copies go to custom/, same paths; they replace the converted files)
 ##   clean         remove all build output (build/ with the assets, the Xcode project); keeps the tools in
 ##                 .buildtools/ and port/ios/Local.xcconfig
 ##
-##   ORIGINAL=1    with build, web*, assets, desktop, amiga, ios-*: the original version, from converted/ only
-##                 (custom/ ignored; assets in build/original/assets, the apps in the usual places)
+## Every app build first makes the assets whose sources changed (build/assets, shared by all apps).
+##   ORIGINAL=1    the original version, from converted/ only (custom/ ignored; assets in build/original/assets,
+##                 the apps in the usual places)
+##   CRACK_TEST_BONUS=all|"col:type,..."   test bonus bricks in Stage A level 1 (set it for every command of
+##                 a test run; a build without it makes the normal assets again)
 ##
 ## Desktop (macOS/Linux; C + SDL2, SDL2 built from source on first use)
-##   desktop       build and run the desktop version -> build/macos or build/linux
+##   desktop-build build the desktop app -> build/macos or build/linux
+##   desktop-run   desktop-build, then start it (a running desktop app is closed first)
 ##                   START=intro2|menu|game|demo|hiscore   skip the intros
 ##
+## Web (the C core in WebAssembly, plus the HTML reference pages)
+##   web-build     build the web version -> build/web (a static site)
+##   web-run       web-build, then serve build/web/ and open the app (/app/) in the browser (Ctrl+C stops)
+##                   START=intro2|menu|game|demo|hiscore                  skip the intros
+##                   PAGE=flow|game|intro1|intro2|menu|hiscore|coconut    open a page of the HTML reference instead
+##                   PORT=8080                                            server port (default 8000)
+##
 ## Amiga
-##   amiga         build the Amiga version -> build/amiga/crack.adf (vasm, vlink, vbcc built into .buildtools/ first)
+##   amiga-build   build the Amiga version -> build/amiga/crack.adf (vasm, vlink, vbcc built into .buildtools/ first)
+##   amiga-run     amiga-build, then open the disk in vAmiga (/Applications/vAmiga.app; A500, Kickstart 1.3,
+##                 512 KB chip, PAL; workspace build/amiga/crack.vamiga, a running vAmiga is quit first)
+##                   KICK=<rom>       Kickstart 1.3 (default Kickstarts/kick13.rom)
+##                   ADF=<file.adf>   run that disk, no build (amiga-run only)
+##                   FASTDISK=0       real drive timing (amiga-run; default: vAmiga's turbo drive, loads ~3x faster)
+##                   TWOBALL=1        test disk: a second ball whenever one flies -> crack_twoball.adf
+##                   BALL3=1          with TWOBALL=1: a dummy third ball (drawn only)
 ##   amiga-bench   frame bench: the BENCH disk in the vAmiga core (vbench), report of the drawing time per frame
 ##                 (needs Kickstarts/kick13.rom; vAmiga core built into .buildtools/ once) -> build/work/bench/
 ##                   BASE=<git ref>|<file.adf>   also run a base version, report side by side (e.g. BASE=v2)
 ##                   BALL3=1  dummy third ball   FRAMES=20000   SNAP=f1,f2 (snapshots)   KICK=<rom>
 ##
-## HTML version
-##   web           web-build, then serve build/web/ and open the app (/app/, the C core in WebAssembly) in the
-##                 browser (Ctrl+C stops)
-##                   START=intro2|menu|game|demo|hiscore          skip the intros (as desktop / iOS)
-##                   PAGE=flow|game|intro1|intro2|menu|hiscore|coconut    open a page of the HTML reference instead
-##                   PORT=8080                                            server port (default 8000)
-##   web-build     make the changed assets, build the pages -> build/web
-##   web-rebuild   make all assets again, build the pages
-##   assets        only make the changed assets (build/assets, used by all apps; every app build does it too)
-##                   CRACK_TEST_BONUS=all|"col:type,..."   (web, web-build, web-rebuild, assets) test bonus bricks
-##                                                         in Stage A level 1
-##
-## iOS
-##   ios-project   generate port/ios/Crack.xcodeproj (then: open port/ios/Crack.xcodeproj)
-##   ios-sim       build the app for the simulator (no signing) -> build/ios/simulator
-##   ios-run       ios-sim, then launch in the simulator
-##                   SIM="iPhone 17"                           simulator (default: newest iPhone Pro)
+## iOS (macOS only)
+##   ios-build     build the app for the simulator (no signing) -> build/ios/simulator
+##   ios-run       ios-build, then launch it in the simulator
 ##                   START=intro2|menu|game|demo|hiscore   skip the intros
-##   ios-device    build signed, install and launch on a connected device (needs port/ios/Local.xcconfig)
-##                   DEVICE="iPad (4)"                         device (default: first paired one)
-##                   START=...                                 as for ios-run
-.PHONY: help setup check-tools build test check-assets converted amiga clean amiga-bench desktop web web-build web-rebuild assets ios-project ios-sim ios-run ios-device
+##                   SIM="iPhone 17"                       simulator (default: newest iPhone Pro)
+##                   DEVICE=1 | DEVICE="iPad (4)"          a real device instead of the simulator: build signed
+##                                                         (needs port/ios/Local.xcconfig) -> build/ios/device;
+##                                                         ios-run installs and launches it (1 = first paired one)
+##   ios-project   generate port/ios/Crack.xcodeproj (then: open port/ios/Crack.xcodeproj)
+.PHONY: help setup check-tools build test check-assets converted clean desktop-build desktop-run web-build web-run \
+	amiga-build amiga-run amiga-bench ios-build ios-run ios-project
 
 # ORIGINAL=1: the scripts see CRACK_ORIGINAL=1. The assets are made by the scripts themselves (web.sh --assets in the
 # desktop, iOS, Amiga and test builds), so no target needs another one first.
@@ -62,6 +70,8 @@ export CRACK_ORIGINAL := 1
 else
 unexport CRACK_ORIGINAL
 endif
+
+START_ARG = $(if $(START),--start $(START))
 
 help:
 	@sed -n 's/^## \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
@@ -74,11 +84,11 @@ check-tools:
 
 # one after the other, also with make -j: web-build makes the assets the others use
 build:
-	$(MAKE) web-build
+	port/scripts/web.sh --build
 	port/scripts/desktop.sh
 	port/scripts/amiga.sh
 ifeq ($(shell uname),Darwin)
-	$(MAKE) ios-sim
+	port/scripts/ios_build.sh
 endif
 
 test:
@@ -90,38 +100,44 @@ check-assets:
 converted:
 	port/scripts/converted.sh
 
-amiga:
-	port/scripts/amiga.sh
-
-amiga-bench:
-	FRAMES="$(FRAMES)" BALL3="$(BALL3)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
-
 clean: # only git-ignored files that the other targets build again
 	rm -rf build port/ios/Crack.xcodeproj tools/*/__pycache__ port/tools/*/__pycache__
 
-desktop:
-	port/scripts/desktop.sh --run $(if $(START),--start $(START))
+desktop-build:
+	port/scripts/desktop.sh
 
-web:
-	port/scripts/web.sh $(if $(START),--start $(START)) $(if $(PAGE),--page $(PAGE))
+desktop-run:
+	port/scripts/desktop.sh --run $(START_ARG)
 
 web-build:
 	port/scripts/web.sh --build
 
-assets:
-	port/scripts/web.sh --assets
+web-run:
+	port/scripts/web.sh $(START_ARG) $(if $(PAGE),--page $(PAGE))
 
-web-rebuild:
-	port/scripts/web.sh --rebuild
+amiga-build:
+	TWOBALL="$(TWOBALL)" BALL3="$(BALL3)" port/scripts/amiga.sh
+
+amiga-run:
+	KICK="$(KICK)" ADF="$(ADF)" FASTDISK="$(FASTDISK)" TWOBALL="$(TWOBALL)" BALL3="$(BALL3)" \
+		port/scripts/amiga_run.sh
+
+amiga-bench:
+	FRAMES="$(FRAMES)" BALL3="$(BALL3)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
+
+ios-build:
+ifneq ($(DEVICE),)
+	DEVICE="$(DEVICE)" port/scripts/ios_device.sh --build-only
+else
+	port/scripts/ios_build.sh
+endif
+
+ios-run:
+ifneq ($(DEVICE),)
+	DEVICE="$(DEVICE)" port/scripts/ios_device.sh $(START_ARG)
+else
+	SIM="$(SIM)" port/scripts/ios_run.sh $(START_ARG)
+endif
 
 ios-project:
 	cd port/ios && ../../.buildtools/xcodegen/bin/xcodegen generate
-
-ios-sim:
-	port/scripts/ios_build.sh
-
-ios-run:
-	port/scripts/ios_run.sh $(if $(START),--start $(START))
-
-ios-device:
-	port/scripts/ios_device.sh $(if $(START),--start $(START))

@@ -12,7 +12,7 @@
 #   BALL3=1: with BENCH=1 or TWOBALL=1, a dummy third ball drawn whenever two are (drawing load only, it hits
 #            nothing; game.c, BALL3): build/amiga/crack_bench_ball3.adf / crack_twoball_ball3.adf
 # Tools: vasm, vlink and vbcc, built from pinned sources into .buildtools/ by port/scripts/amiga_tools.sh (run here when
-# missing). Called by `make amiga`.
+# missing). Called by `make amiga-build`.
 set -euo pipefail
 cd "$(dirname "$0")/../.." # project root
 BENCH=${BENCH:-}

@@ -98,16 +98,19 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   ported.
 
 ## Build & run (`make help`; details `docs/BUILD.md`)
+- Scheme: `<app>-build` / `<app>-run` for `desktop`, `web`, `amiga`, `ios` (run = build + start, same options).
 - Once: `make setup` (Xcode check, Python venv from `tools/requirements.txt`, SDL2, wasi-sdk 34, vasm/vlink/vbcc,
   XcodeGen, iOS simulator — all pinned into `.buildtools/`).
 - `make build` (web + desktop + Amiga + iOS sim) · `make test` · `make check-assets` · `make clean`.
-- Amiga: `make amiga` → `build/amiga/crack.adf` (vbcc `-c99 -cpu=68000 -O=1`, vasm, vlink `-brawbin1` with
+- Amiga: `make amiga-build` → `build/amiga/crack.adf` (vbcc `-c99 -cpu=68000 -O=1`, vasm, vlink `-brawbin1` with
   `port/amiga/link.ld`: code+data $12000..$24000, BSS $78000..$7BF00; `amiga.sh` checks the limits). Run in vAmiga:
-  A500, Kickstart 1.3, 512 KB chip, PAL.
-- Desktop: `make desktop START=menu|game|demo|hiscore` (→ `build/macos/crack`).
-- Web: `make web` (serve `build/web` on :8000, opens the app `/app/`; `START=menu|game|...` as desktop, `PAGE=flow|game|...`
+  A500, Kickstart 1.3, 512 KB chip, PAL — `make amiga-run` (`amiga_run.sh`: writes the workspace
+  `build/amiga/crack.vamiga`, quits a running vAmiga, opens it; `ADF=`, `KICK=`, `TWOBALL=1`).
+- Desktop: `make desktop-run START=menu|game|demo|hiscore` (→ `build/macos/crack`).
+- Web: `make web-run` (serve `build/web` on :8000, opens the app `/app/`; `START=menu|game|...` as desktop, `PAGE=flow|game|...`
   opens an HTML reference page instead), `make web-build`.
-- iOS: `make ios-sim`, `make ios-run START=demo`, `make ios-device` (needs `port/ios/Local.xcconfig`).
+- iOS: `make ios-build`, `make ios-run START=demo` (simulator); with `DEVICE=1` or `DEVICE="name"` the signed device
+  build (needs `port/ios/Local.xcconfig`).
 - Original version without `custom/`: any target with `ORIGINAL=1`.
 - Headless: `port/scripts/ctool.sh headless --run --seed 7 --script catch --frames 100,300 --out /tmp/c`.
 - Bonus test row: `CRACK_TEST_BONUS=all` (or `"col:type,..."`) — export it for every command of the run (each build

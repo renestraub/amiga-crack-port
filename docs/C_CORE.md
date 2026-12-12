@@ -57,7 +57,7 @@ reference.
   place) + data.
 
 ## Tools (built from pinned sources into `.buildtools/`, git-ignored)
-`port/scripts/amiga_tools.sh` (`make setup`, `make amiga`): vasm 2.0f (`vasmm68k_mot`, GitHub mirror
+`port/scripts/amiga_tools.sh` (`make setup`, `make amiga-build`): vasm 2.0f (`vasmm68k_mot`, GitHub mirror
 StarWolf3000/vasm-mirror at a fixed commit), vlink 0.17a (mirror Leffmann/vlink, fixed commit), vbcc 0.9i
 (`www.ibaug.de/vbcc/vbcc.tar.gz`, pinned by its sha256; `make TARGET=m68k`; the type questions of dtgen get their
 default answers, which are right on 64-bit hosts: `int` for 32 bit, `long` for 64 bit). Links in `.buildtools/amiga/`

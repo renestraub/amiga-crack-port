@@ -260,8 +260,8 @@ The HTML version was made first from the assembly source and is the reference; t
 | I want to change | File | Then |
 |---|---|---|
 | game behaviour | `port/web/game/game_demo.html` **and** `port/core/cg_game.c` (all apps) | `make web-build`, compare (`port/tools/compare/README.md`), Amiga: `port/scripts/amiga.sh` |
-| touch control, iOS layout | `port/ios/Crack/*.swift` | `make ios-device` |
-| desktop window, keys | `port/desktop/main.c` | `make desktop` |
+| touch control, iOS layout | `port/ios/Crack/*.swift` | `make ios-run DEVICE=1` |
+| desktop window, keys | `port/desktop/main.c` | `make desktop-run` |
 | an image, sound or table (an improved version) | a copy in `custom/` (same path as in `converted/`, `custom/README.md`) | `make web-build`, then rebuild the apps; `ORIGINAL=1` builds without it |
 | how an image, sound or table is made | its generator (`tools/assets/`) or converter (`tools/convert/`) | `make web-build`, then rebuild the apps |
 | level data | the stage files are originals; patch them in `tools/assets/make_game.py` | `make web-build`, then rebuild the apps |

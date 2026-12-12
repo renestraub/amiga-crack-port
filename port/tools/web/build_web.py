@@ -59,7 +59,7 @@ def page(component):
       const v=kind==='json'?await r.json():kind==='bin'?new Uint8Array(await r.arrayBuffer()):URL.createObjectURL(await r.blob());
       const k=key.split('.'); let o=ASSET; while(k.length>1){{ const p=k.shift(); o=o[p]||(o[p]={{}}); }} o[k[0]]=v;
     }}));
-  }}catch(e){{ document.body.insertAdjacentHTML('afterbegin','<pre style="color:#f88">Asset loading failed ('+e.message+').\\nServe the web folder over http: make web</pre>'); throw e; }}
+  }}catch(e){{ document.body.insertAdjacentHTML('afterbegin','<pre style="color:#f88">Asset loading failed ('+e.message+').\\nServe the web folder over http: make web-run</pre>'); throw e; }}
   const s=document.createElement('script'); s.src='{name}.js?'+V; document.body.appendChild(s);
 }})();
 </script>'''

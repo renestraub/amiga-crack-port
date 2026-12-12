@@ -1,4 +1,4 @@
-# Xcode project for the iOS app, as text. `make setup` (or `make ios-sim`) generates Crack.xcodeproj from it with
+# Xcode project for the iOS app, as text. `make setup` (or `make ios-build`) generates Crack.xcodeproj from it with
 # XcodeGen; the .xcodeproj is git-ignored, edit this file instead.
 name: Crack
 options:

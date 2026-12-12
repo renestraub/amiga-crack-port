@@ -1,4 +1,4 @@
-// Copy to Local.xcconfig (git-ignored) and fill in, for builds on a real iPhone/iPad (`make ios-device`).
+// Copy to Local.xcconfig (git-ignored) and fill in, for builds on a real iPhone/iPad (`make ios-run DEVICE=1`).
 // DEVELOPMENT_TEAM: the 10-character Team ID (OU field of your "Apple Development" certificate; a free Apple ID
 //   gives a "Personal Team"). Find it with:
 //   security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject

@@ -46,7 +46,7 @@ make setup
 ### Linux (desktop app only; Windows: not yet)
 - `cc`, `make`, `python3` and the development headers SDL needs, e.g. `sudo apt install build-essential
   libasound2-dev libpulse-dev libx11-dev libxext-dev libwayland-dev libxkbcommon-dev` (Debian/Ubuntu).
-- `make setup` is macOS only. On Linux, `make desktop` builds SDL2 on its first run.
+- `make setup` is macOS only. On Linux, `make desktop-build` builds SDL2 on its first run.
 
 ### HTML version (optional)
 - Python 3. That is enough to serve the pages.
@@ -58,20 +58,23 @@ make setup
 
 ## 2. Build and run
 
-`make help` (or just `make`) lists all targets and their options.
+`make help` (or just `make`) lists all targets and their options. Every app has two targets: `<app>-build` builds
+it, `<app>-run` builds it and starts it (`desktop`, `web`, `amiga`, `ios`); the options are the same for both.
+Every app build first makes the assets whose sources changed (`build/assets`, shared by all apps).
 `make build` builds everything without running it: web pages (with the WebAssembly app), desktop app, Amiga disk
-(`build/amiga/crack.adf`, also alone: `make amiga`) and iOS simulator app. A fresh clone builds with
+(`build/amiga/crack.adf`) and iOS simulator app. A fresh clone builds with
 `make setup && make build && make test && make check-assets` (checked 2026-12-05, about a minute plus the
 downloads; nothing to install by hand except Xcode).
-The signed app for a device is built by `make ios-device` only.
+The signed app for a device is built only with `DEVICE=` (`make ios-build DEVICE=1`, `make ios-run DEVICE=1`).
 `make check-tools` reports which tools are present or missing and how to get them; it installs nothing.
 `make clean` removes all build output, the assets in `build/assets` included; the next build starts from scratch. It
 keeps the tools in `.buildtools/` and `port/ios/Local.xcconfig`.
 
 ### Desktop app
 ```sh
-make desktop                # build -> build/macos (build/linux), start
-make desktop START=menu     # skip the intros
+make desktop-build          # build -> build/macos (build/linux)
+make desktop-run            # build and start
+make desktop-run START=menu # skip the intros
 ```
 or with options:
 ```sh
@@ -80,7 +83,7 @@ build/macos/crack --help
 ```
 The desktop app is C (`port/desktop/main.c`) on SDL2 around the C core, with the data built in. SDL2 2.32.10 is
 built from its source release into `.buildtools/sdl2-2.32.10` (static library, checksum-pinned, `port/scripts/sdl.sh`)
-on the first `make desktop` or by `make setup`; it needs only `cc` and `make`, no Homebrew. On macOS the program
+on the first `make desktop-build` or by `make setup`; it needs only `cc` and `make`, no Homebrew. On macOS the program
 links only system frameworks. (SDL2, not SDL3: SDL3 builds only with CMake.) Linux needs the X11/Wayland and ALSA/
 PulseAudio development headers for the SDL build; Windows is not done yet.
 Options:
@@ -116,7 +119,7 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
 
 Build only, without starting anything (no Apple account or signing needed):
 ```sh
-make ios-sim
+make ios-build
 ```
 The app is written to `build/ios/simulator/Crack.app`.
 
@@ -146,29 +149,28 @@ One-time setup:
 
 Then:
 ```sh
-make ios-device                   # build signed, install and launch on the connected phone
-make ios-device START=demo        # with a launch argument, as for ios-run
-make ios-device DEVICE="iPad (4)" # a given device (list: xcrun devicectl list devices)
+make ios-run DEVICE=1               # build signed, install and launch on the first paired device
+make ios-run DEVICE=1 START=demo    # with a launch argument, as in the simulator
+make ios-run DEVICE="iPad (4)"      # a given device (list: xcrun devicectl list devices)
+make ios-build DEVICE=1             # build signed only (the device must be connected) -> build/ios/device
 ```
 - **Free Apple ID, first start:** the phone refuses to open the app until you allow it. Go to Settings → General →
   VPN & Device Management → your Apple ID → Trust.
-- **7-day limit:** with a free Apple ID the app stops after 7 days. Run `make ios-device` again to renew it.
+- **7-day limit:** with a free Apple ID the app stops after 7 days. Run `make ios-run DEVICE=1` again to renew it.
 - **Wi-Fi:** after the first USB connection, the phone also works over Wi-Fi while it is on the same network.
 
 ### HTML version
 ```sh
-make web                 # make the changed assets, build, serve build/web/ on http://localhost:8000/, open the app
+make web-build           # make the changed assets, build build/web
+make web-run             # web-build, serve build/web/ on http://localhost:8000/, open the app
                          # (/app/: the C core in WebAssembly, like the desktop and iOS apps)
-make web START=menu      # the app from a screen (also intro2, game, demo, hiscore: as for desktop / iOS)
-make web PAGE=flow       # a page of the HTML reference instead (flow = the full flow; game, intro1, intro2, menu,
+make web-run START=menu  # the app from a screen (also intro2, game, demo, hiscore: as for desktop / iOS)
+make web-run PAGE=flow   # a page of the HTML reference instead (flow = the full flow; game, intro1, intro2, menu,
                          # hiscore, coconut: the original's coconut game, only in the reference)
-make web PORT=8080       # another port
-make web-build           # only make the changed assets and build build/web
-make web-rebuild         # the same with all assets
-make assets              # only make the changed assets (build/assets)
+make web-run PORT=8080   # another port
 ```
-`make web` keeps running as the web server; stop it with Ctrl+C. If a server is already running on the port,
-`make web` only opens the browser.
+`make web-run` keeps running as the web server; stop it with Ctrl+C. If a server is already running on the port,
+`make web-run` only opens the browser.
 
 `build/web` holds the finished HTML version (pages and assets) and can be copied to a web server as it is. Building it
 needs only Python. The assets (`build/assets`) are not in git. Every build makes them from `converted/` and
@@ -176,12 +178,29 @@ needs only Python. The assets (`build/assets`) are not in git. Every build makes
 generator `tools/assets/make_*.py`, `assetlib.py`, or the data files (needs numpy and pillow, pinned in
 `tools/requirements.txt`). The script `port/scripts/web.sh` stores a hash of these sources in `build/work/assets/`.
 The desktop, iOS, Amiga and test builds run it too (`web.sh --assets`), so each one starts from current assets.
+There is no target to force all assets: the hash covers every input; if something ever looks stale, `make clean`.
 
 The game page takes URL parameters, e.g. http://localhost:8000/game/game_demo.html?stage=A&level=1&seed=7 (all
 parameters: `docs/PROJECT_STATE.md`). The pages need http; `file://` does not work.
 
 Bonus test row in Stage A level 1: `CRACK_TEST_BONUS=all make web-build` (back to the original: `make web-build`).
-The desktop and iOS apps embed the assets, so rebuild them afterwards (`make desktop`, `make ios-sim`).
+The desktop and iOS apps embed the assets, so rebuild them afterwards (`make desktop-build`, `make ios-build`).
+
+### Amiga version
+```sh
+make amiga-build                 # -> build/amiga/crack.adf
+make amiga-run                   # build, then open it in vAmiga
+make amiga-run ADF=amiga/disk/Crack.adf   # another disk, without building (here: the original)
+make amiga-run TWOBALL=1         # a test disk (as port/scripts/amiga.sh: TWOBALL=1, BALL3=1)
+```
+`make amiga-run` (`port/scripts/amiga_run.sh`, macOS) needs the vAmiga app in `/Applications` (vAmiga 5) and a
+Kickstart 1.3 ROM at `Kickstarts/kick13.rom` (copyrighted, git-ignored: bring your own; or `KICK=<rom>`). It writes
+a vAmiga workspace `build/amiga/crack.vamiga` (a folder: `config.retrosh` with the machine — A500, OCS, 68000,
+512 KB chip RAM, no slow or fast RAM, PAL — plus `rom.bin` and `df0.adf`) and opens it. The workspace is written
+fresh every time, so the disk starts as built; a running vAmiga is quit first (one instance at a time). The drive
+runs in vAmiga's turbo mode (`paula dc set SPEED $-1`: the screens load about 3 times as fast); `FASTDISK=0` gives the
+real drive timing, e.g. to judge the load times of a real Amiga. Saved
+workspaces (`*.vamiga/`) are git-ignored: they contain the ROM.
 
 ### Edited graphics (`custom/`) and the original version
 `converted/` is the faithful conversion and is never edited. To change a picture, table or sound, copy it to `custom/`
@@ -196,8 +215,8 @@ with the same path (`converted/gfx/MenuGfx.png` -> `custom/gfx/MenuGfx.png`) and
 Every asset build checks the copies and stops with a message that names the problem.
 
 ```sh
-make build ORIGINAL=1        # the original version: converted/ only, custom/ ignored (also web, web-build,
-make web ORIGINAL=1          #   desktop, amiga, ios-sim, ios-run, ios-device)
+make build ORIGINAL=1        # the original version: converted/ only, custom/ ignored (also every
+make web-run ORIGINAL=1      #   <app>-build and <app>-run target)
 ```
 The original version's assets go to `build/original/assets`. The apps go to the usual places and replace the
 normal build until you build again without `ORIGINAL`.
@@ -308,7 +327,7 @@ Saved hall of fame:
 - **"XcodeGen missing"**: run `make setup`.
 - **No iPhone simulator found**: run `make setup`, which downloads one. Alternatively, use Xcode → Settings → Components.
 - **Changing the SDL2 version**: edit `SDL_VERSION` and `SDL_SHA256` in `port/scripts/sdl.sh` (and the path in
-  `port/scripts/desktop.sh`), then `make desktop`.
+  `port/scripts/desktop.sh`), then `make desktop-build`.
 - **Changing the wasi-sdk version**: edit `WASI_VERSION` and the per-platform sha256 in `port/scripts/wasi.sh` and
   `WASI_VERSION` in `port/tools/web/build_web.py` (and the path in `port/scripts/check_tools.sh`), then `make setup`.
 - **Changing an Amiga tool version**: edit the version, commit and sha256 in `port/scripts/amiga_tools.sh`, then

@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 # Builds Crack signed for a connected iPhone/iPad, installs and launches it.
-#   port/scripts/ios_device.sh                    the first paired iOS device (USB or Wi-Fi)
-#   DEVICE="René's iPhone" scripts/ios_device.sh
+#   port/scripts/ios_device.sh                    the first paired iOS device (USB or Wi-Fi; also DEVICE=1)
+#   DEVICE="René's iPhone" port/scripts/ios_device.sh
 #   port/scripts/ios_device.sh --start demo       arguments go to the app
+#   port/scripts/ios_device.sh --build-only       build signed for the device, no install / launch
 # Needs: Apple ID in Xcode (Settings -> Apple Accounts), ios/Local.xcconfig (team + app ID, see
 # Local.xcconfig.example), the device paired ("Trust this computer") with Developer Mode on.
-# Free Apple ID: the app runs for 7 days, then run this again. Called by `make ios-device`.
+# Free Apple ID: the app runs for 7 days, then run this again. Called by `make ios-run DEVICE=...`
+# (`make ios-build DEVICE=...`: --build-only).
 set -euo pipefail
 cd "$(dirname "$0")/.." # port/
 fail() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+
+build_only=""
+if [[ ${1:-} == --build-only ]]; then build_only=1; shift; fi
+[[ ${DEVICE:-} == 1 ]] && DEVICE="" # 1 = the first paired device
 
 grep -Eq '^DEVELOPMENT_TEAM *= *[A-Z0-9]{10}' ios/Local.xcconfig 2>/dev/null ||
     fail "no team in port/ios/Local.xcconfig: copy port/ios/Local.xcconfig.example and fill in your Team ID and app ID"
@@ -50,6 +56,7 @@ app=../build/ios/device/Crack.app
 mkdir -p ../build/ios/device
 rm -rf "$app"
 cp -R ../build/work/xcode/Build/Products/Debug-iphoneos/Crack.app ../build/ios/device/
+if [[ $build_only ]]; then echo "built: build/ios/device/Crack.app"; exit 0; fi
 bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
 
 xcrun devicectl device install app --device "$ident" "$app"

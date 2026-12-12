@@ -3,6 +3,8 @@ _backup/
 
 # Amiga Kickstart ROMs (copyrighted, don't publish)
 Kickstarts/
+# vAmiga workspaces (contain the Kickstart ROM as rom.bin)
+*.vamiga/
 
 # macOS
 .DS_Store

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the iOS app for the simulator, without code signing (no Apple account needed):
 # build/ios/simulator/Crack.app. The Xcode project is generated from ios/project.yml
-# first; the C core is part of the project, the data is written by its "Built-in data" step. Called by `make ios-sim` and
+# first; the C core is part of the project, the data is written by its "Built-in data" step. Called by `make ios-build` and
 # the GitHub workflow.
 set -euo pipefail
 cd "$(dirname "$0")/.." # port/

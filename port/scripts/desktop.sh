@@ -2,9 +2,10 @@
 # Builds the desktop app for this machine (port/desktop/main.c: SDL2 + the C core, the data built in) and puts it into
 # build/macos or build/linux.
 #   port/scripts/desktop.sh           build only
-#   port/scripts/desktop.sh --run     build and start; more arguments go to the app (--run --start game)
+#   port/scripts/desktop.sh --run     build and start (a running desktop app of this checkout is closed first);
+#                                     more arguments go to the app (--run --start game)
 # SDL2 is built from source into .buildtools/ on first use (scripts/sdl.sh): no Homebrew or system package.
-# Called by `make desktop` and `make build`.
+# Called by `make desktop-build`, `make desktop-run` and `make build`.
 set -euo pipefail
 cd "$(dirname "$0")/.." # port/
 case "$(uname -s)" in
@@ -26,5 +27,16 @@ mv -f "$out/crack.new" "$out/crack"
 echo "build/$os/crack $(cat "$COBJ/version.c" | sed 's/.*"\(.*\)".*/\1/')"
 if [[ "${1:-}" == --run ]]; then
     shift
+    # one instance: a desktop app of this checkout that still runs is closed first (SIGTERM = SDL_QUIT, as closing
+    # its window), forced after 3 s
+    root=$(cd .. && pwd)
+    for pid in $(pgrep -f 'build/(macos|linux)/crack( |$)' || true); do
+        cwd=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' || readlink "/proc/$pid/cwd" 2>/dev/null || true)
+        [[ $cwd == "$root" || $cwd == "$root"/* ]] || continue
+        echo "closing the running desktop app (process $pid)"
+        kill "$pid" 2>/dev/null || continue
+        for _ in $(seq 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+        kill -9 "$pid" 2>/dev/null || true
+    done
     exec "$out/crack" "$@"
 fi
