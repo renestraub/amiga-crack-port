@@ -1,16 +1,18 @@
-# Handoff (2026-12-12, menu rework and intro 2 black on v2)
+# Handoff (2026-12-12 evening: sticky paddle bend, 5° minimum angle, smooth host display on v2)
 
 ## State
 - **`main`** = the faithful version, released as `v1.0.0` (GitHub release: `crack-1.0.0.adf`, web zip, macOS zip).
   Fixes only.
-- **`v2`** = the improved version, at `aef9d27` "v2: intro 2 background, reveal and fade-out black instead of dark
-  grey (#13)". PRs #1–#13 merged (squash from #4 on). Branches: `main`, `v2` only (merged feature branches
-  deleted). New work: `feature/<name>` from `v2`, PR back to `v2` (squash).
+- **`v2`** = the improved version, at `c8a9f87` "Docs: item 40 (smooth display, #16) done; the rest split off as
+  item 52" (pushed). PRs #1–#16 merged (squash from #4 on). Branches: `main`, `v2` only (merged feature branches
+  deleted, local and on GitHub). New work: `feature/<name>` from `v2`, PR back to `v2` (squash).
+- **`docs/GAMEPLAY_IMPROVEMENTS.md`** is sorted into Priority / High / Medium / Low / Done (2026-12-12); the item
+  numbers stay fixed, new items go to Low unless René says otherwise. Items 1–52.
 - **Make targets (#11):** `<app>-build` / `<app>-run` for `desktop`, `web`, `amiga`, `ios` (run = build + start,
   same options); iOS device with `DEVICE=1|"name"`. The old names (`desktop`, `web`, `amiga`, `ios-sim`,
   `ios-device`, `web-rebuild`, `assets`) are gone. `make help` lists everything.
 - All platforms run on the one C core: desktop (SDL2), iOS (simulator + device), web (WASM), Amiga (bare metal,
-  vAmiga A500 512 KB). `make build`, `make test` (101 + 31 checks), `make check-assets` pass on `v2`.
+  vAmiga A500 512 KB). `make build`, `make test` (107 + 31 checks), `make check-assets` pass on `v2`.
 - Asset pipeline: `converted/` (reproducible by `make converted`, never edited) → `custom/` (edited copies, replace
   converted files everywhere) → `art/` (v2 artwork, used by v2 code only; `art/README.md`) → `build/assets` (made by
   every build, not in git). `ORIGINAL=1` + `tools/assets/original.sha256` keep the faithful assets checked.
@@ -96,6 +98,27 @@
 - **#13 Intro 2 black (2026-12-12):** COLOR00 `$000` instead of the original `$222` (core renderer and Amiga copper):
   the reveal starts from black, the fade-out ends black. A few picture pixels in another `$222` colour stay. The
   HTML reference keeps `$222`.
+- **#14 Sticky paddle bend (items 12, 21 done; René 2026-12-12):** the paddle bends the ball against its movement:
+  moving with the ball makes it steeper, against it flatter (angle index `k − d` in `check_pad`), 5° per px/frame of
+  the paddle's speed over 4 frames, at most 30°. Chosen after comparing both with a temporary test key B (removed).
+  `docs/BALL_MODEL.md` has the original's rule: intended with = flatter, but the left-move branch tests `dy`
+  instead of `dx`, so moving left always made the ball steeper (the "sticky" feel René remembered).
+- **#15 Minimum angle (TODO item done):** the ball never steeper than 5° from vertical (`K_MIN` = 2 steps,
+  `min_angle` in `cg_game.c`: paddle bounce, loop nudge, start aim; the aim pointer jumps from −5° to +5°). No extra
+  `rnd()` call. Test `ball_never_steeper_than_5_degrees` (the old core: 1,623 of 21,098 flying frames steeper).
+- **#16 Smooth display on the host apps (item 40 done; rest = item 52):**
+  - Desktop presents with vsync (SDL Metal; 60 presents / 50 steps per second on a 60 Hz display, gaps ~17 ms).
+  - The core keeps the step before's snapshot (`CgGame.prev`, `prev_frame`, host builds only: `CG_VIEW`);
+    `cg_render_at` / `cg_flow_frame_at` draw balls, falling bonus, shot, enemy and slide-out a/256 of the way;
+    the paddle and a waiting ball at the newest input; no blending across jumps (> 8 px, phase / level change).
+  - Desktop every refresh, web every animation frame (`wa_frame_at`), iOS every display frame in the game
+    (`crack_frame_at`). Switches: `CRACK_BLEND=0`, `CRACK_FPS=1` (timing log), web `?blend=0` (`docs/BUILD.md`).
+    Test `blend_ends_are_the_two_steps`.
+- **Game frame settled (2026-12-12, direct to `v2`):** the released frame is `amiga/data/Gfx/Rahmen` (was
+  `Rahmen.shipped`), the 1995 folder's file `Gfx/Rahmen.1995` (read by no tool); `converted/gfx/Rahmen.png`. The
+  preview tools take the game palette from `converted/gfx/Back.png`. Decision in `docs/TODO.md`.
+- **Docs (2026-12-12):** gameplay list sorted by priority; items 14, 15, 17, 31, 49 marked done (menu rework / earlier
+  work); game music split off as item 51; TODO done log has #12, #13, #15, #16.
 
 ## Amiga numbers now (`make amiga-bench`, 2026-12-11, after #9)
 | drawing, raster lines (limit 112) | median | 95 % | 99 % | max | over 112 |
@@ -106,23 +129,24 @@
 (The game plays differently now, so the bench path differs from #8. The frames over 112 are the row-clear brick,
 type 14, redrawing up to 11 bricks with two balls: item 39 or a brick-redraw budget. Once one such frame reached
 322 of 313 lines in total.)
-- Code + data `$12000..$21300` (11.5 KB free below `$24000`, after #12); BSS `$78000..$7B50C` (2.5 KB free below
-  `$7BF00`). Menu: block `$40000..$4DB54`, copper `$4E000`, empty-picture copy `$4E800..$5B000`.
+- Code + data `$12000..$21388` (11.1 KB free below `$24000`, after #15; #16 changed nothing on the Amiga); BSS
+  `$78000..$7B50C` (2.5 KB free below `$7BF00`). Not benched since #9 (#14 / #15 change only the logic). Menu: block `$40000..$4DB54`, copper `$4E000`, empty-picture copy `$4E800..$5B000`.
 - Game screen memory: 124 KB free at `$4D360..$6C400` (second screen / background buffer would fit; `memmap.txt`).
 
-## Next tasks (René decides)
-0. New in `docs/TODO.md` (René 2026-12-12): the ball must not leave at a 0° angle (done: at least 5°, `feature/min-angle`); nudge a ball running straight up /
-   down along a side wall; remove the laser bonus; three difficulties (the menu setting exists, the game does not use
-   it yet); remember the menu settings after quitting; a better sound hint in the web app.
-   Items 12 and 21 done (René 2026-12-12, with the sticky bend of #14). Open on the ball model: demo / Auto paddle
-   bend (bent the ball flat; with the sticky bend steep: check); aim pointer colour (colour cycling, check later);
-   item 50 (show when the magnet is armed).
-1. Small, screen polish: item 22 (power tower warning: blink / sound when low), item 46 (door bonus 15 shows
-   nothing now: open the bamboo gaps while the door is open).
-2. Larger, own branches: items 37 + 7 (bonus type on the brick and distinct falling bonus pictures), 38 (animate
-   bonus bricks), 39 (row clear animation + sound; also fixes the two-ball drawing spike), 30 (CRT look), 29 (iPhone side margins). Item 40 (smooth host display) done in #16; the rest is item 52.
-3. Gameplay improvements left: items 1 (wider paddle), 3 (bonus fall speed), 5 (enemies: to be removed), 9 (speed
-   by level, if too easy), 11 (three balls). Done: 2, 8, 36; closed: 10, 47.
+## Next tasks (René decides; the sections of `docs/GAMEPLAY_IMPROVEMENTS.md`)
+0. Open in `docs/TODO.md` (René 2026-12-12): nudge a ball running straight up / down along a side wall (probably
+   gone with #15: a ball at ≥ 5° leaves the wall; check in play, then close); remove the laser bonus; three
+   difficulties (the menu setting exists, the game does not use it yet); remember the menu settings after quitting;
+   a better sound hint in the web app.
+   Ball model, to check: the demo / Auto paddle with the sticky bend (it follows the ball, so it now bends it steep);
+   the aim pointer colour (colour cycling).
+1. Priority: item 50 (show when the magnet is armed).
+2. High: 5 (enemies: to be removed), 7 + 37 (distinct falling bonus pictures, bonus type on the brick), 22 (power
+   tower warning), 39 (row clear animation + sound; also fixes the two-ball drawing spike), 46 (door bonus cue).
+3. Medium: 1 (wider paddle), 3 (bonus fall speed), 6 (level change: right opening only), 9 (speed by level), 11
+   (three balls), 32 (reverse paddle bonus), 38 (animate bonus bricks).
+4. Low: 13, 19, 20, 23–30, 51 (game music), 52 (smooth display: other screens, ProMotion, double refresh).
+- Not yet seen by René on screen: #16 on web and iOS (desktop timing measured), the 5° aim jump of #15.
 - For any drawing change on the Amiga: `make amiga-bench BASE=HEAD` before committing; check visually with
   headless renders (`port/scripts/ctool.sh headless --run …`; run through `ctool.sh`, the bare binary may be stale)
   and in vAmiga.
