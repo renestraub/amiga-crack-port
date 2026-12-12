@@ -127,23 +127,6 @@ a better sound hint in the web app.
 - Improvement idea: animate them somehow, e.g. a slow shimmer or glint running over the brick, a pulsing symbol, or a few frames of a turning sign.
 - Dependency: items 7 and 37 (the animation could show the bonus type).
 
-### 40. Smooth display on the host apps: decouple the picture from the 50 Hz steps
-- Area: Platform
-- Problem in the original / ports: the game steps at 50 Hz (PAL vblank). The desktop app (`port/desktop/main.c`) steps on a 20 ms timer and shows each new frame without waiting for the display's refresh (60 / 120 Hz on Macs), so frames reach the screen at uneven intervals: the moving ball judders (René 2026-12-09, noticed with the ball shadow; worse when the app runs as a background process, timer throttling by macOS). iOS and the web app show 50 Hz steps on 60 / 120 Hz screens too.
-- Improvement idea: present in step with the display (vsync), keep the game logic at a fixed step; with item 8 (ball position as fixed point from angle and speed) the ball (and paddle) can be drawn at the position interpolated between two steps, so the motion is smooth at any refresh rate. The Amiga version stays at 50 Hz.
-- Amiga cost/risk: none (host apps only).
-- Dependency: item 8.
-- v2 (branch `feature/smooth-display`, 2026-12-12): desktop presents with vsync (SDL Metal renderer; measured: 60
-  presents and 50 steps per second on a 60 Hz display, gaps 16.9–17.1 ms; every 5–8 s one present waits two refreshes
-  inside SDL / macOS). The core keeps the step before's snapshot (`CgGame.prev`, host builds only) and
-  `cg_render_at` / `cg_flow_frame_at` draw the balls, falling bonus, laser shot, enemy and slide-out in between (a =
-  time since the last step / 20 ms); the paddle and a ball waiting on it at the newest input (no added delay); no
-  blending across jumps (more than 8 px per step, phase or level change). Desktop (every refresh), web (every
-  animation frame), iOS (every display frame in the game). Switches: `CRACK_BLEND=0`, `CRACK_FPS=1`, web `?blend=0`
-  (`docs/BUILD.md`). Test: `flow_test` `blend_ends_are_the_two_steps`. Not yet: the other screens (intros, menu, hall
-  of fame scroll) still step at 50 Hz; iPhone ProMotion stays at 60 Hz unless `CADisableMinimumFrameDurationOnPhone`
-  is set in Info.plist.
-
 ## Low
 
 ### 13. Hall of fame in the demo cycle: scroll through the list
@@ -208,6 +191,18 @@ a better sound hint in the web app.
 - Amiga cost/risk: medium (the music player's CPU time per frame on top of the game's logic and drawing; Paula
   channels shared with the sound effects).
 - From item 31 (split off 2026-12-12).
+
+### 52. Smooth display: the other screens, ProMotion, the occasional double refresh
+- Area: Platform
+- Problem in the ports: item 40 smooths the game screen only. The intros, the menu and the hall of fame (its
+  scroll, the idle list) still change at 50 Hz steps on a 60 / 120 Hz display. The iPhone stays at 60 Hz (ProMotion
+  needs `CADisableMinimumFrameDurationOnPhone` in Info.plist, at some battery cost). On the desktop every 5–8 s one
+  present waits two refreshes inside SDL2's Metal renderer / macOS (measured with `CRACK_FPS=1`).
+- Improvement idea: the same blending for the moving parts of the other screens (their renderers keep the step
+  before's state, as `CgGame.prev`); the Info.plist key if 120 Hz is worth the battery; for the double refresh: check
+  window in front vs. behind, fullscreen, or SDL3.
+- Amiga cost/risk: none (host apps only).
+- From item 40 (split off 2026-12-12).
 
 ## Done
 
@@ -347,6 +342,21 @@ Done and closed items, by number.
 - Dependency: items 2, 8, 12, 21.
 - Done (v2, branch `feature/ball-model`, 2026-12-11): sub-steps of at most 1 px, x and y moved apart, the leading side tested against the brick cells (both cells when it spans two, René), walls at the field edges x 32 / 208 (René; the original turned 6 / 4 px inside), no random pushes (`docs/BALL_MODEL.md`).
 - Priority: done
+
+### 40. Smooth display on the host apps: decouple the picture from the 50 Hz steps
+- Area: Platform
+- Problem in the original / ports: the game steps at 50 Hz (PAL vblank). The desktop app (`port/desktop/main.c`) steps on a 20 ms timer and shows each new frame without waiting for the display's refresh (60 / 120 Hz on Macs), so frames reach the screen at uneven intervals: the moving ball judders (René 2026-12-09, noticed with the ball shadow; worse when the app runs as a background process, timer throttling by macOS). iOS and the web app show 50 Hz steps on 60 / 120 Hz screens too.
+- Improvement idea: present in step with the display (vsync), keep the game logic at a fixed step; with item 8 (ball position as fixed point from angle and speed) the ball (and paddle) can be drawn at the position interpolated between two steps, so the motion is smooth at any refresh rate. The Amiga version stays at 50 Hz.
+- Amiga cost/risk: none (host apps only).
+- Dependency: item 8.
+- Done (v2, PR #16, 2026-12-12): desktop presents with vsync (SDL Metal renderer; measured: 60 presents and 50 steps
+  per second on a 60 Hz display, gaps 16.9–17.1 ms). The core keeps the step before's snapshot (`CgGame.prev`, host
+  builds only) and `cg_render_at` / `cg_flow_frame_at` draw the balls, falling bonus, laser shot, enemy and slide-out
+  in between (a = time since the last step / 20 ms); the paddle and a ball waiting on it at the newest input (no added
+  delay); no blending across jumps (more than 8 px per step, phase or level change). Desktop (every refresh), web
+  (every animation frame), iOS (every display frame in the game). Switches: `CRACK_BLEND=0`, `CRACK_FPS=1`, web
+  `?blend=0` (`docs/BUILD.md`). Test: `flow_test` `blend_ends_are_the_two_steps`. The rest (other screens,
+  ProMotion, the occasional double refresh): item 52.
 
 ### 41. Power tower fades with the screen
 - Area: UI/Score

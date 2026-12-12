@@ -120,7 +120,7 @@ type 14, redrawing up to 11 bricks with two balls: item 39 or a brick-redraw bud
 1. Small, screen polish: item 22 (power tower warning: blink / sound when low), item 46 (door bonus 15 shows
    nothing now: open the bamboo gaps while the door is open).
 2. Larger, own branches: items 37 + 7 (bonus type on the brick and distinct falling bonus pictures), 38 (animate
-   bonus bricks), 39 (row clear animation + sound; also fixes the two-ball drawing spike), 30 (CRT look), 29 (iPhone side margins), 40 (smooth host display, after item 8).
+   bonus bricks), 39 (row clear animation + sound; also fixes the two-ball drawing spike), 30 (CRT look), 29 (iPhone side margins). Item 40 (smooth host display) done in #16; the rest is item 52.
 3. Gameplay improvements left: items 1 (wider paddle), 3 (bonus fall speed), 5 (enemies: to be removed), 9 (speed
    by level, if too easy), 11 (three balls). Done: 2, 8, 36; closed: 10, 47.
 - For any drawing change on the Amiga: `make amiga-bench BASE=HEAD` before committing; check visually with
@@ -149,7 +149,8 @@ type 14, redrawing up to 11 bricks with two balls: item 39 or a brick-redraw bud
 - `gfx.bin` section 8 (drops) and the core's `lcnt` / `cur_d0` counting are unused leftovers on v2 (harmless).
 - `port/amiga/test/profile_game.py` no longer links (non-static helper names collide across core files since
   2026-12-05) — fix separately.
-- Desktop judder: 50 Hz timer without vsync on 60/120 Hz displays, worse when launched in the background (item 40).
+- Desktop: vsync + blending since #16; every 5–8 s one present waits two refreshes inside SDL / macOS (item 52;
+  `CRACK_FPS=1` shows it). A desktop app launched in the background is still throttled by macOS.
 - `ctool.sh` did not rebuild the headless tool after a `git stash` / `git stash pop` round trip (old renderer, same
   pictures): touch the changed source before comparing old and new renders.
 - To see the Amiga version without the vAmiga app: `vbench` runs any ADF with snapshots
