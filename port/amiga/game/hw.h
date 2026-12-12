@@ -129,14 +129,17 @@ void music_start(int song);
 void music_song(int song);
 void music_tick(void);
 void music_volume(int v);
-void music_stop(void);
+void music_stop(void);       /* v2: does nothing when no music plays */
+int music_playing(void);     /* v2: started and not stopped */
+/* v2 menu settings (MUSIC, EFFECTS; not saved): the menu and the hall of fame start their music only with
+ * sound_music; the game drops its sound effects without sound_effects (intro 2 always plays its music) */
+extern cg_u8 sound_music, sound_effects;
 void blit_clear(cg_u8 *d, int rows, int words, int mod);   /* D := 0 */
 
 /* the screens (each returns when it ends) */
-typedef struct { char stage; cg_u8 joy2, idle_demo; } MenuOpt;
+typedef struct { char stage; cg_u8 difficulty, music, effects, idle_demo; } MenuOpt;   /* v2 menu (cg_menu.h) */
 #include "cg_menu.h"
-enum { M_EDIT = CG_M_EDIT, M_ONE = CG_M_ONE, M_TWO = CG_M_TWO, M_BATTLE = CG_M_BATTLE, M_HISC = CG_M_HISC,
-       M_DEMO = CG_M_DEMO, M_HITEST = CG_M_HITEST };   /* key N: name entry test */
+enum { M_START = CG_M_START, M_HISC = CG_M_HISC, M_DEMO = CG_M_DEMO, M_HITEST = CG_M_HITEST };   /* N: name entry test */
 int menu_run(MenuOpt *o, int *idle);
 enum { HI_BROWSE, HI_ATTRACT, HI_NEW };
 /* list: the hall of fame (100 entries used); returns 1 when a name was entered (list changed, to be saved);

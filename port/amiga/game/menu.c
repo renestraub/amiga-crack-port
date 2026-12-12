@@ -1,38 +1,44 @@
-/* New Amiga version: the main menu (Menu of game.s; logic port/core/cg_menu.c).
- * The state and rules are the C core's (port/core/cg_menu.c); this file feeds the input and draws.
- * Screen 320 x 200 (v2: the top 200 rows of the 256-row picture), 5 planes, the picture of the menu block shown
- * directly. Copper colour bars mark the selected
- * item; the stage letter is drawn into the picture in the menu font (v2; the original: sprite 4). Mouse as in the original: the vertical mouse counter selects the item
- * (8 zones of 32 counts, zone 7 = 6), left / right button choose; on the STAGE item the buttons count the letter
- * down / up (faster while held). Keys: Space = hall of fame (original), cursor up / down, Return = choose (not in
- * the original), N = name entry test with the lowest score that makes the list (not in the original). After 4800 frames (96 s) without input: demo and hall of fame in turns (MenuCnt, FromMenu).
- * Leaving: DelScrLine wipe (4 lines per frame), then the choice is returned.
- * Music as on the shipped disk (the 1995 source has it commented out): LoadSound (the player is read again unless it
- * is still at $20000), song B (jsr $20008), the player ticked every frame (also during the wipe), cleanup at the end.
- * Memory: the player $24000..$3F800, the menu block $40000 (MDATA), its copper list after it. */
+/* New Amiga version: the main menu (Menu of game.s; the state and rules are the C core's, port/core/cg_menu.c, shared
+ * with the desktop, iOS and web apps); this file feeds the input and draws.
+ * v2 menu (René 2026-12-12): the empty stone picture of the menu block, 5 planes, shown directly (the top 200 of its
+ * 256 rows); all texts (cg_menu.h: START, HISCORE, STAGE:, DIFFICULTY:, MUSIC:, EFFECTS: and the values) drawn into it
+ * by the CPU from the menu font (MD_FONT; shadows first, then letters, as cg_menu_render.c): the labels in colour 26,
+ * the values in colour 29. A value that changes is drawn again on its box restored from a copy of the empty picture
+ * (MEM_M_CLEAN). The copper sets colours 26 / 29 per item line: white on the item under the pointer (as the
+ * original's highlight bars). The original copper list's other colour changes per line (colour 13) stay.
+ * Mouse as in the original: the vertical mouse counter selects the item (zones of 32 counts: 0..5, 6 and 7 = 5),
+ * left / right button choose (DIFFICULTY: right = back; on STAGE they count the letter down / up, faster while held).
+ * Keys: Space = hall of fame (original), cursor up / down, cursor left / right = the value, Return = choose, N = name
+ * entry test with the lowest score that makes the list (not in the original). After 4800 frames (96 s) without
+ * input: demo and hall of fame in turns (MenuCnt, FromMenu). Leaving: DelScrLine wipe (4 lines per frame).
+ * Music as on the shipped disk (the 1995 source has it commented out): LoadSound, song B, the player ticked every
+ * frame (also during the wipe), cleanup at the end; v2: MUSIC switches it at once.
+ * Memory: the player $24000..$3F800, the menu block MEM_M_DATA, its copper list MEM_M_COP, the copy MEM_M_CLEAN. */
 #include "hw.h"
 #include "gamedata.h"
 
-#define MENUCOLOR 0x965
-#define MENUCOLOR2 0xeca
 #define MPLANE 10240
 #define MWORK 245                /* first line after the display window ($2c + CG_MENU_H 200; the original 256) */
 #define IDLE_FRAMES 4800
+#define MAXG 16                  /* glyphs per text */
 
 static const cg_u8 *md[MD_COUNT];
+static CgMenuFont ft;
 #define MCOP_N 520
-#define MDATA MEM_M_DATA            /* above the music player (memmap.h) */
-#define mcop MEM_M_COP             /* after the menu block */
-static cg_u16 *slot[11][4];      /* copper value words per label (much..much5, stagecol, mouse, Joystick, CCNon, CCNoff) */
-static int nslot[11];
+#define MDATA MEM_M_DATA
+#define mcop MEM_M_COP
+#define clean MEM_M_CLEAN
+static cg_u16 *lab_col[CG_MENU_ITEMS], *val_col[CG_MENU_ITEMS];   /* the copper's COLOR26 / COLOR29 values per item */
+
+static int row40(int y) { return (y << 5) + (y << 3); }   /* y * 40 without a multiplication */
+
+static cg_u16 *cwait(cg_u16 *p, int ln) { p[0] = (cg_u16)(((0x2c + ln) << 8) | 0x07); p[1] = 0xfffe; return p + 2; }
 
 static void menu_copper(cg_u8 *pic)
 {
     const cg_u16 *pal = (const cg_u16 *)md[MD_PAL], *c = (const cg_u16 *)md[MD_COPPER];
-    cg_u16 *p = mcop, *colw[32];
-    int i, n = c[0], last = -1000;
-    for (i = 0; i < 11; i++) nslot[i] = 0;
-    /* v2: the top CG_MENU_H = 200 rows of the 256-row picture (display window lines $2c..$f3; the original to $12b) */
+    cg_u16 *p = mcop;
+    int i, n = c[0], k = 0, ln, item = 0;
     p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
     p = cmove(p, BPLCON0, 0x5200); p = cmove(p, BPLCON1, 0); p = cmove(p, BPLCON2, 0x24);
     p = cmove(p, BPL1MOD, 0); p = cmove(p, BPL2MOD, 0);
@@ -40,69 +46,68 @@ static void menu_copper(cg_u8 *pic)
         cg_u32 a = (cg_u32)(pic + i * MPLANE);
         p = cmove(p, BPL1PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, BPL1PTH + 4 * i + 2, (cg_u16)a);
     }
-    for (i = 0; i < 8; i++) {   /* no sprites (v2: the stage letter is drawn into the picture) */
+    for (i = 0; i < 8; i++) {   /* no sprites */
         cg_u32 a = (cg_u32)spr_null;
         p = cmove(p, SPR0PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)a);
     }
-    for (i = 0; i < 32; i++) { colw[i] = p + 1; p = cmove(p, COLOR00 + 2 * i, pal[i]); }
-    for (i = 0; i < n; i++) {
-        const cg_u16 *e = c + 1 + 4 * i;   /* line, register, colour, label */
-        int ln = (cg_s16)e[0], lb = e[3];
-        if (ln < 0) {   /* the initial block: the palette, patched by the menu code for the labelled registers */
-            if (lb < 11 && nslot[lb] < 4) slot[lb][nslot[lb]++] = colw[e[1] & 31];
-            continue;
+    for (i = 0; i < 32; i++)
+        p = cmove(p, COLOR00 + 2 * i, i == CG_MENU_LABEL_COL ? ft.col_label : i == CG_MENU_VALUE_COL ? ft.col_value : pal[i]);
+    while (k < n && (cg_s16)c[1 + 4 * k] < 0) k++;   /* the initial block: the palette above */
+    for (ln = 0; ln < CG_MENU_H; ln++) {   /* per line: the item's text colours, the original's other colour changes */
+        int waited = 0, ty = item < CG_MENU_ITEMS ? cg_menu_item_y(item) - ft.oy : -1;
+        if (ln == ty) {
+            p = cwait(p, ln); waited = 1;
+            lab_col[item] = p + 1; p = cmove(p, COLOR00 + 2 * CG_MENU_LABEL_COL, ft.col_label);
+            val_col[item] = p + 1; p = cmove(p, COLOR00 + 2 * CG_MENU_VALUE_COL, ft.col_value);
+            item++;
         }
-        if (ln >= CG_MENU_H) continue;   /* v2: below the rows shown (the border would take the colours) */
-        if (ln != last) { p[0] = (cg_u16)(((0x2c + ln) << 8) | 0x07); p[1] = 0xfffe; p += 2; last = ln; }
-        if (lb < 11 && nslot[lb] < 4) slot[lb][nslot[lb]++] = p + 1;
-        p = cmove(p, COLOR00 + 2 * (e[1] & 31), lb == 11 ? pal[13] : e[2]);
+        for (; k < n && (cg_s16)c[1 + 4 * k] == ln; k++) {
+            const cg_u16 *e = c + 1 + 4 * k;   /* line, register, colour, label */
+            if (e[3] <= 10) continue;            /* the original's item highlights (much..CCNoff): v2 texts instead */
+            if (!waited) { p = cwait(p, ln); waited = 1; }
+            p = cmove(p, COLOR00 + 2 * (e[1] & 31), e[3] == 11 ? pal[13] : e[2]);
+        }
     }
-    /* v2: the border below the window black (colour 0 there is the ground's colour of the last rows) */
-    p[0] = (cg_u16)(((0x2c + CG_MENU_H) << 8) | 0x07); p[1] = 0xfffe; p += 2;
+    p = cwait(p, CG_MENU_H);   /* the border below the window black */
     p = cmove(p, COLOR00, 0);
     COP_END(p, mcop, MCOP_N);
 }
 
-static void menu_label(int lb, int on)
+/* the text t from pen position x, letters' top row y, in colour col: all shadows (colour 0), then all letters */
+static void draw_text(cg_u8 *pic, int x, int y, const char *t, int col)
 {
-    int k;
-    for (k = 0; k < nslot[lb]; k++) *slot[lb][k] = on ? MENUCOLOR2 : MENUCOLOR;
-}
-
-/* v2: the stage letter in the menu font with its shadow, drawn into the picture (the original: sprite 4, colour 27,
- * the game font's glyph doubled). The box (CG_MENU_STAGE_ROWS rows x 3 words from x CG_MENU_STAGE_X) is saved once
- * after the load; every change builds it from that copy: off = the picture, on = letter in colour 27, shadow colour 0 */
-#define LB_ROW(p, r) ((cg_u16 *)(pic_letter + (p) * MPLANE + (CG_MENU_STAGE_Y + (r)) * 40 + CG_MENU_STAGE_X / 8))
-static cg_u8 *pic_letter;
-#define letter_bg MEM_M_LETTER   /* 5 planes x CG_MENU_STAGE_ROWS x 3 words (memmap.h: not in the BSS) */
-static int letter_shown;   /* the letter in the picture, 0 = none */
-
-static void letter_save(cg_u8 *pic)
-{
-    cg_u16 *b = letter_bg;
-    int p, r;
-    pic_letter = pic;
-    for (p = 0; p < 5; p++)
-        for (r = 0; r < CG_MENU_STAGE_ROWS; r++, b += 3) { cg_u16 *d = LB_ROW(p, r); b[0] = d[0]; b[1] = d[1]; b[2] = d[2]; }
-    letter_shown = 0;
-}
-
-static void set_letter(int stage, int on)
-{
-    const cg_u16 *g0 = (const cg_u16 *)md[MD_STAGE], *g;
-    const cg_u16 *b = letter_bg;
-    int want = on && stage >= 'A' && stage <= 'O' ? stage : 0, p, r, w;
-    if (want == letter_shown) return;
-    letter_shown = want;
-    for (p = 0; p < 5; p++) {
-        int bit = (CG_MENU_STAGE_COL >> p) & 1;
-        g = g0 + (want ? want - 'A' : 0) * (CG_MENU_STAGE_ROWS * 6);
-        for (r = 0; r < CG_MENU_STAGE_ROWS; r++, b += 3, g += 6) {
-            cg_u16 *d = LB_ROW(p, r);
-            for (w = 0; w < 3; w++) {
-                cg_u16 l = want ? g[w] : 0, s = want ? g[3 + w] : 0;
-                d[w] = (cg_u16)((b[w] & ~(l | s)) | (bit ? l : 0));
+    int chr[MAXG], cx[MAXG], n = cg_menu_font_layout(&ft, t, x, chr, cx, MAXG), pass, i, r, pl;
+    for (pass = 0; pass < 2; pass++)
+        for (i = 0; i < n; i++) {
+            int sh = cx[i] & 15;
+            cg_u8 *base = pic + ((cx[i] >> 4) << 1);
+            for (r = 0; r < ft.cell_h; r++) {
+                int row = y - ft.oy + r;
+                cg_u32 bits = pass ? cg_menu_font_letter(&ft, chr[i], r) : cg_menu_font_shadow(&ft, chr[i], r);
+                cg_u16 w0, w1, w2;
+                cg_u8 *d;
+                if (!bits || row < 0 || row >= CG_MENU_H) continue;
+                w0 = (cg_u16)(bits >> (16 + sh)); w1 = (cg_u16)(bits >> sh); w2 = sh ? (cg_u16)(bits << (16 - sh)) : 0;
+                d = base + row40(row);
+                for (pl = 0; pl < 5; pl++, d += MPLANE) {
+                    cg_u16 *q = (cg_u16 *)d;
+                    if (pass && ((col >> pl) & 1)) { q[0] |= w0; q[1] |= w1; q[2] |= w2; }
+                    else { q[0] &= (cg_u16)~w0; q[1] &= (cg_u16)~w1; q[2] &= (cg_u16)~w2; }
+                }
             }
+        }
+}
+
+/* the value column of an item back to the empty picture (from the copy), rows of its cell */
+static void clear_value(cg_u8 *pic, int item)
+{
+    int y0 = cg_menu_item_y(item) - ft.oy, r, pl, w;
+    int w0 = (CG_MENU_VALUE_X - ft.ox) >> 4, w1 = CG_MENU_SLAB_X1 >> 4;
+    for (r = 0; r < ft.cell_h; r++) {
+        int o = row40(y0 + r);
+        for (pl = 0; pl < 5; pl++, o += MPLANE) {
+            cg_u16 *d = (cg_u16 *)(pic + o), *s = (cg_u16 *)(clean + o);
+            for (w = w0; w <= w1; w++) d[w] = s[w];
         }
     }
 }
@@ -111,13 +116,11 @@ static void menu_clear_row(cg_u8 *pic, int y)
 {
     int p, i;
     for (p = 0; p < 5; p++) {
-        cg_u32 *d = (cg_u32 *)(pic + p * MPLANE + y * 40);
+        cg_u32 *d = (cg_u32 *)(pic + p * MPLANE + row40(y));
         for (i = 0; i < 10; i++) d[i] = 0;
     }
 }
 
-/* the menu state and rules: the C core (port/core/cg_menu.c, shared with the desktop, iOS and web apps); here the input (the mouse
- * counter zones of the original) and the display */
 static CgMenu m;
 
 int menu_run(MenuOpt *o, int *idle)
@@ -125,25 +128,31 @@ int menu_run(MenuOpt *o, int *idle)
     cg_u8 *pic;
     cg_u16 suber, oldm;
     int lmb, rmb, i, wiped = 0, choice;
+    const char *shown[CG_MENU_ITEMS];
     CgMenuOpt mo, res;
     disk_keep(1);
     music_load();
     if (load_block(MDATA, MENU_DISK, md, MD_COUNT)) halt(0xf00);
     disk_keep(0);
+    if (!cg_menu_font_init(&ft, md[MD_FONT], 0x10000)) halt(0xf0f);
     pic = (cg_u8 *)md[MD_PIC];
-    mo.stage = o->stage; mo.joystick = o->joy2;
+    {   cg_u32 *s = (cg_u32 *)pic, *d = (cg_u32 *)clean;   /* the empty picture, for the values drawn again */
+        for (i = 0; i < 5 * MPLANE / 4; i++) d[i] = s[i]; }
+    mo.stage = o->stage; mo.difficulty = o->difficulty; mo.music = o->music; mo.effects = o->effects;
     mo.idle_next = (cg_u8)(o->idle_demo ? CG_M_DEMO : CG_M_HISC); mo.idle_frames = IDLE_FRAMES;
     cg_menu_init(&m, &mo);
     menu_copper(pic);
-    for (i = 0; i < 11; i++) menu_label(i, 0);
-    letter_save(pic);
-    set_letter(m.stage, 1);
+    for (i = 0; i < CG_MENU_ITEMS; i++) {
+        draw_text(pic, CG_MENU_LABEL_X, cg_menu_item_y(i), cg_menu_label(i), CG_MENU_LABEL_COL);
+        shown[i] = cg_menu_value(&m, i);
+        if (shown[i]) draw_text(pic, CG_MENU_VALUE_X, cg_menu_item_y(i), shown[i], CG_MENU_VALUE_COL);
+    }
     oldm = REG(JOY0DAT);
     suber = (cg_u16)(oldm - 64);   /* the start position is zone 0 */
     lmb = mouse_left(); rmb = mouse_right();   /* a button still held from the last screen does not count */
     wait_line(MWORK);
     set_copper(mcop);
-    music_start(1);   /* song B */
+    if (m.opt.music) music_start(1);   /* song B */
     for (;;) {
         int k, l, r;
         cg_u16 j;
@@ -155,15 +164,17 @@ int menu_run(MenuOpt *o, int *idle)
             if (k == 0x40) cg_menu_key(&m, CG_MK_HISC);                     /* Space: hall of fame */
             else if (k == 0x4c) { suber = (cg_u16)(suber + 0x2000); cg_menu_pointer(&m, -1, -1); }   /* cursor up: a zone up */
             else if (k == 0x4d) { suber = (cg_u16)(suber - 0x2000); cg_menu_pointer(&m, -1, -1); }   /* cursor down */
+            else if (k == 0x4f) cg_menu_key(&m, CG_MK_LEFT);                /* cursor left / right: the value */
+            else if (k == 0x4e) cg_menu_key(&m, CG_MK_RIGHT);
             else if (k == 0x44 || k == 0x43) cg_menu_key(&m, CG_MK_ENTER);  /* Return / Enter */
             else if (k == 0x36) cg_menu_key(&m, CG_MK_HITEST);              /* N: name entry test (not in the original) */
         }
         j = REG(JOY0DAT);
         if (j != oldm) { cg_menu_pointer(&m, -1, -1); oldm = j; }   /* moved: MenuCnt from 0 (no position) */
         l = mouse_left(); r = mouse_right();
-        if (!m.stage_active) {   /* the zone of the vertical mouse counter (8 of 32 counts, zone 7 = 6; v2: zone 5, the */
-            int z = (cg_u16)(j - suber) >> 13;   /* coconut game switch before, is STAGE too) */
-            cg_menu_select(&m, z >= 5 ? 6 : z);
+        if (!m.stage_active) {   /* the zone of the vertical mouse counter (8 of 32 counts; 6, 7 = the last item) */
+            int z = (cg_u16)(j - suber) >> 13;
+            cg_menu_select(&m, z >= CG_MENU_ITEMS ? CG_MENU_ITEMS - 1 : z);
         }
         if (l && !lmb) cg_menu_down(&m, CG_MB_LEFT, -1, -1);
         if (r && !rmb) cg_menu_down(&m, CG_MB_RIGHT, -1, -1);
@@ -171,6 +182,9 @@ int menu_run(MenuOpt *o, int *idle)
         if (!r && rmb) cg_menu_up(&m, CG_MB_RIGHT);
         lmb = l; rmb = r;
         cg_menu_step(&m);
+        if (!m.ended && m.opt.music != music_playing()) {   /* MUSIC switched */
+            if (m.opt.music) music_start(1); else music_stop();
+        }
         /* display */
         if (m.wipe >= 0) {   /* DelScrLine: the rows the wipe has cleared since the last frame */
             int y;
@@ -178,16 +192,18 @@ int menu_run(MenuOpt *o, int *idle)
                 for (y = 2 * wiped; y < 2 * wiped + 2; y++) {   /* rows as cg_menu_wiped (CG_MENU_H rows) */
                     menu_clear_row(pic, 2 * y); menu_clear_row(pic, CG_MENU_H - 1 - 2 * y);
                 }
-            set_letter(m.stage, 0);
             if (m.wipe_done) break;
             continue;
         }
-        for (i = 0; i < 7; i++) menu_label(i, i == m.mouse_pos);
-        menu_label(7, !m.joy2); menu_label(8, m.joy2);   /* (9, 10: the coconut switch's ON / OFF, v2 removed) */
-        set_letter(m.stage, m.sprite);
+        for (i = 0; i < CG_MENU_ITEMS; i++) {
+            const char *v = cg_menu_value(&m, i);
+            *lab_col[i] = i == m.mouse_pos ? ft.col_hover : ft.col_label;
+            *val_col[i] = i == m.mouse_pos ? ft.col_hover : ft.col_value;
+            if (v != shown[i]) { clear_value(pic, i); draw_text(pic, CG_MENU_VALUE_X, cg_menu_item_y(i), v, CG_MENU_VALUE_COL); shown[i] = v; }
+        }
     }
     music_stop();
     cg_menu_result(&m, &choice, &res, idle);
-    o->stage = res.stage; o->joy2 = res.joystick;
+    o->stage = res.stage; o->difficulty = res.difficulty; o->music = res.music; o->effects = res.effects;
     return choice;
 }

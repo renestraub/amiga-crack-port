@@ -16,37 +16,66 @@ ev=[{'line':e['line'],'reg':e['reg'],'color':e['color'],'label':e['label']} for 
 P=Assets('menu')
 P.png('pic',b.getvalue(),'menu_index.png'); P.json('palette',cop['palette'],'palette.json'); P.json('copper',ev,'copper.json')
 P.bin('font',FONT,'font.bin',component='common')
-# v2: the stage letter A..O in the menu's own font (instead of the sprite with the game font), from the hand-editable
-# sheet art/menu_stage_letters.png (art/README.md): 15 cells of 24 x 11 pixels, a cell = screen x 236..259, rows
-# 81..91; colour 27 = the letter, 0 = its shadow, 32 = transparent. Packed per letter STAGE_ROWS rows, each 3 letter
-# words then 3 shadow words, bit 15 of word 0 = x STAGE_X (keep in step with port/core/cg_menu.h CG_MENU_STAGE_*).
-STAGE_X, STAGE_Y, STAGE_ROWS, STAGE_W = 224, 81, 11, 3
-CELL_W, CELL_X = 24, 236
-def stage_letters():
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../art/menu_stage_letters.png')
-    img = Image.open(path)
-    assert img.mode == 'P' and img.size == (15 * CELL_W, STAGE_ROWS), \
-        f'art/menu_stage_letters.png: must be an indexed PNG of {15 * CELL_W} x {STAGE_ROWS} (is {img.mode} {img.size})'
+# v2 menu (René 2026-12-12): the empty stone picture art/menu_stone.png (no texts) and the menu font art/menu_font.png
+# with its spacing and colours art/menu_font.json (art/README.md); the menu code draws all texts (labels and values)
+# at run time. The HTML reference keeps the original picture (img/menu_index.png above).
+ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../art')
+def stone():
+    img = Image.open(f'{ART}/menu_stone.png')
+    assert img.mode == 'P' and img.size == (320, 256), f'art/menu_stone.png: must be an indexed PNG of 320 x 256 (is {img.mode} {img.size})'
     a = np.array(img)
-    bad = sorted(set(np.unique(a)) - {0, 27, 32})
-    assert not bad, f'art/menu_stage_letters.png: colours {bad}; only 27 (letter), 0 (shadow), 32 (transparent)'
-    out = b''
-    for k in range(15):
-        cell = a[:, k * CELL_W:(k + 1) * CELL_W]
-        for r in range(STAGE_ROWS):
-            for col in (27, 0):
+    bad = sorted(set(np.unique(a)) - set(range(26)))
+    assert not bad, f'art/menu_stone.png: colours {bad}; 0..25 only (26..31 are the text colours set by the menu)'
+    return a.astype(np.uint8)
+FONT_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-.'   # keep in step with port/core/cg_menu.c FONT_CHARS
+def menu_font():
+    """big-endian: header 9 words (chars, cell w, cell h, origin x, origin y, space, label / value / hover colour $RGB),
+    adv[chars] and before[chars] (signed bytes), pairs (word count, then a, b, delta bytes + 1 pad byte), then per char
+    cell h rows of (letter, shadow) longs, bit 31 = cell column 0 (port/core/cg_menu.c cg_menu_font_init)"""
+    spec = json.load(open(f'{ART}/menu_font.json'))
+    assert spec['chars'] == FONT_CHARS, 'art/menu_font.json: chars changed (port/core/cg_menu.c FONT_CHARS)'
+    cw, ch = spec['cell']; ox, oy = spec['origin']
+    img = Image.open(f'{ART}/menu_font.png')
+    assert img.mode == 'P' and img.size == (cw * len(FONT_CHARS), ch), \
+        f'art/menu_font.png: must be an indexed PNG of {cw * len(FONT_CHARS)} x {ch} (is {img.mode} {img.size})'
+    a = np.array(img)
+    bad = sorted(set(np.unique(a)) - {0, 26, 32})
+    assert not bad, f'art/menu_font.png: colours {bad}; only 26 (letter), 0 (outline / shadow), 32 (transparent)'
+    assert cw <= 32
+    adv, before, rows = [], [], b''
+    for k, c in enumerate(FONT_CHARS):
+        cell = a[:, k * cw:(k + 1) * cw]
+        cols = np.nonzero((cell == 26).any(0))[0]
+        assert len(cols), f'art/menu_font.png: no letter in cell {c}'
+        adv.append(int(cols.max()) - ox + spec['adjust'].get(c, 0))
+        before.append(spec['adjust_before'].get(c, 0))
+        for r in range(ch):
+            for col in (26, 0):
                 bits = 0
-                for x in range(CELL_W):
-                    if cell[r, x] == col: bits |= 1 << (16 * STAGE_W - 1 - (CELL_X - STAGE_X + x))
-                out += b''.join(struct.pack('>H', (bits >> (16 * (STAGE_W - 1 - w))) & 0xffff) for w in range(STAGE_W))
-    return out
-STAGE = stage_letters()
-P._w('bin', 'stage.bin', STAGE)   # for the Amiga menu block (port/tools/amiga/make_gamedata.py)
+                for x in range(cw):
+                    if cell[r, x] == col: bits |= 1 << (31 - x)
+                rows += struct.pack('>I', bits)
+    rgb = lambda s: int(s, 16)
+    col = spec['colours']
+    head = struct.pack('>9H', len(FONT_CHARS), cw, ch, ox, oy, spec['space'], rgb(col['label']['rgb']),
+                       rgb(col['value']['rgb']), rgb(col['hover']['rgb']))
+    sb = lambda v: struct.pack('b', v)
+    pairs = spec['kerning']
+    body = b''.join(sb(v) for v in adv) + b''.join(sb(v) for v in before)
+    if len(body) & 1: body += b'\0'
+    body += struct.pack('>H', len(pairs)) + b''.join(
+        bytes([FONT_CHARS.index(k[0]), FONT_CHARS.index(k[1])]) + sb(v) + b'\0' for k, v in pairs.items())
+    return head + body + rows
+STONE = stone()
+MFONT = menu_font()
+P._w('bin', 'pic.bin', STONE.tobytes())     # for the Amiga menu block (port/tools/amiga/make_gamedata.py)
+P._w('bin', 'menufont.bin', MFONT)
 # for the C core's menu renderer (port/core/cg_menu_render.c), not in the manifest: 0 picture 320x256 colour indices,
 # 1 palette 32 words, 2 copper events: count, then line (signed), register, colour, label (the list below, 255 = none)
-# as words, 3 font (big-endian words), 4 the stage letters (above)
+# as words, 3 font (big-endian words), 4 the menu font (above); v2: 0 = art/menu_stone.png (the HTML pages keep the
+# original picture)
 LABELS=['much','much1','much2','much3','much4','much5','stagecol','mouse','Joystick','CCNon','CCNoff','rightcol']
 w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
 copb=w16([len(ev)])+b''.join(w16([e['line'],e['reg'],e['color'],LABELS.index(e['label']) if e['label'] in LABELS else 255]) for e in ev)
-P._w('bin','menu.bin',cgfx([idx.astype(np.uint8).tobytes(),w16(cop['palette']),copb,FONT,STAGE]))
+P._w('bin','menu.bin',cgfx([STONE.tobytes(),w16(cop['palette']),copb,FONT,MFONT]))
 print(P.write())

@@ -231,7 +231,8 @@ static void screen(const char *name, long score)
         static CgMenu m;
         CgMenuOpt o;
         memset(&o, 0, sizeof o);
-        o.stage = 'A'; o.joystick = 1; o.idle_next = CG_M_DEMO; o.idle_frames = CG_MENU_IDLE;
+        o.stage = 'A'; o.difficulty = CG_DIFF_NORMAL; o.music = 1; o.effects = 1;
+        o.idle_next = CG_M_DEMO; o.idle_frames = CG_MENU_IDLE;
         cg_menu_init(&m, &o);
         for (f = 0; f <= last; f++) {
             if (wanted(f)) {
@@ -253,6 +254,8 @@ static void screen(const char *name, long score)
                     else if (!strcmp(k, "ArrowUp")) cg_menu_key(&m, CG_MK_UP);
                     else if (!strcmp(k, "Space") || !strcmp(k, "h") || !strcmp(k, "H")) cg_menu_key(&m, CG_MK_HISC);
                     else if (!strcmp(k, "Enter")) cg_menu_key(&m, CG_MK_ENTER);
+                    else if (!strcmp(k, "ArrowLeft")) cg_menu_key(&m, CG_MK_LEFT);
+                    else if (!strcmp(k, "ArrowRight")) cg_menu_key(&m, CG_MK_RIGHT);
                 }
             }
             cg_menu_step(&m);

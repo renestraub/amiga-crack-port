@@ -1014,6 +1014,7 @@ static void snd_frame(void)
         REG(AUD(c, 8)) = snd_vol;
     }
     n = (int)cg_take_sounds(&g, ev, CG_MAXSND);
+    if (!sound_effects) n = 0;   /* v2: EFFECTS OFF in the menu */
     for (i = 0; i < n; i++) {
         const CgSound *s = &ev[i];
         const cg_u8 *a = gd(GD_SOUND) + SMP[s->snd][0] + s->offset;

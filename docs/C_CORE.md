@@ -222,7 +222,8 @@ command line (`--start --stage --level --pic --seed --cheat --mute --resethi --h
 ## Amiga screens and flow (`port/amiga/game/main.c`, 2026-12-03)
 Intros, menu, game, demo and hall of fame run on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed by
 René (intros 2026-12-04).
-- Flow (like `flow.rs`): intro 1 -> intro 2 -> menu -> game (ONE PLAYER; TWO PLAYER and BATTLE start the same game) -> hall of fame if the
+- Flow (like `flow.rs`): intro 1 -> intro 2 -> menu -> game (v2 menu, 2026-12-12: START; the original's ONE PLAYER,
+  TWO PLAYER and BATTLE all started the same game; MUSIC / EFFECTS set `sound_music` / `sound_effects`) -> hall of fame if the
   score makes the list (DoHiScore; cheat mode: never) -> menu. Menu Space: the hall of fame to browse. Menu idle for
   4800 frames (96 s): the demo (from HiStufe, the best level reached) and the hall of fame (attract, 750 frames) in
   turns. Menu N (not in the original): the name entry with the score of list place 99 (test, as the hit area of the

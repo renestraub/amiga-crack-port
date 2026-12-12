@@ -27,7 +27,7 @@ GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle
         'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'hole', 'padmag']   # v2: no drops; magnet paddles
 INTRO1 = ['page', 'herby', 'logo', 'text', 'tables']
 INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim']
-MENU = ['pic', 'pal', 'copper', 'stage']
+MENU = ['pic', 'pal', 'copper', 'font']
 HISC = ['pic', 'init', 'events', 'mask', 'font', 'bobs', 'anim']
 MENU_LABELS = ['much', 'much1', 'much2', 'much3', 'much4', 'much5', 'stagecol', 'mouse', 'Joystick', 'CCNon', 'CCNoff',
                'rightcol']
@@ -160,13 +160,15 @@ def game_block():
 
 def menu_block():
     M = f'{ASSETS}/menu'
-    e = {'pic': planes(np.array(Image.open(f'{M}/img/menu_index.png')), 5),                        # 5 x 10240
+    # v2 menu: the empty stone picture (art/menu_stone.png via make_menu.py; the HTML pages keep img/menu_index.png)
+    pic = np.frombuffer(open(f'{M}/bin/pic.bin', 'rb').read(), np.uint8).reshape(256, 320)
+    e = {'pic': planes(pic, 5),                                                                    # 5 x 10240
          'pal': words(json.load(open(f'{M}/data/palette.json')))}
     cop = json.load(open(f'{M}/data/copper.json'))
     e['copper'] = words([len(cop)]) + b''.join(
         words([c['line'], c['reg'], c['color'], MENU_LABELS.index(c['label']) if c['label'] in MENU_LABELS else 255])
         for c in cop)
-    e['stage'] = open(f'{M}/bin/stage.bin', 'rb').read()   # v2: the stage letters in the menu font (make_menu.py)
+    e['font'] = open(f'{M}/bin/menufont.bin', 'rb').read()   # v2: the menu font (make_menu.py, cg_menu_font_init)
     return e
 
 

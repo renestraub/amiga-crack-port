@@ -49,8 +49,8 @@
 
 /* ---------------------------------------------------------------- menu */
 #define MEM_M_DATA ((cg_u8 *)0x40000)   /* map menu menu.bin: the menu block (its picture is the screen) */
-#define MEM_M_COP ((cg_u16 *)0x4d800)   /* map menu 2*520: copper list (MCOP_N words; v2 after the larger block) */
-#define MEM_M_LETTER ((cg_u16 *)0x4dc80)/* map menu 2*5*11*3: the picture under the stage letter (menu.c letter_bg) */
+#define MEM_M_COP ((cg_u16 *)0x4e000)   /* map menu 2*520: copper list (MCOP_N words; v2 after the larger block) */
+#define MEM_M_CLEAN ((cg_u8 *)0x4e800)  /* map menu 5*10240: the empty picture (menu.c: values drawn again from it) */
 /* load menu music.pk -> MUSIC keep */
 /* load menu menu.pk -> MEM_M_DATA keep MUSIC */
 

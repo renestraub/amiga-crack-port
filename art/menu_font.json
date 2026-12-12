@@ -1,0 +1,12 @@
+{
+  "comment": "Spacing and colours of art/menu_font.png (see art/README.md). The cell's pixel `origin` (the letter's left edge and top row) is drawn at the pen position. After a glyph the pen moves by (the last letter column in the cell, counted from the origin) + adjust[char] + adjust_before[next char] + kerning[char + next char]; a space moves it by `space`. Draw all shadows (colour 0) of a line before its letters (colour 26), so a shadow never covers a letter. The letter colour goes to a slot only the text uses, so the copper can change it per line: labels (fixed texts) slot 26, values (the selected option) slot 29; `rgb` = their colours ($RGB), `hover` = the colour the copper gives both slots on the line under the pointer (white, René 2026-12-12).",
+  "chars": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-.",
+  "cell": [22, 13],
+  "origin": [1, 1],
+  "letter_rows": [1, 10],
+  "space": 8,
+  "adjust": {"T": 1, "A": 1},
+  "adjust_before": {"T": 1, ":": 1, "A": -1},
+  "kerning": {"RM": 1, "FF": -2, "CO": 1, "AG": 2, "TA": -2, "IC": 1, "CU": 1, "LT": 2, "MU": 1, "TS": -1, "SC": 2, "AL": 1, "RT": 1, "RE": 1, "FE": -1, "ST": 1},
+  "colours": {"label": {"slot": 26, "rgb": "C98"}, "value": {"slot": 29, "rgb": "ECA"}, "hover": {"rgb": "FFF"}}
+}

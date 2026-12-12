@@ -44,7 +44,7 @@ static void tap_starts_a_game_from_the_menu(void)
     crack_set_viewport(f, 844.0, 390.0);
     crack_step(f);
     l = crack_layout(f);
-    crack_pointer(f, l.x + 100.5 * l.scale, l.y + 58.5 * l.scale);   /* ONE PLAYER */
+    crack_pointer(f, l.x + 100.5 * l.scale, l.y + 48.5 * l.scale);   /* START */
     crack_step(f);
     tap(f);
     for (i = 0; i < 200; i++) {

@@ -236,7 +236,7 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     wait_line(HWORK);
     set_copper(hcop);
 #ifndef HITEST
-    music_start(1);   /* song B */
+    if (sound_music) music_start(1);   /* song B (v2: unless MUSIC OFF in the menu) */
 #endif
     oldy = REG(JOY0DAT) >> 8;
     lmb = mouse_left(); rmb = mouse_right();

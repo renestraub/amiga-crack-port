@@ -57,7 +57,8 @@ typedef struct {
     CgHiscore hi; CgHiscoreRender hir; double hi_acc;
     /* the flow */
     CgOptions opt;
-    CgMenuOpt menu_opt;
+    CgMenuOpt menu_opt;                      /* the menu's settings (v2: stage, difficulty, music, effects) */
+    int menu_music;                          /* the menu's music plays (v2: MUSIC switched in the menu) */
     CgHiEntry stored[100]; int has_stored;   /* the hall of fame (none: the default list) */
     cg_s32 hi_level;                         /* HiStufe: the best level reached (the demo starts there) */
     int fb_w, fb_h, fb_xdiv;

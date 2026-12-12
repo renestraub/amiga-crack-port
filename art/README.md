@@ -11,18 +11,41 @@ original build (`ORIGINAL=1`), but only by v2 code.
 
 ## Files
 
-### `menu_stage_letters.png` — the stage letter after "STAGE:" in the main menu
-- 360 × 11 pixels: 15 cells of 24 × 11, the letters A to O from left to right.
-- A cell is the place on the menu screen: x 236..259, rows 81..91 (the colon of "STAGE:" ends at x 234, the
-  letters "GE:" are on rows 82..91). What is in the cell appears there unchanged.
-- Colours (the menu palette): **27** = the letter (the STAGE text's colour; the menu highlights it with the STAGE
-  item), **0** = its shadow (black), **32** = transparent (magenta, the picture shows through). No other colours.
-- Made once on 2026-12-10 from the menu picture's own lettering (`converted/gfx/MenuGfx.png`): each letter cut
-  from a menu word (A B D E M O from BATTLE MODE, C COCONUT, F OFF, G the STAGE column, I EDITOR, J K JOYSTICK,
-  L PLAYER, N ONE), H drawn from two I stems and a crossbar; centred in a box as wide as the M; shadow 1–2 px right,
-  partly one row up, like the picture's text.
-- Read by `tools/assets/make_menu.py` (section 4 of `menu.bin` for the desktop / iOS / web renderer, `stage.bin`
-  for the Amiga menu block); drawn by `port/core/cg_menu_render.c` and `port/amiga/game/menu.c`.
+### `menu_stone.png` — the main menu picture without its entries (v2 menu)
+- 320 × 256 pixels, the menu picture (`custom/gfx/MenuGfx.png`) with all entries removed: EDITOR, ONE PLAYER, TWO
+  PLAYER, BATTLE MODE, STAGE, CONTROL:, PLAYER ONE: / TWO:, MOUSE, MOUSE, JOYSTICK, each with its shadow. The stone
+  slab, the title, "by LINEL", the Herbies and the ground are unchanged; same palette as the menu picture.
+- Made once on 2026-12-12: the text pixels (colours 26..29, and 1 / 6 inside the MOUSE / CONTROL / PLAYER boxes) grown
+  by their shadow and a margin (about 11,400 pixels changed, x 68..264, y 38..162) were filled with the picture's own
+  stone: exemplar-based inpainting, 9 × 9 patches of plain slab matched on the grey level, hole edge first.
+- The menu's picture (v2): `make_menu.py` (section 0 of `menu.bin`, `pic.bin` for the Amiga). The menu draws all its
+  texts (labels and values) on it at run time with `menu_font.png`, so texts and positions live in the menu code
+  (`port/core/cg_menu.c`).
+
+### `menu_font.png` — the main menu's font (v2 menu)
+- 858 × 13 pixels: 39 cells of 22 × 13, in the order `ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-.`.
+- The letter starts at cell pixel (1, 1) (`origin` in `menu_font.json`): rows 1..10 are the letter rows (as rows
+  40..49 of EDITOR in the picture; W reaches row 11). Around it a 1-px black outline (x 0, row 0 included) and the
+  1 / 1 shadow (1 px right, 1 px down; reaches row 12). Draw all shadows of a line first, then all letters, so a
+  shadow never covers the letter before it.
+- Spacing: `menu_font.json`. The origin is drawn at the pen position; after a glyph the pen moves by its last letter
+  column (from the origin), plus `adjust` (after the char), `adjust_before` (before the next char) and `kerning` (the
+  pair). Tuned with René 2026-12-12: T +1 on both sides, +1 before ":", A −1 before and +1 after; RM +1, FF −2,
+  CO +1, AG +2, TA −2, IC +1, CU +1, LT +2, MU +1, TS −1, SC +2, AL +1, RT +1, RE +1, FE −1, ST +1; a space is 8 px.
+- Colours: **26** = the letter, **0** = outline and shadow (black), **32** = transparent (magenta). No other colours.
+  The menu draws the letter colour in a slot only the text uses, so the copper can change it per line (the
+  original menu highlights the item under the pointer that way): labels (START, HISCORE, STAGE:, …) slot 26 =
+  `$C98`, values (the selected option: A, NORMAL, ON, …) slot 29 = `$ECA`, both white `$FFF` on the line under the
+  pointer (René 2026-12-12, variant D3: light letters with an outline read best on the stone; the values in a column
+  of their own).
+- Made once on 2026-12-12 from the original menu picture (`converted/gfx/MenuGfx.png`, which still has COCONUT-GAME
+  ON / OFF): each letter is one connected piece of a menu word (A P L Y N from ONE PLAYER,
+  E D I T O R from EDITOR, B M from BATTLE MODE, C ':' from CONTROL:, G from the STAGE column, J K S from JOYSTICK, U
+  from MOUSE, W from PLAYER TWO, F from OFF, '-' from COCONUT-GAME); H from the former `menu_stage_letters.png` (the stage letters A..O, 2026-12-10; removed with the menu rework); '.' the colon's
+  lower dot. Drawn in the same style (2-px stems slanting 1 px per 2 rows, thin 1-px diagonals, serifs): Q, V, X, Z and
+  the digits (0 = the letter O). The picture's own shadows (up and right) were dropped for the outline and the 1 / 1 shadow.
+- Read by `tools/assets/make_menu.py` (section 4 of `menu.bin`, `menufont.bin` for the Amiga menu block); drawn by
+  `port/core/cg_menu_render.c` and `port/amiga/game/menu.c` (layout and texts: `port/core/cg_menu.c`).
 
 ### `game_pic1.png` … `game_pic8.png` — the game's background pictures (v2)
 - 208 × 194 pixels each, placed at x 16, y 6 of the game screen (CopyPic); pixel = colour number 0..31.

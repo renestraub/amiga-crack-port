@@ -55,17 +55,18 @@ int main(void)
     if (disk_read(hilist, HILIST_DISK, HILIST_BYTES)) halt(0xf00);   /* LoadHiScore (then the machine is ours) */
     intro1_run();
     intro2_run();
-    mo.stage = 'A'; mo.joy2 = 1; mo.idle_demo = 1;
+    mo.stage = 'A'; mo.difficulty = CG_DIFF_NORMAL; mo.music = 1; mo.effects = 1; mo.idle_demo = 1;
     for (;;) {
         switch (next) {
         case S_MENU: {
             int c = menu_run(&mo, &idle);
             if (idle) mo.idle_demo = c == M_HISC;   /* FromMenu: demo and hall of fame in turns */
-            if (c == M_ONE || c == M_TWO || c == M_BATTLE) next = S_GAME;   /* TWO PLAYER / BATTLE: the one player game */
+            sound_music = mo.music; sound_effects = mo.effects;   /* v2 menu settings (not saved) */
+            if (c == M_START) next = S_GAME;
             else if (c == M_DEMO) next = S_DEMO;
             else if (c == M_HISC) { next = S_HISC; hmode = idle ? HI_ATTRACT : HI_BROWSE; }
             else if (c == M_HITEST) { next = S_HISC; hmode = HI_NEW; score = hilist[98].score * 10; }   /* place 99 */
-            else next = S_MENU;   /* EDIT: not ported */
+            else next = S_MENU;
             break;
         }
         case S_GAME:

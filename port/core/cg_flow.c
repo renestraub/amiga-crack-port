@@ -74,6 +74,7 @@ static void take_game_sounds(CgFlow *f)
 {
     CgSound s[CG_MAXSND];
     int n = (int)cg_take_sounds(&f->game, s, CG_MAXSND), i;
+    if (!f->menu_opt.effects) return;   /* v2: EFFECTS OFF (the menu) */
     for (i = 0; i < n && f->nsnd < CG_FLOW_MAXSND; i++) f->snd[f->nsnd++] = s[i];
 }
 static void take_intro2_music(CgFlow *f)
@@ -211,7 +212,8 @@ static void next_screen(CgFlow *f, int n, int mode, cg_s32 score)
         set_screen(f, S_INTRO2);
         break;
     case N_MENU:   /* the menu plays song B (the shipped disk; the 1995 source has it commented out) from its start */
-        music(f, CG_FM_PLAY, 1, 0.0f);
+        f->menu_music = f->menu_opt.music;   /* v2: MUSIC OFF in the menu: no music after intro 2 */
+        if (f->menu_music) music(f, CG_FM_PLAY, 1, 0.0f);
         cg_menu_init(&f->menu, &f->menu_opt);
         set_screen(f, S_MENU);
         break;
@@ -220,7 +222,7 @@ static void next_screen(CgFlow *f, int n, int mode, cg_s32 score)
         set_screen(f, S_GAME);
         break;
     case N_HISCORE:   /* the hall of fame plays song B too */
-        music(f, CG_FM_PLAY, 1, 0.0f);
+        if (f->menu_opt.music) music(f, CG_FM_PLAY, 1, 0.0f);
         cg_hiscore_init(&f->hi, cg_hiscore_section(f->d.hiscore, 0), f->has_stored ? f->stored : f->default_list, mode,
                         score, f->opt.seed);
         f->hi_acc = 0.0;
@@ -248,7 +250,8 @@ int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start
     }
     f->opt = *opt;
     /* idle menu: demo first, then hall of fame, in turns (web/index.html: idleNext 'DEMO') */
-    f->menu_opt.stage = opt->stage; f->menu_opt.joystick = 1;
+    f->menu_opt.stage = opt->stage; f->menu_opt.difficulty = CG_DIFF_NORMAL;
+    f->menu_opt.music = 1; f->menu_opt.effects = 1;   /* v2: not saved yet (docs/TODO.md) */
     f->menu_opt.idle_next = CG_M_DEMO; f->menu_opt.idle_frames = CG_MENU_IDLE;
     if (stored) { for (i = 0; i < 100; i++) f->stored[i] = stored[i]; f->has_stored = 1; }
     f->hi_level = 1;
@@ -284,18 +287,23 @@ void cg_flow_step(CgFlow *f)
         int choice, idle;
         CgMenuOpt r;
         cg_menu_step(&f->menu);
+        if (f->menu.opt.music != f->menu_music && !f->menu.ended) {   /* v2: MUSIC switched in the menu */
+            f->menu_music = f->menu.opt.music;
+            music(f, f->menu_music ? CG_FM_PLAY : CG_FM_STOP, 1, 0.0f);
+        }
         if (cg_menu_result(&f->menu, &choice, &r, &idle)) {
-            music(f, CG_FM_STOP, 0, 0.0f);   /* the menu ends: its music stops at once (no fade) */
-            f->menu_opt.stage = r.stage; f->menu_opt.joystick = r.joystick;
+            if (f->menu_music) music(f, CG_FM_STOP, 0, 0.0f);   /* the menu ends: its music stops at once (no fade) */
+            f->menu_opt.stage = r.stage; f->menu_opt.difficulty = r.difficulty;
+            f->menu_opt.music = r.music; f->menu_opt.effects = r.effects;
             if (idle) f->menu_opt.idle_next = (cg_u8)(choice == CG_M_DEMO ? CG_M_HISC : CG_M_DEMO);   /* FromMenu toggles */
             switch (choice) {
-            case CG_M_ONE: case CG_M_TWO: case CG_M_BATTLE: load(f, N_GAME, 0, 0); break;   /* the one player game */
+            case CG_M_START: load(f, N_GAME, 0, 0); break;
             case CG_M_DEMO: load(f, N_DEMO, 0, 0); break;
             case CG_M_HISC: load(f, N_HISCORE, idle ? CG_HI_ATTRACT : CG_HI_BROWSE, 0); break;
             case CG_M_HITEST:   /* test area: the score of entry 99, the lowest that makes the list -> name entry */
                 load(f, N_HISCORE, CG_HI_NEW, (f->has_stored ? f->stored : f->default_list)[98].score * 10);
                 break;
-            default: load(f, N_MENU, 0, 0); break;   /* EDIT: not ported */
+            default: load(f, N_MENU, 0, 0); break;
             }
         }
         break;
@@ -458,6 +466,8 @@ void cg_flow_key(CgFlow *f, int k, int ch, int down, int repeat)
         else if (k == CG_FK_UP) cg_menu_key(&f->menu, CG_MK_UP);
         else if (k == CG_FK_SPACE || (k == CG_FK_CHAR && (ch == 'h' || ch == 'H'))) cg_menu_key(&f->menu, CG_MK_HISC);
         else if (k == CG_FK_ENTER) cg_menu_key(&f->menu, CG_MK_ENTER);
+        else if (k == CG_FK_LEFT) cg_menu_key(&f->menu, CG_MK_LEFT);     /* v2: the value of the item */
+        else if (k == CG_FK_RIGHT) cg_menu_key(&f->menu, CG_MK_RIGHT);
         else if (k == CG_FK_ESCAPE) f->quit = 1;   /* not in the original: leaves the program */
         break;
     case S_INTRO1:   /* Esc, Space or Enter act like a click; intro 2 reacts to the mouse button only (as on the Amiga) */

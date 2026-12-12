@@ -217,6 +217,8 @@ int disk_write(const void *buf, long offset, long length)
 CmPlayer music_player;        /* the C player (runtime.s music_level4 hands it the audio interrupts) */
 static int music_res;        /* the music file lies at MUSIC */
 static cg_u32 music_vec70;   /* the OS's level 4 vector, back at music_stop */
+static int music_on;         /* v2: started, not stopped */
+cg_u8 sound_music = 1, sound_effects = 1;
 
 void music_load(void)
 {
@@ -235,15 +237,20 @@ void music_start(int song)
     music_vec70 = *(volatile cg_u32 *)0x70;
     *(volatile cg_u32 *)0x70 = (cg_u32)music_level4;   /* before the song: cm_song enables the audio interrupts */
     cm_song(&music_player, song);   /* also the master volume $80 */
+    music_on = 1;
 }
 
+int music_playing(void) { return music_on; }
+
 void music_song(int song) { cm_song(&music_player, song); }
-void music_tick(void) { cm_tick(&music_player); }
+void music_tick(void) { if (music_on) cm_tick(&music_player); }
 void music_volume(int v) { music_player.volume = (cg_u16)v; }
 
 void music_stop(void)
 {
     int c;
+    if (!music_on) return;
+    music_on = 0;
     cm_cleanup(&music_player);   /* audio interrupts off */
     REG(DMACON) = 0x000f;  /* audio DMA off (the cleanup leaves it on) */
     for (c = 0; c < 4; c++) REG(0xa8 + 16 * c) = 0;

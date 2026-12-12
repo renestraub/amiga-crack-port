@@ -170,7 +170,7 @@ static void menu_h_opens_hall_of_fame(void)
     CgMenuOpt o, s;
     int n = 0, choice, idle;
     memset(&o, 0, sizeof o);
-    o.stage = 'A'; o.joystick = 1; o.idle_next = CG_M_DEMO; o.idle_frames = CG_MENU_IDLE;
+    o.stage = 'A'; o.music = 1; o.effects = 1; o.idle_next = CG_M_DEMO; o.idle_frames = CG_MENU_IDLE;
     cg_menu_init(&m, &o);
     cg_menu_step(&m);
     cg_menu_key(&m, CG_MK_HISC);
@@ -265,24 +265,66 @@ static void intro1_clicks_like_the_original(void)
     CHECK(black, "all black");
 }
 
-/* v2: the menu has no coconut game switch (item 5): the arrow keys pass over it, a pointer on its rows selects
- * nothing (the selection stays) */
-static void menu_skips_the_removed_coconut_item(void)
+/* v2 menu (René 2026-12-12): START, HISCORE, (empty line), STAGE, DIFFICULTY, MUSIC, EFFECTS; the pointer selects by
+ * line, the keys move over the six items, a click changes a value once, the keys left / right step it */
+static void click_item(CgMenu *m, int item, int button)
 {
-    CgMenu m;
+    cg_menu_down(m, button, 100, cg_menu_item_y(item) + 4);
+    cg_menu_step(m);
+    cg_menu_up(m, button);
+    cg_menu_step(m);
+}
+static void menu_items_values_and_keys(void)
+{
+    static CgMenu m;
     CgMenuOpt o;
+    int k, choice, idle;
     memset(&o, 0, sizeof o);
-    o.stage = 'A'; o.joystick = 1; o.idle_next = CG_M_DEMO; o.idle_frames = CG_MENU_IDLE;
+    o.stage = 'A'; o.difficulty = CG_DIFF_NORMAL; o.music = 1; o.effects = 1;
+    o.idle_next = CG_M_DEMO; o.idle_frames = CG_MENU_IDLE;
     cg_menu_init(&m, &o);
-    m.sel_pos = 4;
+    for (k = 0; k < CG_MENU_ITEMS; k++) {
+        cg_menu_pointer(&m, 100, cg_menu_item_y(k) + 4);
+        CHECK(m.sel_pos == k, "item %d: selected %d", k, m.sel_pos);
+    }
+    cg_menu_pointer(&m, 100, cg_menu_item_y(CG_MI_HISCORE) + 16);   /* the empty line: the selection stays */
+    CHECK(m.sel_pos == CG_MENU_ITEMS - 1, "empty line: %d", m.sel_pos);
+    cg_menu_pointer(&m, 40, cg_menu_item_y(CG_MI_START) + 4);        /* beside the slab */
+    CHECK(m.sel_pos == CG_MENU_ITEMS - 1, "beside the slab: %d", m.sel_pos);
     cg_menu_key(&m, CG_MK_DOWN);
-    CHECK(m.sel_pos == 6, "down from 4: %d", m.sel_pos);
+    CHECK(m.sel_pos == CG_MI_START, "down from EFFECTS: %d", m.sel_pos);
     cg_menu_key(&m, CG_MK_UP);
-    CHECK(m.sel_pos == 4, "up from 6: %d", m.sel_pos);
-    cg_menu_pointer(&m, 100, 170);   /* the former coconut rows */
-    CHECK(m.sel_pos == 4, "pointer on the old switch: %d", m.sel_pos);
-    cg_menu_select(&m, 5);   /* the Amiga's mouse zone 5 */
-    CHECK(m.sel_pos == 4, "zone 5: %d", m.sel_pos);
+    CHECK(m.sel_pos == CG_MI_EFFECTS, "up from START: %d", m.sel_pos);
+    /* values */
+    CHECK(!strcmp(cg_menu_value(&m, CG_MI_DIFFICULTY), "NORMAL") && !strcmp(cg_menu_value(&m, CG_MI_MUSIC), "ON") &&
+          !cg_menu_value(&m, CG_MI_START), "start values");
+    click_item(&m, CG_MI_DIFFICULTY, CG_MB_LEFT);
+    CHECK(m.opt.difficulty == CG_DIFF_HARD, "difficulty %d", m.opt.difficulty);
+    click_item(&m, CG_MI_DIFFICULTY, CG_MB_LEFT);
+    CHECK(m.opt.difficulty == CG_DIFF_EASY, "round: difficulty %d", m.opt.difficulty);
+    click_item(&m, CG_MI_DIFFICULTY, CG_MB_RIGHT);
+    CHECK(m.opt.difficulty == CG_DIFF_HARD, "right button back: difficulty %d", m.opt.difficulty);
+    cg_menu_down(&m, CG_MB_LEFT, 100, cg_menu_item_y(CG_MI_MUSIC) + 4);
+    for (k = 0; k < 10; k++) cg_menu_step(&m);   /* held: one change only */
+    cg_menu_up(&m, CG_MB_LEFT);
+    cg_menu_step(&m);
+    CHECK(!m.opt.music && !strcmp(cg_menu_value(&m, CG_MI_MUSIC), "OFF"), "music %d", m.opt.music);
+    click_item(&m, CG_MI_EFFECTS, CG_MB_LEFT);
+    CHECK(!m.opt.effects, "effects %d", m.opt.effects);
+    /* stage: keys left / right step and stop at A / O, Enter goes round */
+    cg_menu_select(&m, CG_MI_STAGE);
+    cg_menu_key(&m, CG_MK_LEFT);
+    CHECK(m.opt.stage == 'A', "stage below A: %c", m.opt.stage);
+    for (k = 0; k < 20; k++) cg_menu_key(&m, CG_MK_RIGHT);
+    CHECK(m.opt.stage == 'O' && !strcmp(cg_menu_value(&m, CG_MI_STAGE), "O"), "stage %c", m.opt.stage);
+    cg_menu_key(&m, CG_MK_ENTER);
+    CHECK(m.opt.stage == 'A', "Enter after O: %c", m.opt.stage);
+    /* START ends the menu with the settings */
+    cg_menu_select(&m, CG_MI_START);
+    cg_menu_key(&m, CG_MK_ENTER);
+    for (k = 0; k < 100 && !cg_menu_result(&m, &choice, &o, &idle); k++) cg_menu_step(&m);
+    CHECK(choice == CG_M_START && o.stage == 'A' && o.difficulty == CG_DIFF_HARD && !o.music && !o.effects,
+          "choice %d stage %c difficulty %d music %d effects %d", choice, o.stage, o.difficulty, o.music, o.effects);
 }
 
 /* ---------------------------------------------------------------- the whole flow, driven like a front end */
@@ -385,7 +427,7 @@ static void one_player_game_esc_no_entry_back_to_menu(void)
     flow_new(&o, CG_START_MENU, 0);
     cg_flow_set_viewport(&f, 1280.0, 800.0);
     cg_flow_step(&f);
-    at(100.5, 58.5, &x, &y);   /* ONE PLAYER */
+    at(100.5, 48.5, &x, &y);   /* START */
     cg_flow_pointer(&f, x, y);
     cg_flow_step(&f);
     click(CG_PB_LEFT);
@@ -499,7 +541,7 @@ static void level_changes_stay_in_the_game(void)
 /* v2: the menu's title bar and C (the coconut game's test access before) do nothing; below the title the game */
 static void menu_title_bar_and_c_do_nothing(void)
 {
-    static const double Y[2] = {15.0, 58.5};
+    static const double Y[2] = {15.0, 48.5};   /* the title bar, START */
     static const int WANT[2] = {CG_FS_MENU, CG_FS_GAME};
     int i;
     for (i = 0; i < 2; i++) {
@@ -518,6 +560,40 @@ static void menu_title_bar_and_c_do_nothing(void)
     }
 }
 
+/* v2: MUSIC in the menu stops / starts the menu's music at once and keeps the hall of fame quiet; EFFECTS OFF drops
+ * the game's sound requests */
+static void music_and_effects_switches(void)
+{
+    CgOptions o = opts();
+    double x, y;
+    int n, i, snd_on = 0;
+    flow_new(&o, CG_START_MENU, 0);
+    cg_flow_set_viewport(&f, 1280.0, 800.0);
+    cg_flow_step(&f);
+    n = take_music();
+    CHECK(n == 1 && mus[0].ev == CG_FM_PLAY, "menu music");
+    at(100.5, cg_menu_item_y(CG_MI_MUSIC) + 4.5, &x, &y);
+    cg_flow_pointer(&f, x, y);
+    click(CG_PB_LEFT);
+    steps(2);
+    n = take_music();
+    CHECK(n == 1 && mus[0].ev == CG_FM_STOP, "MUSIC OFF: %d requests", n);
+    key(CG_FK_CHAR, 'h');
+    run_until(CG_FS_HISCORE, 200);
+    n = take_music();
+    CHECK(n == 0, "hall of fame quiet: %d requests", n);
+    /* effects: the demo with and without */
+    for (i = 0; i < 2; i++) {
+        CgSound sb[64];
+        int got = 0, k;
+        flow_new(&o, CG_START_DEMO, 0);
+        f.menu_opt.effects = (cg_u8)(i == 0);
+        for (k = 0; k < 3000; k++) { cg_flow_step(&f); got += cg_flow_take_sounds(&f, sb, 64); }
+        if (i == 0) { snd_on = got; CHECK(got > 0, "effects on: %d sounds", got); }
+        else CHECK(got == 0, "effects off: %d sounds (on: %d)", got, snd_on);
+    }
+}
+
 #define T(fn) do { int f0 = fails; cur = #fn; fn(); printf("%s %s\n", fails == f0 ? "ok  " : "FAIL", #fn); } while (0)
 
 int main(void)
@@ -531,7 +607,7 @@ int main(void)
     T(hall_of_fame_list_follows_a_drag);
     T(relative_paddle_movement);
     T(intro1_clicks_like_the_original);
-    T(menu_skips_the_removed_coconut_item);
+    T(menu_items_values_and_keys);
     T(level_changes_without_coconut_game);
     T(intros_to_menu_with_music);
     T(menu_h_hall_of_fame_and_back);
@@ -542,6 +618,7 @@ int main(void)
     T(hall_of_fame_drag_only_on_the_list);
     T(level_changes_stay_in_the_game);
     T(menu_title_bar_and_c_do_nothing);
+    T(music_and_effects_switches);
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "all ok", checks, fails);
     return fails != 0;
 }

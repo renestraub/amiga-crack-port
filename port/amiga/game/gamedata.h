@@ -50,12 +50,11 @@ enum {           /* intro 2 block */
 };
 
 enum {           /* menu block */
-    MD_PIC,      /* 5 planes x 10240: the menu picture (320 x 256), shown directly */
+    MD_PIC,      /* 5 planes x 10240: the menu picture (320 x 256; v2: the empty stone), shown directly */
     MD_PAL,      /* 32 colours */
     MD_COPPER,   /* count, then (line, register, colour, label) words; line < 0: the initial block; label 255 = none
                   * (0..5 much..much5, 6 stagecol, 7 mouse, 8 Joystick, 9 CCNon, 10 CCNoff, 11 rightcol) */
-    MD_STAGE,    /* v2: the stage letters A..O in the menu font (cg_menu.h CG_MENU_STAGE_*; was MD_FONT, the 8 x 10
-                  * game font for the letter sprite) */
+    MD_FONT,     /* v2: the menu font (art/menu_font.png, make_menu.py; port/core/cg_menu.c cg_menu_font_init) */
     MD_COUNT
 };
 
