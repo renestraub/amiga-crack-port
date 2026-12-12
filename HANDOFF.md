@@ -111,7 +111,7 @@ type 14, redrawing up to 11 bricks with two balls: item 39 or a brick-redraw bud
 - Game screen memory: 124 KB free at `$4D360..$6C400` (second screen / background buffer would fit; `memmap.txt`).
 
 ## Next tasks (René decides)
-0. New in `docs/TODO.md` (René 2026-12-12): the ball must not leave at a 0° angle; nudge a ball running straight up /
+0. New in `docs/TODO.md` (René 2026-12-12): the ball must not leave at a 0° angle (done: at least 5°, `feature/min-angle`); nudge a ball running straight up /
    down along a side wall; remove the laser bonus; three difficulties (the menu setting exists, the game does not use
    it yet); remember the menu settings after quitting; a better sound hint in the web app.
    Items 12 and 21 done (René 2026-12-12, with the sticky bend of #14). Open on the ball model: demo / Auto paddle

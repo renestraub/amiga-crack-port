@@ -145,6 +145,47 @@ static void relative_paddle_movement(void)
     CHECK(g.mous_x > left, "moves right again right away");
 }
 
+/* v2 (René 2026-12-12): the ball never leaves (nearly) straight up: at least K_MIN = 2 angle steps (5 deg) from
+ * vertical, i.e. |vx| >= VEL[2][0] = 22 per sub-step; the aim pointer jumps over the middle */
+static int steep(cg_s32 vx) { return vx > -22 && vx < 22; }
+static void ball_never_steeper_than_5_degrees(void)
+{
+    CgOptions o = opts();
+    cg_s32 k;
+    int i, bad = 0, flying = 0, lo = 0, hi = 0, t = 0, dir = 4, end_f;
+    /* the aim pointer: 200 frames of swinging (no paddle movement, so no auto launch before 250) */
+    game_new(&o);
+    CHECK(to_play(), "level start not reached");
+    for (i = 0; i < 200; i++) {
+        cg_step(&g);
+        k = cg_aim(&g);
+        if (k == CG_AIM_OFF) break;
+        if (k > -2 && k < 2) bad++;
+        if (k < 0) lo = 1; else hi = 1;
+    }
+    CHECK(i == 200 && !bad && lo && hi, "aim: %d frames, %d steep, left %d right %d", i, bad, lo, hi);
+    /* in flight: the demo (Auto paddle, loop nudges), then a game whose paddle follows the ball while swinging
+     * around it by up to 24 px at 4 px per frame (strong bends both ways); cheat = no game over */
+    for (i = 0; i < 2; i++) {
+        int f;
+        o = opts(); o.demo = (cg_u8)(i == 0); o.cheat = (cg_u8)(i == 1); o.seed = 0x2468ace1u;
+        game_new(&o);
+        for (f = 0; f < 20000; f++) {
+            if (i == 1) {
+                t += dir; if (t >= 24 || t <= -24) dir = -dir;
+                cg_pointer(&g, (CG_BALL_X(&g) + 3 + t) * CG_FIX);
+                if (g.kept && g.phase == CG_PLAY) { cg_button(&g, 1); cg_button(&g, 0); }
+            }
+            cg_step(&g);
+            if (cg_result(&g, &k, &end_f, &k) != CG_END_NONE) break;   /* the demo ends when its power runs out */
+            if (g.phase != CG_PLAY || g.kept) continue;
+            flying++;
+            if (steep(g.bvx) || (g.twoball && steep(g.b2vx))) bad++;
+        }
+    }
+    CHECK(flying > 10000 && !bad, "in flight: %d frames, %d steep", flying, bad);
+}
+
 /* v2: no coconut game: every level change goes straight to the next level with the next picture */
 static void level_changes_without_coconut_game(void)
 {
@@ -606,6 +647,7 @@ int main(void)
     T(waiting_ball_follows_pointer_and_tap_launches);
     T(hall_of_fame_list_follows_a_drag);
     T(relative_paddle_movement);
+    T(ball_never_steeper_than_5_degrees);
     T(intro1_clicks_like_the_original);
     T(menu_items_values_and_keys);
     T(level_changes_without_coconut_game);

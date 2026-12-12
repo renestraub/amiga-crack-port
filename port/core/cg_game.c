@@ -24,6 +24,7 @@ enum {
     BALL_REST = 177,                            /* ball top while it waits on the paddle (original y 218 + 2) */
     BALL_LOST = 200,                            /* ball top at which it is lost (below the picture) */
     LAUNCH_K = 13,                              /* launch: 32.5 deg right of vertical (the original's dx 1, dy -3) */
+    K_MIN = 2,                                  /* v2: never steeper than 5 deg from vertical (min_angle) */
     AIM_MAX = 20,                               /* start aim: up to 50 deg either side of vertical */
     AIM_RATE = 2,                               /* start aim: frames per 2.5 deg step (a side to side swing 1.6 s) */
     WAIT_AUTO = 250,                            /* start: the ball leaves by itself after 5 s without paddle movement */
@@ -263,6 +264,13 @@ static void ball_dir(cg_s16 *vx, cg_s16 *vy, cg_s32 k, int up)
     *vx = (cg_s16)(k < 0 ? -VEL[a][0] : VEL[a][0]);
     *vy = (cg_s16)(up ? -VEL[a][1] : VEL[a][1]);
 }
+/* v2 (René 2026-12-12): the ball never goes (nearly) straight up or down: a ball at 0 deg is turned by no wall and
+ * mirrored straight back by a still paddle. An angle index under K_MIN keeps its side, 0 goes to side (> 0 = right). */
+static cg_s32 min_angle(cg_s32 k, cg_s32 side)
+{
+    if (k >= K_MIN || k <= -K_MIN) return k;
+    return k > 0 || (k == 0 && side > 0) ? K_MIN : -K_MIN;
+}
 /* the start aim pointer: dots at 6, 10, 14, 18 px from the ball's centre, {dx, dy} per angle index 0..AIM_MAX. Made by
  *   python3 -c "import math; print([[(round(d*math.sin(math.radians(k*2.5))), round(d*math.cos(math.radians(k*2.5)))) for d in (6,10,14,18)] for k in range(21)])" */
 static const cg_s8 AIM[AIM_MAX + 1][CG_AIM_DOTS][2] = {
@@ -353,7 +361,7 @@ cg_s32 cg_aim(const CgGame *g) { return g->phase == CG_PLAY && aiming(g) && !g->
 /* the pointer from angle index k on, swinging towards vertical first */
 static void aim_start(CgGame *g, cg_s32 k)
 {
-    g->aim_k = (cg_s16)maxi(-AIM_MAX, mini(AIM_MAX, k)); g->aim_d = g->aim_k > 0 ? -1 : 1; g->aim_t = 0;
+    g->aim_k = (cg_s16)min_angle(maxi(-AIM_MAX, mini(AIM_MAX, k)), 1); g->aim_d = g->aim_k > 0 ? -1 : 1; g->aim_t = 0;
     g->aim_mx = g->mous_x;
 }
 static void ready_step(CgGame *g)
@@ -371,6 +379,7 @@ static void ready_step(CgGame *g)
             g->aim_t = 0;
             if (g->aim_k + g->aim_d > AIM_MAX || g->aim_k + g->aim_d < -AIM_MAX) g->aim_d = (cg_s16)-g->aim_d;
             g->aim_k = (cg_s16)(g->aim_k + g->aim_d);
+            if (g->aim_k > -K_MIN && g->aim_k < K_MIN) g->aim_k = (cg_s16)(g->aim_d * K_MIN);   /* over the middle */
         }
         if (!g->pressed) ball_dir(&g->bvx, &g->bvy, g->aim_k, 1);
         if (g->mous_x != g->aim_mx) { g->aim_mx = g->mous_x; g->waiter = 0; }   /* moving: no auto launch */
@@ -508,6 +517,7 @@ static void bounced(CgGame *g)
     k = ball_k(g->bvx) + ((r & 1) ? k + 1 : -(k + 1));
     if (k > 24) k = 23;
     if (k < -24) k = -23;
+    k = min_angle(k, (r & 1) ? 1 : -1);
     ball_dir(&g->bvx, &g->bvy, k, g->bvy < 0);
 }
 /* the brick at screen pixel (px, py) */
@@ -541,7 +551,7 @@ static int pad_hit(const CgGame *g, cg_s32 p0, cg_s32 p1)
  * (bonus 17) does not bend it (the original: dist2 is never updated). */
 static int check_pad(CgGame *g)
 {
-    cg_s32 y = CG_BALL_Y(g), d = 0, m0;
+    cg_s32 y = CG_BALL_Y(g), d = 0, m0, k;
     int hit;
     if (g->bvy <= 0 || y < PAD_Y0 || y > PAD_Y1) return 0;
     m0 = g->mhist[(g->mh_i - 2) & 3];   /* MousX one frame ago (the newest entry is MousX now, see cg_step) */
@@ -552,7 +562,8 @@ static int check_pad(CgGame *g)
     if (d > SPIN_MAX) d = SPIN_MAX;
     if (d < -SPIN_MAX) d = -SPIN_MAX;
     g->by = PAD_TOP * CG_FIX;
-    ball_dir(&g->bvx, &g->bvy, ball_k(g->bvx) - d, 1);   /* d > 0 = paddle moving right: the angle turns left */
+    k = ball_k(g->bvx);
+    ball_dir(&g->bvx, &g->bvy, min_angle(k - d, d ? -d : k), 1);   /* d > 0 = paddle moving right: turns left */
     if (g->stuck < 2000) g->stuck++;   /* counts towards a loop, never nudged here */
     sfx(g, CG_SND_PADDLE, 4, 0);
     /* v2: the hold bonus catches only while the button is held (René 2026-12-11: otherwise the ball bounces as

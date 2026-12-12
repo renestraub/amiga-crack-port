@@ -29,6 +29,13 @@ the original's typical 3.6); walls at the field edges; a leading side on two bri
   change the sub-steps or scale the table (its comment has the one-line generator).
 - Directions: `VEL[k] = {vx, vy}` per sub-step for k × 2.5°, k = 0..24 (0..60° from vertical; sign = direction,
   so 49 directions). The ball is never flatter than 30° from horizontal.
+- **Never (nearly) vertical** (René 2026-12-12): at least `K_MIN` = 2 steps (5°) from vertical, so 45 directions are
+  used. A ball at 0° was turned by no wall and mirrored straight back by a still paddle. `min_angle(k, side)` in the
+  three places that can make a steeper angle: the paddle bounce (`k − d`; at 0 to the side the bend pushes it), the
+  loop nudge (at 0 to the nudge's side), the start aim (the pointer jumps from −5° to +5° and back; also the start
+  angle of a ball held by the magnet). The second ball and the enemy hit start at 10° or more; reflections keep the
+  angle. No extra `rnd()` call. Test: `flow_test` `ball_never_steeper_than_5_degrees` (the aim swing; 20,000 demo
+  frames and a game with a paddle swinging around the ball: before, 1,623 of 21,098 flying frames were steeper).
 - Walls, bricks and paddle reflect by negating `bvx` or `bvy`, so the speed stays exactly constant and no
   multiplication runs during play, which keeps the Amiga cheap.
 

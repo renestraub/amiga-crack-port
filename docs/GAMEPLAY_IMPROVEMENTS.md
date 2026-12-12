@@ -19,7 +19,7 @@ section; move an item by moving its block.
 
 ## Priority
 
-Next up. Also open in `docs/TODO.md` (René 2026-12-12): no 0° launch angle, nudge a ball running straight up / down
+Next up. Also open in `docs/TODO.md` (René 2026-12-12): nudge a ball running straight up / down
 along a side wall, remove the laser bonus, three difficulties for the menu's DIFFICULTY, remember the menu settings,
 a better sound hint in the web app.
 
