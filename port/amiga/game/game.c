@@ -1050,8 +1050,7 @@ static void game_key(int k)
     case 0x01: case 0x02: case 0x03: case 0x04: case 0x05: cg_key(&g, CG_KEY_SIZE0 + k); break;   /* 1..5 */
     case 0x28: cg_key(&g, CG_KEY_DOOR); break;        /* L */
     case 0x27: cg_key(&g, CG_KEY_ENEMY); break;       /* K */
-    case 0x37: cg_key(&g, CG_KEY_MAGNET); break;      /* M: v2, cheat mode: the hold bonus */
-    case 0x21: cg_key(&g, CG_KEY_SOUND); break;       /* S */
+    case 0x37: cg_key(&g, CG_KEY_MAGNET); break;      /* M: v2, cheat mode: the hold bonus */    case 0x21: cg_key(&g, CG_KEY_SOUND); break;       /* S */
     case 0x13: cg_key(&g, CG_KEY_RESTART); break;     /* R */
     case 0x14: show_time = !show_time; break;         /* T: time measurement (not in the original) */
     case 0x4e: if (snd_vol <= 63) snd_vol++; break;   /* cursor right / left: volume (vol1, 0..64) */

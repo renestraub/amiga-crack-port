@@ -45,7 +45,7 @@
 - **#9 Ball model (items 8, 36, 12, 48, 2, 21 in part; design and checks: `docs/BALL_MODEL.md`):**
   - Ball in screen pixels × `CG_FIX`, fixed 3.0 px per frame (3 sub-steps), 25 angles of 2.5° (`VEL`), swept
     axis-separated collision; walls at the field edges; a ball side spanning two bricks hits both.
-  - Paddle mirrors the angle, bent by its movement over the last 4 frames (≤ 20°); hit = any touch + 2 px, over the
+  - Paddle mirrors the angle, bent by its movement over the last 4 frames (≤ 20°; since #14: against the movement, "sticky", ≤ 30°); hit = any touch + 2 px, over the
     stretch the paddle moved since the last frame; paddle 2 px lower (y 181).
   - Start aim: a dotted pointer (colour 31, Amiga sprite 6) swings ±50°, the click launches; auto launch after 5 s
     without paddle movement (also with the button held); the ball stays on the moving paddle while the button is
@@ -114,10 +114,9 @@ type 14, redrawing up to 11 bricks with two balls: item 39 or a brick-redraw bud
 0. New in `docs/TODO.md` (René 2026-12-12): the ball must not leave at a 0° angle; nudge a ball running straight up /
    down along a side wall; remove the laser bonus; three difficulties (the menu setting exists, the game does not use
    it yet); remember the menu settings after quitting; a better sound hint in the web app.
-   Open on the ball model: item 12 stays open (René not 100 % satisfied with
-   the paddle); demo / Auto paddle bend (it bends the ball flat: no bend for them?); aim pointer colour (colour
-   cycling, check later); item 21 rest (slow hunts for the last bricks); item 50 (show when the magnet is armed);
-   item 49 (menu: selected stage highlighted; probably covered by the menu rework, check).
+   Items 12 and 21 done (René 2026-12-12, with the sticky bend of #14). Open on the ball model: demo / Auto paddle
+   bend (bent the ball flat; with the sticky bend steep: check); aim pointer colour (colour cycling, check later);
+   item 50 (show when the magnet is armed).
 1. Small, screen polish: item 22 (power tower warning: blink / sound when low), item 46 (door bonus 15 shows
    nothing now: open the bamboo gaps while the door is open).
 2. Larger, own branches: items 37 + 7 (bonus type on the brick and distinct falling bonus pictures), 38 (animate

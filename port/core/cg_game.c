@@ -27,7 +27,7 @@ enum {
     AIM_MAX = 20,                               /* start aim: up to 50 deg either side of vertical */
     AIM_RATE = 2,                               /* start aim: frames per 2.5 deg step (a side to side swing 1.6 s) */
     WAIT_AUTO = 250,                            /* start: the ball leaves by itself after 5 s without paddle movement */
-    SPIN_MAX = 8,                               /* paddle speed: 1 angle step per px/frame, at most 8 (20 deg) */
+    SPIN_MAX = 12,                              /* paddle speed: 2 angle steps per px/frame, at most 12 (30 deg) */
     PAD_TOL = 2,                                /* paddle hit: px beyond each end that still count */
     STUCK_N = 20,                               /* reflections without a brick change before the ball is nudged */
     NUDGE_MAX = 4                               /* the nudge: up to 4 angle steps (10 deg), growing every 8 reflections */
@@ -535,8 +535,8 @@ static int pad_hit(const CgGame *g, cg_s32 p0, cg_s32 p1)
     return x + 5 >= lo - PAD_TOL && x <= hi + PW[g->size] - 1 + PAD_TOL;
 }
 /* the ball moved down into the paddle line: 0 = no hit, 1 = bounced, 2 = caught (hold bonus). The bounce mirrors
- * the ball's angle (out = in, upward) wherever it hits (René 2026-12-11), bent in the direction the paddle moves:
- * 1 angle step (2.5 deg) per px/frame of its average speed over the last 4 frames, at most SPIN_MAX steps, within
+ * the ball's angle (out = in, upward) wherever it hits (René 2026-12-11), bent against the paddle's movement
+ * ("sticky", René 2026-12-12: moving with the ball makes it steeper, against it flatter): 2 angle steps (5 deg) per px/frame of its average speed over the last 4 frames, at most SPIN_MAX steps, within
  * 60 deg of vertical (the original: any movement in the frame changes dy by a step, 10..30 deg). The second paddle
  * (bonus 17) does not bend it (the original: dist2 is never updated). */
 static int check_pad(CgGame *g)
@@ -546,13 +546,13 @@ static int check_pad(CgGame *g)
     if (g->bvy <= 0 || y < PAD_Y0 || y > PAD_Y1) return 0;
     m0 = g->mhist[(g->mh_i - 2) & 3];   /* MousX one frame ago (the newest entry is MousX now, see cg_step) */
     hit = pad_hit(g, FIELD_L + m0, FIELD_L + g->mous_x);
-    if (hit) d = g->dist < 0 ? -((-g->dist) >> 2) : g->dist >> 2;   /* px per frame */
+    if (hit) d = g->dist < 0 ? -((-g->dist) >> 1) : g->dist >> 1;   /* 2 steps per px/frame (dist: 4 frames) */
     else if (g->twoschl) hit = pad_hit(g, FIELD_L + pad2(g, m0), FIELD_L + pad2(g, g->mous_x));
     if (!hit) return 0;
     if (d > SPIN_MAX) d = SPIN_MAX;
     if (d < -SPIN_MAX) d = -SPIN_MAX;
     g->by = PAD_TOP * CG_FIX;
-    ball_dir(&g->bvx, &g->bvy, ball_k(g->bvx) + d, 1);
+    ball_dir(&g->bvx, &g->bvy, ball_k(g->bvx) - d, 1);   /* d > 0 = paddle moving right: the angle turns left */
     if (g->stuck < 2000) g->stuck++;   /* counts towards a loop, never nudged here */
     sfx(g, CG_SND_PADDLE, 4, 0);
     /* v2: the hold bonus catches only while the button is held (René 2026-12-11: otherwise the ball bounces as

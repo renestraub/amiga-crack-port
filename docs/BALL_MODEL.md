@@ -63,15 +63,23 @@ Per frame and ball, the move is split into `CG_BALL_SUB` sub-steps of at most 1 
   vAmiga adds its own delay and probably the host's mouse acceleration: check its mouse settings / a real Amiga.
 - **The bounce mirrors the angle (out = in, upward), wherever the ball hits** (René 2026-12-11, after a first
   try with the hit position alone: too different from the original, the in / out mirroring was missing), **bent by
-  the paddle's movement**, with less effect than the original (René): 1 angle step (2.5°) per px/frame of the
-  paddle's average speed over the last 4 frames (`dist` = MousX now − 4 frames ago, `mhist`), in the direction it
-  moves, at most `SPIN_MAX` = 8 steps (20°), within 60° of vertical (a strong bend can turn a steep ball to the
-  other side). First try: the movement of the hit frame alone, 1 step per 2 px, at most 4: René saw hardly any
+  the paddle's movement, against the direction it moves ("sticky")**: moving with the ball makes it steeper,
+  against it flatter. 2 angle steps (5°) per px/frame of the paddle's average speed over the last 4 frames (`dist`
+  = MousX now − 4 frames ago, `mhist`; angle index `k − d`), at most `SPIN_MAX` = 12 steps (30°), within 60° of
+  vertical (a strong move with a steep ball turns it to the other side). René 2026-12-12, after comparing both with
+  a test key: the sticky bend, stronger (before: in the direction the paddle moves, 1 step per px/frame, at most 8
+  steps = 20°). First try: the movement of the hit frame alone, 1 step per 2 px, at most 4: René saw hardly any
   effect (and on the hosts the pointer updates at the display rate, so a single 50 Hz frame often has no movement).
   The original: any movement in the frame changes dy by one step (10..30°), moving left always makes the ball
   steeper. The second paddle (bonus 17) does not bend it (the original's `dist2` is never updated).
+- The original's rule in detail (`checkball`, game.s; the ball moves 2 px sideways per frame, `dy` 1..5 vertical):
+  paddle moving right with a right-going ball `dy − 1` (flatter, slower), against a left-going ball `dy + 1`
+  (steeper, faster: 1..4 → 3, 4 → 5); moving left is meant to be the mirror, but tests `d4` (dy) instead of `d3`
+  (dx), so moving left always makes the ball steeper, also with a left-going ball. Intended: with = flatter,
+  against = steeper; in play, the left moves feel "sticky" (with the ball = steeper), which v2 now does both ways.
 - Effect on the program-steered paddle (demo, auto bonus 13, the test scripts): it follows the ball, so it moves
-  with the ball at the hit and bends it flatter; in 20 test runs more than half of the paddle hits ended at 60°.
+  with the ball at the hit and now bends it steeper (with the bend in the paddle's direction, before 2026-12-12,
+  more than half of its hits in 20 test runs ended at 60°).
 - Not used (first try, replaced): the hit position picking the angle (centre straight up, the ends 60°).
 - Hold bonus (12), v2 (René 2026-12-11): **it catches only while the mouse button is held** when the ball meets the
   paddle; otherwise the ball bounces as usual. A caught ball leaves with the next click (letting go of the button

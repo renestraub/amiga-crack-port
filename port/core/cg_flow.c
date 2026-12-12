@@ -426,8 +426,7 @@ static void game_key(CgFlow *f, int k, int ch, int down, int repeat)
         case 'c': key = CG_KEY_CHEAT; break;
         case 'x': key = CG_KEY_NEXTLEVEL; break;
         case 'y': case 'z': key = CG_KEY_PREVLEVEL; break;
-        case 'm': key = CG_KEY_MAGNET; break;   /* v2, cheat mode: the hold bonus */
-        default:
+        case 'm': key = CG_KEY_MAGNET; break;   /* v2, cheat mode: the hold bonus */        default:
             if (ch >= '0' && ch <= '5') key = CG_KEY_SIZE0 + (ch - '0');
             else return;
         }

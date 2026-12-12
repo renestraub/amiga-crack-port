@@ -132,8 +132,7 @@ typedef struct {
     cg_s16 size, mous_x, pad_x, ext, ex_cnt, out_level, slide_dir, slide_x, slide_k;
     cg_s16 dist, mhist[4], mh_i;   /* paddle movement over the last 4 frames (MousX now - 4 frames ago, > 0 = right) */
     cg_s16 aim_k, aim_d, aim_t, aim_mx;   /* v2 start aim: signed angle index, swing direction, frame count, MousX seen */
-    cg_s16 stuck;   /* v2: reflections since a brick last changed (a loop: the ball is nudged, STUCK_N in cg_game.c) */
-    cg_s32 raw_x, gx;              /* CG_FIX units */
+    cg_s16 stuck;   /* v2: reflections since a brick last changed (a loop: the ball is nudged, STUCK_N in cg_game.c) */    cg_s32 raw_x, gx;              /* CG_FIX units */
     cg_u8 door;
     /* ball (v2 ball model, docs/BALL_MODEL.md): bx, by = the visible ball's top-left screen pixel in CG_FIX units
      * (CG_BALL_X / CG_BALL_Y: whole pixels); bvx, bvy = velocity per sub-step (CG_BALL_SUB sub-steps per frame) */

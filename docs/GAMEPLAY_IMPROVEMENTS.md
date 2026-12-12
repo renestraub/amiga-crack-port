@@ -19,35 +19,9 @@ section; move an item by moving its block.
 
 ## Priority
 
-Next up, the open ends of the ball model (#9). Also open in `docs/TODO.md` (René 2026-12-12): no 0° launch angle,
-nudge a ball running straight up / down along a side wall, remove the laser bonus, three difficulties for the menu's
-DIFFICULTY, remember the menu settings, a better sound hint in the web app.
-
-### 12. Rethink how the paddle influences the ball
-- Area: Paddle/Control, Ball/Physics
-- Problem in the original: the paddle's effect on the ball's angle (and maybe speed) is not satisfactory.
-- Improvement idea: define a new reflection model, e.g. angle depends on hit position along the paddle, optionally plus paddle velocity; keep a minimum vertical component so the ball never becomes (nearly) horizontal.
-- Amiga cost/risk: low (table based).
-- Dependency: item 8; also related to item 2.
-- Analysis: `ball_physics.md` "Paddle": only the two edge positions set dx; the paddle speed changes dy.
-- v2 (branch `feature/ball-model`, 2026-12-11): first the hit position alone picked the angle (centre straight up, ends 60°); René: too different from the original, the in / out mirroring was missing. Now the paddle mirrors the angle wherever the ball hits, bent by the paddle's movement with less effect than the original (René): 2.5° per px/frame of the paddle's speed over the last 4 frames, at most 20° (`docs/BALL_MODEL.md`).
-- Easier to hit (René 2026-12-11, vAmiga: short moves too short or overshooting): the paddle hit counts any touch
-  plus 2 px at both ends, over the stretch the paddle moved since the last frame; the Amiga draws the paddle at
-  the mouse read just before the drawing (1 frame less delay). Details: `docs/BALL_MODEL.md` (Paddle).
-- Desktop (René 2026-12-11: the mouse could leave the window and the paddle stopped): the mouse is captured while a game is played (SDL relative mode; not in the demo, not while paused), the paddle follows the mouse movement as on the Amiga (`port/desktop/main.c`). Web: the same with pointer lock
-  (`port/web/app/index.html`); the browser locks only on a click (the launch click, or a hint "click to capture the
-  mouse") and frees the mouse on Escape; not on touch devices.
-- Status: open (René 2026-12-11: the gameplay is OK, but not 100 % satisfied with the paddle solution yet).
-- Open: the demo / Auto paddle bends the ball flat (no bend for them?).
-
-### 21. "Last brick" problem
-- Area: Ball/Physics, Difficulty
-- Problem in the original: the last few bricks can take very long when the ball repeats the same path.
-- Improvement idea: after N seconds without a brick hit, nudge the ball (small change of angle or position).
-- Dependency: related to items 2, 8 and 12.
-- Done in part (v2, René 2026-12-11: the ball got stuck in loops, especially in levels with indestructible bricks;
-  only an enemy hit broke them, and the enemies may go): loop nudge, see `docs/BALL_MODEL.md` (Loops). It breaks
-  exact loops; slow hunts for hard-to-reach last bricks (no loop) remain.
+Next up. Also open in `docs/TODO.md` (René 2026-12-12): no 0° launch angle, nudge a ball running straight up / down
+along a side wall, remove the laser bonus, three difficulties for the menu's DIFFICULTY, remember the menu settings,
+a better sound hint in the web app.
 
 ### 50. Magnet paddle: show when it is ready to catch
 - Area: Graphics / bonus (hold bonus 12)
@@ -262,6 +236,23 @@ Done and closed items, by number.
 - Closed (René 2026-12-11): not needed; the paddle feel is fine with the v2 changes (sub-pixel pointer, mouse
   capture, easier paddle hits, 1 frame less delay on the Amiga; item 12). No filter added.
 
+### 12. Rethink how the paddle influences the ball
+- Area: Paddle/Control, Ball/Physics
+- Problem in the original: the paddle's effect on the ball's angle (and maybe speed) is not satisfactory.
+- Improvement idea: define a new reflection model, e.g. angle depends on hit position along the paddle, optionally plus paddle velocity; keep a minimum vertical component so the ball never becomes (nearly) horizontal.
+- Amiga cost/risk: low (table based).
+- Dependency: item 8; also related to item 2.
+- Analysis: `ball_physics.md` "Paddle": only the two edge positions set dx; the paddle speed changes dy.
+- v2 (branch `feature/ball-model`, 2026-12-11): first the hit position alone picked the angle (centre straight up, ends 60°); René: too different from the original, the in / out mirroring was missing. Now the paddle mirrors the angle wherever the ball hits, bent by the paddle's movement with less effect than the original (René): 2.5° per px/frame of the paddle's speed over the last 4 frames, at most 20° (`docs/BALL_MODEL.md`). René 2026-12-12 (after comparing both with a test key): bent against the paddle's movement ("sticky": with the ball = steeper, against = flatter), stronger: 5° per px/frame, at most 30°.
+- Easier to hit (René 2026-12-11, vAmiga: short moves too short or overshooting): the paddle hit counts any touch
+  plus 2 px at both ends, over the stretch the paddle moved since the last frame; the Amiga draws the paddle at
+  the mouse read just before the drawing (1 frame less delay). Details: `docs/BALL_MODEL.md` (Paddle).
+- Desktop (René 2026-12-11: the mouse could leave the window and the paddle stopped): the mouse is captured while a game is played (SDL relative mode; not in the demo, not while paused), the paddle follows the mouse movement as on the Amiga (`port/desktop/main.c`). Web: the same with pointer lock
+  (`port/web/app/index.html`); the browser locks only on a click (the launch click, or a hint "click to capture the
+  mouse") and frees the mouse on Escape; not on touch devices.
+- Done (v2, PR #9 ball model and PR #14 sticky bend, René 2026-12-12).
+- Still to check: the demo / Auto paddle bent the ball flat; with the sticky bend it bends it steep.
+
 ### 14. Remove battle mode
 - Area: UI/Score, Platform
 - Problem in the original: two players on one screen with a shared ball (both paddles anywhere, laser on the fire button, enemy bombs); hard to offer on a phone, and the ports never implemented it (the menu item starts the one-player game).
@@ -297,6 +288,16 @@ Done and closed items, by number.
 - Dependency: it is a source of points (25 steps x +5 per nut); check the score balance without it (and the extra lives from `shiptable`).
 - Done (v2, 2026-12-10, PR #6): removed on all platforms with the menu switch, key C and the title-bar tap. Details:
   item 44. Still open: the score balance without the coconut points (see the dependency above).
+
+### 21. "Last brick" problem
+- Area: Ball/Physics, Difficulty
+- Problem in the original: the last few bricks can take very long when the ball repeats the same path.
+- Improvement idea: after N seconds without a brick hit, nudge the ball (small change of angle or position).
+- Dependency: related to items 2, 8 and 12.
+- v2 (René 2026-12-11: the ball got stuck in loops, especially in levels with indestructible bricks; only an enemy
+  hit broke them, and the enemies may go): loop nudge, see `docs/BALL_MODEL.md` (Loops). It breaks exact loops.
+- Done (v2, PR #9 ball model; René 2026-12-12: the slow hunts for the last bricks without a loop are fine with the
+  ball model and the sticky bend of PR #14).
 
 ### 33. No black line between adjacent bricks
 - Area: Bricks/Levels, Intro/Presentation
