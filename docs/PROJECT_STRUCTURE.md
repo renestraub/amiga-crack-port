@@ -116,7 +116,7 @@ Everything the sources include or load is now in `amiga/`:
 | `data/Datas/Hiscore` | `game.s` | new: the 100 scores of `Crack.adf`, all names ` CRACK  ` (the same list as in the port) |
 | `data/Stages/Stage_A` | `game.s` | `Crack.adf`. The 1995 file had other bricks in level 1; it is the same as `Stage_H` |
 | `data/Stages/Stage_N`, `_O` | `game.s` | `Crack.adf` |
-| `data/Gfx/Rahmen.shipped` | the asset pipeline (`render_game.py`) | `Crack.adf`, packed as on the disk (2026-12-06): the game frame of the released game. `data/Gfx/Rahmen` is the 1995 version (unpacked, own palette with other colour numbers, drops drawn in) |
+| `data/Gfx/Rahmen` | the asset pipeline (`render_game.py`) | `Crack.adf`, packed as on the disk (2026-12-06, named `Rahmen.shipped` until 2026-12-12): the game frame of the released game. The folder's 1995 version is now `data/Gfx/Rahmen.1995` (unpacked, own palette with other colour numbers, drops drawn in), kept as part of the original tree, read by no tool |
 
 - `BackPic0` in `game.s` is only a name pattern: `LoadBackPic` replaces the digit by 1 to 8.
 - `boot_block.S` is identical to `_backup/disk1/boot.S`. It starts the parts from fixed disk blocks, the same ones as on
@@ -147,7 +147,7 @@ are byte copies of the disk files (packed ones included), except:
 | Data | Difference | Used |
 |---|---|---|
 | `Stage_F`, `Stage_G` | the disk has only filler levels (= `Stage_H`) | folder |
-| `Rahmen` (frame) | folder: unpacked with palette, as the 1995 `game.s` loads it, other colour numbers, drops drawn in; disk: packed, the released frame | disk, as `Gfx/Rahmen.shipped` (René 2026-12-06) |
+| `Rahmen` (frame) | folder: unpacked with palette, as the 1995 `game.s` loads it, other colour numbers, drops drawn in; disk: packed, the released frame | disk, as `Gfx/Rahmen`; the folder's file kept as `Gfx/Rahmen.1995` (René 2026-12-06 / 12-12) |
 | `CCNGfx` (coconut background) | folder: unpacked, as the 1995 `game.s` loads it; disk: packed, the last 2 bytes differ (7 pixels in row 255, bottom right) | folder (René 2026-12-06) |
 | `Hiscore` | same scores; the folder file has the names replaced by ` CRACK  `, the disk the original ones | folder (the port shows ` CRACK  ` anyway) |
 | `Music`, `CCNFx`, `Stage_A`, `_N`, `_O` | missing or unusable in the folder | recovered from the disk into `amiga/data` |
@@ -170,7 +170,7 @@ in the high scores and was removed.
 | `converted/sprites/*.png`, `sprites.json` | `amiga/source/game.s`, `amiga/source/Sprites.i` | `slice_sprites.py` (`--check`: the PNGs give back the sprite words) | no, for viewing (the generators take the sprite words from `converted/tables/game.json`). Indexed PNGs, one sheet per sprite set (balls, shot, bomb, bonus, enemy types), pixel = sprite colour 0-3 (0 transparent), `PLTE` = the colours the game gives the sprite (enemies: the shipped colours) |
 | `converted/tables/*.json`, `converted/bin/maske.bin` | `amiga/source` (`game.s`, `Sprites.i`, `intro1.S`, `intro2.S`, `maske`) | `extract_tables.py` | **yes** (since 2026-12-08: the generators read no source any more). One JSON per screen (`game`, `hiscore`, `coconut`, `intro1`, `intro2`) with the tables as in the sources: explosion offsets, falling bonus and enemy sprite words, enemy paths / lists / headers, Herby's animations, colour fades, stars, scroller text and font |
 | `converted/stages/Stage_A-O.raw`, `converted/bin/Bahn.bin`, `Music.bin` | `amiga/data` (`Stages`, `Datas/Bahn`, `Sound/Music`), unchanged | `copy_data.py` (`--check`) | **yes** (since 2026-12-08) |
-| `converted/data/frame_index.png`, `frame_data.json` | `amiga/data` (`Gfx/Rahmen.shipped`, `Back`, `BackPic1`, `Stages/Stage_A`), `amiga/source/game.s` | `render_game.py` | **yes** |
+| `converted/data/frame_index.png`, `frame_data.json` | `amiga/data` (`Gfx/Rahmen`, `Back`, `BackPic1`, `Stages/Stage_A`), `amiga/source/game.s` | `render_game.py` | **yes** |
 | `converted/data/font.bin`, `menu_copper.json` | `amiga/data/Gfx/MenuGfx`, `amiga/source/game.s` | `render_menu.py` | **yes** |
 | `converted/data/hi_index.png`, `hiscore_data.jsonc` | `amiga/data` (`Gfx/HiPic`, `Datas/Hiscore`), `amiga/source/game.s` | `render_hiscore.py` | **yes** |
 | `build/previews/` (not in git) | the same | `render_menu.py`, `render_hiscore.py`, `ccn_preview.py`, `slice_back.py` | no, for viewing |

@@ -54,7 +54,7 @@ Two crunchers are used:
 
 | File | Decoded | Format |
 |---|---|---|
-| Back, Rahmen | 40000 | 320x200, 5 planes, palette from amiga/data/Gfx/Rahmen |
+| Back, Rahmen | 40000 | 320x200, 5 planes, no palette (previews: the game screen's, `converted/gfx/Back.png`) |
 | MenuGfx | 51264 | 320x256, 5 planes + 64 byte palette |
 | CCNGfx | 51200 | 320x256, 5 planes (palette: amiga/source/coconut_game/hszsbackpal) |
 | BackPic1-8 | 25284 | 208x194, 5 planes + palette |

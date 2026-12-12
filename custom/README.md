@@ -27,7 +27,7 @@ the apps from it. Commit the copy.
   - All other pictures: none. They get their colours from the tables, not from the picture, so their PNG palette only shows the colours. To change the colours, edit the table copy (e.g. `data/menu_copper.json` for the menu).
 
   A new colour needs a free slot whose colour you can change.
-- **Files the ports do not read:** `gfx/Rahmen.shipped.png`, `gfx/HiPic.png`, `gfx/HiPic_mask.png` (edit
+- **Files the ports do not read:** `gfx/Rahmen.png`, `gfx/HiPic.png`, `gfx/HiPic_mask.png` (edit
   `data/frame_index.png`, `data/hi_index.png`, `data/hiscore_data.jsonc` instead), `sprites/` (for viewing only;
   the sprites come from `tables/game.json`).
 - **Music:** a copy of `bin/Music.bin` also needs `sound/music_songA.mp3` and `music_songB.mp3` (the HTML pages

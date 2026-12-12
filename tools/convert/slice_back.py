@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Slice amiga/data/Gfx/Back (5 planes x 8000 bytes, 320x200) into named sprite PNGs (build/previews/back, for viewing).
 Offsets derived from game.s blit code (DrawBlock, DrawFlash, DrawLive, DrawSchlaeger, Explosion, ...).
-Colours: the 32-colour palette appended to amiga/data/Gfx/Rahmen (the 1995 frame), as for the disk previews."""
+Colours: the game screen's palette (converted/gfx/Back.png), as for the disk previews."""
 import numpy as np, sys, os
 from PIL import Image
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -11,9 +11,9 @@ raw=load('Gfx/Back')
 W,H=320,200
 planes=[np.unpackbits(np.frombuffer(raw[i*8000:(i+1)*8000],np.uint8)).reshape(H,W) for i in range(5)]
 idx=sum(planes[i].astype(np.uint8)<<i for i in range(5))
-# palette: $0RGB words after the 5 planes of the 1995 Rahmen file -> 8-bit RGB
-pw=load('Gfx/Rahmen')[40000:40064]
-pal={i:tuple(((int.from_bytes(pw[2*i:2*i+2],'big')>>s)&15)*17 for s in (8,4,0)) for i in range(32)}
+# palette: the game screen's colours (the released game), from the indexed converted Back picture
+pp=Image.open(f'{root}/converted/gfx/Back.png').getpalette()
+pal={i:tuple(pp[i*3:i*3+3]) for i in range(32)}
 out=f'{root}/build/previews/back'; os.makedirs(out,exist_ok=True)
 def rgb(x,y,w,h):
     a=np.zeros((h,w,3),np.uint8)

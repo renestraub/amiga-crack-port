@@ -161,4 +161,3 @@ type 14, redrawing up to 11 bricks with two balls: item 39 or a brick-redraw bud
   does both: fresh workspace, running vAmiga quit). A RetroShell value starting with `-` is read as a flag (write
   `$-1`); test workspace scripts by loading them through the core (errors show in its shell output). Its core is GPL v3:
   test tool only, never shipped; `vbench` needs `Kickstarts/kick13.rom` (git-ignored, local only, not in CI).
-- `docs/TODO.md` parked: game frame `Rahmen` (1995) vs `Rahmen.shipped` (released) — "come back later".

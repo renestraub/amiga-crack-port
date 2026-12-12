@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compose the in-game screen of Crack like game.s does (Screen1 = 6 bitplanes 320x200, EHB) and apply the copper list.
 usage: render_game.py [stage_file] [level 1..32] [backpic 1..8] [out.png]
-Input: amiga/data (amiga_data.py; the frame = Gfx/Rahmen.shipped, the released game's version), amiga/source/game.s."""
+Input: amiga/data (amiga_data.py; the frame = Gfx/Rahmen, the released game's version), amiga/source/game.s."""
 import sys, re, os, tempfile, numpy as np
 from PIL import Image
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -16,7 +16,7 @@ def planes_from(buf,n,stride_bytes,rows,off=0,psize=None):
     return [np.frombuffer(buf[off+i*psize:off+(i+1)*psize],np.uint8).reshape(rows,stride_bytes) for i in range(n)]
 # --- Screen1 = Rahmen (5 planes) + plane 5 (shadow)
 S1=[bytearray(8000+2000) for _ in range(6)]
-ra=load('Gfx/Rahmen.shipped')
+ra=load('Gfx/Rahmen')
 for i in range(5): S1[i][:8000]=ra[i*8000:(i+1)*8000]
 # --- Back (bricks, paddles, ...)
 bk=load('Gfx/Back'); BK=[bk[i*8000:(i+1)*8000] for i in range(5)]

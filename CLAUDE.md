@@ -93,7 +93,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   the HTML reference keeps it); `FlashAll` only after a lost life
   (observed); brick flash counter never skips.
 - Kept quirks: font glyph '3' looks like '>'; backspace in the name entry writes ','.
-- Deliberate data choices: Stage A = shipped ADF; frame = `Rahmen.shipped`; enemy colours 21/22 = shipped values;
+- Deliberate data choices: Stage A = shipped ADF; frame = `Gfx/Rahmen` (the released one; the 1995 folder's = `Rahmen.1995`, unused); enemy colours 21/22 = shipped values;
   hall-of-fame names ` CRACK  `; `CCNGfx` = 1995 folder. 1995 debug leftovers (`Cheat=-1`, `Score=20000`) are NOT
   ported.
 

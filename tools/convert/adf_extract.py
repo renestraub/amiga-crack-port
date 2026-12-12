@@ -23,6 +23,12 @@ def decrunch(buf,n):
         else: out+=buf[i+1:i+1+b];i+=1+b
     return bytes(out[:n])
 def pal(c): return [((v>>8&15)*17,(v>>4&15)*17,(v&15)*17) for v in [int.from_bytes(c[i:i+2],'big') for i in range(0,64,2)]]
+GAME_PAL=os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),'converted/gfx/Back.png')
+def game_pal():
+    """the game screen's 32 colours (the released game, as in converted/gfx/Back.png), grey ramp without it"""
+    if not os.path.exists(GAME_PAL): return [(i*8,)*3 for i in range(32)]
+    p=Image.open(GAME_PAL).getpalette()
+    return [tuple(p[i*3:i*3+3]) for i in range(32)]
 def planar(data,w,h,planes,palette):
     pb=w//8*h;img=Image.new('RGB',(w,h));px=img.load()
     for y in range(h):
@@ -43,7 +49,7 @@ def main(adf,out):
             dec=decrunch(raw,int(kind.split(':')[1]));open(f'{out}/{name}.dec','wb').write(dec)
         rows.append((name,s,n,s*B,len(raw),kind,len(dec) if dec else ''))
     # images
-    gp=pal(open('amiga/data/Gfx/Rahmen','rb').read()[40000:40064]) if os.path.exists('amiga/data/Gfx/Rahmen') else [(i*8,)*3 for i in range(32)]
+    gp=game_pal()
     def rd(n):return open(f'{out}/{n}.dec','rb').read()
     planar(rd('Rahmen'),320,200,5,gp).save(f'{out}/Rahmen.png')
     planar(rd('Back'),320,200,5,gp).save(f'{out}/Back.png')

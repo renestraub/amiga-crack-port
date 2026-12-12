@@ -96,7 +96,7 @@ def pictures():
     game, intro1, ccn = game_palette(), intro1_palette(), coconut_palette()
     p = {
         'Back': ('Gfx/Back', 320, 200, 5, None, game, 'game.s: bricks, paddles, explosion, drops, hole, ...; palette: the game screen (frame_data.json)'),
-        'Rahmen.shipped': ('Gfx/Rahmen.shipped', 320, 200, 5, None, game, 'the released game frame; palette: the game screen (frame_data.json)'),
+        'Rahmen': ('Gfx/Rahmen', 320, 200, 5, None, game, 'the released game frame; palette: the game screen (frame_data.json)'),
         'MenuGfx': ('Gfx/MenuGfx', 320, 256, 5, None, words(menu, 51200), 'main menu; palette: appended to the file'),
         'HiPic': ('Gfx/HiPic', 320, 200, 5, None, words(hipic, 43520), 'hall of fame; planes at 3520 (after the list window mask, HiPic_mask.png); palette: appended to the file'),
         'HiBobs': ('Gfx/HiBobs', 64, 72, 5, [(i * 3456, 64, 72) for i in range(25)], words(hipic, 43520), "Herby's 25 frames (= Intro2_Bobs; hall of fame and intro 2); palette: HiPic's"),
@@ -130,7 +130,7 @@ def editable_slots():
 
 
 # pictures that no generator reads: the ports take them from another converted file, which is the one to edit
-EDIT_INSTEAD = {'Rahmen.shipped': 'data/frame_index.png (the game frame as the ports use it, render_game.py)',
+EDIT_INSTEAD = {'Rahmen':'data/frame_index.png (the game frame as the ports use it, render_game.py)',
                 'HiPic': 'data/hi_index.png (the hall of fame picture, render_hiscore.py)',
                 'HiPic_mask': 'data/hiscore_data.jsonc "mask" (render_hiscore.py)'}
 

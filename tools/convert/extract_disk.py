@@ -6,7 +6,7 @@ ByteKiller files unpacked, RGB preview pictures *.png). Nothing of it is kept in
 The tools read the original data from amiga/data (amiga_data.py), not from here; the game's pictures as indexed PNGs
 are in converted/gfx (make_gfx.py). Use the extraction to compare the released game with the 1995 folder and to
 reconstruct files the folder lacks or has in another version: copy the *.raw (as the game stores it) into amiga/data
-and add it to the "Recovered files" table in docs/PROJECT_STRUCTURE.md (e.g. Gfx/Rahmen.shipped =
+and add it to the "Recovered files" table in docs/PROJECT_STRUCTURE.md (e.g. Gfx/Rahmen =
 build/work/disk/Rahmen.raw).
 Run from the project root:  .buildtools/venv/bin/python -I tools/convert/extract_disk.py
 (Constr_Pic.png additionally needs netpbm's ilbmtoppm and ImageMagick; without them it is skipped.)"""
@@ -19,7 +19,7 @@ WORK = f'{ROOT}/build/work/disk'
 
 
 def main():
-    os.chdir(ROOT)   # adf_extract reads amiga/data/Gfx/Rahmen for the preview palette
+    os.chdir(ROOT)
     shutil.rmtree(WORK, ignore_errors=True)
     adf_extract.main(f'{ROOT}/amiga/disk/Crack.adf', WORK)
     adf_decode_gfx.main(WORK)

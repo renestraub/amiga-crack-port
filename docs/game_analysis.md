@@ -12,7 +12,7 @@ End: DoHiScore (3904).
 ## Resources
 | File | Size | Used for | Status |
 |---|---|---|---|
-| amiga/data/Gfx/Rahmen | 40064 | play-field frame, Screen1 (6 planes 40x200); 1995 version with its palette (the released frame: `Rahmen.shipped`; an IFF copy `Rahmen.iff` was removed 2026-12-06, in the git history) | PNG exists |
+| amiga/data/Gfx/Rahmen.1995 | 40064 | play-field frame, Screen1 (6 planes 40x200); the folder's 1995 version with its palette, read by no tool (the released frame, used by the ports: `Gfx/Rahmen`, from the disk; an IFF copy `Rahmen.iff` was removed 2026-12-06, in the git history) | PNG exists |
 | amiga/data/Gfx/Back | 40000 | paddle + brick graphics, Screen2 | to convert |
 | amiga/data/Gfx/BackPic1..8 | 25284 crunched / 23552 | level backgrounds (Decruncher), palette from plane-6 data | PNG exists (check) |
 | amiga/data/Stages/Stage_A..M | 6144 | level data -> HtoZ -> 11x16 block map (low 5 bits = block type) | to decode |

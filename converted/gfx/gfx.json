@@ -42,8 +42,8 @@
   "height": 200,
   "offset": 0
  },
- "Rahmen.shipped.png": {
-  "source": "amiga/data/Gfx/Rahmen.shipped",
+ "Rahmen.png": {
+  "source": "amiga/data/Gfx/Rahmen",
   "note": "the released game frame; palette: the game screen (frame_data.json)",
   "planes": 5,
   "palette": [
