@@ -4,9 +4,8 @@
 - **`main`** = the faithful version, released as `v1.0.0` (GitHub release: `crack-1.0.0.adf`, web zip, macOS zip).
   Fixes only.
 - **`v2`** = the improved version, at `aef9d27` "v2: intro 2 background, reveal and fade-out black instead of dark
-  grey (#13)". PRs #1–#13 merged (squash from #4 on). Branches: `main`, `v2`; the merged `feature/menu-rework` and
-  `feature/intro2-black` still exist (local and on GitHub), to be deleted. New work: `feature/<name>` from `v2`, PR
-  back to `v2` (squash).
+  grey (#13)". PRs #1–#13 merged (squash from #4 on). Branches: `main`, `v2` only (merged feature branches
+  deleted). New work: `feature/<name>` from `v2`, PR back to `v2` (squash).
 - **Make targets (#11):** `<app>-build` / `<app>-run` for `desktop`, `web`, `amiga`, `ios` (run = build + start,
   same options); iOS device with `DEVICE=1|"name"`. The old names (`desktop`, `web`, `amiga`, `ios-sim`,
   `ios-device`, `web-rebuild`, `assets`) are gone. `make help` lists everything.

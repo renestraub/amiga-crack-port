@@ -2,107 +2,26 @@
 
 Living list of things the author (René) sees as deficiencies or improvement opportunities in the original 1986 Amiga game. Used later as the design input for the "Improved" mode of the new codebase (HTML demo -> macOS/iOS -> new Amiga 500 version).
 
-**Status:** the faithful version is `main` (v1.0.0); items are implemented on the `v2` branch one by one (marked "Done").
+**Status:** the faithful version is `main` (v1.0.0); items are implemented on the `v2` branch one by one.
+
+Sections: **Priority** (next up), **High**, **Medium**, **Low**, **Done** (done and closed). The item numbers stay
+fixed (other docs and commits refer to them); within a section the items are in number order. René decides the
+section; move an item by moving its block.
 
 ## How to use this list
-- Add items as they come up; don't filter yet.
-- Each item: short title, what is wrong/missing, idea for improvement (optional), area, and priority later.
-- The original behaviour stays available as "Classic" mode; improvements are options on top.
+- Add items as they come up (new ones to Low unless René says otherwise); don't filter yet.
+- Each item: short title, what is wrong/missing, idea for improvement (optional), area.
+- Done items move to Done with a "Done (v2, branch / PR, date)" line.
+- The classic game is `main` (no "Classic" switch on `v2`, René 2026-12-11).
 - Areas: Ball/Physics, Paddle/Control, Bricks/Levels, Power-ups, Bonus (Coconut game), Intro/Presentation, Audio, UI/Score, Difficulty, Platform (touch/mouse/keyboard), Amiga constraints.
 - Amiga constraint flag: mark items that may be costly on a stock A500 (CPU/chip RAM/sprites).
 - "Analysis" lines are to be filled in once the source code has been analysed.
 
-## Items
+## Priority
 
-### 1. Slightly wider paddle by default
-- Area: Paddle/Control
-- Problem in the original: default paddle feels too narrow.
-- Improvement idea: increase default width a little; keep wide/narrow bonuses relative to it.
-- Amiga cost/risk: low (sprite/bob width, hit-test constants).
-- Analysis: (todo) find paddle width constants and how bonuses change them.
-- Priority: (later)
-
-### 2. Playfield ratio / repetitive ball moves
-- Area: Ball/Physics, Bricks/Levels
-- Problem in the original: the ball tends to repeat the same movement patterns. Suspected cause: playfield size/ratio in combination with the discrete ball steps.
-- Improvement idea: check playfield dimensions versus the set of possible ball directions; with continuous angles and small paddle-based variation, repeating loops should disappear.
-- Amiga cost/risk: low.
-- Analysis: (todo) check playfield size, step tables and whether the ball path can fall into closed loops.
-- Done (v2, René 2026-12-11): the v2 ball model (item 8: 25 angles, the paddle's bend) and the loop nudge
-  (`docs/BALL_MODEL.md`, Loops) break repeating paths.
-
-### 3. Bonus falling speed
-- Area: Power-ups
-- Problem in the original: bonuses fall at the same speed as the ball, which makes them very hard to catch when the ball is falling too.
-- Improvement idea: make bonus fall speed independent of ball speed (slower, constant). René (2026-11-26): the fall must differ from the ball's movement so that a bonus can actually be caught without losing the ball.
-- Amiga cost/risk: low.
-- Analysis: `MoveFSpr` (game.s) moves the bonus sprite a constant 2 px per frame (vstart +2); the ball moves dy = 1..4 (5 after a paddle-speed rule) px per frame. The bonus starts at the brick the ball just hit, so it often reaches the paddle line around the time the ball comes down again. Ideas: slower fall (1 px/frame or sub-pixel), or a short hold before it falls, so the ball and the bonus arrive at different times.
-- Priority: (later)
-
-### 4. Ball shadow
-- Area: Presentation
-- Problem in the original: ball has no shadow, hard to judge its position against the background.
-- Improvement idea: add a shadow under/behind the ball.
-- Amiga cost/risk: medium (extra bob or sprite for the shadow; may need dedicated sprite channel on A500).
-- Done (v2, branch `feature/ball-shadow`, René 2026-12-09): the ball is a bob instead of hardware sprite 0/1 (a sprite is not affected by Extra Half Brite): it lies in the playfield, darker under brick and paddle shadows, and casts a shadow 2 right / 2 down (the paddle's 3 / 3 was too far for the small ball), behind the ball and the paddles. C core: `cg_render.c` (`draw_ball_at`, `draw_ball_shadow`). Amiga: `port/amiga/game/game.c` ("the ball as a bob": one display buffer, each ball saves the 6 planes under its 9 x 2-word box and puts them back first thing next frame; the paddle blit clears plane 6 under the paddle). Enemy, laser shot and falling bonus stay sprites in front of the ball for now (enemies to be removed, bonus to become a bob: René). Two balls: two bobs. Timing (2026-12-10, after optimising the drawing and a double copper list): drawing median 72 raster lines with two balls, 90 with a dummy third ball (limit 112; HANDOFF.md, CLAUDE.md "Amiga frame budget"); a bonus bob or more bobs need interleaved bitplanes / double buffering.
-- Priority: done
-
-### 5. Rethink the enemies
-- Area: Bricks/Levels, Difficulty
-- Problem in the original: the enemies add no real benefit to the gameplay.
-- Improvement idea: redesign completely or remove; decide after analysing what they currently do.
-- Amiga cost/risk: depends on the redesign.
-- Analysis: (todo) document current enemy types, movement, collision and effects.
-- Priority: (later)
-
-### 6. Level change: only the right side opening
-- Area: Bricks/Levels, Power-ups
-- Problem in the original: the level-change bonus opens an exit, and the player continues forward even when the paddle leaves through the left opening.
-- Improvement idea (decided by René): open only the right side port, so the player can't accidentally go back a level.
-- Amiga cost/risk: low.
-- Analysis: (todo) find exit handling code for left and right openings and how the level-change bonus opens them.
-- Priority: (later)
-
-### 7. Distinct bonus sprites
-- Area: Power-ups, Presentation
-- Problem in the original: the player can't tell which bonus is falling and therefore which one he gets.
-- Improvement idea: give every bonus type its own graphics (symbol and/or colour).
-- Amiga cost/risk: medium (more graphics in chip RAM, still small).
-- Dependency: item 37 (show the type already in the brick).
-- Priority: (later)
-
-### 8. Absolute ball position from angle and speed
-- Area: Ball/Physics
-- Problem in the original: ball moves in discrete steps per vblank (n pixels left/right, up/down), so speed depends on the angle; at "higher" angles the ball is faster.
-- Improvement idea: store ball position as fixed-point (or float in ports), compute each frame position += speed * (cos, sin) of the angle, round to pixel for drawing. Constant speed for all angles.
-- Amiga cost/risk: low to medium (fixed-point math, sin/cos table lookup; no float needed).
-- Analysis: dx is always ±1 (2 px per frame), dy 1..5: about 5 directions, 2.2 to 5.4 px per frame (`ball_physics.md`).
-- Done (v2, branch `feature/ball-model`, 2026-12-11): `docs/BALL_MODEL.md`. Position in screen pixels × 256, one fixed speed (3.0 px per frame, René: a bit slower than the original's typical 3.6), 49 directions from a velocity table (−60°..+60° from vertical); reflections negate a component. No "Classic" switch: the classic game is `main` (René 2026-12-11).
-- Priority: done
-
-### 9. Slower start speed, speed up with level
-- Area: Ball/Physics, Difficulty
-- Problem in the original: ball speed is too high at the start.
-- Improvement idea: start slower and increase gradually with level number.
-- Amiga cost/risk: low.
-- Decision (René 2026-12-11, with item 8): one fixed speed, 3.0 px per frame (the original's typical 3.6); no rise per level for now.
-- Priority: (later, if the fixed speed feels too easy)
-
-### 10. Low-pass filtering of paddle movement
-- Area: Paddle/Control
-- Problem in the original: paddle position precision is limited by raw input.
-- Improvement idea: slight low-pass filter (e.g. exponential smoothing) of the input to get higher effective position precision. Check latency trade-off; keep it small.
-- Amiga cost/risk: low (a few fixed-point operations per frame); input device on Amiga is mouse counters.
-- Closed (René 2026-12-11): not needed; the paddle feel is fine with the v2 changes (sub-pixel pointer, mouse
-  capture, easier paddle hits, 1 frame less delay on the Amiga; item 12). No filter added.
-
-### 11. Multi-ball bonus (3 balls)
-- Area: Power-ups
-- Problem in the original: no multi-ball bonus.
-- Improvement idea: bonus that splits into 3 balls.
-- Amiga cost/risk: medium (three balls to draw, test and shadow; the ball loop must be efficient).
-- Dependency: item 8 (ball movement) should be done first, item 4 (shadows) multiplies the drawing cost.
-- Priority: (later)
+Next up, the open ends of the ball model (#9). Also open in `docs/TODO.md` (René 2026-12-12): no 0° launch angle,
+nudge a ball running straight up / down along a side wall, remove the laser bonus, three difficulties for the menu's
+DIFFICULTY, remember the menu settings, a better sound hint in the web app.
 
 ### 12. Rethink how the paddle influences the ball
 - Area: Paddle/Control, Ball/Physics
@@ -119,63 +38,7 @@ Living list of things the author (René) sees as deficiencies or improvement opp
   (`port/web/app/index.html`); the browser locks only on a click (the launch click, or a hint "click to capture the
   mouse") and frees the mouse on Escape; not on touch devices.
 - Status: open (René 2026-12-11: the gameplay is OK, but not 100 % satisfied with the paddle solution yet).
-- Priority: (later)
-
-### 13. Hall of fame in the demo cycle: scroll through the list
-- Area: UI/Score, Intro/Presentation
-- Problem in the original: the idle hall of fame (shown in turns with the demo when the menu is idle) is a static list from the top; only the first entries are ever seen.
-- Improvement idea: scroll slowly from the highest entry towards the lower ones while it is shown (e.g. a fixed number of pixels per frame, a short pause at the top, then back to the menu after the end or the time limit).
-- Amiga cost/risk: low (the list window already scrolls in browse mode).
-- Analysis: idle display = `hiscore/index.html?attract=1` / Rust `hiscore::Mode::Attract` (closes after 15 s); browse mode scrolls with `ListcNT`.
-- Priority: (later)
-
-### 14. Remove battle mode
-- Area: UI/Score, Platform
-- Problem in the original: two players on one screen with a shared ball (both paddles anywhere, laser on the fire button, enemy bombs); hard to offer on a phone, and the ports never implemented it (the menu item starts the one-player game).
-- Improvement idea: drop the mode and the menu item BATTLE MODE.
-- Dependency: item 15 (same menu block); the battle-only code (`Sp5`, bombs `fspr3`, `BattleTime`, `LaserCnt`) is not needed in the new codebase.
-- Priority: (later)
-
-### 15. Remove two player mode
-- Area: UI/Score, Platform
-- Problem in the original: TWO PLAYER = two paddles on a split field (left / right half), shared ball, score and lives; not implemented in the ports.
-- Improvement idea: drop the mode, the menu item TWO PLAYER and the PLAYER TWO: MOUSE / JOYSTICK option.
-- Dependency: item 14; frees menu lines for item 17.
-- Priority: (later)
-
-### 16. Main menu: stage letter in the game font, with shadow
-- Area: UI/Score, Intro/Presentation
-- Problem in the original: the stage letter is a hardware sprite (glyph doubled in x and y, one colour) that does not match the rest of the screen.
-- Improvement idea: draw the letter with the game font (`font.bin`, as in the HUD) and a shadow.
-- Done (v2, 2026-12-10, PR #4): in the menu's own italic font instead of the game font (René's choice), with a
-  shadow, centred after "STAGE:"; the letters in `art/menu_stage_letters.png`. Details: item 43.
-
-### 17. Main menu: hall of fame item
-- Area: UI/Score, Platform
-- Problem in the original: the hall of fame is only reachable with Space (or H in the ports, or the idle cycle); on touch devices there is no visible way.
-- Improvement idea: a menu item HALL OF FAME (e.g. in the place of a removed item, see 14/15).
-- Priority: (later)
-
-### 18. Remove the coconut game
-- Area: Bonus (Coconut game), UI/Score
-- Problem in the original: the coconut game interrupts the main game every 3rd level change.
-- Improvement idea: drop it, with the menu option COCONUT-GAME ON/OFF (and the test key C / title bar tap of the ports).
-- Dependency: it is a source of points (25 steps x +5 per nut); check the score balance without it (and the extra lives from `shiptable`).
-- Done (v2, 2026-12-10, PR #6): removed on all platforms with the menu switch, key C and the title-bar tap. Details:
-  item 44. Still open: the score balance without the coconut points (see the dependency above).
-
-### 19. New levels for stages H–O
-- Area: Bricks/Levels
-- Problem in the original: the menu offers stages A–O, but on the disk H–O are byte-identical copies of a Stage A template; only A–G are real stages.
-- Improvement idea: design new stages H–O (32 levels each), or offer only the real stages.
-- Dependency: item 20 (an editor makes it easier).
-- Priority: (later)
-
-### 20. Level editor
-- Area: Bricks/Levels, Platform
-- Problem in the original: the editor "Construction" (`amiga/source/constr.s`) is a separate program and not ported.
-- Improvement idea: port it (desktop first) to build and change levels; maybe share levels.
-- Priority: (later)
+- Open: the demo / Auto paddle bends the ball flat (no bend for them?).
 
 ### 21. "Last brick" problem
 - Area: Ball/Physics, Difficulty
@@ -185,58 +48,174 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Done in part (v2, René 2026-12-11: the ball got stuck in loops, especially in levels with indestructible bricks;
   only an enemy hit broke them, and the enemies may go): loop nudge, see `docs/BALL_MODEL.md` (Loops). It breaks
   exact loops; slow hunts for hard-to-reach last bricks (no loop) remain.
-- Priority: (later)
+
+### 50. Magnet paddle: show when it is ready to catch
+- Area: Graphics / bonus (hold bonus 12)
+- Problem: the magnet catches only while the left mouse button is held (item 48); the paddle shows that the bonus is
+  on (blue / red ends) but not whether it is armed right now.
+- Improvement idea (René 2026-12-11, note for later): while the button is held (the magnet would catch), show the
+  paddle's ends differently: brighter or darker blue / red, or colour-cycled.
+- Amiga cost/risk: none to low. The ends use colours 9..12, set by copper events at the paddle's top row
+  (`magnet.json`, Amiga `ev_val` slots): a second value set (or a cycle) written into those 4 slots when the button
+  state changes, no extra drawing; the software renderer the same in its event loop. Touch: the finger counts as
+  held, so it would always show armed there.
+
+## High
+
+### 5. Rethink the enemies
+- Area: Bricks/Levels, Difficulty
+- Problem in the original: the enemies add no real benefit to the gameplay.
+- Improvement idea: redesign completely or remove; decide after analysing what they currently do. René (later on
+  v2): to be removed; the loop nudge (item 21) no longer needs them.
+- Amiga cost/risk: depends on the redesign.
+- Analysis: (todo) document current enemy types, movement, collision and effects.
+
+### 7. Distinct bonus sprites
+- Area: Power-ups, Presentation
+- Problem in the original: the player can't tell which bonus is falling and therefore which one he gets.
+- Improvement idea: give every bonus type its own graphics (symbol and/or colour).
+- Amiga cost/risk: medium (more graphics in chip RAM, still small).
+- Dependency: item 37 (show the type already in the brick).
 
 ### 22. Power tower warning
 - Area: UI/Score
 - Problem in the original: the paddle explodes when the power tower is used up, without warning.
 - Improvement idea: the tower blinks and/or a sound plays when only a few bands are left.
-- Priority: (later)
+
+### 37. Show the bonus type in the bonus brick
+- Area: Power-ups, Bricks/Levels
+- Problem in the original: all bonus bricks (types 9..17) look the same (Back brick 9 with a small cycling bar), so the player can't aim for a wanted bonus or avoid an unwanted one.
+- Improvement idea: mark the type on the brick, e.g. a small symbol or letter, or a colour per type for the bar; the same symbol as the falling bonus (item 7).
+- Analysis: `DrawBlock` draws every type > 8 as brick 9; the bar is colour 31 (copper colour cycling).
+- Dependency: item 7.
+
+### 39. Row clear: animate the breaking row, with a sound
+- Area: Power-ups, Bricks/Levels, Audio
+- Problem in the original: hitting a row-clear brick (type 14, not a falling bonus) removes the whole row at once (all bricks except indestructible type 8, +10 points each); no animation, only the normal brick sound.
+- Improvement idea: the row breaks slowly, brick by brick from the hit brick outwards (crack, crumble, fall), with a matching breaking sound (a rumble, or a sequence of brick sounds).
+- Analysis: `checkBlock2` / `CheckBlock2` of game.s (type 14 clears `ZSpeicher` row `row*11`); the brick hit animation frames (`DrawFlash`) could be reused.
+- Amiga: also fixes the two-ball drawing spike (the row clear redraws up to 11 bricks in one frame, the only frames
+  over the 112-line budget in the bench; HANDOFF.md).
+
+### 46. Door bonus (15): show that the door is open
+- Area: Graphics / bonus (game screen)
+- Problem: bonus 15 (`level` / `g->door`) lets the paddle leave the field at the left (previous level) or right (next level) side. In the original the only sign was that the side drops froze (`cur_d0 = 0`); since item 45 removed the drops and closed the bamboo openings, an open door has no visual cue at all.
+- Improvement idea (René 2026-12-11: note for later): while the door is open, open the bamboos again at the paddle's height, i.e. the black gap at y 175..190 (left x 26..30, right x 209..213; closed in `art/game_pic1..8.png`, the original rows are in `BackPic1-8_index.png`), so pushing the paddle into the side visibly is an exit. Variants: only the gap; the gap plus a short animation when the door opens; colour cue (e.g. the gap in the cycling colour 31).
+- Amiga cost/risk: low. Draw / restore the two 5 x 16 gaps only when `door` changes (blitter clear of planes 1..5 or a picture restore), not per frame; the closed bamboo comes back with `restore` from the picture. C core: in `compose` (or `build_base` keyed on `door`).
+- Analysis: `door` is set in `catchBonus` and cleared by ClearBonus (lost ball, level change), so the gap opens and closes only at those events. Check the slide-out (`start_slide`) still looks right with the paddle passing the gap.
+
+## Medium
+
+### 1. Slightly wider paddle by default
+- Area: Paddle/Control
+- Problem in the original: default paddle feels too narrow.
+- Improvement idea: increase default width a little; keep wide/narrow bonuses relative to it.
+- Amiga cost/risk: low (sprite/bob width, hit-test constants).
+- Analysis: (todo) find paddle width constants and how bonuses change them.
+
+### 3. Bonus falling speed
+- Area: Power-ups
+- Problem in the original: bonuses fall at the same speed as the ball, which makes them very hard to catch when the ball is falling too.
+- Improvement idea: make bonus fall speed independent of ball speed (slower, constant). René (2026-11-26): the fall must differ from the ball's movement so that a bonus can actually be caught without losing the ball.
+- Amiga cost/risk: low.
+- Analysis: `MoveFSpr` (game.s) moves the bonus sprite a constant 2 px per frame (vstart +2); the ball moves dy = 1..4 (5 after a paddle-speed rule) px per frame. The bonus starts at the brick the ball just hit, so it often reaches the paddle line around the time the ball comes down again. Ideas: slower fall (1 px/frame or sub-pixel), or a short hold before it falls, so the ball and the bonus arrive at different times.
+
+### 6. Level change: only the right side opening
+- Area: Bricks/Levels, Power-ups
+- Problem in the original: the level-change bonus opens an exit, and the player continues forward even when the paddle leaves through the left opening.
+- Improvement idea (decided by René): open only the right side port, so the player can't accidentally go back a level.
+- Amiga cost/risk: low.
+- Analysis: (todo) find exit handling code for left and right openings and how the level-change bonus opens them.
+
+### 9. Slower start speed, speed up with level
+- Area: Ball/Physics, Difficulty
+- Problem in the original: ball speed is too high at the start.
+- Improvement idea: start slower and increase gradually with level number.
+- Amiga cost/risk: low.
+- Decision (René 2026-12-11, with item 8): one fixed speed, 3.0 px per frame (the original's typical 3.6); no rise per level for now; later, if the fixed speed feels too easy. Related: the DIFFICULTY setting (`docs/TODO.md`).
+
+### 11. Multi-ball bonus (3 balls)
+- Area: Power-ups
+- Problem in the original: no multi-ball bonus.
+- Improvement idea: bonus that splits into 3 balls.
+- Amiga cost/risk: medium (three balls to draw, test and shadow; the ball loop must be efficient).
+- Dependency: item 8 (ball movement) should be done first, item 4 (shadows) multiplies the drawing cost.
+
+### 32. Remove the reverse paddle bonus
+- Area: Power-ups, Paddle/Control
+- Problem in the original: bonus 17 reverses the paddle movement (the mouse works the wrong way round) when MousX is odd at the catch; with the other half of the coin flip it gives a second, mirrored paddle (`BONUS_STATUS.md`).
+- Improvement idea: remove the reverse effect. Decide what bonus 17 does instead: always the second paddle, or a new bonus (e.g. item 11, multi-ball).
+- Dependency: items 7 and 11.
+
+### 38. Animate the bonus bricks
+- Area: Power-ups, Bricks/Levels, Intro/Presentation
+- Problem in the original: bonus bricks are static (only the small bar in colour 31 cycles with the copper colours), so they barely stand out from the normal bricks.
+- Improvement idea: animate them somehow, e.g. a slow shimmer or glint running over the brick, a pulsing symbol, or a few frames of a turning sign.
+- Dependency: items 7 and 37 (the animation could show the bonus type).
+
+### 40. Smooth display on the host apps: decouple the picture from the 50 Hz steps
+- Area: Platform
+- Problem in the original / ports: the game steps at 50 Hz (PAL vblank). The desktop app (`port/desktop/main.c`) steps on a 20 ms timer and shows each new frame without waiting for the display's refresh (60 / 120 Hz on Macs), so frames reach the screen at uneven intervals: the moving ball judders (René 2026-12-09, noticed with the ball shadow; worse when the app runs as a background process, timer throttling by macOS). iOS and the web app show 50 Hz steps on 60 / 120 Hz screens too.
+- Improvement idea: present in step with the display (vsync), keep the game logic at a fixed step; with item 8 (ball position as fixed point from angle and speed) the ball (and paddle) can be drawn at the position interpolated between two steps, so the motion is smooth at any refresh rate. The Amiga version stays at 50 Hz.
+- Amiga cost/risk: none (host apps only).
+- Dependency: item 8.
+
+## Low
+
+### 13. Hall of fame in the demo cycle: scroll through the list
+- Area: UI/Score, Intro/Presentation
+- Problem in the original: the idle hall of fame (shown in turns with the demo when the menu is idle) is a static list from the top; only the first entries are ever seen.
+- Improvement idea: scroll slowly from the highest entry towards the lower ones while it is shown (e.g. a fixed number of pixels per frame, a short pause at the top, then back to the menu after the end or the time limit).
+- Amiga cost/risk: low (the list window already scrolls in browse mode).
+- Analysis: idle display = `hiscore/index.html?attract=1` / Rust `hiscore::Mode::Attract` (closes after 15 s); browse mode scrolls with `ListcNT`.
+
+### 19. New levels for stages H–O
+- Area: Bricks/Levels
+- Problem in the original: the menu offers stages A–O, but on the disk H–O are byte-identical copies of a Stage A template; only A–G are real stages.
+- Improvement idea: design new stages H–O (32 levels each), or offer only the real stages.
+- Dependency: item 20 (an editor makes it easier).
+
+### 20. Level editor
+- Area: Bricks/Levels, Platform
+- Problem in the original: the editor "Construction" (`amiga/source/constr.s`) is a separate program and not ported.
+- Improvement idea: port it (desktop first) to build and change levels; maybe share levels.
 
 ### 23. Continue after game over
 - Area: Difficulty, UI/Score
 - Problem in the original: game over always starts again at level 1.
 - Improvement idea: offer to continue at the level reached, with the score reset (like arcade machines).
-- Priority: (later)
 
 ### 24. Save and resume (iOS)
 - Area: Platform
 - Problem in the ports: if iOS ends the app in the background, the running game is lost.
 - Improvement idea: save the game state when the app is left and offer to resume at the next start.
-- Priority: (later)
 
 ### 25. Haptics (iOS)
 - Area: Platform, Audio
 - Improvement idea: a light vibration on paddle and brick hits (and a stronger one for the explosion); can be switched off.
-- Priority: (later)
 
 ### 26. Game controller support
 - Area: Platform, Paddle/Control
 - Improvement idea: Xbox / PlayStation / MFi controllers (GameController framework on iOS/macOS, gilrs or similar on the desktop), in the spirit of the Amiga joystick.
-- Priority: (later)
 
 ### 27. Game Center leaderboard
 - Area: UI/Score, Platform
 - Improvement idea: a global hall of fame in addition to the local one.
-- Priority: (later)
 
 ### 28. Touch settings: paddle sensitivity, left-hand mode
 - Area: Platform, Paddle/Control
 - Improvement idea: adjustable paddle speed for the finger (`paddleGain`), and the touch pad on the left side for left-handed players.
-- Priority: (later)
 
 ### 29. Use the black side margins (iPhone)
 - Area: UI/Score, Platform
 - Problem in the ports: on a wide phone screen the margins beside the picture are mostly empty.
 - Improvement idea: show the current bonus or a bonus legend there.
 - Dependency: item 7 (distinct bonus sprites).
-- Priority: (later)
 
 ### 30. Optional CRT look
 - Area: Intro/Presentation
 - Improvement idea: scanlines / slight blur as an option, for the feel of a 1986 monitor.
 - Demo (2026-11-26, René: thumbs up, keep for later; the demo code was removed again): a page with the HTML game and a WebGL CRT shader on top (scanlines with a Gaussian beam per source line, RGB grille, glow, curvature, vignette; sliders and presets). Cost: GPU well under 1 % at 3 Mpx / 50 Hz, CPU about 0.05 ms per frame. The native apps draw on the CPU (softbuffer on the desktop, a CGImage in a CALayer on iOS), so there it needs a GPU path (wgpu / Metal); per pixel on the CPU it would cost one to two cores.
-- Priority: (later)
 
 ### 31. Music in the menu
 - Area: Audio
@@ -244,14 +223,80 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Improvement idea: port it; optionally also music during the game (the original has none).
 - Done (faithful port, 2026-12-05): song B of the intro 2 player in the menu and the hall of fame, on all platforms
   (`cg_flow.c`; Amiga `menu.c` / `hiscore.c`). Still open (v2 idea): music during the game.
-- Priority: (later, for the game music)
 
-### 32. Remove the reverse paddle bonus
-- Area: Power-ups, Paddle/Control
-- Problem in the original: bonus 17 reverses the paddle movement (the mouse works the wrong way round) when MousX is odd at the catch; with the other half of the coin flip it gives a second, mirrored paddle (`BONUS_STATUS.md`).
-- Improvement idea: remove the reverse effect. Decide what bonus 17 does instead: always the second paddle, or a new bonus (e.g. item 11, multi-ball).
-- Dependency: items 7 and 11.
-- Priority: (later)
+## Done
+
+Done and closed items, by number.
+
+### 2. Playfield ratio / repetitive ball moves
+- Area: Ball/Physics, Bricks/Levels
+- Problem in the original: the ball tends to repeat the same movement patterns. Suspected cause: playfield size/ratio in combination with the discrete ball steps.
+- Improvement idea: check playfield dimensions versus the set of possible ball directions; with continuous angles and small paddle-based variation, repeating loops should disappear.
+- Amiga cost/risk: low.
+- Analysis: (todo) check playfield size, step tables and whether the ball path can fall into closed loops.
+- Done (v2, René 2026-12-11): the v2 ball model (item 8: 25 angles, the paddle's bend) and the loop nudge
+  (`docs/BALL_MODEL.md`, Loops) break repeating paths.
+
+### 4. Ball shadow
+- Area: Presentation
+- Problem in the original: ball has no shadow, hard to judge its position against the background.
+- Improvement idea: add a shadow under/behind the ball.
+- Amiga cost/risk: medium (extra bob or sprite for the shadow; may need dedicated sprite channel on A500).
+- Done (v2, branch `feature/ball-shadow`, René 2026-12-09): the ball is a bob instead of hardware sprite 0/1 (a sprite is not affected by Extra Half Brite): it lies in the playfield, darker under brick and paddle shadows, and casts a shadow 2 right / 2 down (the paddle's 3 / 3 was too far for the small ball), behind the ball and the paddles. C core: `cg_render.c` (`draw_ball_at`, `draw_ball_shadow`). Amiga: `port/amiga/game/game.c` ("the ball as a bob": one display buffer, each ball saves the 6 planes under its 9 x 2-word box and puts them back first thing next frame; the paddle blit clears plane 6 under the paddle). Enemy, laser shot and falling bonus stay sprites in front of the ball for now (enemies to be removed, bonus to become a bob: René). Two balls: two bobs. Timing (2026-12-10, after optimising the drawing and a double copper list): drawing median 72 raster lines with two balls, 90 with a dummy third ball (limit 112; HANDOFF.md, CLAUDE.md "Amiga frame budget"); a bonus bob or more bobs need interleaved bitplanes / double buffering.
+- Priority: done
+
+### 8. Absolute ball position from angle and speed
+- Area: Ball/Physics
+- Problem in the original: ball moves in discrete steps per vblank (n pixels left/right, up/down), so speed depends on the angle; at "higher" angles the ball is faster.
+- Improvement idea: store ball position as fixed-point (or float in ports), compute each frame position += speed * (cos, sin) of the angle, round to pixel for drawing. Constant speed for all angles.
+- Amiga cost/risk: low to medium (fixed-point math, sin/cos table lookup; no float needed).
+- Analysis: dx is always ±1 (2 px per frame), dy 1..5: about 5 directions, 2.2 to 5.4 px per frame (`ball_physics.md`).
+- Done (v2, branch `feature/ball-model`, 2026-12-11): `docs/BALL_MODEL.md`. Position in screen pixels × 256, one fixed speed (3.0 px per frame, René: a bit slower than the original's typical 3.6), 49 directions from a velocity table (−60°..+60° from vertical); reflections negate a component. No "Classic" switch: the classic game is `main` (René 2026-12-11).
+- Priority: done
+
+### 10. Low-pass filtering of paddle movement
+- Area: Paddle/Control
+- Problem in the original: paddle position precision is limited by raw input.
+- Improvement idea: slight low-pass filter (e.g. exponential smoothing) of the input to get higher effective position precision. Check latency trade-off; keep it small.
+- Amiga cost/risk: low (a few fixed-point operations per frame); input device on Amiga is mouse counters.
+- Closed (René 2026-12-11): not needed; the paddle feel is fine with the v2 changes (sub-pixel pointer, mouse
+  capture, easier paddle hits, 1 frame less delay on the Amiga; item 12). No filter added.
+
+### 14. Remove battle mode
+- Area: UI/Score, Platform
+- Problem in the original: two players on one screen with a shared ball (both paddles anywhere, laser on the fire button, enemy bombs); hard to offer on a phone, and the ports never implemented it (the menu item starts the one-player game).
+- Improvement idea: drop the mode and the menu item BATTLE MODE.
+- Dependency: item 15 (same menu block); the battle-only code (`Sp5`, bombs `fspr3`, `BattleTime`, `LaserCnt`) is not needed in the new codebase.
+- Done (v2, PR #12 menu rework, 2026-12-12): the menu item BATTLE MODE is gone.
+
+### 15. Remove two player mode
+- Area: UI/Score, Platform
+- Problem in the original: TWO PLAYER = two paddles on a split field (left / right half), shared ball, score and lives; not implemented in the ports.
+- Improvement idea: drop the mode, the menu item TWO PLAYER and the PLAYER TWO: MOUSE / JOYSTICK option.
+- Dependency: item 14; frees menu lines for item 17.
+- Done (v2, PR #12 menu rework, 2026-12-12): TWO PLAYER and the CONTROL block are gone.
+
+### 16. Main menu: stage letter in the game font, with shadow
+- Area: UI/Score, Intro/Presentation
+- Problem in the original: the stage letter is a hardware sprite (glyph doubled in x and y, one colour) that does not match the rest of the screen.
+- Improvement idea: draw the letter with the game font (`font.bin`, as in the HUD) and a shadow.
+- Done (v2, 2026-12-10, PR #4): in the menu's own italic font instead of the game font (René's choice), with a
+  shadow, centred after "STAGE:"; the letters in `art/menu_stage_letters.png`. Details: item 43. Since PR #12 the
+  letter is a menu value drawn at run time in `art/menu_font.png` (the sheet is gone).
+
+### 17. Main menu: hall of fame item
+- Area: UI/Score, Platform
+- Problem in the original: the hall of fame is only reachable with Space (or H in the ports, or the idle cycle); on touch devices there is no visible way.
+- Improvement idea: a menu item HALL OF FAME (e.g. in the place of a removed item, see 14/15).
+- Done (v2, PR #12 menu rework, 2026-12-12): the menu item HISCORE.
+
+### 18. Remove the coconut game
+- Area: Bonus (Coconut game), UI/Score
+- Problem in the original: the coconut game interrupts the main game every 3rd level change.
+- Improvement idea: drop it, with the menu option COCONUT-GAME ON/OFF (and the test key C / title bar tap of the ports).
+- Dependency: it is a source of points (25 steps x +5 per nut); check the score balance without it (and the extra lives from `shiptable`).
+- Done (v2, 2026-12-10, PR #6): removed on all platforms with the menu switch, key C and the title-bar tap. Details:
+  item 44. Still open: the score balance without the coconut points (see the dependency above).
 
 ### 33. No black line between adjacent bricks
 - Area: Bricks/Levels, Intro/Presentation
@@ -283,36 +328,6 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Dependency: items 2, 8, 12, 21.
 - Done (v2, branch `feature/ball-model`, 2026-12-11): sub-steps of at most 1 px, x and y moved apart, the leading side tested against the brick cells (both cells when it spans two, René), walls at the field edges x 32 / 208 (René; the original turned 6 / 4 px inside), no random pushes (`docs/BALL_MODEL.md`).
 - Priority: done
-
-### 37. Show the bonus type in the bonus brick
-- Area: Power-ups, Bricks/Levels
-- Problem in the original: all bonus bricks (types 9..17) look the same (Back brick 9 with a small cycling bar), so the player can't aim for a wanted bonus or avoid an unwanted one.
-- Improvement idea: mark the type on the brick, e.g. a small symbol or letter, or a colour per type for the bar; the same symbol as the falling bonus (item 7).
-- Analysis: `DrawBlock` draws every type > 8 as brick 9; the bar is colour 31 (copper colour cycling).
-- Dependency: item 7.
-- Priority: (later)
-
-### 38. Animate the bonus bricks
-- Area: Power-ups, Bricks/Levels, Intro/Presentation
-- Problem in the original: bonus bricks are static (only the small bar in colour 31 cycles with the copper colours), so they barely stand out from the normal bricks.
-- Improvement idea: animate them somehow, e.g. a slow shimmer or glint running over the brick, a pulsing symbol, or a few frames of a turning sign.
-- Dependency: items 7 and 37 (the animation could show the bonus type).
-- Priority: (later)
-
-### 39. Row clear: animate the breaking row, with a sound
-- Area: Power-ups, Bricks/Levels, Audio
-- Problem in the original: hitting a row-clear brick (type 14, not a falling bonus) removes the whole row at once (all bricks except indestructible type 8, +10 points each); no animation, only the normal brick sound.
-- Improvement idea: the row breaks slowly, brick by brick from the hit brick outwards (crack, crumble, fall), with a matching breaking sound (a rumble, or a sequence of brick sounds).
-- Analysis: `checkBlock2` / `CheckBlock2` of game.s (type 14 clears `ZSpeicher` row `row*11`); the brick hit animation frames (`DrawFlash`) could be reused.
-- Priority: (later)
-
-### 40. Smooth display on the host apps: decouple the picture from the 50 Hz steps
-- Area: Platform
-- Problem in the original / ports: the game steps at 50 Hz (PAL vblank). The desktop app (`port/desktop/main.c`) steps on a 20 ms timer and shows each new frame without waiting for the display's refresh (60 / 120 Hz on Macs), so frames reach the screen at uneven intervals: the moving ball judders (René 2026-12-09, noticed with the ball shadow; worse when the app runs as a background process, timer throttling by macOS). iOS and the web app show 50 Hz steps on 60 / 120 Hz screens too.
-- Improvement idea: present in step with the display (vsync), keep the game logic at a fixed step; with item 8 (ball position as fixed point from angle and speed) the ball (and paddle) can be drawn at the position interpolated between two steps, so the motion is smooth at any refresh rate. The Amiga version stays at 50 Hz.
-- Amiga cost/risk: none (host apps only).
-- Dependency: item 8.
-- Priority: (later)
 
 ### 41. Power tower fades with the screen
 - Area: UI/Score
@@ -361,14 +376,6 @@ Living list of things the author (René) sees as deficiencies or improvement opp
   - Drops removed, bamboos closed (René 2026-12-11): the two animated drops (`MakeBlitz`) falling through openings in the left and right bamboo at y 175..190 are gone; the openings are closed in the pictures (`art/game_pic1..8.png`: left a node at y 175 in the bamboo's 27-row rhythm, right a plain segment; BackPic4 had 2 stray pixels in the right gap). Core: no drop blits (`gfx.bin` section 8 unused); Amiga: `draw_drops` and the `GD_DROP` block removed (bench: 2 balls median drawing 57.8 lines, 99 % 69.1, nothing over 112). The game logic still counts `lcnt` / `cur_d0`. Open: the door bonus (15) showed "door open" only by freezing the drops; it has no visual cue now (item 46).
   - The HTML reference keeps the original tiles, icon, pictures and frame (`frame_data.json`, `flash.json`, `icon.json`, `BackPic1-8_index.png`, `frame_index.png` unchanged).
 
-### 46. Door bonus (15): show that the door is open
-- Area: Graphics / bonus (game screen)
-- Problem: bonus 15 (`level` / `g->door`) lets the paddle leave the field at the left (previous level) or right (next level) side. In the original the only sign was that the side drops froze (`cur_d0 = 0`); since item 45 removed the drops and closed the bamboo openings, an open door has no visual cue at all.
-- Improvement idea (René 2026-12-11: note for later): while the door is open, open the bamboos again at the paddle's height, i.e. the black gap at y 175..190 (left x 26..30, right x 209..213; closed in `art/game_pic1..8.png`, the original rows are in `BackPic1-8_index.png`), so pushing the paddle into the side visibly is an exit. Variants: only the gap; the gap plus a short animation when the door opens; colour cue (e.g. the gap in the cycling colour 31).
-- Amiga cost/risk: low. Draw / restore the two 5 x 16 gaps only when `door` changes (blitter clear of planes 1..5 or a picture restore), not per frame; the closed bamboo comes back with `restore` from the picture. C core: in `compose` (or `build_base` keyed on `door`).
-- Analysis: `door` is set in `catchBonus` and cleared by ClearBonus (lost ball, level change), so the gap opens and closes only at those events. Check the slide-out (`start_slide`) still looks right with the paddle passing the gap.
-- Priority: (later)
-
 ### 47. Ball with a black outline
 - Area: Graphics (ball)
 - Problem: the ball is small (6 x 6); even shaded in fixed colours (item 45) it can be lost on busy pictures.
@@ -403,22 +410,12 @@ Living list of things the author (René) sees as deficiencies or improvement opp
   the other settings (e.g. `MENUCOLOR2`, keeping the shadow).
 - Amiga cost/risk: low. Amiga `menu.c` draws the letter into the picture; it needs a colour register that stays
   $ECA (one not changed by the copper per line), or the copper sets the letter's register on its rows.
-- Priority: (later)
-
-### 50. Magnet paddle: show when it is ready to catch
-- Area: Graphics / bonus (hold bonus 12)
-- Problem: the magnet catches only while the left mouse button is held (item 48); the paddle shows that the bonus is
-  on (blue / red ends) but not whether it is armed right now.
-- Improvement idea (René 2026-12-11, note for later): while the button is held (the magnet would catch), show the
-  paddle's ends differently: brighter or darker blue / red, or colour-cycled.
-- Amiga cost/risk: none to low. The ends use colours 9..12, set by copper events at the paddle's top row
-  (`magnet.json`, Amiga `ev_val` slots): a second value set (or a cycle) written into those 4 slots when the button
-  state changes, no extra drawing; the software renderer the same in its event loop. Touch: the finger counts as
-  held, so it would always show armed there.
-- Priority: (later)
+- Done (v2, PR #12 menu rework, 2026-12-12): the stage letter is a menu value in the value colour `$ECA` (slot 29),
+  as DIFFICULTY, MUSIC and EFFECTS; white while the pointer is on the item.
 
 ## Open questions
-- Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)?
+- Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,
+  later on v2.)
 
 ## Template
 ### N. Title
@@ -427,4 +424,3 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 - Improvement idea:
 - Amiga cost/risk:
 - Analysis:
-- Priority: (later)
