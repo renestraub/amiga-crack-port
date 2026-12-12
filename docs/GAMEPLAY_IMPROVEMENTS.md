@@ -191,12 +191,13 @@ a better sound hint in the web app.
 - Improvement idea: scanlines / slight blur as an option, for the feel of a 1986 monitor.
 - Demo (2026-11-26, René: thumbs up, keep for later; the demo code was removed again): a page with the HTML game and a WebGL CRT shader on top (scanlines with a Gaussian beam per source line, RGB grille, glow, curvature, vignette; sliders and presets). Cost: GPU well under 1 % at 3 Mpx / 50 Hz, CPU about 0.05 ms per frame. The native apps draw on the CPU (softbuffer on the desktop, a CGImage in a CALayer on iOS), so there it needs a GPU path (wgpu / Metal); per pixel on the CPU it would cost one to two cores.
 
-### 31. Music in the menu
+### 51. Music during the game
 - Area: Audio
-- Problem in the ports: the original plays the intro 2 songs in the menu; not ported yet (open item in `TODO.md`, faithful port).
-- Improvement idea: port it; optionally also music during the game (the original has none).
-- Done (faithful port, 2026-12-05): song B of the intro 2 player in the menu and the hall of fame, on all platforms
-  (`cg_flow.c`; Amiga `menu.c` / `hiscore.c`). Still open (v2 idea): music during the game.
+- Problem in the original: the game plays no music (only the intros, the menu and the hall of fame have it).
+- Improvement idea: music during the game, switchable (the menu's MUSIC setting).
+- Amiga cost/risk: medium (the music player's CPU time per frame on top of the game's logic and drawing; Paula
+  channels shared with the sound effects).
+- From item 31 (split off 2026-12-12).
 
 ## Done
 
@@ -298,6 +299,13 @@ Done and closed items, by number.
   hit broke them, and the enemies may go): loop nudge, see `docs/BALL_MODEL.md` (Loops). It breaks exact loops.
 - Done (v2, PR #9 ball model; René 2026-12-12: the slow hunts for the last bricks without a loop are fine with the
   ball model and the sticky bend of PR #14).
+
+### 31. Music in the menu
+- Area: Audio
+- Problem in the ports: the original plays the intro 2 songs in the menu; not ported yet (open item in `TODO.md`, faithful port).
+- Improvement idea: port it; optionally also music during the game (the original has none).
+- Done (faithful port, 2026-12-05): song B of the intro 2 player in the menu and the hall of fame, on all platforms
+  (`cg_flow.c`; Amiga `menu.c` / `hiscore.c`). v2 (PR #12): the menu's MUSIC ON / OFF. Music during the game: item 51.
 
 ### 33. No black line between adjacent bricks
 - Area: Bricks/Levels, Intro/Presentation
