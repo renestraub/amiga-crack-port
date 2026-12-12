@@ -1,11 +1,14 @@
-# Handoff (2026-12-11, ball model merged into v2)
+# Handoff (2026-12-12, make targets and README on v2)
 
 ## State
 - **`main`** = the faithful version, released as `v1.0.0` (GitHub release: `crack-1.0.0.adf`, web zip, macOS zip).
   Fixes only.
-- **`v2`** = the improved version, at `4230fb1` "v2: new ball model, start aiming, magnet rework, loop nudge (#9)".
-  PRs #1–#9 merged (squash from #4 on). No feature branch open. New work: `feature/<name>` from `v2`, PR back to
-  `v2` (squash).
+- **`v2`** = the improved version, at `7767a80` "Docs: TODO: ball 0° exit, intro 2 fade not fully black".
+  PRs #1–#11 merged (squash from #4 on). Only `main` and `v2` exist (local and on GitHub; the old branches, `c-core`
+  included, were deleted 2026-12-12). New work: `feature/<name>` from `v2`, PR back to `v2` (squash).
+- **Make targets (#11):** `<app>-build` / `<app>-run` for `desktop`, `web`, `amiga`, `ios` (run = build + start,
+  same options); iOS device with `DEVICE=1|"name"`. The old names (`desktop`, `web`, `amiga`, `ios-sim`,
+  `ios-device`, `web-rebuild`, `assets`) are gone. `make help` lists everything.
 - All platforms run on the one C core: desktop (SDL2), iOS (simulator + device), web (WASM), Amiga (bare metal,
   vAmiga A500 512 KB). `make build`, `make test` (80 + 31 checks), `make check-assets` pass on `v2`.
 - Asset pipeline: `converted/` (reproducible by `make converted`, never edited) → `custom/` (edited copies, replace
@@ -20,7 +23,7 @@
 - **#2 Power tower fades with the screen (item 41).**
 - **#3 `make amiga-bench`** (CLAUDE.md "Amiga frame budget", `docs/BUILD.md`).
 - **#4 Menu 320 × 200, stage letter in the menu font (items 42, 43;** `art/menu_stage_letters.png`).
-- **#5 `make web` opens the app (`/app/`).**
+- **#5 `make web` (now `make web-run`) opens the app (`/app/`).**
 - **#6 Coconut game removed (item 44;** the HTML reference keeps it).
 - **#8 Game screen polish (item 45, 2026-12-10/11):**
   - Bricks fill their 16 × 8 cell (the black line was colour 0 in column 0 of every tile); softer bevel (edges
@@ -57,6 +60,20 @@
     black pixel (`art/game_lives.png`).
   - 68000 build identical to the host (`emu_compare.py`); the logic costs ~4,000 cycles per frame more.
 
+- **README (2026-12-12, direct to `v2`):** introduction, v2 screenshots (`docs/screenshots/v2/`, headless renders),
+  v1 / v2, commands. The disk layout and file formats moved to `docs/ORIGINAL_DISK.md`.
+- **#11 Make targets (2026-12-12):**
+  - The scheme above; `ios_device.sh --build-only` for `make ios-build DEVICE=…` (needs the device connected; not
+    tried with a device yet).
+  - `make amiga-run`: `amiga_run.sh` writes the vAmiga workspace `build/amiga/crack.vamiga` (`config.retrosh`:
+    A500, OCS, 68000, Kickstart 1.3, 512 KB chip, no slow / fast RAM, PAL; `rom.bin`, `df0.adf`), quits a running
+    vAmiga and opens it (`ADF=`, `KICK=`, `TWOBALL=1`). Turbo drive by default (`paula dc set SPEED $-1`:
+    RetroShell takes `-1` for a flag, and `try` hides the error; loads ~3× faster); `FASTDISK=0` = real timing.
+    `*.vamiga/` git-ignored (they contain the ROM).
+  - `make desktop-run` closes a running desktop app of this checkout first (SIGTERM = SDL_QUIT).
+  - `make web-run` reuses a running server of this checkout, restarts one of another checkout, names a foreign
+    program on the port; the server prints no tracebacks.
+
 ## Amiga numbers now (`make amiga-bench`, 2026-12-11, after #9)
 | drawing, raster lines (limit 112) | median | 95 % | 99 % | max | over 112 |
 |---|---|---|---|---|---|
@@ -70,7 +87,9 @@ type 14, redrawing up to 11 bricks with two balls: item 39 or a brick-redraw bud
 - Game screen memory: 124 KB free at `$4D360..$6C400` (second screen / background buffer would fit; `memmap.txt`).
 
 ## Next tasks (René decides)
-0. Open on the ball model: item 12 stays open (René not 100 % satisfied with
+0. New in `docs/TODO.md` (René 2026-12-12): the ball must not leave at a 0° angle; the intro 2 fade-out ends dark
+   grey instead of black in the desktop and web app.
+   Open on the ball model: item 12 stays open (René not 100 % satisfied with
    the paddle); demo / Auto paddle bend (it bends the ball flat: no bend for them?); aim pointer colour (colour
    cycling, check later); item 21 rest (slow hunts for the last bricks); item 50 (show when the magnet is armed);
    item 49 (menu: selected stage highlighted).
@@ -109,6 +128,8 @@ type 14, redrawing up to 11 bricks with two balls: item 39 or a brick-redraw bud
 - Desktop judder: 50 Hz timer without vsync on 60/120 Hz displays, worse when launched in the background (item 40).
 - `ctool.sh` / `amiga.sh` rebuild `build/assets`; set `CRACK_TEST_BONUS` for every command of a test run, then
   rebuild without it.
-- vAmiga keeps disk writes (hall of fame) in its own copy; quit vAmiga before opening another ADF. Its core is GPL v3:
+- vAmiga keeps disk writes (hall of fame) in its own copy; quit vAmiga before opening another ADF (`make amiga-run`
+  does both: fresh workspace, running vAmiga quit). A RetroShell value starting with `-` is read as a flag (write
+  `$-1`); test workspace scripts by loading them through the core (errors show in its shell output). Its core is GPL v3:
   test tool only, never shipped; `vbench` needs `Kickstarts/kick13.rom` (git-ignored, local only, not in CI).
 - `docs/TODO.md` parked: game frame `Rahmen` (1995) vs `Rahmen.shipped` (released) — "come back later".
