@@ -53,7 +53,7 @@ int main(int argc, char **argv)
     d.intro1 = asset_data[A_INTRO1]; d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
     d.hiscore = asset_data[A_HISCORE];
     memset(&o, 0, sizeof o);
-    o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = seed; o.demo = (cg_u8)(start == CG_START_DEMO);
+    o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = seed; o.difficulty = CG_DIFF_NORMAL; o.demo = (cg_u8)(start == CG_START_DEMO);
     if (!cg_flow_init(&f, &d, &o, start, 0)) { fprintf(stderr, "the data is not readable\n"); return 1; }
     for (i = 0; i < 8; i++) { wav[i] = asset_data[A_WAV + i]; wav_len[i] = asset_len[A_WAV + i]; }
     if (!cg_mixer_init(&m, wav, wav_len, asset_data[A_MUSIC], asset_len[A_MUSIC], 44100.0)) return 1;

@@ -302,7 +302,7 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
     /* not in Hell/PreStore: NextLevel rebuilds the screen, the paddle is drawn again from WaitStart on */
     if (v->phase == CG_PLAY || v->phase == CG_SLIDE || lfade_ok) {
         int sl = v->phase == CG_SLIDE;
-        int x0 = sl ? v->slide_x : 32 + v->pad_x, ps = sl ? 4 : v->size;
+        int x0 = sl ? v->slide_x : 32 + v->pad_x, ps = sl ? v->pad_base : v->size;
         draw_paddle(r, x0, ps, !sl, v->magnet && !sl);
         if (v->twoschl && !sl) draw_paddle(r, 32 + maxi(1, mini(TAB[v->size], TAB3[v->size] - v->pad_x)), ps, 1, 0);
         if (v->phase != CG_LFADE) {
@@ -360,6 +360,12 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
                 }
     }
     if (v->game_paused && v->phase == CG_PLAY) print_text(r, "GAME PAUSED", 80, 150);
+    if (v->phase == CG_CONTINUE) {   /* v2 item 23: the continue prompt with its countdown digit */
+        char s[] = "CONTINUE 9";
+        s[9] = (char)('0' + v->cont_n);
+        print_text(r, s, CG_CONT_X, CG_CONT_Y);
+        print_text(r, "CLICK", CG_CONT2_X, CG_CONT2_Y);
+    }
 }
 
 static cg_u32 rgb(cg_s32 v, int half)

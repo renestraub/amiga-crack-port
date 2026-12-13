@@ -25,8 +25,10 @@ the original's typical 3.6); walls at the field edges; a leading side on two bri
   rows 1..6), drawn at (x − 9, y − 1).
 
 ### Speed and directions
-- One fixed speed: `CG_BALL_SUB` (3) sub-steps per frame of 1 px each = 3.0 px per frame (150 px/s). To tune it,
-  change the sub-steps or scale the table (its comment has the one-line generator).
+- One fixed speed per difficulty (René 2026-12-13, the menu's DIFFICULTY): `g->ball_sub` sub-steps per frame of
+  `g->vel` each. EASY and NORMAL: `CG_BALL_SUB` (3) × 1 px (`VEL`) = 3.0 px per frame (150 px/s; EASY at 2.55 px was too easy,
+  René 2026-12-13); HARD: 4 × 0.85 px (`VEL85`, 218/256) = 3.4 px. To tune it, change the sub-steps or scale a table (its comment has
+  the one-line generator); every sub-step stays ≤ 1 px and the x components distinct and rising (`ball_k`).
 - Directions: `VEL[k] = {vx, vy}` per sub-step for k × 2.5°, k = 0..24 (0..60° from vertical; sign = direction,
   so 49 directions). The ball is never flatter than 30° from horizontal.
 - **Never (nearly) vertical** (René 2026-12-12): at least `K_MIN` = 2 steps (5°) from vertical, so 45 directions are
@@ -40,7 +42,7 @@ the original's typical 3.6); walls at the field edges; a leading side on two bri
   multiplication runs during play, which keeps the Amiga cheap.
 
 ### Movement and brick collision (sweep)
-Per frame and ball, the move is split into `CG_BALL_SUB` sub-steps of at most 1 px. Each sub-step:
+Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 px. Each sub-step:
 1. Move x by `bvx / n`. If the ball's leading side (right edge when moving right, left edge otherwise) enters a
    brick cell (at most 2 cells: the ball spans at most 2 rows), hit those bricks, undo the x move and negate `bvx`
    (unless every brick hit was destroyed under `smash`).

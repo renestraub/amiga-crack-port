@@ -32,6 +32,7 @@ a better sound hint in the web app.
   v2): to be removed; the loop nudge (item 21) no longer needs them.
 - Amiga cost/risk: depends on the redesign.
 - Analysis: (todo) document current enemy types, movement, collision and effects.
+- v2 (René 2026-12-13): enemies only on difficulty HARD (EASY / NORMAL have none; `cg_game.c do_loch`).
 
 ### 7. Distinct bonus sprites
 - Area: Power-ups, Presentation
@@ -69,13 +70,6 @@ a better sound hint in the web app.
 
 ## Medium
 
-### 1. Slightly wider paddle by default
-- Area: Paddle/Control
-- Problem in the original: default paddle feels too narrow.
-- Improvement idea: increase default width a little; keep wide/narrow bonuses relative to it.
-- Amiga cost/risk: low (sprite/bob width, hit-test constants).
-- Analysis: (todo) find paddle width constants and how bonuses change them.
-
 ### 3. Bonus falling speed
 - Area: Power-ups
 - Problem in the original: bonuses fall at the same speed as the ball, which makes them very hard to catch when the ball is falling too.
@@ -89,13 +83,6 @@ a better sound hint in the web app.
 - Improvement idea (decided by René): open only the right side port, so the player can't accidentally go back a level.
 - Amiga cost/risk: low.
 - Analysis: (todo) find exit handling code for left and right openings and how the level-change bonus opens them.
-
-### 9. Slower start speed, speed up with level
-- Area: Ball/Physics, Difficulty
-- Problem in the original: ball speed is too high at the start.
-- Improvement idea: start slower and increase gradually with level number.
-- Amiga cost/risk: low.
-- Decision (René 2026-12-11, with item 8): one fixed speed, 3.0 px per frame (the original's typical 3.6); no rise per level for now; later, if the fixed speed feels too easy. Related: the DIFFICULTY setting (`docs/TODO.md`).
 
 ### 11. Multi-ball bonus (3 balls)
 - Area: Power-ups
@@ -128,11 +115,6 @@ a better sound hint in the web app.
 - Area: Bricks/Levels, Platform
 - Problem in the original: the editor "Construction" (`amiga/source/constr.s`) is a separate program and not ported.
 - Improvement idea: port it (desktop first) to build and change levels; maybe share levels.
-
-### 23. Continue after game over
-- Area: Difficulty, UI/Score
-- Problem in the original: game over always starts again at level 1.
-- Improvement idea: offer to continue at the level reached, with the score reset (like arcade machines).
 
 ### 24. Save and resume (iOS)
 - Area: Platform
@@ -248,6 +230,13 @@ a better sound hint in the web app.
 
 Done and closed items, by number.
 
+### 1. Slightly wider paddle by default
+- Area: Paddle/Control
+- Problem in the original: default paddle feels too narrow.
+- Improvement idea: increase default width a little; keep wide/narrow bonuses relative to it.
+- Amiga cost/risk: low (sprite/bob width, hit-test constants).
+- Analysis: (todo) find paddle width constants and how bonuses change them.
+
 ### 2. Playfield ratio / repetitive ball moves
 - Area: Ball/Physics, Bricks/Levels
 - Problem in the original: the ball tends to repeat the same movement patterns. Suspected cause: playfield size/ratio in combination with the discrete ball steps.
@@ -273,6 +262,13 @@ Done and closed items, by number.
 - Analysis: dx is always ±1 (2 px per frame), dy 1..5: about 5 directions, 2.2 to 5.4 px per frame (`ball_physics.md`).
 - Done (v2, branch `feature/ball-model`, 2026-12-11): `docs/BALL_MODEL.md`. Position in screen pixels × 256, one fixed speed (3.0 px per frame, René: a bit slower than the original's typical 3.6), 49 directions from a velocity table (−60°..+60° from vertical); reflections negate a component. No "Classic" switch: the classic game is `main` (René 2026-12-11).
 - Priority: done
+
+### 9. Slower start speed, speed up with level
+- Area: Ball/Physics, Difficulty
+- Problem in the original: ball speed is too high at the start.
+- Improvement idea: start slower and increase gradually with level number.
+- Amiga cost/risk: low.
+- Decision (René 2026-12-11, with item 8): one fixed speed, 3.0 px per frame (the original's typical 3.6); no rise per level for now; later, if the fixed speed feels too easy. v2 difficulties (René 2026-12-13): EASY and NORMAL 3.0, HARD 3.4 px per frame (`docs/BALL_MODEL.md`).
 
 ### 10. Low-pass filtering of paddle movement
 - Area: Paddle/Control
@@ -369,6 +365,17 @@ Done and closed items, by number.
   hit broke them, and the enemies may go): loop nudge, see `docs/BALL_MODEL.md` (Loops). It breaks exact loops.
 - Done (v2, PR #9 ball model; René 2026-12-12: the slow hunts for the last bricks without a loop are fine with the
   ball model and the sticky bend of PR #14).
+
+### 23. Continue after game over
+- Area: Difficulty, UI/Score
+- Problem in the original: game over always starts again at level 1.
+- Improvement idea: offer to continue at the level reached, with the score reset (like arcade machines).
+- Done (v2, branch `feature/difficulty`, René 2026-12-13): on EASY and NORMAL only (not HARD, not the demo / cheat).
+  After the last life and the 0.5 s game over, "CONTINUE 9" / "CLICK" in the field counts down 9..0 (10 s); a click
+  goes on at the level reached, its bricks as they are, with 3 lives and score 0 (power tower restore + flash as after
+  a lost life); no click (or Esc): the game ends as before, its score to the hall of fame. Core phase `CG_CONTINUE`
+  (`cg_game.c can_continue / continue_game`); text: `cg_render.c print_text`, Amiga `game.c draw_continue` (via the
+  generalised `draw_text` of the pause text, redrawn once a second). Test `continue_after_game_over`.
 
 ### 31. Music in the menu
 - Area: Audio

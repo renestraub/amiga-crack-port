@@ -209,6 +209,7 @@ static void new_game(CgFlow *f, int demo)
     CgOptions o = f->opt;
     int i;
     o.stage = f->menu_opt.stage;
+    o.difficulty = f->menu_opt.difficulty;   /* v2: the menu's DIFFICULTY, also for the demo */
     for (i = 0; i < 100; i++) f->hi_scores[i] = f->has_stored ? f->stored[i].score : f->default_list[i].score;
     if (demo) {   /* Demo: Auto paddle, starts at HiStufe (web/index.html: ?demo=1&level=hiLevel) */
         o.demo = 1; o.level = f->hi_level; o.cheat = 0;
@@ -265,7 +266,8 @@ int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start
     }
     f->opt = *opt;
     /* idle menu: demo first, then hall of fame, in turns (web/index.html: idleNext 'DEMO') */
-    f->menu_opt.stage = opt->stage; f->menu_opt.difficulty = CG_DIFF_NORMAL;
+    f->menu_opt.stage = opt->stage;
+    f->menu_opt.difficulty = opt->difficulty <= CG_DIFF_HARD ? opt->difficulty : CG_DIFF_NORMAL;   /* the start value */
     f->menu_opt.music = 1; f->menu_opt.effects = 1;   /* v2: not saved yet (docs/TODO.md) */
     f->menu_opt.idle_next = CG_M_DEMO; f->menu_opt.idle_frames = CG_MENU_IDLE;
     if (stored) { for (i = 0; i < 100; i++) f->stored[i] = stored[i]; f->has_stored = 1; }

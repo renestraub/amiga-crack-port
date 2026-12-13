@@ -686,37 +686,59 @@ static void draw_hole(void)
     hole_drawn = g.hole_frame;
 }
 
-/* "GAME PAUSED" at x 80, y 150 while paused (Printtext: font bits OR-ed into all 5 planes = colour 31, cycled by the
- * copper). v2 (cg_render.c print_text): colour 1 (plane 0 set, planes 1..4 cleared under the text) with a drop shadow
- * 1 pixel down right on plane 6, plane 6 cleared under the text. Only on pause / resume, not per frame. */
-static int pause_drawn;
-
-static void draw_pause(int on)
+/* text T (game font) at byte column b (x = 8 b), row y (Printtext: font bits OR-ed into all 5 planes = colour 31,
+ * cycled by the copper). v2 (cg_render.c print_text): colour 1 (plane 0 set, planes 1..4 cleared under the text) with
+ * a drop shadow 1 pixel down right on plane 6, plane 6 cleared under the text. CPU, only when the text changes. */
+static void draw_text(const char *T, int y, int b)
 {
-    static const char T[] = "GAME PAUSED";
     const cg_u8 *font = gd(GD_FONT);
-    int n, r, p;
-    if (!on) { restore(150, 161, 5, 10); clear6(150, 161, 5, 10); pause_drawn = 0; return; }
+    cg_u8 *at = SCREEN + Y40(y) + b;
+    int len = 0, n, r, p;
+    while (T[len]) len++;
     BWAIT();
-    for (n = 0; n < 12; n++) {   /* shadow: byte n of row r+1 = glyph n >> 1 | glyph n-1 << 7 of row r, not on text */
-        const cg_u8 *gl = n < 11 ? font + GLYPH(T[n]) : 0, *gp = n > 0 ? font + GLYPH(T[n - 1]) : 0;
-        cg_u8 *d = SCREEN + 5 * PLANE + 150 * 40 + 10 + n;
+    for (n = 0; n <= len; n++) {   /* shadow: byte n of row r+1 = glyph n >> 1 | glyph n-1 << 7 of row r, not on text */
+        const cg_u8 *gl = n < len ? font + GLYPH(T[n]) : 0, *gp = n > 0 ? font + GLYPH(T[n - 1]) : 0;
+        cg_u8 *d = at + 5 * PLANE + n;
         for (r = 0; r < 11; r++, d += 40) {
             cg_u8 t = gl && r < 10 ? gl[r] : 0;
             cg_u8 s = (cg_u8)((gl && r > 0 ? gl[r - 1] >> 1 : 0) | (gp && r > 0 ? gp[r - 1] << 7 : 0));
             *d = (cg_u8)((*d | s) & ~t);
         }
     }
-    for (n = 0; n < 11; n++) {
+    for (n = 0; n < len; n++) {
         const cg_u8 *gl = font + GLYPH(T[n]);
-        cg_u8 *row = SCREEN + 150 * 40 + 10 + n;
+        cg_u8 *row = at + n;
         for (r = 0; r < 10; r++, row += 40) {
-            cg_u8 b = gl[r], *d = row;
-            *d |= b;
-            for (p = 1, d += PLANE; p < 5; p++, d += PLANE) *d &= (cg_u8)~b;
+            cg_u8 bits = gl[r], *d = row;
+            *d |= bits;
+            for (p = 1, d += PLANE; p < 5; p++, d += PLANE) *d &= (cg_u8)~bits;
         }
     }
+}
+
+/* "GAME PAUSED" at x 80, y 150 while paused; only on pause / resume, not per frame */
+static int pause_drawn;
+
+static void draw_pause(int on)
+{
+    if (!on) { restore(150, 161, 5, 10); clear6(150, 161, 5, 10); pause_drawn = 0; return; }
+    draw_text("GAME PAUSED", 150, 10);
     pause_drawn = 1;
+}
+
+/* v2 item 23: the continue prompt "CONTINUE n" / "CLICK" (cg_game.h CG_CONT_*, x 80..167, y 140..166), drawn again
+ * when its digit changes (once a second); n < 0 = taken away */
+static int cont_drawn = -1;
+
+static void draw_continue(int n)
+{
+    static char s[] = "CONTINUE 9";
+    restore(CG_CONT_Y, CG_CONT2_Y + 11, 5, 10); clear6(CG_CONT_Y, CG_CONT2_Y + 11, 5, 10);
+    cont_drawn = n;
+    if (n < 0) return;
+    s[9] = (char)('0' + n);
+    draw_text(s, CG_CONT_Y, CG_CONT_X >> 3);
+    draw_text("CLICK", CG_CONT2_Y, CG_CONT2_X >> 3);
 }
 
 /* life icons (MakeLives): min(lives, 5); v2: icon 15x7 with a drop shadow 2 down right on plane 6, at x 191 - 17 n,
@@ -765,6 +787,7 @@ static void draw_screen(void)
     lives_drawn = -1;
     hole_drawn = -1;
     pause_drawn = 0;
+    cont_drawn = -1;
     for (i = 0; i < 4; i++) { int k; hud_v[i] = -1; for (k = 0; k < 7; k++) hud_s[i][k] = 0; }
     scr_level = g.level_no; scr_pic = g.pic_no; scr_stage = g.stage;
 }
@@ -844,8 +867,9 @@ static void update_display(cg_s32 lines)
     if (g.hole_frame >= 0 && g.hole_frame != hole_drawn) draw_hole();
     STAMP(4);
     STAMP(5);   /* v2: no drops (the bamboos closed), section kept for the bench */
-    {   int paused = g.game_paused && g.phase == CG_PLAY;
-        if (paused != pause_drawn) draw_pause(paused); }
+    {   int paused = g.game_paused && g.phase == CG_PLAY, cn = g.phase == CG_CONTINUE ? g.cont_n : -1;
+        if (paused != pause_drawn) draw_pause(paused);
+        if (cn != cont_drawn) draw_continue(cn); }
     if (g.phase == CG_EXPLODE && g.exp_k < 18) {   /* Explosion: frame exp_k at the paddle's last place */
         expl_x0 = 32 + g.exp_x;
         expl_blit(g.exp_k, expl_x0);
@@ -866,7 +890,7 @@ static void update_display(cg_s32 lines)
     }
     SECTION(0x0ff, 7);
     if (show) {
-        int sl = g.phase == CG_SLIDE, x0 = sl ? g.slide_x : 32 + pad_now(), ps = sl ? 4 : g.size;
+        int sl = g.phase == CG_SLIDE, x0 = sl ? g.slide_x : 32 + pad_now(), ps = sl ? g.pad_base : g.size;
         if (x0 >= 32) paddle_blit(x0, ps, !sl, g.hold && !sl); else paddle_cpu(x0, ps, !sl);   /* cpu: the slide */
         pad_on = 1; pad_x0 = x0;
         if (g.twoschl && !sl) {
@@ -1109,7 +1133,7 @@ void game_profile(void)
     CgOptions o;
     int i;
     for (i = 0; i < GD_COUNT; i++) gdp[i] = GDATA + ((const cg_u32 *)GDATA)[2 * i];
-    o.stage = 'A'; o.level = 1; o.pic = 1; o.cheat = 0; o.demo = 0; o.seed = 0x12345678u;
+    o.stage = 'A'; o.level = 1; o.pic = 1; o.cheat = 0; o.demo = 0; o.seed = 0x12345678u; o.difficulty = CG_DIFF_NORMAL;
     game_init(&o, 0);
     for (i = 0; i < PROFILE; i++) {
         *(volatile cg_u32 *)0x100 = (cg_u32)i;   /* frame number for the profiler (cycles per frame) */

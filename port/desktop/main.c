@@ -377,7 +377,7 @@ static void step(void)
 }
 
 static const char *HELP =
-    "crack [--start intro1|intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--cheat] [--mute] [--resethi] [--version]\n"
+    "crack [--start intro1|intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--difficulty easy|normal|hard] [--cheat] [--mute] [--resethi] [--version]\n"
     "Intros: click (intro 1 also Esc/Space/Enter) skips.\n"
     "Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, click bottom right = name entry test, right/left button on STAGE = next/previous stage, Esc quit;\n"
     "idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n"
@@ -396,7 +396,7 @@ int main(int argc, char **argv)
     SDL_Event ev;
 
     memset(&o, 0, sizeof o);
-    o.stage = 'A'; o.level = 1; o.pic = 1;
+    o.stage = 'A'; o.level = 1; o.pic = 1; o.difficulty = CG_DIFF_NORMAL;
     o.seed = (cg_u32)time(NULL) ^ (cg_u32)SDL_GetPerformanceCounter();
     for (i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
@@ -404,6 +404,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--level")) { o.level = atoi(v) > 0 ? atoi(v) : 1; i++; }
         else if (!strcmp(a, "--pic")) { o.pic = atoi(v) > 0 ? atoi(v) : 1; i++; }
         else if (!strcmp(a, "--seed")) { o.seed = (cg_u32)strtoul(v, NULL, 10); i++; }
+        else if (!strcmp(a, "--difficulty")) { o.difficulty = (cg_u8)(v[0] == 'e' || v[0] == 'E' ? CG_DIFF_EASY : v[0] == 'h' || v[0] == 'H' ? CG_DIFF_HARD : CG_DIFF_NORMAL); i++; }
         else if (!strcmp(a, "--cheat")) o.cheat = 1;
         else if (!strcmp(a, "--mute")) mute = 1;
         else if (!strcmp(a, "--resethi")) reset_hi = 1;

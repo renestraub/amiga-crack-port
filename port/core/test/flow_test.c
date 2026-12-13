@@ -39,7 +39,7 @@ static CgOptions opts(void)   /* the defaults of the former Rust Options */
 {
     CgOptions o;
     memset(&o, 0, sizeof o);
-    o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = 0x12345678u;
+    o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = 0x12345678u; o.difficulty = CG_DIFF_NORMAL;
     return o;
 }
 
@@ -146,8 +146,9 @@ static void relative_paddle_movement(void)
 }
 
 /* v2 (René 2026-12-12): the ball never leaves (nearly) straight up: at least K_MIN = 2 angle steps (5 deg) from
- * vertical, i.e. |vx| >= VEL[2][0] = 22 per sub-step; the aim pointer jumps over the middle */
-static int steep(cg_s32 vx) { return vx > -22 && vx < 22; }
+ * vertical, i.e. |vx| >= vel[2][0] per sub-step (22 on EASY / NORMAL, 19 on HARD); the aim pointer jumps over the
+ * middle. The flight part runs in every difficulty. */
+static int steep(cg_s32 vx) { return vx > -g.vel[2][0] && vx < g.vel[2][0]; }
 static void ball_never_steeper_than_5_degrees(void)
 {
     CgOptions o = opts();
@@ -166,12 +167,13 @@ static void ball_never_steeper_than_5_degrees(void)
     CHECK(i == 200 && !bad && lo && hi, "aim: %d frames, %d steep, left %d right %d", i, bad, lo, hi);
     /* in flight: the demo (Auto paddle, loop nudges), then a game whose paddle follows the ball while swinging
      * around it by up to 24 px at 4 px per frame (strong bends both ways); cheat = no game over */
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < 6; i++) {
         int f;
-        o = opts(); o.demo = (cg_u8)(i == 0); o.cheat = (cg_u8)(i == 1); o.seed = 0x2468ace1u;
+        o = opts(); o.demo = (cg_u8)(!(i & 1)); o.cheat = (cg_u8)(i & 1); o.seed = 0x2468ace1u;
+        o.difficulty = (cg_u8)((i >> 1) == 0 ? CG_DIFF_NORMAL : (i >> 1) == 1 ? CG_DIFF_EASY : CG_DIFF_HARD);
         game_new(&o);
         for (f = 0; f < 20000; f++) {
-            if (i == 1) {
+            if (i & 1) {
                 t += dir; if (t >= 24 || t <= -24) dir = -dir;
                 cg_pointer(&g, (CG_BALL_X(&g) + 3 + t) * CG_FIX);
                 if (g.kept && g.phase == CG_PLAY) { cg_button(&g, 1); cg_button(&g, 0); }
@@ -183,7 +185,113 @@ static void ball_never_steeper_than_5_degrees(void)
             if (steep(g.bvx) || (g.twoball && steep(g.b2vx))) bad++;
         }
     }
-    CHECK(flying > 10000 && !bad, "in flight: %d frames, %d steep", flying, bad);
+    CHECK(flying > 30000 && !bad, "in flight: %d frames, %d steep", flying, bad);
+}
+
+/* v2 (René 2026-12-13): the menu's DIFFICULTY. EASY: paddle size 2 (32 px, the enlarge bonus still wider), ball
+ * 3.0 px per frame (René 2026-12-13: 2.55 was too easy), auto launch after 10 s, no enemies; NORMAL: size 3 (30 px), 3.0 px, 5 s, no enemies; HARD: size 4,
+ * 3.4 px, 5 s, enemies. Speed: the ball's path over the first 10 frames after the launch (upward from the paddle,
+ * below the lowest bricks: no reflection). */
+static void difficulty_settings(void)
+{
+    static const int SIZE[3] = {2, 3, 4}, LAUNCH[3] = {501, 251, 251};
+    static const cg_s32 SPEED[3] = {768, 768, 870};   /* px per frame x 256: 3 x 256, 3 x 256, 4 x 217.5 */
+    int d, f, launched;
+    for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
+        CgOptions o = opts();
+        cg_s32 x0, y0, dx, dy, dist;
+        o.difficulty = (cg_u8)d;
+        game_new(&o);
+        CHECK(to_play(), "%d: level start not reached", d);
+        CHECK(g.size == SIZE[d] && g.pad_base == SIZE[d], "%d: paddle size %d", d, g.size);
+        /* the auto launch: frames of waiting without paddle movement or click */
+        for (f = 0, launched = 0; f < 600 && !launched; f++) { cg_step(&g); launched = !g.kept; }
+        CHECK(launched && f >= LAUNCH[d] - 2 && f <= LAUNCH[d] + 2, "%d: auto launch after %d frames", d, f);
+        /* speed: 10 frames, straight from the paddle upward (the field's lowest bricks are far above) */
+        x0 = g.bx; y0 = g.by;
+        for (f = 0; f < 10; f++) cg_step(&g);
+        dx = (g.bx - x0) / 10; dy = (g.by - y0) / 10;
+        dist = 0;
+        { cg_s32 sq = dx * dx + dy * dy; while ((dist + 1) * (dist + 1) <= sq) dist++; }
+        CHECK(dist >= SPEED[d] - 8 && dist <= SPEED[d] + 8, "%d: speed %d / 256 px per frame", d, dist);
+        /* the enlarge bonus is wider than the normal paddle of every difficulty; its end goes back to the base */
+        cg_key(&g, CG_KEY_ENLARGE);
+        for (f = 0; f < 20; f++) cg_step(&g);
+        CHECK(g.size == 0, "%d: enlarged to size %d", d, g.size);
+        cg_key(&g, CG_KEY_NORMAL);
+        for (f = 0; f < 20; f++) cg_step(&g);
+        CHECK(g.size == SIZE[d], "%d: back to size %d", d, g.size);
+        /* enemies: none in 3000 frames on EASY / NORMAL (cheat: no game over); HARD has some (seeded) */
+        o.cheat = 1; o.seed = 0x13579bdfu;
+        game_new(&o);
+        launched = 0;
+        for (f = 0; f < 6000; f++) {
+            cg_pointer(&g, (CG_BALL_X(&g) + 3) * CG_FIX);
+            if (g.kept && g.phase == CG_PLAY) { cg_button(&g, 1); cg_button(&g, 0); }
+            cg_step(&g);
+            if (g.en_on || g.loch_dir) launched = 1;
+        }
+        CHECK(launched == (d == CG_DIFF_HARD), "%d: enemies %d", d, launched);
+    }
+}
+
+/* v2 item 23 (René 2026-12-13): after the last life EASY / NORMAL offer to continue ("CONTINUE 9".."0", 10 s): a
+ * click goes on at the level reached with 3 lives and score 0; no click: the game ends with the score as it was.
+ * HARD and the demo end at once. */
+static int lose_all_lives(void)   /* frames until the continue prompt or the game's end */
+{
+    int f;
+    cg_s32 sc, hl;
+    int fin;
+    for (f = 0; f < 5000; f++) {
+        if (g.phase == CG_PLAY) cg_key(&g, CG_KEY_LOSELIFE);
+        cg_step(&g);
+        if (g.phase == CG_CONTINUE || cg_result(&g, &sc, &fin, &hl) != CG_END_NONE) return f;
+    }
+    return -1;
+}
+static void continue_after_game_over(void)
+{
+    int d, f, fin, r;
+    cg_s32 sc, hl;
+    for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
+        CgOptions o = opts();
+        o.difficulty = (cg_u8)d; o.level = 5;
+        game_new(&o);
+        CHECK(to_play(), "%d: level start", d);
+        g.score = 1234;
+        CHECK(lose_all_lives() >= 0, "%d: game over reached", d);
+        if (d == CG_DIFF_HARD) {
+            r = cg_result(&g, &sc, &fin, &hl);
+            CHECK(g.phase != CG_CONTINUE && r == CG_END_OVER && sc == 12340, "HARD: no continue (phase %d end %d score %d)",
+                  g.phase, r, (int)sc);
+            continue;
+        }
+        CHECK(g.phase == CG_CONTINUE && g.cont_n == 9, "%d: the continue prompt (phase %d)", d, g.phase);
+        for (f = 0; f < 120; f++) cg_step(&g);   /* 2.4 s: the digit counts down */
+        CHECK(g.phase == CG_CONTINUE && g.cont_n == 7, "%d: countdown at %d", d, g.cont_n);
+        cg_button(&g, 1); cg_button(&g, 0);
+        CHECK(to_play(), "%d: back in play", d);
+        CHECK(g.lives == 2 && g.score == 0 && g.level_no == 5 && g.kept, "%d: lives %d score %d level %d", d, g.lives,
+              (int)g.score, g.level_no);
+        /* again, no click: after the countdown the game ends with its score */
+        g.score = 777;
+        CHECK(lose_all_lives() >= 0 && g.phase == CG_CONTINUE, "%d: second prompt", d);
+        for (f = 0; f < 700 && (r = cg_result(&g, &sc, &fin, &hl)) == CG_END_NONE; f++) cg_step(&g);
+        CHECK(r == CG_END_OVER && sc == 7770 && f >= 500, "%d: no click: end %d score %d after %d frames", d, r, (int)sc, f);
+    }
+    {   /* the demo: no prompt */
+        CgOptions o = opts();
+        int seen;
+        o.demo = 1;
+        game_new(&o);
+        seen = 0;
+        for (f = 0; f < 60000 && (r = cg_result(&g, &sc, &fin, &hl)) == CG_END_NONE; f++) {
+            cg_step(&g);
+            if (g.phase == CG_CONTINUE) seen = 1;
+        }
+        CHECK(!seen && r == CG_END_DEMO, "demo: prompt %d, end %d after %d frames", seen, r, f);
+    }
 }
 
 /* item 40: the blended picture (cg_render_at) at a = 0 is the step before's picture, at 256 the last step's
@@ -791,6 +899,8 @@ int main(void)
     T(hall_of_fame_attract_scrolls_then_wipes);
     T(relative_paddle_movement);
     T(ball_never_steeper_than_5_degrees);
+    T(difficulty_settings);
+    T(continue_after_game_over);
     T(blend_ends_are_the_two_steps);
     T(intro1_clicks_like_the_original);
     T(menu_items_values_and_keys);

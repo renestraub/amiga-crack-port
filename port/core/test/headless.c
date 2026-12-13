@@ -103,7 +103,7 @@ static void load_default_list(void)
 }
 
 static const char *PHASES[] = {"Play", "Explode", "Slide", "FlashAll", "PDown", "PreStore", "LFade", "Hell", "GameOver",
-                               "Fade", "Black"};
+                               "Fade", "Black", "Continue"};
 
 /* ---------------------------------------------------------------- the game */
 static void game(CgOptions *o, const char *script, long next)
@@ -312,7 +312,7 @@ int main(int argc, char **argv)
     long click = -1, next = -1, score = -1;
     int i;
     memset(&o, 0, sizeof o);
-    o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = 0x12345678u;
+    o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = 0x12345678u; o.difficulty = CG_DIFF_NORMAL;
     frames[nframes++] = 100;
     for (i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
@@ -322,6 +322,7 @@ int main(int argc, char **argv)
         i++;
         if (!strcmp(a, "--seed")) o.seed = (cg_u32)strtoul(v, 0, 10);
         else if (!strcmp(a, "--stage")) o.stage = v[0];
+        else if (!strcmp(a, "--difficulty")) o.difficulty = (cg_u8)(v[0] == 'e' || v[0] == 'E' ? CG_DIFF_EASY : v[0] == 'h' || v[0] == 'H' ? CG_DIFF_HARD : CG_DIFF_NORMAL);
         else if (!strcmp(a, "--level")) o.level = atoi(v);
         else if (!strcmp(a, "--frames")) {
             const char *p = v;

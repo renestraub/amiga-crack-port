@@ -50,7 +50,7 @@ CrackFlow *crack_new(uint32_t seed, uint32_t start, const char *hiscore_json)
     d.intro1 = asset_data[A_INTRO1]; d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
     d.hiscore = asset_data[A_HISCORE];
     memset(&o, 0, sizeof o);
-    o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = seed;
+    o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = seed; o.difficulty = CG_DIFF_NORMAL;
     if (hiscore_json) has = hiscore_from_json(hiscore_json, stored);
     if (start > CRACK_START_HISCORE_DEMO) start = CRACK_START_INTRO1;
     if (!cg_flow_init(&f->flow, &d, &o, (int)start, has ? stored : 0)) { free(f); return 0; }

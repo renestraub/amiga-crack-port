@@ -44,12 +44,25 @@ typedef struct {
     cg_s32 pic;       /* 1..8 */
     cg_u32 seed;
     cg_u8 cheat, demo;   /* v2: no coconut game (the original: coconut switch, LGameCnt start) */
+    cg_u8 difficulty;    /* v2: CG_DIFF_* (the menu's DIFFICULTY); out of range = NORMAL */
 } CgOptions;
+
+/* v2 difficulties (René 2026-12-13), set up in cg_init (cg_game.c set_difficulty):
+ *   EASY   paddle size 2 (32 px; enlarged 36), ball 3.0 px per frame, auto launch after 10 s, no enemies
+ *   NORMAL paddle size 3 (30 px), ball 3.0 px per frame, auto launch after 5 s, no enemies
+ *   HARD   paddle size 4 (28 px), ball 3.4 px per frame, auto launch after 5 s, enemies */
+enum { CG_DIFF_EASY, CG_DIFF_NORMAL, CG_DIFF_HARD };
 
 enum {
     CG_PLAY, CG_EXPLODE, CG_SLIDE, CG_FLASHALL, CG_PDOWN, CG_PRESTORE, CG_LFADE, CG_HELL, CG_GAMEOVER,
-    CG_FADE, CG_BLACK
+    CG_FADE, CG_BLACK,
+    CG_CONTINUE   /* v2 (item 23): "CONTINUE n" / "CLICK" after the game over, EASY / NORMAL (CgGame.cont_n, cont_f) */
 };
+/* v2 item 23 (René 2026-12-13): the continue prompt's two text lines (game font, 8 px per character), top-left */
+#define CG_CONT_X 80
+#define CG_CONT_Y 140
+#define CG_CONT2_X 104
+#define CG_CONT2_Y 155
 enum { CG_SND_BRICK, CG_SND_WALL, CG_SND_PADDLE, CG_SND_EXPLOSION, CG_SND_FANFARE, CG_SND_SHOT, CG_SND_SCORE, CG_SND_PLOPP };
 enum {
     CG_KEY_PAUSE, CG_KEY_LOSELIFE, CG_KEY_ENLARGE, CG_KEY_NORMAL, CG_KEY_RESTART, CG_KEY_SOUND, CG_KEY_DOOR,
@@ -71,7 +84,8 @@ typedef struct {
 
 #define CG_FIX 256   /* pointer positions: 1/256 game pixel */
 /* v2 ball model (docs/BALL_MODEL.md): the ball is 6 x 6; its position is the top-left screen pixel x CG_FIX */
-#define CG_BALL_SUB 3                       /* sub-steps per frame, at most 1 px each: speed 3.0 px per frame */
+#define CG_BALL_SUB 3                       /* sub-steps per frame, at most 1 px each: speed 3.0 px per frame (EASY,
+                                               NORMAL; CgGame.ball_sub: HARD 4 sub-steps of 0.85 px) */
 #define CG_AIM_OFF 127                      /* cg_aim / CgView.aim_k: no start aim pointer */
 #define CG_BALL_X(g) ((cg_s32)((g)->bx >> 8))   /* whole screen pixels of ball 1 (b2x / b2y the same for ball 2) */
 #define CG_BALL_Y(g) ((cg_s32)((g)->by >> 8))
@@ -101,6 +115,8 @@ typedef struct {
     cg_s16 aim_k;                  /* v2: the start aim pointer's angle index (cg_aim_dots), CG_AIM_OFF = none */
     cg_u8 magnet;                  /* v2: the hold bonus is on (the paddle's blue / red ends) */
     cg_u8 kept;                    /* the ball waits on the paddle (it moves with the paddle: never blended) */
+    cg_u8 pad_base;                /* v2: the difficulty's normal paddle size (drawn in the slide through the door) */
+    cg_s16 cont_n;                 /* v2 item 23: the continue countdown digit (phase CG_CONTINUE) */
     cg_s32 points, score, hi_score, place;
     cg_u8 z[176], fkeep[176];      /* the brick cells (z[14..189] of CgGame) and their kept flash frames */
 } CgView;
@@ -114,6 +130,11 @@ typedef struct {
 typedef struct {
     const CgAssets *a;
     CgOptions opt;
+    /* v2 difficulty (set_difficulty): the normal paddle size, ball sub-steps per frame and velocity table, frames
+     * before the auto launch, enemies on */
+    cg_u8 pad_base, ball_sub, enemies;
+    cg_s16 wait_auto;
+    const cg_s16 (*vel)[2];
     /* level */
     cg_u8 z[800];
     cg_s16 stage, level_no, pic_no;
@@ -154,6 +175,7 @@ typedef struct {
     cg_s16 phase;
     cg_u8 game_paused, cheat, quitting, finished, by_lives, sound_on;
     cg_s16 lives, stc, place;
+    cg_s16 cont_n, cont_f;         /* v2 item 23: the continue countdown digit 9..0, frames left of it */
     cg_s32 score, hi_score, points, pos_score;   /* pos_score: score of place/points (cache) */
     cg_s16 pw_d0;                  /* power/10 that pw_col shows (power_step cache), -1 = recompute */
     cg_s16 power, power_soll, pw_col[25], rp_k, rp_next, fade_n, exp_k, exp_x, go_wait, black_wait;

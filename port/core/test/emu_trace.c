@@ -83,7 +83,7 @@ int main(int argc, char **argv)
     const cg_u8 *h;
     FILE *fo;
     int i;
-    e.o.stage = 'A'; e.o.level = 1; e.o.pic = 1; e.o.seed = 7; e.frames = 3000;
+    e.o.stage = 'A'; e.o.level = 1; e.o.pic = 1; e.o.seed = 7; e.o.difficulty = CG_DIFF_NORMAL; e.frames = 3000;
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--seed")) e.o.seed = (cg_u32)strtoul(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--frames")) e.frames = atoi(argv[++i]);
@@ -122,7 +122,7 @@ int main(void)
     e.a.bahn = (const cg_u8 *)p[15];
     e.a.enemy = (const cg_u8 *)p[16];
     e.a.hiscore = (const cg_s32 *)p[17];
-    e.o.seed = p[18]; e.o.stage = (char)p[19]; e.o.level = (cg_s32)p[20]; e.o.pic = 1; e.o.demo = (cg_u8)p[24];
+    e.o.seed = p[18]; e.o.stage = (char)p[19]; e.o.level = (cg_s32)p[20]; e.o.pic = 1; e.o.demo = (cg_u8)p[24]; e.o.difficulty = CG_DIFF_NORMAL;
     e.frames = (cg_s32)p[21]; e.script = (cg_s32)p[22]; e.out = (cg_s32 *)p[23];
     emu_run(&e);
     return 0;

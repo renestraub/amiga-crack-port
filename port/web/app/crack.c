@@ -55,6 +55,7 @@ EXPORT("wa_init") int wa_init(int start, cg_u32 seed, int stage, int level, int 
 {
     CgOptions o;
     o.stage = (char)stage; o.level = level; o.pic = 1; o.seed = seed; o.cheat = (cg_u8)cheat; o.demo = (cg_u8)(start == CG_START_DEMO);
+    o.difficulty = CG_DIFF_NORMAL;
     return cg_flow_init(&flow, &data, &o, start, stored);
 }
 
