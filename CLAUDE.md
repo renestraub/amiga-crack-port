@@ -133,3 +133,10 @@ the C form into the binary; Amiga — `port/tools/amiga/make_gamedata.py` conver
 the ADF (`disk.h` layout), loaded per screen by `hw.c` (`load_block` / `load_packed`).
 `ORIGINAL=1` builds from `converted/` only into `build/original/assets`; `make check-assets` checks it against
 `tools/assets/original.sha256`.
+
+
+## Token & Context Hygiene
+
+- Targeted reads: Use offset/limit or rg when inspecting large files (amiga/source/game.s, cg_game.c, port/amiga/game/*.c); read only the relevant doc in docs/ rather than loading multiple reference docs upfront.
+- Compact build & bench output: make build and make amiga-bench produce verbose output—check exit codes and read build/work/bench/summary.txt or pipe compiler/bench logs through tail -n 35 so only errors and timing summaries enter context.
+- Session resets: Update HANDOFF.md (status, verified findings, next step) before /clear at milestone or PR boundaries; start fresh sessions by reading HANDOFF.md first.
