@@ -18,6 +18,10 @@ original build (`ORIGINAL=1`), but only by v2 code.
 - Made once on 2026-12-12: the text pixels (colours 26..29, and 1 / 6 inside the MOUSE / CONTROL / PLAYER boxes) grown
   by their shadow and a margin (about 11,400 pixels changed, x 68..264, y 38..162) were filled with the picture's own
   stone: exemplar-based inpainting, 9 × 9 patches of plain slab matched on the grey level, hole edge first.
+- Background (2026-12-13, item 54): the sky's colour-13 pixels in rows 0..167 are dithered among colours **13, 27,
+  28** (8 × 8 Bayer, baked in once; how much of each per row follows `make_menu.py gradient_events`, which sets the
+  three colours per line). Keep them as they are when editing; their colours in the PNG palette are placeholders. The
+  picture uses colours 0..25, 27 and 28.
 - The menu's picture (v2): `make_menu.py` (section 0 of `menu.bin`, `pic.bin` for the Amiga). The menu draws all its
   texts (labels and values) on it at run time with `menu_font.png`, so texts and positions live in the menu code
   (`port/core/cg_menu.c`).
@@ -76,6 +80,13 @@ original build (`ORIGINAL=1`), but only by v2 code.
   shadow follows any edit).
 - Read by `tools/assets/make_game.py` (`lives.json`, `gfx.bin` section 10; the Amiga via `make_gamedata.py`);
   drawn by `port/core/cg_render.c` and `port/amiga/game/game.c` (`draw_lives`).
+
+### `intro2_pic.png` — intro 2's background with the dithered sky (v2)
+- 320 × 230, indexed, colours 0..31: the picture of `Intro2_Gfx` with the sky's colour-29 pixels dithered between **29**
+  and **30** (8 × 8 Bayer, baked in once, 2026-12-13, item 55). `make_intro2.py sky_events` sets the two colours per
+  line (the shade below and above the ramp), so keep sky pixels in 29 / 30 as they are when editing; their colours in
+  the PNG palette are placeholders.
+- C form and Amiga only (`intro2.bin` section 5, `bg.bin`); the HTML reference keeps the original.
 
 ### `hiscore_sky.json` — the hall of fame's sky gradient (v2)
 - The sky (colours 29, 30, 31 of the hall of fame picture, rows 0..106; the original: one magenta, `$A0B` with two

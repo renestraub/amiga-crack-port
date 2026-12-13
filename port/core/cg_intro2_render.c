@@ -54,8 +54,9 @@ static void draw_bob(cg_u8 *out, const cg_u8 *bobs, int bx, int by, int img)
 
 void cg_intro2_render(const CgIntro2 *s, const cg_u8 *bin, CgIntro2Render *rr, cg_u32 *out)
 {
-    static const struct { int line, v; } T[11] = {{0xe0, 3}, {0xd0, 5}, {0xc0, 6}, {0xb0, 7}, {0xa0, 8}, {0x90, 9}, {0x80, 10},
-                                                  {0x70, 11}, {0x60, 12}, {0x58, 13}, {0x40, 14}};
+    const cg_u8 *sky = cg_intro2_section(bin, 8);   /* count, then line, colour 29, colour 30 */
+    int k = 0, nsky = (sky[0] << 8) | sky[1];
+    cg_u32 sky29 = 0, sky30 = 0;
     const cg_u8 *pal = cg_intro2_section(bin, 4), *mask = cg_intro2_section(bin, 3);
     cg_u32 base_pal[32];
     int i, r, x, black = s->phase == CG_I2_BOOT || s->phase == CG_I2_DONE;
@@ -71,13 +72,17 @@ void cg_intro2_render(const CgIntro2 *s, const cg_u8 *bin, CgIntro2Render *rr, c
         }
     }
     for (r = 0; r < VR; r++) {   /* the colours per line: COLOR00 (the original $222; v2 black, René 2026-12-12: the
-                                  * background and the rows the fade clears), the sky gradient (29), the scroller (31) */
+                                  * background and the rows the fade clears), the sky gradient (29, 30: v2 dithered), the scroller (31) */
         cg_u32 p[32];
-        int line = 56 + r, v = 15;
+        int line = 56 + r;
         for (i = 0; i < 32; i++) p[i] = base_pal[i];
         p[0] = c12(0, 0, 0);
-        for (i = 0; i < 11; i++) if (line >= T[i].line) { v = T[i].v; break; }
-        p[29] = c12(0, 0, v);
+        for (; k < nsky && line >= ((sky[2 + 6 * k] << 8) | sky[3 + 6 * k]); k++) {
+            sky29 = c12(0, 0, sky[5 + 6 * k] & 15);
+            sky30 = c12(0, 0, sky[7 + 6 * k] & 15);
+        }
+        p[29] = sky29;
+        p[30] = sky30;
         if (line >= 0x76) p[31] = c12(9, 5, 0);
         for (x = 0; x < W; x++) {
             cg_u32 c = black ? 0 : p[rr->idx[r * W + x] & 31];

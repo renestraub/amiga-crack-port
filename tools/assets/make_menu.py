@@ -20,12 +20,53 @@ P.bin('font',FONT,'font.bin',component='common')
 # with its spacing and colours art/menu_font.json (art/README.md); the menu code draws all texts (labels and values)
 # at run time. The HTML reference keeps the original picture (img/menu_index.png above).
 ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../art')
+# v2: the background gradient (colour 13, rows 0..GRAD_ROWS-1) softened as the hall of fame's sky (item 54): a ramp
+# through the middle of each step of the original's colour-13 gradient; per row the 3 heaviest 12-bit corners of that
+# colour's simplex go into colours 13, 27, 28 (copper events, only where a value changes). The background pixels of
+# art/menu_stone.png are dithered among the three (8 x 8 Bayer, baked in, art/README.md).
+GRAD_COLS = (13, 27, 28)
+GRAD_ROWS = 168   # below: the ground (the original sets colour 13 back to the palette there)
+def gradient_events():
+    """the copper events (line, register, colour) with the original's colour-13 steps replaced by the ramp"""
+    line, cur = [], cop['palette'][13]
+    for y in range(GRAD_ROWS):
+        for e in ev:
+            if e['line'] == y and e['reg'] == 13: cur = e['color']
+        line.append(cur)
+    rgb = lambda c: [(c >> s) & 15 for s in (8, 4, 0)]
+    keys, a = [], 0
+    for y in range(1, GRAD_ROWS + 1):
+        if y == GRAD_ROWS or line[y] != line[a]:
+            keys.append(((a + y - 1) / 2, rgb(line[a]))); a = y
+    def ramp(y):
+        if y <= keys[0][0]: return keys[0][1]
+        for (y0, c0), (y1, c1) in zip(keys, keys[1:]):
+            if y0 <= y <= y1: return [p + (q - p) * (y - y0) / (y1 - y0) for p, q in zip(c0, c1)]
+        return keys[-1][1]
+    out = [e for e in ev if not (e['reg'] == 13 and 0 <= e['line'] < GRAD_ROWS)]
+    last = [None] * 3
+    for y in range(GRAD_ROWS):
+        g = ramp(y)
+        base = [int(v) for v in g]
+        f = [v - b for v, b in zip(g, base)]
+        order = sorted(range(3), key=lambda i: -f[i])
+        corners = [list(base)]
+        for i in order:
+            c = list(corners[-1]); c[i] += 1 if f[i] > 1e-9 else 0; corners.append(c)
+        fs = [f[i] for i in order]
+        w = [1 - fs[0], fs[0] - fs[1], fs[1] - fs[2], fs[2]]
+        keep = sorted(sorted(range(4), key=lambda k: -w[k])[:3])
+        for j, k in enumerate(keep):
+            val = corners[k][0] << 8 | corners[k][1] << 4 | corners[k][2]
+            if w[k] > 1e-9 and val != last[j]:
+                out.append({'line': y, 'reg': GRAD_COLS[j], 'color': val, 'label': ''}); last[j] = val
+    return sorted(out, key=lambda e: e['line'])   # stable: the original events first within a line
 def stone():
     img = Image.open(f'{ART}/menu_stone.png')
     assert img.mode == 'P' and img.size == (320, 256), f'art/menu_stone.png: must be an indexed PNG of 320 x 256 (is {img.mode} {img.size})'
     a = np.array(img)
-    bad = sorted(set(np.unique(a)) - set(range(26)))
-    assert not bad, f'art/menu_stone.png: colours {bad}; 0..25 only (26..31 are the text colours set by the menu)'
+    bad = sorted(set(np.unique(a)) - set(range(26)) - set(GRAD_COLS))
+    assert not bad, f'art/menu_stone.png: colours {bad}; 0..25, 27, 28 only (26, 29..31 are set by the menu)'
     return a.astype(np.uint8)
 FONT_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-.'   # keep in step with port/core/cg_menu.c FONT_CHARS
 def menu_font():
@@ -73,9 +114,11 @@ P._w('bin', 'menufont.bin', MFONT)
 # for the C core's menu renderer (port/core/cg_menu_render.c), not in the manifest: 0 picture 320x256 colour indices,
 # 1 palette 32 words, 2 copper events: count, then line (signed), register, colour, label (the list below, 255 = none)
 # as words, 3 font (big-endian words), 4 the menu font (above); v2: 0 = art/menu_stone.png (the HTML pages keep the
-# original picture)
+# original picture), its copper events with the softened gradient (gradient_events)
 LABELS=['much','much1','much2','much3','much4','much5','stagecol','mouse','Joystick','CCNon','CCNoff','rightcol']
 w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
-copb=w16([len(ev)])+b''.join(w16([e['line'],e['reg'],e['color'],LABELS.index(e['label']) if e['label'] in LABELS else 255]) for e in ev)
+gev=gradient_events()
+copb=w16([len(gev)])+b''.join(w16([e['line'],e['reg'],e['color'],LABELS.index(e['label']) if e['label'] in LABELS else 255]) for e in gev)
+P._w('bin', 'copper.bin', copb)     # for the Amiga menu block, as pic.bin
 P._w('bin','menu.bin',cgfx([STONE.tobytes(),w16(cop['palette']),copb,FONT,MFONT]))
 print(P.write())

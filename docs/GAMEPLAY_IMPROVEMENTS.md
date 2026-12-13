@@ -186,34 +186,6 @@ a better sound hint in the web app.
   use of the effects first.
 - Amiga cost/risk: low (no drawing; one channel, a small sample).
 
-### 54. Main menu: dither the background gradient as the hall of fame's sky
-- Area: Intro/Presentation, Platform
-- Problem in the original: the menu's background (colour 13, about 15,300 pixels in rows 0..180 behind the slab and the
-  Herbies) is a copper gradient (the original copper list's colour-13 gradient, kept by the v2 menu); with 4 bits per
-  channel it shows steps of several lines.
-- Improvement idea: as the hall of fame's sky and water (René 2026-12-13; `make_hiscore.py`, `art/hiscore_sky.json`,
-  `art/hiscore_water.json`): per line two or three neighbouring 12-bit shades in colour 13 and free partner colours,
-  the colour-13 pixels of `art/menu_stone.png` dithered among them (8 x 8 Bayer), so the steps soften. Free in the
-  menu picture: 20, 27, 28, 30, 31 (26 and 29 are the text colours); generated in `make_menu.py`, C form only (the HTML
-  reference keeps the original).
-- Amiga cost/risk: no drawing cost (copper only); the menu copper list (`$4E000`, 520 words) and maybe the block grow:
-  check `memmap.h` (`check_memmap.py`).
-
-### 55. Intro 2: dither the sky gradient as the hall of fame's sky
-- Area: Intro/Presentation, Platform
-- Problem in the original: intro 2's sky (colour 29, about 3,900 pixels in rows 0..224 of the background) is a copper
-  gradient in blue only, 14 down to 3 in 11 steps of mostly 16 lines (`T` in `cg_intro2_render.c`; Amiga `intro2.c`):
-  clearly visible bands.
-- Improvement idea: as the hall of fame's sky and water and item 54 (René 2026-12-13; `make_hiscore.py`,
-  `art/hiscore_sky.json`): a smooth gradient (per line, maybe a little more colour than pure blue), two or three
-  neighbouring 12-bit shades per line in colour 29 and free partner colours, the colour-29 pixels of the background
-  dithered among them (8 x 8 Bayer). Free: 30 (unused), 31 outside the scroller's lines (the scroller sets it from
-  line $76). Generated in `make_intro2.py` (C form only; the HTML reference keeps the original); the gradient now lives
-  in code (`T`, the Amiga copper list), so it would move into the data (copper events) as in the hall of fame.
-- Amiga cost/risk: no drawing cost (copper only), but intro 2's reveal and fade clear / show rows and its copper list
-  is built in `intro2.c`: more copper words; check `memmap.h`. The intro's picture is also on the hires display with
-  the copyright line below: only the lores part changes.
-
 ### 56. Fade out the menu music before the game starts
 - Area: Sound/Music
 - Problem: the menu music (song B) stops at once when the menu leads into the game or the demo (after the menu's
@@ -370,7 +342,7 @@ Done and closed items, by number.
 - Area: Difficulty, UI/Score
 - Problem in the original: game over always starts again at level 1.
 - Improvement idea: offer to continue at the level reached, with the score reset (like arcade machines).
-- Done (v2, branch `feature/difficulty`, René 2026-12-13): on EASY and NORMAL only (not HARD, not the demo / cheat).
+- Done (v2, #19, René 2026-12-13): on EASY and NORMAL only (not HARD, not the demo / cheat).
   After the last life and the 0.5 s game over, "CONTINUE 9" / "CLICK" in the field counts down 9..0 (10 s); a click
   goes on at the level reached, its bricks as they are, with 3 lives and score 0 (power tower restore + flash as after
   a lost life); no click (or Esc): the game ends as before, its score to the hall of fame. Core phase `CG_CONTINUE`
@@ -533,6 +505,24 @@ Done and closed items, by number.
   with the label "Arm Magnet" fades in on the side opposite the paddle pad (right-handed: the left margin and left
   frame; left-handed: over the score panel); a finger resting there holds the button, a tap there is a click. iPad
   (no pad): a second finger anywhere. Left-handed switch in the Settings app (item 28).
+
+### 54. Main menu: dither the background gradient as the hall of fame's sky
+- Area: Intro/Presentation, Platform
+- Problem: the menu's background gradient (colour 13, a copper gradient, 4 bits per channel) showed steps of several
+  lines.
+- Done (v2, 2026-12-13): rows 0..167 dithered among colours 13, 27, 28 (8 x 8 Bayer, baked into
+  `art/menu_stone.png`), their values per line from a smooth ramp through the original's steps (`make_menu.py
+  gradient_events`, C form and Amiga; the HTML reference keeps the original). Copper only; the menu list uses about
+  460 of its 520 words.
+- Priority: done
+
+### 55. Intro 2: dither the sky gradient as the hall of fame's sky
+- Area: Intro/Presentation, Platform
+- Problem: intro 2's sky (colour 29) is a copper gradient in blue only, in steps of mostly 16 lines.
+- Done (v2, 2026-12-13): the same blue ramp, per line dithered between colours 29 and 30 (8 x 8 Bayer, baked into
+  `art/intro2_pic.png`; `make_intro2.py sky_events`; the gradient moved from code into the data, C renderer and Amiga
+  copper; the HTML reference keeps the original). The effect is small: the trees break the sky into small patches.
+- Priority: done
 
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,

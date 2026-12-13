@@ -2,7 +2,7 @@
  *
  * Display as the original: pages of 48-byte rows (384 px), shown from byte 8 with modulo 8 (DIW $3881..$14c1,
  * DDF $38..$d0), so a bob at x >= 320 runs into the hidden margin and enters at the left edge of the next row.
- * Double-buffered. Copper: COLOR00 $222 from line $38 (v2: $000, René 2026-12-12: black background and fade), the sky gradient in COLOR29, COLOR31 $950 from line $76
+ * Double-buffered. Copper: COLOR00 $222 from line $38 (v2: $000, René 2026-12-12: black background and fade), the sky gradient in COLOR29 / 30 (v2: dithered), COLOR31 $950 from line $76
  * (scroller letters), from line 263 a hires 1-plane bitmap with the copyright line (colour 1 per line).
  * Herbies: 64 x 72 blitter bobs (cookie cut, 4 words, the shifted-out bits dropped as in intro2.rs), clipped at
  * page row 209 (the lores picture ends at row 207). The vine is sprite 4 (3 px, colours 25-27). The scroller runs
@@ -28,8 +28,9 @@
 
 static const cg_u8 *d2[I2_COUNT];
 #define COP2_N 300
+#define SKY_MAX 16                  /* sky events (the block's sky: count, then line, colour 29, colour 30) */
 #define cop2 MEM_I2_COP            /* after the music */
-static cg_u16 *col_slot[32], *grad_slot[9], *bpl_slot[5], *c0_slot, *c29_slot[13], *c31_slot;
+static cg_u16 *col_slot[32], *grad_slot[9], *bpl_slot[5], *c0_slot, *sky_slot[SKY_MAX], *c31_slot;
 #define spr_vine MEM_I2_VINE           /* 2 + 2 x 120 + 2 words */
 #define sbuf MEM_I2_SCROLL          /* scroller: 160 x 20, 5 planes of 20-byte rows, after the block */
 static const cg_u8 S_ORDER[36] = {1, 34, 2, 33, 4, 31, 6, 29, 8, 27, 10, 25, 12, 23, 14, 21, 16, 19, 18, 17, 20, 15, 22,
@@ -263,12 +264,10 @@ static void i2_step(void)
 
 static void i2_build_copper(void)
 {
-    static const struct { cg_u16 line, reg, val; } EV[] = {   /* the waits of copperl (intro2.S) */
-        {0x20, 29, 0x00f}, {0x38, 0, 0x000}, {0x40, 29, 0x00e}, {0x58, 29, 0x00d}, {0x60, 29, 0x00c},
-        {0x70, 29, 0x00b}, {0x76, 31, 0x950}, {0x80, 29, 0x00a}, {0x90, 29, 0x009}, {0xa0, 29, 0x008},
-        {0xb0, 29, 0x007}, {0xc0, 29, 0x006}, {0xd0, 29, 0x005}, {0xe0, 29, 0x004}, {0x60, 29, 0x003}};
+    const cg_u16 *sky = (const cg_u16 *)d2[I2_SKY];
     cg_u16 *p = cop2;
-    int i, n29 = 0;
+    int i, n = sky[0], line31 = 0;
+    if (n > SKY_MAX) halt(0xf0f);
     for (i = 0; i < 8; i++) {
         cg_u32 a = (cg_u32)(i == 4 ? spr_vine : spr_null);
         p = cmove(p, SPR0PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)a);
@@ -278,12 +277,20 @@ static void i2_build_copper(void)
     p = cmove(p, BPLCON2, 0x24); p = cmove(p, BPLCON1, 0); p = cmove(p, BPL1MOD, 8); p = cmove(p, BPL2MOD, 8);
     for (i = 0; i < 32; i++) { col_slot[i] = p + 1; p = cmove(p, COLOR00 + 2 * i, 0); }
     p = cmove(p, BPLCON0, 0x5200);
-    for (i = 0; i < (int)(sizeof(EV) / sizeof(EV[0])); i++) {
-        p[0] = (cg_u16)((EV[i].line << 8) | 0x21); p[1] = 0xfffe; p += 2;
-        if (EV[i].reg == 0) c0_slot = p + 1;
-        else if (EV[i].reg == 31) c31_slot = p + 1;
-        else c29_slot[n29++] = p + 1;
-        p = cmove(p, COLOR00 + 2 * EV[i].reg, EV[i].val);
+    /* the waits of copperl (intro2.S): COLOR00 from line $38, the scroller's colour from line $76, between them the
+     * sky: colours 29 and 30 per event (v2: dithered, the original: colour 29 only) */
+    p[0] = 0x3821; p[1] = 0xfffe; p += 2;
+    c0_slot = p + 1; p = cmove(p, COLOR00, 0);
+    for (i = 0; i < n; i++) {
+        const cg_u16 *e = sky + 1 + 3 * i;   /* line, colour 29, colour 30 */
+        if (!line31 && e[0] >= 0x76) {
+            line31 = 1;
+            p[0] = 0x7621; p[1] = 0xfffe; p += 2;
+            c31_slot = p + 1; p = cmove(p, COLOR00 + 2 * 31, 0x950);
+        }
+        p[0] = (cg_u16)((e[0] << 8) | 0x21); p[1] = 0xfffe; p += 2;
+        sky_slot[i] = p + 1;
+        p = cmove(p, COLOR00 + 2 * 29, e[1]); p = cmove(p, COLOR00 + 2 * 30, e[2]);
     }
     p[0] = 0xffdf; p[1] = 0xfffe; p += 2;
     p[0] = 0x0711; p[1] = 0xfffe; p += 2;            /* line 263: hires, 1 plane */
@@ -299,8 +306,6 @@ static void i2_build_copper(void)
     COP_END(p, cop2, COP2_N);
 }
 
-static const cg_u16 EV29[13] = {0x00f, 0x00e, 0x00d, 0x00c, 0x00b, 0x00a, 0x009, 0x008, 0x007, 0x006, 0x005, 0x004, 0x003};
-
 static int col_state, vine_end;   /* colours in the copper list (-1 = none yet); the vine's end row (-1 = none) */
 
 static void i2_show(void)
@@ -313,7 +318,12 @@ static void i2_show(void)
         for (i = 0; i < 32; i++) *col_slot[i] = black ? 0 : pal[i];
         *c0_slot = 0;   /* v2: always black (the original $222 from line $38) */
         *c31_slot = black ? 0 : 0x950;
-        for (i = 0; i < 13; i++) *c29_slot[i] = black ? 0 : EV29[i];
+        {   const cg_u16 *sky = (const cg_u16 *)d2[I2_SKY];
+            for (i = 0; i < sky[0]; i++) {   /* the two moves: value words 2 apart */
+                sky_slot[i][0] = black ? 0 : sky[2 + 3 * i];
+                sky_slot[i][2] = black ? 0 : sky[3 + 3 * i];
+            }
+        }
         for (i = 0; i < 9; i++) *grad_slot[i] = s.phase == CG_I2_BOOT ? 0 : GRAD[i];
     }
     a = (cg_u32)(page[back] + 8);

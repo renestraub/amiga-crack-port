@@ -54,10 +54,38 @@ P.mp3('musicA',audA,'music_songA.mp3'); P.mp3('musicB',audB,'music_songB.mp3')
 # (port/core/cg_music.c); not in the manifest: the HTML page plays the MP3s
 P._w('sound','music.bin',open(MUSIC,'rb').read())
 P.json('tables',dict(pal=pal,mask=list(mk),font=font,text=text,seq=seq,mov=mov),'tables.json')
+# v2: the sky gradient (colour 29, blue) softened as the hall of fame's (item 55): a ramp through the middle of each
+# step of the original copper list's waits; per line colour 29 = the shade below, 30 = the one above (copper events
+# where they change). The sky pixels of art/intro2_pic.png are dithered between the two (8 x 8 Bayer, baked in,
+# art/README.md). The HTML reference keeps the original picture and steps.
+SKY_STEPS=[(0,15),(0x40,14),(0x58,13),(0x60,12),(0x70,11),(0x80,10),(0x90,9),(0xa0,8),(0xb0,7),(0xc0,6),(0xd0,5),(0xe0,3)]
+SKY_TOP, SKY_ROWS = 56, 225   # raster line of picture row 0; rows of the ramp
+def sky_events():
+    """[(raster line, colour 29, colour 30)]"""
+    val=[next(v for l,v in reversed(SKY_STEPS) if SKY_TOP+y>=l) for y in range(SKY_ROWS)]
+    keys,a=[],0
+    for y in range(1,SKY_ROWS+1):
+        if y==SKY_ROWS or val[y]!=val[a]: keys.append(((a+y-1)/2,val[a])); a=y
+    def ramp(y):
+        if y<=keys[0][0]: return keys[0][1]
+        for (y0,c0),(y1,c1) in zip(keys,keys[1:]):
+            if y0<=y<=y1: return c0+(c1-c0)*(y-y0)/(y1-y0)
+        return keys[-1][1]
+    out=[]
+    for y in range(SKY_ROWS):
+        lo=int(ramp(y))
+        if not out or out[-1][1]!=lo: out.append((SKY_TOP+y,lo,min(15,lo+1)))
+    return out
+pic=Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../art/intro2_pic.png'))
+assert pic.mode=='P' and pic.size==(320,230), 'art/intro2_pic.png: an indexed PNG of 320 x 230'
+pic=pic.tobytes()
+assert max(pic)<32, 'art/intro2_pic.png: colours 0..31 only'
+P._w('bin','bg.bin',pic)                                                   # for the Amiga block, as sky.bin
 # for the C core's intro 2 renderer (port/core/cg_intro2_render.c), not in the manifest: 0 anim (per Herby 1..3 count +
 # animation sequence, per Herby 1..4 count + move list; big-endian words, the Amiga block's layout), 1 scroll (count + the
 # scroller text), 2 font, 3 scroller mask 20 x 18, 4 palette 32 x R, G, B, 5 picture 320 x 230, 6 stone 144 x 36,
-# 7 Herby sheet 1600 x 72 (colour index + 0x80 where drawn)
+# 7 Herby sheet 1600 x 72 (colour index + 0x80 where drawn), 8 sky (count + line, colour 29, colour 30); v2: 5 is
+# art/intro2_pic.png
 import struct
 from assetlib import cgfx
 w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
@@ -65,6 +93,9 @@ anim=b''.join(w16([len(seq[k])]+seq[k]) for k in (1,2,3))+b''.join(w16([len(mov[
 def masked(im):
     d=im.tobytes()   # RGBA
     return bytes((d[i]|0x80) if d[i+3]>127 else d[i] for i in range(0,len(d),4))
+sky=sky_events()
+skyb=w16([len(sky)]+[v for e in sky for v in e])
+P._w('bin','sky.bin',skyb)
 P._w('bin','intro2.bin',cgfx([anim,w16([len(text)]+text),bytes(font),bytes(mk),bytes(c for p_ in pal for c in p_),
-                              bg.tobytes()[0::3],st.tobytes()[0::3],masked(sheet)]))
+                              pic,st.tobytes()[0::3],masked(sheet),skyb]))
 print('written',P.write())

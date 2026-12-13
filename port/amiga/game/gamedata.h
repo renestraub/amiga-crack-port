@@ -46,6 +46,7 @@ enum {           /* intro 2 block */
     I2_FONT,     /* 8 x 10 font */
     I2_SCROLL,   /* n, the scroller text (characters, -1 n = pause, 0 = end) */
     I2_ANIM,     /* n, AnimSeq of bobs 1..3; n, move list of bobs 1..4 */
+    I2_SKY,      /* v2: n, n x (raster line, colour 29, colour 30) */
     I2_COUNT
 };
 

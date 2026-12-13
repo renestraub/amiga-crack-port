@@ -26,11 +26,9 @@ A =f'{ASSETS}/game'
 GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'sound', 'bahn',
         'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'hole', 'padmag']   # v2: no drops; magnet paddles
 INTRO1 = ['page', 'herby', 'logo', 'text', 'tables']
-INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim']
+INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim', 'sky']
 MENU = ['pic', 'pal', 'copper', 'font']
 HISC = ['pic', 'init', 'events', 'mask', 'font', 'bobs', 'anim']
-MENU_LABELS = ['much', 'much1', 'much2', 'much3', 'much4', 'much5', 'stagecol', 'mouse', 'Joystick', 'CCNon', 'CCNoff',
-               'rightcol']
 
 
 def planes(idx, n):
@@ -167,10 +165,7 @@ def menu_block():
     pic = np.frombuffer(open(f'{M}/bin/pic.bin', 'rb').read(), np.uint8).reshape(256, 320)
     e = {'pic': planes(pic, 5),                                                                    # 5 x 10240
          'pal': words(json.load(open(f'{M}/data/palette.json')))}
-    cop = json.load(open(f'{M}/data/copper.json'))
-    e['copper'] = words([len(cop)]) + b''.join(
-        words([c['line'], c['reg'], c['color'], MENU_LABELS.index(c['label']) if c['label'] in MENU_LABELS else 255])
-        for c in cop)
+    e['copper'] = open(f'{M}/bin/copper.bin', 'rb').read()   # v2: with the softened gradient (make_menu.py)
     e['font'] = open(f'{M}/bin/menufont.bin', 'rb').read()   # v2: the menu font (make_menu.py, cg_menu_font_init)
     return e
 
@@ -276,7 +271,7 @@ def intro1_block():
 def intro2_block():
     I = f'{ASSETS}/intro2'
     t = json.load(open(f'{I}/data/tables.json'))
-    e = {'bg': planes(np.array(Image.open(f'{I}/img/background.png').convert('RGB'))[:, :, 0], 5),  # 5 x 40 x 230
+    e = {'bg': planes(np.frombuffer(open(f'{I}/bin/bg.bin', 'rb').read(), np.uint8).reshape(230, 320), 5),  # 5 x 40 x 230
          'stone': planes(np.array(Image.open(f'{I}/img/stone.png').convert('RGB'))[:, :, 0], 5),   # 5 x 18 x 36
          'bobs': trimmed_sheet(f'{I}/img/herby_sheet.png', 64, 25),
          'text': topaz_bitmap('   \u00a9 1988-95 by Ren\u00e9 Straub', 80, 420, 3),           # Move(420, 10)
@@ -288,6 +283,7 @@ def intro2_block():
     for k in ('1', '2', '3', '4'):
         an += words([len(t['mov'][k])] + t['mov'][k])
     e['anim'] = an
+    e['sky'] = open(f'{I}/bin/sky.bin', 'rb').read()   # v2: count, then line, colour 29, colour 30 (make_intro2.py)
     return e
 
 
