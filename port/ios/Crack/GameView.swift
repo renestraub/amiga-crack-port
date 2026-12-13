@@ -12,7 +12,16 @@ final class GameView: UIView {
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
     private var behind: CFTimeInterval = 0 // time not yet stepped
-    private var touch: UITouch? // the touch that drives the pointer (first finger only)
+    private var touch: UITouch? // the touch that drives the pointer (the paddle finger)
+    private var magnetTouch: UITouch? // item 50: the finger on the magnet zone, holds the button (arms the magnet)
+    private var repress = false // re-press the held magnet button after the paddle finger's click (next step)
+    private let magnetZone = CAShapeLayer() // item 50: where the second finger arms the magnet (only while the bonus is on)
+    private let magnetLabel = CATextLayer()
+    private let magnetPill = CALayer() // dark backing: the label stays readable over the picture
+    private var magnetShown = false
+    private var magnetPressed = false
+    private var defaultsObserver: NSObjectProtocol?
+    private var activeObserver: NSObjectProtocol?
     private var audio: GameAudio?
     private let escButton = GameView.overlayButton("xmark", label: "End") // Esc: end the game, close the hall of fame
     private let pauseButton = GameView.overlayButton("pause.fill", label: "Pause") // Space in the game
@@ -28,13 +37,25 @@ final class GameView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black
-        isMultipleTouchEnabled = false
+        isMultipleTouchEnabled = true // the paddle finger + the magnet finger (item 50); other screens use the first only
         picture.magnificationFilter = .nearest // sharp Amiga pixels
         picture.minificationFilter = .nearest
         layer.addSublayer(picture)
         pad.isHidden = true
         layer.addSublayer(pad)
         stylePad(strong: true, animated: false)
+        magnetZone.opacity = 0
+        magnetLabel.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        magnetLabel.fontSize = 13
+        magnetLabel.alignmentMode = .center
+        magnetLabel.contentsScale = UIScreen.main.scale
+        magnetPill.backgroundColor = UIColor(white: 0, alpha: 0.6).cgColor
+        magnetPill.cornerRadius = 8
+        magnetPill.addSublayer(magnetLabel)
+        magnetZone.addSublayer(magnetPill)
+        layer.addSublayer(magnetZone)
+        styleMagnet(animated: false)
+        UserDefaults.standard.register(defaults: [Self.leftHandedKey: false])
         let seed = UInt32(truncatingIfNeeded: UInt64(Date().timeIntervalSince1970 * 1000))
         let start = Self.startScreen()
         if let json = HallOfFame.load() {
@@ -56,6 +77,11 @@ final class GameView: UIView {
         // pause the game when the app stops being active (app switcher, call, control centre, lock)
         resignObserver = NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil,
                                                                queue: .main) { [weak self] _ in self?.pauseGame() }
+        // the left-handed switch (Settings app, Settings.bundle) can change while the app is in the background
+        defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
+                                                                  queue: .main) { [weak self] _ in self?.setNeedsLayout() }
+        activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
+                                                                queue: .main) { [weak self] _ in self?.setNeedsLayout() }
         updateButtons()
     }
 
@@ -77,7 +103,7 @@ final class GameView: UIView {
     }
 
     deinit {
-        if let o = resignObserver { NotificationCenter.default.removeObserver(o) }
+        for o in [resignObserver, defaultsObserver, activeObserver] { if let o { NotificationCenter.default.removeObserver(o) } }
         audio = nil // stops the audio output before the flow (and its mixer) goes
         crack_free(flow)
     }
@@ -119,12 +145,27 @@ final class GameView: UIView {
             draw()
             updateButtons()
             updatePad(steps: n)
+            updateMagnet()
         } else if crack_screen(flow) == UInt32(CRACK_SCREEN_GAME) {
             draw() // item 40: in the game every display frame, the moving objects in between two steps
         }
     }
 
+    /// Test: launch argument `--magnet`: cheat mode (key C) at every game start and the hold bonus always on (key M
+    /// whenever it is off in play: after a lost life or another bonus), to try the magnet zone without a keyboard
+    /// (`make ios-run DEVICE=1 START="game --magnet"`).
+    private let magnetArg = ProcessInfo.processInfo.arguments.contains("--magnet")
+    private var magnetCheat = false // cheat mode switched on in this game (C toggles it)
+
     private func step() {
+        if magnetArg {
+            if !inGame {
+                magnetCheat = false
+            } else if crack_play_field(flow) {
+                if !magnetCheat { magnetCheat = true; tapKey(UInt32(Character("c").asciiValue!)) }
+                if !crack_magnet_on(flow) { tapKey(UInt32(Character("m").asciiValue!)) } // ignored outside play
+            }
+        }
         if fling != 0 {
             if crack_screen(flow) == UInt32(CRACK_SCREEN_HISCORE) && abs(fling) > Self.flingMin {
                 crack_drag(flow, Double(fling) * Self.frameTime)
@@ -134,6 +175,10 @@ final class GameView: UIView {
             }
         }
         crack_step(flow)
+        if repress { // the paddle finger clicked while the magnet finger holds the button: hold it again
+            repress = false
+            if magnetTouch != nil { crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true) }
+        }
         if let s = crack_take_saved(flow) {
             HallOfFame.save(String(cString: s))
             crack_string_free(s)
@@ -159,28 +204,80 @@ final class GameView: UIView {
     // the touch pad. The pad ends well above the bottom edge: a touch that STARTS near that edge can switch apps (home
     // gesture), so touches starting below the pad are ignored, which teaches the thumb to stay higher. Other screens,
     // and displays without a free margin (iPad), show the picture centred and have no pad.
+    //
+    // Item 50: the other side holds the magnet zone, shown only while the hold bonus is on (crack_magnet_on): the
+    // left margin and the left frame (power tower). Left-handed (Settings app): mirrored, the picture at the right,
+    // the paddle pad on the left strip, the magnet zone over the score panel. Without a pad (iPad) a second finger
+    // anywhere arms the magnet.
     private var gameLayout: UInt32? // the game screen that is laid out (CRACK_SCREEN_GAME)
     private var area = CGRect.zero // the part of the view that the core's viewport covers
     private var padRect: CGRect? // nil = no pad
+    private var magnetRect: CGRect? // nil = no magnet zone (no pad): a second finger anywhere
     private static let padBottom: CGFloat = 60 // points kept free at the bottom edge
-    private static let padMargin: CGFloat = 80 // a pad needs this much free width right of the picture
+    private static let padTop: CGFloat = 60
+    private static let padMargin: CGFloat = 80 // a pad needs this much free width beside the picture
     private static let panelX: CGFloat = 220 // score panel: left edge in the 320 pixel wide picture
+    private static let frameLeft: CGFloat = 31 // the left frame (power tower + bamboo) in the 320 pixel wide picture
+    static let leftHandedKey = "left_handed" // Settings.bundle
+    private var leftHanded: Bool { UserDefaults.standard.bool(forKey: Self.leftHandedKey) }
 
     private func layoutArea() {
         area = bounds
         padRect = nil
+        magnetRect = nil
         let inset = window?.safeAreaInsets ?? safeAreaInsets
         let w = bounds.height * 320 / 200
-        if gameLayout == UInt32(CRACK_SCREEN_GAME) && UIDevice.current.userInterfaceIdiom == .phone && bounds.width - inset.left - w >= Self.padMargin {
-            area = CGRect(x: inset.left, y: 0, width: w, height: bounds.height)
-            let x = area.minX + w * Self.panelX / 320 + 4
-            // right edge: the safe area, so that the Dynamic Island does not cut the frame
-            padRect = CGRect(x: x, y: 60, width: bounds.width - max(inset.right, 20) - x, height: bounds.height - 60 - Self.padBottom)
+        let left = leftHanded
+        let h = bounds.height - Self.padTop - Self.padBottom
+        if gameLayout == UInt32(CRACK_SCREEN_GAME) && UIDevice.current.userInterfaceIdiom == .phone
+            && bounds.width - (left ? inset.right : inset.left) - w >= Self.padMargin {
+            area = CGRect(x: left ? bounds.width - inset.right - w : inset.left, y: 0, width: w, height: bounds.height)
+            // the strip at the score panel: to the safe area, so that the Dynamic Island does not cut the frame
+            let px = area.minX + w * Self.panelX / 320 + 4
+            let panel = CGRect(x: px, y: Self.padTop, width: bounds.width - max(inset.right, 20) - px, height: h)
+            // the strip at the left frame: from just inside the safe area (past the Dynamic Island) over the tower
+            let lx = max(inset.left - 8, 8)
+            let strip = CGRect(x: lx, y: Self.padTop, width: area.minX + w * Self.frameLeft / 320 - 4 - lx, height: h)
+            padRect = left ? strip : panel
+            magnetRect = left ? panel : strip
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         pad.isHidden = padRect == nil
         if let r = padRect { pad.path = UIBezierPath(roundedRect: r, cornerRadius: 14).cgPath }
+        if let r = magnetRect {
+            magnetZone.path = UIBezierPath(roundedRect: r, cornerRadius: 14).cgPath
+            // the label near the bottom (the Dynamic Island sits at the middle of the edge)
+            let narrow = r.width < 100 // two lines in the narrow strip at the left frame
+            magnetLabel.string = narrow ? "Arm\nMagnet" : "Arm Magnet"
+            let lh: CGFloat = 16, pw = narrow ? min(r.width - 8, 62) : min(r.width - 16, 100), ph = (narrow ? 2 : 1) * lh + 8
+            magnetPill.frame = CGRect(x: r.midX - pw / 2, y: r.maxY - ph - 10, width: pw, height: ph)
+            magnetLabel.frame = CGRect(x: 0, y: 4, width: pw, height: ph - 8)
+        }
+        magnetZone.isHidden = magnetRect == nil
+        CATransaction.commit()
+    }
+
+    // Item 50: the magnet zone appears (fades in) while the hold bonus is on, and is bright while its finger is down.
+    private func updateMagnet() {
+        let on = inGame && crack_magnet_on(flow)
+        let pressed = magnetTouch != nil
+        guard on != magnetShown || pressed != magnetPressed else { return }
+        magnetShown = on
+        magnetPressed = pressed
+        styleMagnet(animated: true)
+    }
+
+    private func styleMagnet(animated: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        CATransaction.setAnimationDuration(0.3)
+        magnetZone.opacity = magnetShown ? 1 : 0
+        let blue = UIColor(red: 0.45, green: 0.7, blue: 1, alpha: 1)
+        magnetZone.fillColor = blue.withAlphaComponent(magnetPressed ? 0.35 : 0.14).cgColor
+        magnetZone.strokeColor = blue.withAlphaComponent(magnetPressed ? 0.95 : 0.6).cgColor
+        magnetZone.lineWidth = magnetPressed ? 3 : 1.5
+        magnetLabel.foregroundColor = UIColor(white: 1, alpha: magnetPressed ? 0.95 : 0.7).cgColor
         CATransaction.commit()
     }
 
@@ -328,6 +425,10 @@ final class GameView: UIView {
     // anywhere, so it neither covers the paddle nor has to go near the bottom edge (iOS home gesture); a tap does
     // not move the paddle. Other screens (menu, hall of fame) use the absolute position under the finger.
     //
+    // Item 50, the hold (magnet) bonus: it catches only while the button is held. While the bonus is on, a second
+    // finger resting on the magnet zone (layoutArea; iPad: anywhere) holds the button: the paddle's ends pulse, a ball
+    // meeting the paddle is caught; a tap (either finger) launches it. Lifting the magnet finger does not launch.
+    //
     // Vertical drags that start on the hall of fame list (+ margin) scroll it (crack_drag_begin / crack_drag; other
     // screens ignore them); a flick keeps scrolling and slows down (momentum, applied per 50 Hz step).
 
@@ -340,8 +441,13 @@ final class GameView: UIView {
     private static let flingMin: CGFloat = 30 // slower = stop
     private static let tapTime: TimeInterval = 0.3 // longer = not a tap
     private static let tapSlop: CGFloat = 10 // points; moved further = a drag, not a tap
-    // paddle movement per finger movement (1 = same distance on screen); more with the pad: a full sweep must fit in it
-    private var paddleGain: Double { padRect == nil ? 1.0 : 1.6 }
+    // paddle movement per finger movement (1 = same distance on screen); more with the pad: a full sweep of the play
+    // field (180 pixels) takes about 3/4 of the pad's width (1.6 with the right-handed pad at the score panel), at
+    // most 2.4 (the left-handed pad is narrower; the finger may move on past it)
+    private var paddleGain: Double {
+        guard let r = padRect else { return 1.0 }
+        return Double(min(2.4, max(1.6, area.width * 180 / 320 / (0.74 * r.width))))
+    }
 
     /// The game (relative finger control, tap = button).
     private var inGame: Bool {
@@ -349,8 +455,36 @@ final class GameView: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard touch == nil, let t = touches.first else { return }
-        if let r = padRect, t.location(in: self).y > r.maxY { return } // too close to the bottom edge (see layoutArea)
+        for t in touches {
+            if let r = padRect, t.location(in: self).y > r.maxY { continue } // too close to the bottom edge (see layoutArea)
+            if magnetTouch == nil && magnetShown && isMagnetTouch(t) {
+                // item 50: the magnet finger holds the button while it rests (the magnet catches only then); a short
+                // touch is a click, as with the mouse (launches a waiting or caught ball)
+                magnetTouch = t
+                crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true)
+                updateMagnet()
+                continue
+            }
+            if touch == nil { beginTouch(t) }
+        }
+    }
+
+    /// Item 50: a touch on the magnet zone; without a zone (no pad: iPad) a second finger anywhere.
+    private func isMagnetTouch(_ t: UITouch) -> Bool {
+        guard inGame else { return false }
+        if let r = magnetRect { return r.contains(t.location(in: self)) }
+        return touch != nil
+    }
+
+    private func endMagnetTouch(_ touches: Set<UITouch>) {
+        guard let m = magnetTouch, touches.contains(m) else { return }
+        magnetTouch = nil
+        repress = false
+        crack_button(flow, UInt32(CRACK_BUTTON_LEFT), false)
+        updateMagnet()
+    }
+
+    private func beginTouch(_ t: UITouch) {
         touch = t
         let p = viewportPoint(t)
         touchStart = (t.timestamp, p)
@@ -382,6 +516,7 @@ final class GameView: UIView {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        endMagnetTouch(touches)
         guard let t = touch, touches.contains(t) else { return }
         if !inGame { pointer(t) }
         if let s = touchStart, !dragged, t.timestamp - s.time < Self.tapTime {
@@ -395,6 +530,9 @@ final class GameView: UIView {
             if nameEntry && !nameField.isFirstResponder { nameField.becomeFirstResponder() } // bring the keyboard back
             crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true)
             crack_button(flow, UInt32(CRACK_BUTTON_LEFT), false)
+            // item 50: the magnet finger still holds the button: the click released it (so that it launches a caught
+            // ball); hold it again after the next step
+            if magnetTouch != nil { repress = true }
         }
         if dragged, let m = lastMove, t.timestamp - m.time < 0.1, abs(velocity) > Self.flingMin {
             fling = velocity // lifted while moving: a flick
@@ -405,6 +543,8 @@ final class GameView: UIView {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        endMagnetTouch(touches) // lets go of the button
+        guard let t = touch, touches.contains(t) else { return }
         touch = nil // no click
         touchStart = nil
         lastMove = nil

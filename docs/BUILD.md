@@ -115,6 +115,12 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
   are ignored, because swipes there can open the app switcher. The iPad has no pad: the finger can be anywhere (1:1).
   In the menu, the finger points at the entries. A short tap is a click: it launches the ball, fires the laser
   and picks menu entries. In the hall of fame, swipe up and down on the list to scroll it.
+- Magnet (hold bonus): while it is on, an "Arm Magnet" zone appears on the other side (iPhone: left of the picture;
+  iPad: a second finger anywhere). A second finger resting there holds the button: the magnet catches only then
+  (the paddle's ends pulse). A tap there or anywhere launches a caught ball.
+- Left-handed: Settings app → Crack → Left-handed: the pad on the left, the magnet zone over the score panel.
+- Test launch argument `--magnet` (with `--start game`): cheat mode + the magnet bonus at once, to see the zone
+  (`make ios-run START=game` passes only `--start`; use `xcrun simctl launch <device> <bundle id> --start game --magnet`).
 - Stage: tap the STAGE column in the menu to pick A to O.
 - New high score: the on-screen keyboard opens for the name; Return ends it. A tap brings a closed keyboard back.
 - On-screen buttons: ✕ = Esc, in the game and the hall of fame; pause / resume, in the game. Always in the top

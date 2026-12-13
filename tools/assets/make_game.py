@@ -184,6 +184,10 @@ w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
 # top row (y 181). magnet.json: the events and the paddles' colours for port/tools/amiga/make_gamedata.py.
 MAG_Y=181
 MAG_COL={9:0x6AF,10:0x24A,11:0xF66,12:0xA22}   # blue light, dark; red light, dark
+# item 50 (René 2026-12-11): while the magnet is armed (it would catch now: the button held, cg_magnet_armed) the ends
+# glow brighter. Events tagged 'arm' (kind 4 in gfx.bin) after the plain ones on the same line: the renderer applies
+# them only while armed; the Amiga writes its four magnet copper slots every frame (magnet.json 'armed').
+MAG_ARMED={9:0xADF,10:0x58F,11:0xFBB,12:0xF44}
 def magnet_paddle(col,mask):
     w=max(c+1 for r in range(8) for c in range(48) if mask[r*48+c])
     def m(r,c,v):
@@ -193,13 +197,14 @@ def magnet_paddle(col,mask):
     return [m(i//48,i%48,v) for i,v in enumerate(col)]
 padmag=[magnet_paddle(pad['col'][s],pad['mask'][s]) for s in range(6)]
 mag_events=[{'line':MAG_Y,'reg':r,'val':v,'tag':None} for r,v in sorted(MAG_COL.items())]
-events=sorted(fd['events']+mag_events,key=lambda e:e['line'])   # stable: the original order within a line
-assert [e for e in events if e not in mag_events]==fd['events']
-P.json('magnet',{'events':mag_events,'paddle_col':padmag})
-TAGS={None:(0,0)}
+arm_events=[{'line':MAG_Y,'reg':r,'val':v,'tag':['arm',i]} for i,(r,v) in enumerate(sorted(MAG_ARMED.items()))]
+assert sorted(MAG_ARMED)==sorted(MAG_COL)
+events=sorted(fd['events']+mag_events+arm_events,key=lambda e:e['line'])   # stable: the original order within a line
+assert [e for e in events if e not in mag_events+arm_events]==fd['events']
+P.json('magnet',{'events':mag_events,'armed':[e['val'] for e in arm_events],'paddle_col':padmag})
 evb=struct.pack('>H',len(events))
 for e in events:
-    t,ti=(0,0) if e['tag'] is None else ({'c1':1,'c2':2}[e['tag'][0]],e['tag'][1])
+    t,ti=(0,0) if e['tag'] is None else ({'c1':1,'c2':2,'arm':4}[e['tag'][0]],e['tag'][1])
     evb+=struct.pack('>HBBBBH',e['line'],e['reg'],t,ti,0,e['val']&0xffff)
 secs=[fi.tobytes(), np.vstack(rows_v2).astype(np.uint8).tobytes(), w16(v for p_ in pals for v in p_), w16(fd['init'][:32]), evb,
       struct.pack('>4H',len(fd['list1']),fd['end1'],len(fd['list2']),fd['end2'])+w16(fd['list1'])+w16(fd['list2']),

@@ -141,6 +141,7 @@ typedef struct {
     cg_s16 bvx, bvy, demo_rnd, pw_cnt2;
     cg_s32 waiter;                 /* counts while the button is held: keep the full range */
     cg_u8 kept, demo, pressed, btn, lost, held;
+    cg_u8 mag_t;                   /* v2 item 50: frames the magnet has been armed, 1..32 cycling (0 = not armed) */
     /* bonuses */
     cg_u8 smash, hold, autop, laser, revers, twoschl, twoball, fall;
     cg_s32 b2x, b2y;
@@ -184,6 +185,8 @@ cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max);
 #define CG_AIM_DOTS 4
 void cg_aim_dots(cg_s32 k, cg_s16 dx[CG_AIM_DOTS], cg_s16 dy[CG_AIM_DOTS]);
 cg_s32 cg_aim(const CgGame *g);   /* the pointer's angle index now, CG_AIM_OFF = not shown (never with a laser shot) */
+cg_s32 cg_magnet_glow(const CgGame *g);   /* v2 (item 50): the armed magnet's pulse, 0 = plain ends .. 8 = brightest */
+cg_s32 cg_mix_col(cg_s32 a, cg_s32 b, cg_s32 t);   /* $RGB colour a .. b by t / 8 (t 0..8) */
 #if CG_VIEW
 void cg_view(const CgGame *g, CgView *v);         /* the drawn state now (also used for g->view at compose) */
 #endif

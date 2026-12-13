@@ -1,4 +1,4 @@
-# Handoff (2026-12-12 evening: sticky paddle bend, 5° minimum angle, smooth host display on v2)
+# Handoff (2026-12-13: armed magnet pulse + iOS magnet zone / left-handed mode on `feature/magnet-armed`)
 
 ## State
 - **`main`** = the faithful version, released as `v1.0.0` (GitHub release: `crack-1.0.0.adf`, web zip, macOS zip).
@@ -6,13 +6,16 @@
 - **`v2`** = the improved version, at `c8a9f87` "Docs: item 40 (smooth display, #16) done; the rest split off as
   item 52" (pushed). PRs #1–#16 merged (squash from #4 on). Branches: `main`, `v2` only (merged feature branches
   deleted, local and on GitHub). New work: `feature/<name>` from `v2`, PR back to `v2` (squash).
+- **`feature/magnet-armed`** (from `v2` at `9e307c7`): item 50 + the iOS magnet zone, **not committed yet** (René
+  asks; commit message draft in the session: "v2: magnet armed indicator + touch magnet zone (item 50, item 28 in
+  part)"). Tests and builds pass; tried on René's iPhone with `make ios-run DEVICE=1 START="game --magnet"`.
 - **`docs/GAMEPLAY_IMPROVEMENTS.md`** is sorted into Priority / High / Medium / Low / Done (2026-12-12); the item
-  numbers stay fixed, new items go to Low unless René says otherwise. Items 1–52.
+  numbers stay fixed, new items go to Low unless René says otherwise. Items 1–53.
 - **Make targets (#11):** `<app>-build` / `<app>-run` for `desktop`, `web`, `amiga`, `ios` (run = build + start,
   same options); iOS device with `DEVICE=1|"name"`. The old names (`desktop`, `web`, `amiga`, `ios-sim`,
   `ios-device`, `web-rebuild`, `assets`) are gone. `make help` lists everything.
 - All platforms run on the one C core: desktop (SDL2), iOS (simulator + device), web (WASM), Amiga (bare metal,
-  vAmiga A500 512 KB). `make build`, `make test` (107 + 31 checks), `make check-assets` pass on `v2`.
+  vAmiga A500 512 KB). `make build`, `make test` (107 + 35 checks on the branch), `make check-assets` pass.
 - Asset pipeline: `converted/` (reproducible by `make converted`, never edited) → `custom/` (edited copies, replace
   converted files everywhere) → `art/` (v2 artwork, used by v2 code only; `art/README.md`) → `build/assets` (made by
   every build, not in git). `ORIGINAL=1` + `tools/assets/original.sha256` keep the faithful assets checked.
@@ -119,6 +122,27 @@
   preview tools take the game palette from `converted/gfx/Back.png`. Decision in `docs/TODO.md`.
 - **Docs (2026-12-12):** gameplay list sorted by priority; items 14, 15, 17, 31, 49 marked done (menu rework / earlier
   work); game music split off as item 51; TODO done log has #12, #13, #15, #16.
+- **Item 50, armed magnet (2026-12-12/13, `feature/magnet-armed`, uncommitted):**
+  - While the hold bonus would catch (in play, button held, no ball held by it) the paddle's blue / red ends pulse
+    between the plain colours and a bright set (`make_game.py MAG_ARMED`): `CgGame.mag_t` counts the armed frames,
+    `cg_magnet_glow` = triangle of 32 frames, level 8 (at once on the press) → 2 → 8; `cg_mix_col`. A steady
+    brighter set was tried first; René chose the pulse.
+  - C renderer: four extra colour events at y 181, kind 4 (`gfx.bin`), mixed in by the level. Amiga: the magnet
+    events are kind 4 in `GD_EVENTS` with the bright set after the list; `build_copper` precomputes 9 levels × 4
+    colours, `magnet_values` writes 4 copper words per frame in `update_copper` (no drawing cost, not benched).
+    `tools/assets/original.sha256` updated (`gfx.bin`, `magnet.json` change in every build). `emu_compare.py`
+    scripts 0 and 2 identical.
+  - iOS: the docs' "the finger counts as the held button" was wrong: the paddle finger never holds it, so the
+    magnet practically never caught on touch. Now, while the bonus is on (`crack_magnet_on`, test
+    `magnet_zone_follows_the_hold_bonus`), an "Arm Magnet" zone fades in opposite the paddle pad; a second finger
+    resting there holds the button, a tap there is a click (iPad, no pad: a second finger anywhere). A paddle-finger
+    tap while the magnet finger rests: click, then the button is held again after the next step.
+  - Left-handed (item 28 in part): Settings app → Crack → Left-handed (`Settings.bundle`, key `left_handed`): the
+    picture at the right, the paddle pad on the left strip (margin + left frame), the magnet zone over the score
+    panel; `paddleGain` from the pad width (1.6..2.4).
+  - Test helpers: headless `--magnet F` (bonus at F, button held from F+20); iOS launch argument `--magnet` (cheat at
+    every game start, the bonus kept on).
+  - New note item 53 (Low): a humming sound while the magnet is active, also on the Amiga if space permits.
 
 ## Amiga numbers now (`make amiga-bench`, 2026-12-11, after #9)
 | drawing, raster lines (limit 112) | median | 95 % | 99 % | max | over 112 |
@@ -129,8 +153,8 @@
 (The game plays differently now, so the bench path differs from #8. The frames over 112 are the row-clear brick,
 type 14, redrawing up to 11 bricks with two balls: item 39 or a brick-redraw budget. Once one such frame reached
 322 of 313 lines in total.)
-- Code + data `$12000..$21388` (11.1 KB free below `$24000`, after #15; #16 changed nothing on the Amiga); BSS
-  `$78000..$7B50C` (2.5 KB free below `$7BF00`). Not benched since #9 (#14 / #15 change only the logic). Menu: block `$40000..$4DB54`, copper `$4E000`, empty-picture copy `$4E800..$5B000`.
+- Code + data `$12000..$21638` (10.4 KB free below `$24000`, after item 50); BSS
+  `$78000..$7B568` (2.4 KB free below `$7BF00`). Not benched since #9 (#14 / #15 change only the logic). Menu: block `$40000..$4DB54`, copper `$4E000`, empty-picture copy `$4E800..$5B000`.
 - Game screen memory: 124 KB free at `$4D360..$6C400` (second screen / background buffer would fit; `memmap.txt`).
 
 ## Next tasks (René decides; the sections of `docs/GAMEPLAY_IMPROVEMENTS.md`)
@@ -140,13 +164,17 @@ type 14, redrawing up to 11 bricks with two balls: item 39 or a brick-redraw bud
    a better sound hint in the web app.
    Ball model, to check: the demo / Auto paddle with the sticky bend (it follows the ball, so it now bends it steep);
    the aim pointer colour (colour cycling).
-1. Priority: item 50 (show when the magnet is armed).
+1. Finish `feature/magnet-armed`: René's verdict from the iPhone (resting thumb over the power tower, left-handed
+   pad speed, pause / close buttons over the score panel in left-handed mode); check the pulse in vAmiga (C, M,
+   hold the button); commit + PR to `v2` when René asks. Priority section is empty after that: René picks.
 2. High: 5 (enemies: to be removed), 7 + 37 (distinct falling bonus pictures, bonus type on the brick), 22 (power
    tower warning), 39 (row clear animation + sound; also fixes the two-ball drawing spike), 46 (door bonus cue).
 3. Medium: 1 (wider paddle), 3 (bonus fall speed), 6 (level change: right opening only), 9 (speed by level), 11
    (three balls), 32 (reverse paddle bonus), 38 (animate bonus bricks).
-4. Low: 13, 19, 20, 23–30, 51 (game music), 52 (smooth display: other screens, ProMotion, double refresh).
-- Not yet seen by René on screen: #16 on web and iOS (desktop timing measured), the 5° aim jump of #15.
+4. Low: 13, 19, 20, 23–30 (28: left-hand mode done, paddle sensitivity open), 51 (game music), 52 (smooth display:
+   other screens, ProMotion, double refresh), 53 (magnet hum).
+- Not yet seen by René on screen: #16 on web and iOS (desktop timing measured), the 5° aim jump of #15, the magnet
+  pulse on the Amiga.
 - For any drawing change on the Amiga: `make amiga-bench BASE=HEAD` before committing; check visually with
   headless renders (`port/scripts/ctool.sh headless --run …`; run through `ctool.sh`, the bare binary may be stale)
   and in vAmiga.

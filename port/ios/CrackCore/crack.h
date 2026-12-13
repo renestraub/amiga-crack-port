@@ -101,6 +101,9 @@ bool crack_play_field(CrackFlow *f);
 /* the ball is in play: false while it waits on the paddle (start, after a lost life, next level), during the
  * explosion, the level change and game over: the touch pad is shown bright then */
 bool crack_ball_in_play(CrackFlow *f);
+/* v2 item 50: the hold (magnet) bonus is on in the game: show the magnet zone; a second finger there holds the
+ * button (crack_button down at its start, up when it lifts), which arms the magnet (it catches only then) */
+bool crack_magnet_on(CrackFlow *f);
 /* Esc has an effect now (game; hall of fame only when Esc closes it): enable / dim a close button */
 bool crack_esc_enabled(CrackFlow *f);
 /* new high score: Herby stands in front of the list and the name can be typed (show a soft keyboard) */

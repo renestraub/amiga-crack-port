@@ -366,6 +366,26 @@ static int aiming(const CgGame *g) { return g->kept && !g->demo && !g->autop; }
 /* shown in play; hidden while a laser shot still flies (it can, when the hold bonus replaced the laser), which has
  * the same sprite on the Amiga */
 cg_s32 cg_aim(const CgGame *g) { return g->phase == CG_PLAY && aiming(g) && !g->shot_v ? g->aim_k : CG_AIM_OFF; }
+/* v2 (item 50, René 2026-12-11/12): the hold bonus is armed, i.e. it would catch a ball meeting the paddle now (as
+ * check_pad: on, button held, no ball held by it); shown in play only. Touch (iOS): a second finger on the magnet zone holds the button.
+ * While armed the paddle's ends pulse (mag_t, counted at the end of cg_step): a triangle of 32 frames (0.64 s) from
+ * the brightest (8, at once when the button goes down) to 2 and back; 0 = the plain ends. */
+static int magnet_armed(const CgGame *g) { return g->phase == CG_PLAY && !g->game_paused && g->hold && !g->kept && g->btn; }
+cg_s32 cg_magnet_glow(const CgGame *g)
+{
+    cg_s32 p, d;
+    if (!g->mag_t) return 0;
+    p = (g->mag_t - 1) & 31;
+    d = p < 16 ? p : 32 - p;                  /* 0..16 */
+    return 8 - (((d << 1) + d) >> 3);         /* 8..2 */
+}
+cg_s32 cg_mix_col(cg_s32 a, cg_s32 b, cg_s32 t)
+{
+    cg_s32 r = (((a >> 8) & 15) * (8 - t) + ((b >> 8) & 15) * t + 4) >> 3;
+    cg_s32 gg = (((a >> 4) & 15) * (8 - t) + ((b >> 4) & 15) * t + 4) >> 3;
+    cg_s32 bl = ((a & 15) * (8 - t) + (b & 15) * t + 4) >> 3;
+    return (r << 8) | (gg << 4) | bl;
+}
 /* the pointer from angle index k on, swinging towards vertical first */
 static void aim_start(CgGame *g, cg_s32 k)
 {
@@ -884,6 +904,7 @@ void cg_step(CgGame *g)
         if (!g->quitting && ++g->black_wait >= 50) restart(g);
         break;
     }
+    g->mag_t = magnet_armed(g) ? (cg_u8)((g->mag_t & 31) + 1) : 0;   /* v2 item 50: the armed magnet's pulse */
     g->frame++;
 }
 

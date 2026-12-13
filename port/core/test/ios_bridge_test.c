@@ -192,6 +192,29 @@ static void ball_in_play_after_a_lost_life(void)
     crack_free(f);
 }
 
+/* crack_magnet_on (iOS: the magnet zone for the second finger): off at the start, on with the hold bonus (cheat C,
+ * then M), off again after a lost life; the demo never shows it */
+static void magnet_zone_follows_the_hold_bonus(void)
+{
+    CrackFlow *f = crack_new(1, CRACK_START_GAME, NULL), *d = crack_new(1, CRACK_START_DEMO, NULL);
+    int n;
+    crack_set_viewport(f, 844.0, 390.0);
+    steps(f, 5);
+    for (n = 0; !crack_ball_in_play(f) && n < 600; n++) { tap(f); crack_step(f); }
+    CHECK(!crack_magnet_on(f), "off at the start");
+    tap_key(f, 'c'); tap_key(f, 'm');
+    crack_step(f);
+    CHECK(crack_magnet_on(f), "on with the hold bonus");
+    tap_key(f, 'd');
+    crack_step(f);
+    CHECK(!crack_magnet_on(f), "off after a lost life");
+    steps(d, 100);
+    tap_key(d, 'c'); tap_key(d, 'm');
+    crack_step(d);
+    CHECK(!crack_magnet_on(d), "never in the demo");
+    crack_free(f); crack_free(d);
+}
+
 /* the former c_smoke.c: menu, H, the hall of fame, with sound */
 static void smoke(void)
 {
@@ -226,6 +249,7 @@ int main(void)
     T(menu_test_area_name_entry);
     T(pause_sticks_and_a_tap_resumes);
     T(ball_in_play_after_a_lost_life);
+    T(magnet_zone_follows_the_hold_bonus);
     T(smoke);
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "all ok", checks, fails);
     return fails != 0;

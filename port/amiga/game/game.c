@@ -41,6 +41,8 @@ static cg_u16 *col_top;                  /* the 32 colour values at the top of t
 static cg_u16 *ev_val[80];               /* value word of every colour event */
 static int nev;
 static cg_u16 *c1slot[9], *c2slot[23], *twslot[25];   /* the moving ones by cycle index / tower band */
+static cg_u16 *magslot[4], magcol[9 * 4];   /* v2 item 50: the magnet ends' slots (kind 4); their colours per pulse
+                                             * level 0 (plain) .. 8 (armed set), 4 each (cg_magnet_glow) */
 static cg_u16 spr_enemy[2][4 + 2 * 64], spr_bonus[2][4 + 26], spr_shot[2][4 + 2 * 16];   /* per copper list */
 static int spr_bonus_k[2] = {-1, -1}, spr_enemy_h[2];   /* the picture in spr_bonus (fcnt), the enemy's height and */
 static cg_s32 spr_enemy_k[2] = {-1, -1};                /* picture key, per buffer */
@@ -56,7 +58,7 @@ static void ball_build(void);   /* v2: the ball as a bob (below) */
 static void build_copper(void)
 {
     const cg_u16 *e = GDW(GD_EVENTS);
-    int b, i, n = e[0];
+    int b, i, n = e[0], nm = 0;
     for (b = 0; b < 2; b++) {   /* sprites 0/1 (the balls before v2) and 3-5 unused */
         cg_u16 *const spr[8] = {spr_null, spr_null, spr_enemy[b], spr_null, spr_null, spr_null, spr_shot[b], spr_bonus[b]};
         cg_u16 *p = cop[b];
@@ -80,6 +82,8 @@ static void build_copper(void)
             for (i = 0; i < 9; i++) c1slot[i] = cop[0] + COP_WORDS - 1;   /* the spare word */
             for (i = 0; i < 23; i++) c2slot[i] = cop[0] + COP_WORDS - 1;
             for (i = 0; i < 25; i++) twslot[i] = cop[0] + COP_WORDS - 1;
+            for (i = 0; i < 4; i++) magslot[i] = cop[0] + COP_WORDS - 1;
+            nm = 0;
         }
         for (i = 0; i < n; i++) {
             const cg_u16 *x = e + 1 + 4 * i;   /* line, register, kind, value */
@@ -89,6 +93,12 @@ static void build_copper(void)
                 if (x[2] == 1 && x[3] < 9) c1slot[x[3]] = p + 1;
                 else if (x[2] == 2 && x[3] < 23) c2slot[x[3]] = p + 1;
                 else if (x[2] == 3 && x[3] < 25) twslot[x[3]] = p + 1;
+                else if (x[2] == 4 && nm < 4) {   /* the armed colours follow the event list (make_gamedata.py) */
+                    int t;   /* once at the start: the multiplications of cg_mix_col do not matter here */
+                    magslot[nm] = p + 1;
+                    for (t = 0; t <= 8; t++) magcol[4 * t + nm] = (cg_u16)cg_mix_col(x[3], e[1 + 4 * n + nm], t);
+                    nm++;
+                }
             }
             p = cmove(p, COLOR00 + 2 * x[1], 0);
         }
@@ -123,6 +133,15 @@ static void tower_values(void)
     const cg_s16 *pc = g.pw_col + 1;
     int i;
     for (i = 24; i; i--) CSLOT(*t++) = (cg_u16)*pc++;
+}
+
+/* v2 item 50: the magnet's ends, plain, or pulsing while it is armed (would catch now), every frame (4 copper words) */
+static void magnet_values(void)
+{
+    const cg_u16 *c = magcol + (cg_magnet_glow(&g) << 2);   /* the pulse level's 4 colours */
+    cg_u16 **s = magslot;
+    int i;
+    for (i = 4; i; i--) CSLOT(*s++) = *c++;
 }
 
 /* v2: while fading the tower keeps its bands, f steps darker like the palette (the original showed the plain
@@ -181,6 +200,7 @@ static void update_colours(void)
     if (fading) { tower_fade(f); return; }
     cycle_values();
     tower_values();
+    magnet_values();
 }
 
 /* ---------------------------------------------------------------- bitplanes */

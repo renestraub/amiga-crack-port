@@ -23,17 +23,6 @@ Next up. Also open in `docs/TODO.md` (René 2026-12-12): nudge a ball running st
 along a side wall, remove the laser bonus, three difficulties for the menu's DIFFICULTY, remember the menu settings,
 a better sound hint in the web app.
 
-### 50. Magnet paddle: show when it is ready to catch
-- Area: Graphics / bonus (hold bonus 12)
-- Problem: the magnet catches only while the left mouse button is held (item 48); the paddle shows that the bonus is
-  on (blue / red ends) but not whether it is armed right now.
-- Improvement idea (René 2026-12-11, note for later): while the button is held (the magnet would catch), show the
-  paddle's ends differently: brighter or darker blue / red, or colour-cycled.
-- Amiga cost/risk: none to low. The ends use colours 9..12, set by copper events at the paddle's top row
-  (`magnet.json`, Amiga `ev_val` slots): a second value set (or a cycle) written into those 4 slots when the button
-  state changes, no extra drawing; the software renderer the same in its event loop. Touch: the finger counts as
-  held, so it would always show armed there.
-
 ## High
 
 ### 5. Rethink the enemies
@@ -172,6 +161,9 @@ a better sound hint in the web app.
 ### 28. Touch settings: paddle sensitivity, left-hand mode
 - Area: Platform, Paddle/Control
 - Improvement idea: adjustable paddle speed for the finger (`paddleGain`), and the touch pad on the left side for left-handed players.
+- Left-hand mode done (v2, 2026-12-13, with item 50): "Left-handed" in the iOS Settings app (`Settings.bundle`,
+  `left_handed`): the picture at the right, the paddle pad on the left (margin + left frame; `paddleGain` from the
+  pad's width, 1.6..2.4), the magnet zone over the score panel. Open: the paddle sensitivity.
 
 ### 29. Use the black side margins (iPhone)
 - Area: UI/Score, Platform
@@ -203,6 +195,21 @@ a better sound hint in the web app.
   window in front vs. behind, fullscreen, or SDL3.
 - Amiga cost/risk: none (host apps only).
 - From item 40 (split off 2026-12-12).
+
+### 53. Magnet hum: a sound while the magnet is active
+- Area: Audio, Power-ups (hold bonus 12)
+- Problem: the magnet (item 50) is shown only by the paddle's ends; nothing is heard.
+- Improvement idea (René 2026-12-13): a quiet electric "humming" loop while the magnet is active. To decide: while
+  the bonus is on, or only while it is armed (button held, `cg_magnet_glow` > 0; perhaps louder / higher while
+  armed, the pulse's rhythm in the volume). Off with EFFECTS OFF, in the pause and outside play.
+- Hosts: a looped sample in the core's mixer (`cg_mixer`: a channel that loops, started / stopped by the core like
+  the other sound events); the sample new in `art/` or made by a generator (a low saw / square tone with a slight
+  wobble).
+- Amiga: if space permits. A short looped 8-bit sample (a few hundred bytes: one Paula period loop) in the sound bank
+  (`make_gamedata.py sound_bank`, chip memory; the game screen has ~124 KB free, code + data ~10 KB below `$24000`)
+  and one Paula channel looping it (`hw.c`; the effects then share three channels while it hums). Check the channel
+  use of the effects first.
+- Amiga cost/risk: low (no drawing; one channel, a small sample).
 
 ## Done
 
@@ -441,6 +448,26 @@ Done and closed items, by number.
   $ECA (one not changed by the copper per line), or the copper sets the letter's register on its rows.
 - Done (v2, PR #12 menu rework, 2026-12-12): the stage letter is a menu value in the value colour `$ECA` (slot 29),
   as DIFFICULTY, MUSIC and EFFECTS; white while the pointer is on the item.
+
+### 50. Magnet paddle: show when it is ready to catch
+- Area: Graphics / bonus (hold bonus 12)
+- Problem: the magnet catches only while the left mouse button is held (item 48); the paddle shows that the bonus is
+  on (blue / red ends) but not whether it is armed right now.
+- Improvement idea (René 2026-12-11, note for later): while the button is held (the magnet would catch), show the
+  paddle's ends differently: brighter or darker blue / red, or colour-cycled.
+- Amiga cost/risk: none to low. The ends use colours 9..12, set by copper events at the paddle's top row
+  (`magnet.json`, Amiga `ev_val` slots): a second value set (or a cycle) written into those 4 slots when the button
+  state changes, no extra drawing; the software renderer the same in its event loop. Touch: the finger counts as
+  held, so it would always show armed there.
+- Done (v2, 2026-12-12, `feature/magnet-armed`): while armed the ends pulse between plain and a bright set
+  (René: pulse rather than a steady brighter set; `cg_magnet_glow`, `make_game.py MAG_ARMED`); C renderer and Amiga
+  copper, no drawing cost. Details: `docs/BALL_MODEL.md`
+  (Armed magnet).
+- Touch (René 2026-12-13): the "finger counts as held" above was wrong (the paddle finger never holds the button, so
+  the magnet practically never caught on iOS). Now a second finger arms it: while the bonus is on, a magnet zone
+  with the label "Arm Magnet" fades in on the side opposite the paddle pad (right-handed: the left margin and left
+  frame; left-handed: over the score panel); a finger resting there holds the button, a tap there is a click. iPad
+  (no pad): a second finger anywhere. Left-handed switch in the Settings app (item 28).
 
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,

@@ -411,7 +411,7 @@ void cg_render_at(CgRender *r, const CgGame *g, int a, cg_u32 *out)
 {
     const cg_u8 *pal, *ev = r->sec[S_EVENTS], *cy = r->sec[S_CYCLE];
     cg_s32 st[32], c1v[16], c2v[32], f;
-    int i, y, x, k = 0, nev = rdu16(ev), pwn = 0, fading;
+    int i, y, x, k = 0, nev = rdu16(ev), pwn = 0, fading, glow = (int)cg_magnet_glow(g);
     if (g->game_paused) {   /* Rust composes again while paused */
         CgView v;
         cg_view(g, &v);
@@ -459,6 +459,8 @@ void cg_render_at(CgRender *r, const CgGame *g, int a, cg_u32 *out)
                 /* v2: while fading the tower keeps its bands and fades with the screen (the original showed the
                  * plain colour 5 of the picture, green, for every event) */
                 st[5] = fading ? fade_col(val, f) : val;
+            } else if (t == 4) {   /* v2 item 50: the armed magnet's ends, mixed into the plain colour set just before */
+                if (!fading && glow) st[reg] = cg_mix_col(st[reg], val, glow);
             } else if (!fading) st[reg] = t == 1 ? c1v[ti] : t == 2 ? c2v[ti] : val;
         }
         for (i = 0; i < 32; i++) { p[i] = rgb(st[i], 0); ph[i] = rgb(st[i], 1); }

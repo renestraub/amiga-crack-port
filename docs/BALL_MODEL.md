@@ -90,13 +90,24 @@ Per frame and ball, the move is split into `CG_BALL_SUB` sub-steps of at most 1 
 - Not used (first try, replaced): the hit position picking the angle (centre straight up, the ends 60°).
 - Hold bonus (12), v2 (René 2026-12-11): **it catches only while the mouse button is held** when the ball meets the
   paddle; otherwise the ball bounces as usual. A caught ball leaves with the next click (letting go of the button
-  held for the catch does not launch it), or by the auto launch. On touch the finger counts as the held button, so
-  it always catches there (as before).
+  held for the catch does not launch it), or by the auto launch. On touch (iOS, René 2026-12-13) a second finger is
+  the held button: while the bonus is on, a magnet zone appears on the side opposite the paddle pad (`GameView.swift`,
+  `crack_magnet_on`; iPad: a second finger anywhere); a finger resting there holds the button. (Before: the paddle
+  finger never holds the button, a tap is a click, so the magnet practically never caught on touch.)
 - Magnet indicator (René 2026-12-11): while the hold bonus is on, the paddle's ends are blue (left) and red
   (right), as on a magnet: each end with its ring in a light and a dark shade (`make_game.py magnet_paddle`). Colours
   9..12 (brick row colours, unused below the bricks), set by four extra copper events at the paddle's top row (y 181;
   `magnet.json`); `cg_render.c` draws the paddle from `gfx.bin` section 15, the Amiga from `GD_PADMAG` (6 × 240 bytes,
   mask and shadow from `GD_PADDLE`): no extra drawing cost.
+- Armed magnet (item 50, René 2026-12-12): while the magnet would catch now (bonus on, button held, no ball held by
+  it, in play, not paused) the ends pulse between the plain colours (blue `$6AF` / `$24A`, red `$F66` / `$A22`) and
+  a bright set (`$ADF` / `$58F`, `$FBB` / `$F44`, `make_game.py MAG_ARMED`): `CgGame.mag_t` counts the armed frames,
+  `cg_magnet_glow` = a triangle of 32 frames (0.64 s), level 8 (bright, at once when the button goes down) to 2 and
+  back, 0 = not armed; `cg_mix_col` mixes plain and bright by level / 8. `gfx.bin`: four more events at y 181,
+  kind 4 (the bright set), mixed in by `cg_render.c`; Amiga: the magnet events are kind 4 in `GD_EVENTS` with the
+  bright set after the list, `build_copper` precomputes the 9 levels × 4 colours, `game.c magnet_values` writes the
+  level's 4 into their copper slots every frame (`update_copper`, not the drawing). Touch: armed while the second finger rests on the magnet zone.
+  Headless: `--magnet F` (hold bonus at F, button held from F+20).
 - Hold bonus (12): the ball sticks at its hit position and is aimed as at the start (René 2026-12-11): the
   pointer starts at the angle the ball would leave at (the mirrored, bent hit direction, within 50°) and swings
   towards vertical first; same release and auto release. Before: it left in the direction of that hit.
