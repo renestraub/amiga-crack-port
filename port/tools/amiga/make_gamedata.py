@@ -175,14 +175,23 @@ def menu_block():
     return e
 
 
+def cgfx_sections(path):
+    """the sections of a C-form container (tools/assets/assetlib.py cgfx)"""
+    b = open(path, 'rb').read()
+    n = struct.unpack('>H', b[6:8])[0]
+    offs = list(struct.unpack(f'>{n}I', b[8:8 + 4 * n])) + [len(b)]
+    return [b[offs[i]:offs[i + 1]] for i in range(n)]
+
+
 def hisc_block():
     H = f'{ASSETS}/hiscore'
     d = json.load(open(f'{H}/data/hiscore_data.json'))
     an = json.load(open(f'{H}/data/anim_tables.json'))
-    e = {'pic': planes(np.array(Image.open(f'{H}/img/hi_index.png')), 5),                           # 5 x 8000
-         'init': words(d['init']),
-         'events': words([len(d['events'])]) + b''.join(words([v['y'], v['reg'], v['val']]) for v in d['events']),
-         'mask': bytes(d['mask']),
+    cs = cgfx_sections(f'{H}/bin/hiscore.bin')   # v2: picture, colours, events, mask of the C form (make_hiscore.py)
+    e = {'pic': planes(np.frombuffer(cs[1], dtype=np.uint8).reshape(200, 320), 5),                  # 5 x 8000
+         'init': cs[2],
+         'events': cs[3],
+         'mask': cs[4],
          'font': bytes(d['font']),
          'bobs': open(f'{H}/bin/HiBobs_0-22.bin', 'rb').read()}
     anim = b''

@@ -1,0 +1,9 @@
+{
+  "_": "v2 hall of fame water (art/README.md): rows first..last darken from `from` (x the current colours) at the horizon to `to` at the bottom; each water colour mixes with a free partner colour (two neighbouring shades per line, its pixels dithered); `merge` = [colour, into]: the same value, its pixels joined first so the colour is free (make_hiscore.py)",
+  "first": 108,
+  "last": 199,
+  "from": 0.5,
+  "to": 1.0,
+  "merge": [[17, 15]],
+  "pairs": [[13, 31], [14, 30], [15, 17], [18, 29], [20, 19]]
+}

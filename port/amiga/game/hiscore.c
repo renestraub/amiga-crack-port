@@ -8,11 +8,15 @@
  * picture (CopyToPic, a blitter cookie cut). Only what changes is drawn: the window when the list scrolls, the rows
  * under the bob, the sign (PrintName), the new list row (the sign copied into it), Herby's eye.
  *
- * Modes: browse (menu Space: Esc closes, mouse up / down scrolls), attract (idle menu: any key or button, or
- * 750 frames), new score (Herby walks in, the name is typed into the sign, he jumps away, the list stays).
+ * Modes: browse (menu Space: Esc or v2 the left button closes, mouse up / down scrolls), attract (idle menu: any key or button; v2: the
+ * core scrolls the list down to the last entry, then closes), new score (Herby walks in, the name is typed into the
+ * sign, he jumps away, the list stays).
  * Music as on the shipped disk (René commented it out in the source later, tired of it): song B of the intro 2
  * player from the end of ShowScore (all modes), ticked every frame (HiscoreInt); at the end (FMenu2) the master
- * volume falls by 2 per frame to 0 while the screen stays, then the cleanup.
+ * volume fell by 2 per frame to 0, then the cleanup. v2: the menu's DelScrLine wipe clears the screen instead (4 rows
+ * per frame, the CPU, as menu.c; opening: the same pattern shows the screen, hi_show_row) and the music plays on into
+ * the menu (also from the menu into the hall of fame;
+ * hw.c keeps it going while the next screen loads).
  * Memory (memmap.h): the player $24000..$3F800, the block $3FC00 (HDATA), the screen, the text page, the copper
  * list (up to $76620). */
 #include "hw.h"
@@ -27,13 +31,12 @@
 #define HSCR MEM_H_SCREEN          /* after the block, 5 x 12000 */
 #define TEXT MEM_H_TEXT            /* 22 x 1700 bytes */
 #define HWORK 245
-#define ATTRACT_FRAMES 750
 
 static const cg_u8 *hd[HD_COUNT];
 static cg_u8 *base;                /* the picture (40-byte rows); PrintName writes into its plane 3 */
 static const cg_u8 *font, *mask, *bobs;
 static cg_u8 *t = TEXT;
-#define HCOP_N 400                 /* 67 setup moves, 44 colour events, up to 44 waits, end: 312 words */
+#define HCOP_N 1300                /* 67 setup moves, 335 colour events (v2: sky, water), up to 200 waits, end: ~1210 words */
 #define hcop MEM_H_COP             /* after the text page */
 
 /* CodeTabelle of game.s: raw key code -> character; $FF = delete, $FD = end, 0 = none */
@@ -145,6 +148,7 @@ static void hi_bob_blit(int x, int y, int f)
 }
 
 static int drawn_sr, bob_on, bob_x, bob_y, eye_on, overlay_on;
+static int shown;                  /* v2: the opening's frames drawn (0..CG_HI_WIPE_FRAMES) */
 
 static void hi_display(void)
 {
@@ -179,6 +183,21 @@ static void hi_display(void)
         bwait();
         for (r = 25; r < 29; r++) for (p = 0; p < 5; p++) *SCR(p, r, 9) = base[p * 8000 + r * 40 + 9];
         eye_on = 0;
+    }
+}
+
+static void hi_show_row(int y, int sr)   /* v2, the opening: row y of the picture, the list window over it */
+{
+    hi_restore_rect(y, y + 1, 0, 19);
+    window_rows(y, y + 1, sr);
+}
+
+static void hi_clear_row(int y)   /* v2, the closing wipe: the visible 320 px of row y, 5 planes */
+{
+    int p, i;
+    for (p = 0; p < 5; p++) {
+        cg_u32 *d = (cg_u32 *)SCR(p, y, 0);
+        for (i = 0; i < 10; i++) d[i] = 0;
     }
 }
 
@@ -222,21 +241,16 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     t_gen = h.text_gen - 1;
     /* the whole screen: picture (with the sign), then the window */
     drawn_sr = -1; bob_on = 0; eye_on = 0; overlay_on = 0; name_dirty = 0;
-    print_name();   /* into the picture before it is copied to the screen */
+    print_name();   /* into the picture before it is shown */
     name_dirty = 0;
-    for (p = 0; p < 5; p++) {
-        bwait();
-        REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
-        REG(BLTAMOD) = 0; REG(BLTDMOD) = HS - 40;
-        bptr(BLTAPTH, base + p * 8000); bptr(BLTDPTH, SCR(p, 0, 0));
-        REG(BLTSIZE) = (200 << 6) | 20;
-    }
-    hi_display();
+    cg_hiscore_build_text(&h, font, t); t_gen = h.text_gen;
+    for (p = 0; p < 5; p++) blit_clear(HSCR + p * HPL, 200, HS / 2, 0);   /* v2: black; the opening shows it row by row */
+    shown = 0;
     hi_copper();
     wait_line(HWORK);
     set_copper(hcop);
 #ifndef HITEST
-    if (sound_music) music_start(1);   /* song B (v2: unless MUSIC OFF in the menu) */
+    if (sound_music && !music_playing()) music_start(1);   /* song B (v2: unless MUSIC OFF; from the menu it plays on) */
 #endif
     oldy = REG(JOY0DAT) >> 8;
     lmb = mouse_left(); rmb = mouse_right();
@@ -253,10 +267,16 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
         oldy = y;
         cg_hiscore_scroll(&h, dy);
         l = mouse_left(); r = mouse_right();
-        if ((l && !lmb) || (r && !rmb)) cg_hiscore_mouse_down(&h);   /* attract: ends it */
+        if (l && !lmb) cg_hiscore_mouse_down(&h, 1);        /* attract: ends it; v2: closes the list as Esc */
+        else if (r && !rmb) cg_hiscore_mouse_down(&h, 0);   /* attract: ends it */
         lmb = l; rmb = r;
         cg_hiscore_step(&h);
-        hi_display();
+        if (shown < CG_HI_WIPE_FRAMES) {   /* v2: the opening, the rows as cg_hiscore_wiped(appear, y) */
+            int y, sr = cg_hiscore_scroll_rows(&h);
+            for (; shown < h.appear; shown++)
+                for (y = 2 * shown; y < 2 * shown + 2; y++) { hi_show_row(2 * y, sr); hi_show_row(199 - 2 * y, sr); }
+            if (shown >= CG_HI_WIPE_FRAMES) drawn_sr = -1;   /* then the whole window once (a scroll meanwhile) */
+        } else hi_display();
 #ifdef HITEST   /* emulator test (port/amiga/test/test_hiscore.py): state per frame, HITEST frames */
         *(volatile cg_u32 *)0x100 = h.frame; *(volatile cg_u32 *)0x104 = (cg_u32)h.nphase; *(volatile cg_u32 *)0x108 = (cg_u32)h.b.x;
         *(volatile cg_u32 *)0x10c = (cg_u32)h.b.df; *(volatile cg_u32 *)0x110 = (cg_u32)h.active;
@@ -264,13 +284,15 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
 #endif
     }
 #ifndef HITEST
-    {   int v;   /* FadeSound: volume - 2 per frame until negative, then the cleanup */
-        for (v = 0x80 - 2; v >= 0; v -= 2) {
+    {   int wiped = 0, y;   /* v2: the menu's wipe instead of FadeSound; the music plays on into the menu */
+        bwait();
+        while (!h.wipe_done && h.wipe >= 0) {
             wait_line(HWORK);
-            music_volume(v);
             music_tick();
-        }
-        music_stop(); }
+            cg_hiscore_step(&h);   /* the wipe (the core stands still otherwise) */
+            for (; wiped < h.wipe; wiped++)   /* the rows as cg_hiscore_wiped */
+                for (y = 2 * wiped; y < 2 * wiped + 2; y++) { hi_clear_row(2 * y); hi_clear_row(199 - 2 * y); }
+        } }
 #endif
     for (i = 0; i < 100; i++) list[i] = h.defaults[i];   /* saveHi */
     *cheat_out = h.cheat;

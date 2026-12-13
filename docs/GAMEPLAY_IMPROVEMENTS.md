@@ -118,13 +118,6 @@ a better sound hint in the web app.
 
 ## Low
 
-### 13. Hall of fame in the demo cycle: scroll through the list
-- Area: UI/Score, Intro/Presentation
-- Problem in the original: the idle hall of fame (shown in turns with the demo when the menu is idle) is a static list from the top; only the first entries are ever seen.
-- Improvement idea: scroll slowly from the highest entry towards the lower ones while it is shown (e.g. a fixed number of pixels per frame, a short pause at the top, then back to the menu after the end or the time limit).
-- Amiga cost/risk: low (the list window already scrolls in browse mode).
-- Analysis: idle display = `hiscore/index.html?attract=1` / Rust `hiscore::Mode::Attract` (closes after 15 s); browse mode scrolls with `ListcNT`.
-
 ### 19. New levels for stages H–O
 - Area: Bricks/Levels
 - Problem in the original: the menu offers stages A–O, but on the disk H–O are byte-identical copies of a Stage A template; only A–G are real stages.
@@ -211,6 +204,46 @@ a better sound hint in the web app.
   use of the effects first.
 - Amiga cost/risk: low (no drawing; one channel, a small sample).
 
+### 54. Main menu: dither the background gradient as the hall of fame's sky
+- Area: Intro/Presentation, Platform
+- Problem in the original: the menu's background (colour 13, about 15,300 pixels in rows 0..180 behind the slab and the
+  Herbies) is a copper gradient (the original copper list's colour-13 gradient, kept by the v2 menu); with 4 bits per
+  channel it shows steps of several lines.
+- Improvement idea: as the hall of fame's sky and water (René 2026-12-13; `make_hiscore.py`, `art/hiscore_sky.json`,
+  `art/hiscore_water.json`): per line two or three neighbouring 12-bit shades in colour 13 and free partner colours,
+  the colour-13 pixels of `art/menu_stone.png` dithered among them (8 x 8 Bayer), so the steps soften. Free in the
+  menu picture: 20, 27, 28, 30, 31 (26 and 29 are the text colours); generated in `make_menu.py`, C form only (the HTML
+  reference keeps the original).
+- Amiga cost/risk: no drawing cost (copper only); the menu copper list (`$4E000`, 520 words) and maybe the block grow:
+  check `memmap.h` (`check_memmap.py`).
+
+### 55. Intro 2: dither the sky gradient as the hall of fame's sky
+- Area: Intro/Presentation, Platform
+- Problem in the original: intro 2's sky (colour 29, about 3,900 pixels in rows 0..224 of the background) is a copper
+  gradient in blue only, 14 down to 3 in 11 steps of mostly 16 lines (`T` in `cg_intro2_render.c`; Amiga `intro2.c`):
+  clearly visible bands.
+- Improvement idea: as the hall of fame's sky and water and item 54 (René 2026-12-13; `make_hiscore.py`,
+  `art/hiscore_sky.json`): a smooth gradient (per line, maybe a little more colour than pure blue), two or three
+  neighbouring 12-bit shades per line in colour 29 and free partner colours, the colour-29 pixels of the background
+  dithered among them (8 x 8 Bayer). Free: 30 (unused), 31 outside the scroller's lines (the scroller sets it from
+  line $76). Generated in `make_intro2.py` (C form only; the HTML reference keeps the original); the gradient now lives
+  in code (`T`, the Amiga copper list), so it would move into the data (copper events) as in the hall of fame.
+- Amiga cost/risk: no drawing cost (copper only), but intro 2's reveal and fade clear / show rows and its copper list
+  is built in `intro2.c`: more copper words; check `memmap.h`. The intro's picture is also on the hires display with
+  the copyright line below: only the lores part changes.
+
+### 56. Fade out the menu music before the game starts
+- Area: Sound/Music
+- Problem: the menu music (song B) stops at once when the menu leads into the game or the demo (after the menu's
+  DelScrLine wipe: `cg_flow.c` S_MENU sends CG_FM_STOP; Amiga `menu.c` `music_stop` after the loop). Into the hall of
+  fame it plays on (v2, 2026-12-13).
+- Improvement idea (René 2026-12-13): fade it out instead, e.g. during the menu's wipe (50 frames: the master volume
+  down per frame, as the original FadeSound after the hall of fame did, $80 - 2 per frame = 64 frames, or faster to
+  fit the wipe), then stop. Only towards START / the demo, not towards the hall of fame.
+- Where: the flow (`cg_flow.c`: CG_FM_VOLUME per frame while `menu.wipe` runs and the choice is START / demo; the
+  choice is known once the menu ends) and the Amiga `menu.c` (`music_volume` in the wipe loop). Desktop / web / iOS
+  play the volume requests already (intro 2's fade).
+
 ## Done
 
 Done and closed items, by number.
@@ -265,6 +298,31 @@ Done and closed items, by number.
   mouse") and frees the mouse on Escape; not on touch devices.
 - Done (v2, PR #9 ball model and PR #14 sticky bend, René 2026-12-12).
 - Still to check: the demo / Auto paddle bent the ball flat; with the sticky bend it bends it steep.
+
+### 13. Hall of fame in the demo cycle: scroll through the list
+- Area: UI/Score, Intro/Presentation
+- Problem in the original: the idle hall of fame (shown in turns with the demo when the menu is idle) is a static list from the top; only the first entries are ever seen.
+- Improvement idea: scroll slowly from the highest entry towards the lower ones while it is shown (e.g. a fixed number of pixels per frame, a short pause at the top, then back to the menu after the end or the time limit).
+- Amiga cost/risk: low (the list window already scrolls in browse mode).
+- Analysis: idle display = `hiscore/index.html?attract=1` / Rust `hiscore::Mode::Attract` (closes after 15 s); browse mode scrolls with `ListcNT`.
+- Done (v2, branch `feature/hiscore-attract`, René 2026-12-13): the idle hall of fame waits 6 s at the top
+  (`CG_HI_AUTO_TOP` 300 frames; René: longer), scrolls 1 text row per frame (`CG_HI_AUTO_SPEED`; 2 was too fast) down to the end
+  of the list (`CG_HI_AUTO_END` 1164, as far as browse and the End key go), waits 4 s (`CG_HI_AUTO_BOTTOM`) and closes
+  (1664 frames, about 33 s; the original: 750 at the top); the mouse does not scroll it, any key or button still ends
+  it. Browse mode (HISCORE in the menu) and the name entry never scroll by themselves. A left click (iOS: a tap, not
+  the one that stops a flick) closes the list as Esc does (not while Herby walks in or the name is typed). Browse closes by itself after 60 s without
+  input (`CG_HI_BROWSE_IDLE`; keys, scrolling and buttons start the 60 s again), then the menu. Every close starts the menu's
+  DelScrLine wipe (50 frames, 4 rows per frame, `cg_hiscore_wiped`; Amiga `hiscore.c`: the CPU clears the rows); the
+  opening shows the screen in the same pattern from black (`appear`; Amiga: the rows blitted from the picture and the
+  list, `hi_show_row`), the logic runs meanwhile. The main menu opens the same way (`cg_menu_shown`; Amiga `menu.c`:
+  a black screen `MEM_M_SHOW` gets the rows from the picture, then the copper shows the picture itself). The
+  HTML reference keeps the original. Headless `--attract`;
+  test `hall_of_fame_attract_scrolls_then_wipes`. Desktop: the mouse is captured (SDL relative mode) while the list
+  scrolls by hand (`cg_flow_hiscore_scrolls`: browse, the list after a name entry), up / down without the window's edge.
+  Music (René 2026-12-13): song B plays on from the menu into the hall of fame and back (no stop / restart, no
+  FadeSound; into a game or the demo it still stops; after a game the hall of fame starts it). Amiga: while the OS
+  loads the next screen (and unpacks it) an exec vertical blank server ticks the music (`music_irq.s music_vbl_on`),
+  and `hw.c` leaves the audio DMA, interrupts and requests alone when it hands the machine over and back.
 
 ### 14. Remove battle mode
 - Area: UI/Score, Platform

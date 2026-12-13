@@ -52,7 +52,7 @@ CrackFlow *crack_new(uint32_t seed, uint32_t start, const char *hiscore_json)
     memset(&o, 0, sizeof o);
     o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = seed;
     if (hiscore_json) has = hiscore_from_json(hiscore_json, stored);
-    if (start > CRACK_START_HISCORE) start = CRACK_START_INTRO1;
+    if (start > CRACK_START_HISCORE_DEMO) start = CRACK_START_INTRO1;
     if (!cg_flow_init(&f->flow, &d, &o, (int)start, has ? stored : 0)) { free(f); return 0; }
     return f;
 }

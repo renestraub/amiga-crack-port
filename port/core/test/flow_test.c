@@ -242,6 +242,27 @@ static void level_changes_without_coconut_game(void)
 }
 
 /* ---------------------------------------------------------------- menu, hall of fame, intro 1 */
+/* v2: the menu opens as the hall of fame: from black, the wipe's rows, 50 frames; leaving stops it */
+static void menu_opens_in_the_wipe_pattern(void)
+{
+    static CgMenu m;
+    CgMenuOpt o;
+    int i, y, n = 0;
+    memset(&o, 0, sizeof o);
+    o.stage = 'A'; o.music = 1; o.effects = 1; o.idle_next = CG_M_DEMO; o.idle_frames = CG_MENU_IDLE;
+    cg_menu_init(&m, &o);
+    for (y = 0; y < CG_MENU_H; y++) n += cg_menu_shown(&m, y);
+    CHECK(n == 0, "starts black (%d rows)", n);
+    for (i = 0; i < CG_MENU_H / 4; i++) cg_menu_step(&m);
+    for (y = 0, n = 0; y < CG_MENU_H; y++) n += cg_menu_shown(&m, y);
+    CHECK(n == CG_MENU_H, "all rows after %d frames (%d)", CG_MENU_H / 4, n);
+    cg_menu_init(&m, &o);
+    for (i = 0; i < 10; i++) cg_menu_step(&m);
+    cg_menu_key(&m, CG_MK_HISC);   /* left during the opening: it stops */
+    for (i = 0; i < 10; i++) cg_menu_step(&m);
+    CHECK(m.appear == 10, "the opening stops when the wipe starts (%d)", m.appear);
+}
+
 static void menu_h_opens_hall_of_fame(void)
 {
     static CgMenu m;
@@ -279,7 +300,11 @@ static void hiscore_name_entry_saves_and_cheat(void)
     CHECK(hs.result == CG_HR_NOENTRY, "result %d", hs.result);
     /* 50000 makes the list: walk in, type AMIGA 88 (cheat), Enter, list, Esc */
     cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, 2, 50000, 1);
+    cg_hiscore_step(&hs);
+    cg_hiscore_mouse_down(&hs, 1);   /* Herby walks in: a click does not close */
     for (i = 0; !cg_hiscore_entering_name(&hs) && i < 2000; i++) cg_hiscore_step(&hs);
+    cg_hiscore_mouse_down(&hs, 1);   /* nor while the name is typed */
+    CHECK(hs.result == CG_HR_NONE, "click during the name entry: result %d", hs.result);
     for (i = 0; name[i]; i++) { cg_hiscore_key(&hs, CG_HK_CHAR, name[i]); cg_hiscore_step(&hs); }
     cg_hiscore_key(&hs, CG_HK_ENTER, 0);
     CHECK(hs.saved, "saved after Enter");
@@ -290,6 +315,60 @@ static void hiscore_name_entry_saves_and_cheat(void)
     for (i = 0; i < 200; i++) cg_hiscore_step(&hs);
     cg_hiscore_key(&hs, CG_HK_ESC, 0);
     CHECK(hs.result == CG_HR_CLOSED, "result %d", hs.result);
+}
+
+/* v2 item 13: the idle hall of fame waits at the top, scrolls down to the last entry by itself, waits, closes with
+ * the wipe; mouse movement does not scroll it; browse mode never scrolls by itself */
+static void hall_of_fame_attract_scrolls_then_wipes(void)
+{
+    int i, prev = 0, ok = 1, rows = 0, y;
+    cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, CG_HI_ATTRACT, 0, 1);
+    for (y = 0; y < 200; y++) rows += cg_hiscore_wiped(hs.appear, y);
+    CHECK(hs.appear == 0 && rows == 0, "the opening starts black (%d rows shown)", rows);
+    for (i = 0; i < CG_HI_WIPE_FRAMES; i++) cg_hiscore_step(&hs);
+    for (y = 0, rows = 0; y < 200; y++) rows += cg_hiscore_wiped(hs.appear, y);
+    CHECK(rows == 200, "the opening: all rows after %d frames (%d)", CG_HI_WIPE_FRAMES, rows);
+    rows = 0;
+    for (i = CG_HI_WIPE_FRAMES; i < CG_HI_AUTO_TOP; i++) cg_hiscore_step(&hs);
+    CHECK(cg_hiscore_scroll_rows(&hs) == 0, "top pause: %d", cg_hiscore_scroll_rows(&hs));
+    cg_hiscore_scroll(&hs, 50);   /* the mouse: ignored */
+    for (i = 0; hs.result == CG_HR_NONE && i < 2000; i++) {
+        int r;
+        cg_hiscore_step(&hs);
+        r = cg_hiscore_scroll_rows(&hs);
+        if (r < prev || r > prev + CG_HI_AUTO_SPEED) ok = 0;
+        prev = r;
+    }
+    CHECK(ok, "the scroll goes down steadily");
+    CHECK(prev == CG_HI_AUTO_END && hs.result == CG_HR_TIMEOUT, "end %d result %d", prev, hs.result);
+    CHECK((int)hs.frame == CG_HI_ATTRACT_FRAMES, "closed at frame %d", (int)hs.frame);
+    CHECK(1246 - prev >= 0 && 1256 - prev <= 160, "entry 99 in the window (rows %d..%d)", 1246 - prev, 1256 - prev);
+    CHECK(hs.wipe == 0 && !cg_hiscore_wiped(hs.wipe, 0), "the wipe starts");
+    for (i = 0; !hs.wipe_done && i < 200; i++) cg_hiscore_step(&hs);
+    CHECK(i == CG_HI_WIPE_FRAMES, "wipe: %d frames", i);
+    for (y = 0; y < 200; y++) rows += cg_hiscore_wiped(hs.wipe, y);
+    CHECK(rows == 200, "wiped rows %d", rows);
+    CHECK(cg_hiscore_scroll_rows(&hs) == CG_HI_AUTO_END, "the list stands still during the wipe");
+    /* browse: no automatic scrolling */
+    cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, CG_HI_BROWSE, 0, 1);
+    for (i = 0; i < 2000; i++) cg_hiscore_step(&hs);
+    CHECK(cg_hiscore_scroll_rows(&hs) == 0 && hs.result == CG_HR_NONE, "browse: rows %d result %d",
+          cg_hiscore_scroll_rows(&hs), hs.result);
+    cg_hiscore_mouse_down(&hs, 0);
+    CHECK(hs.result == CG_HR_NONE, "browse: the right button does nothing");
+    for (i = 0; i < CG_HI_BROWSE_IDLE - 1; i++) cg_hiscore_step(&hs);   /* the button was input: 60 s from it */
+    CHECK(hs.result == CG_HR_NONE, "browse: open 1 frame before 60 s idle");
+    cg_hiscore_scroll(&hs, 1);
+    for (i = 0; i < CG_HI_BROWSE_IDLE - 1; i++) cg_hiscore_step(&hs);
+    CHECK(hs.result == CG_HR_NONE, "browse: a scroll starts the 60 s again");
+    cg_hiscore_step(&hs);
+    CHECK(hs.result == CG_HR_TIMEOUT && hs.wipe == 0, "browse: closed after 60 s idle (result %d)", hs.result);
+    cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, CG_HI_BROWSE, 0, 1);
+    cg_hiscore_mouse_down(&hs, 1);
+    CHECK(hs.result == CG_HR_CLOSED && hs.wipe == 0, "browse: the left button closes (wipe)");
+    cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, CG_HI_BROWSE, 0, 1);
+    cg_hiscore_key(&hs, CG_HK_ESC, 0);
+    CHECK(hs.wipe == 0, "Esc wipes too");
 }
 
 /* touch drag in the hall of fame (iOS): the list follows the finger, 3 lores pixels = 1 count; top and bottom clamp */
@@ -473,27 +552,51 @@ static void intros_to_menu_with_music(void)
 static void menu_h_hall_of_fame_and_back(void)
 {
     CgOptions o = opts();
-    int n, i, nv = 0;
-    float v0 = -1, v63 = -1;
+    int n, k;
     flow_new(&o, CG_START_MENU, 0);
     n = take_music();
     CHECK(n == 1 && mus[0].ev == CG_FM_PLAY && mus[0].song == 1, "the menu's music");
     key(CG_FK_CHAR, 'h');
-    run_until(CG_FS_HISCORE, 200);   /* wipe 64 + loading 40 */
+    run_until(CG_FS_HISCORE, 200);   /* wipe 50 + loading 40 */
     n = take_music();
-    CHECK(n == 2 && mus[0].ev == CG_FM_STOP && mus[1].ev == CG_FM_PLAY && mus[1].song == 1, "menu off, hall of fame on");
+    CHECK(n == 0, "v2: the music plays on into the hall of fame (%d events)", n);
     CHECK(!cg_flow_cursor_visible(&f), "no cursor");
+    CHECK(cg_flow_hiscore_scrolls(&f), "browse: scrolls by hand (desktop: mouse captured)");
     key(CG_FK_CHAR, 'h');            /* inside the hall of fame: hidden credits, stays */
     steps(5);
     CHECK(cg_flow_screen(&f) == CG_FS_HISCORE, "screen %d", cg_flow_screen(&f));
     key(CG_FK_ESCAPE, 0);
-    run_until(CG_FS_LOADING, 100);   /* FadeSound first: the hall of fame stays 64 frames */
-    n = take_music();
-    for (i = 0; i < n; i++) if (mus[i].ev == CG_FM_VOLUME) { if (nv == 0) v0 = mus[i].vol; if (nv == 63) v63 = mus[i].vol; nv++; }
-    CHECK(nv == 64 && v0 == 126.0f / 128.0f && v63 == 0.0f, "fade: %d volumes, %g .. %g", nv, v0, v63);
-    CHECK(n > 0 && mus[n - 1].ev == CG_FM_STOP, "music stops");
+    cg_flow_step(&f);
+    CHECK(!cg_flow_hiscore_scrolls(&f), "closing: no capture");
+    for (k = 0; k < 200 && cg_flow_screen(&f) == CG_FS_HISCORE; k++) cg_flow_step(&f);
+    CHECK(k == CG_HI_WIPE_FRAMES - 1, "v2: the wipe (1 step above), then loading (%d frames)", k);
     run_until(CG_FS_MENU, 100);
-    key(CG_FK_ESCAPE, 0);            /* Esc in the menu ends the program */
+    n = take_music();
+    CHECK(n == 0, "v2: the music plays on into the menu (%d events)", n);
+    cg_menu_select(&f.menu, CG_MI_START);   /* START: the music stops */
+    key(CG_FK_ENTER, 0);
+    run_until(CG_FS_GAME, 200);
+    n = take_music();
+    CHECK(n == 1 && mus[0].ev == CG_FM_STOP, "into the game: stopped (%d events)", n);
+}
+
+/* v2: --start hiscore-demo: the hall of fame as the idle menu shows it, then the menu */
+static void start_in_the_idle_hall_of_fame(void)
+{
+    CgOptions o = opts();
+    flow_new(&o, CG_START_HISCORE_DEMO, 0);
+    CHECK(cg_flow_screen(&f) == CG_FS_HISCORE && f.hi.mode == CG_HI_ATTRACT, "screen %d mode %d", cg_flow_screen(&f),
+          f.hi.mode);
+    CHECK(!cg_flow_hiscore_scrolls(&f), "no capture");
+    run_until(CG_FS_MENU, CG_HI_ATTRACT_FRAMES + CG_HI_WIPE_FRAMES + 40 + 5);
+}
+
+static void esc_in_the_menu_quits(void)
+{
+    CgOptions o = opts();
+    flow_new(&o, CG_START_MENU, 0);
+    steps(5);
+    key(CG_FK_ESCAPE, 0);   /* Esc in the menu ends the program */
     CHECK(cg_flow_quit_requested(&f), "quit");
 }
 
@@ -556,7 +659,8 @@ static void idle_menu_demo_and_hall_of_fame_in_turns(void)
     click(CG_PB_RIGHT);               /* any button ends the demo */
     run_until(CG_FS_MENU, 200);
     run_until(CG_FS_HISCORE, 5000);   /* next idle: hall of fame (attract) */
-    run_until(CG_FS_MENU, 900);       /* closed after 15 s */
+    CHECK(!cg_flow_hiscore_scrolls(&f), "attract: no capture");
+    run_until(CG_FS_MENU, CG_HI_ATTRACT_FRAMES + 64 + 40 + 5);   /* scrolled through, closed (fade + loading) */
     run_until(CG_FS_DEMO, 5000);      /* and the demo again */
 }
 
@@ -679,10 +783,12 @@ int main(void)
     setup();
     T(game_end_results);
     T(menu_h_opens_hall_of_fame);
+    T(menu_opens_in_the_wipe_pattern);
     T(hiscore_name_entry_saves_and_cheat);
     T(demo_mode_ends);
     T(waiting_ball_follows_pointer_and_tap_launches);
     T(hall_of_fame_list_follows_a_drag);
+    T(hall_of_fame_attract_scrolls_then_wipes);
     T(relative_paddle_movement);
     T(ball_never_steeper_than_5_degrees);
     T(blend_ends_are_the_two_steps);
@@ -691,6 +797,8 @@ int main(void)
     T(level_changes_without_coconut_game);
     T(intros_to_menu_with_music);
     T(menu_h_hall_of_fame_and_back);
+    T(esc_in_the_menu_quits);
+    T(start_in_the_idle_hall_of_fame);
     T(one_player_game_esc_no_entry_back_to_menu);
     T(new_high_score_is_saved);
     T(idle_menu_demo_and_hall_of_fame_in_turns);

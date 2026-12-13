@@ -129,7 +129,7 @@ void music_start(int song);
 void music_song(int song);
 void music_tick(void);
 void music_volume(int v);
-void music_stop(void);       /* v2: does nothing when no music plays */
+void music_stop(void);       /* v2: does nothing when no music plays; a playing music goes on across disk loads */
 int music_playing(void);     /* v2: started and not stopped */
 /* v2 menu settings (MUSIC, EFFECTS; not saved): the menu and the hall of fame start their music only with
  * sound_music; the game drops its sound effects without sound_effects (intro 2 always plays its music) */

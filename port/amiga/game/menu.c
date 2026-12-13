@@ -12,7 +12,9 @@
  * entry test with the lowest score that makes the list (not in the original). After 4800 frames (96 s) without
  * input: demo and hall of fame in turns (MenuCnt, FromMenu). Leaving: DelScrLine wipe (4 lines per frame).
  * Music as on the shipped disk (the 1995 source has it commented out): LoadSound, song B, the player ticked every
- * frame (also during the wipe), cleanup at the end; v2: MUSIC switches it at once.
+ * frame (also during the wipe), cleanup at the end; v2: MUSIC switches it at once. v2 opening: the screen MEM_M_SHOW
+ * starts black, the rows the core shows (cg_menu_shown) are copied in from the picture, then the copper shows the
+ * picture itself (value changes meanwhile appear at the switch).
  * Memory: the player $24000..$3F800, the menu block MEM_M_DATA, its copper list MEM_M_COP, the copy MEM_M_CLEAN. */
 #include "hw.h"
 #include "gamedata.h"
@@ -28,6 +30,9 @@ static CgMenuFont ft;
 #define MDATA MEM_M_DATA
 #define mcop MEM_M_COP
 #define clean MEM_M_CLEAN
+#define SHOW MEM_M_SHOW          /* v2: the opening's screen (black, the rows copied in as they appear) */
+#define SPLANE 8000
+static cg_u16 *bpl_words;        /* the copper's bitplane pointer values (menu_copper) */
 static cg_u16 *lab_col[CG_MENU_ITEMS], *val_col[CG_MENU_ITEMS];   /* the copper's COLOR26 / COLOR29 values per item */
 
 static int row40(int y) { return (y << 5) + (y << 3); }   /* y * 40 without a multiplication */
@@ -42,6 +47,7 @@ static void menu_copper(cg_u8 *pic)
     p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
     p = cmove(p, BPLCON0, 0x5200); p = cmove(p, BPLCON1, 0); p = cmove(p, BPLCON2, 0x24);
     p = cmove(p, BPL1MOD, 0); p = cmove(p, BPL2MOD, 0);
+    bpl_words = p + 1;
     for (i = 0; i < 5; i++) {
         cg_u32 a = (cg_u32)(pic + i * MPLANE);
         p = cmove(p, BPL1PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, BPL1PTH + 4 * i + 2, (cg_u16)a);
@@ -112,12 +118,31 @@ static void clear_value(cg_u8 *pic, int item)
     }
 }
 
-static void menu_clear_row(cg_u8 *pic, int y)
+static void menu_clear_row(cg_u8 *pic, int stride, int y)
 {
     int p, i;
     for (p = 0; p < 5; p++) {
-        cg_u32 *d = (cg_u32 *)(pic + p * MPLANE + row40(y));
+        cg_u32 *d = (cg_u32 *)(pic + p * stride + row40(y));
         for (i = 0; i < 10; i++) d[i] = 0;
+    }
+}
+
+static void menu_show_row(const cg_u8 *pic, int y)   /* v2, the opening: row y of the picture onto its screen */
+{
+    int p, i;
+    for (p = 0; p < 5; p++) {
+        const cg_u32 *s = (const cg_u32 *)(pic + p * MPLANE + row40(y));
+        cg_u32 *d = (cg_u32 *)(SHOW + p * SPLANE + row40(y));
+        for (i = 0; i < 10; i++) d[i] = s[i];
+    }
+}
+
+static void menu_planes(cg_u8 *base, int stride)   /* the copper's bitplane pointers (at line MWORK: below the picture) */
+{
+    int i;
+    for (i = 0; i < 5; i++) {
+        cg_u32 a = (cg_u32)(base + i * stride);
+        bpl_words[4 * i] = (cg_u16)(a >> 16); bpl_words[4 * i + 2] = (cg_u16)a;
     }
 }
 
@@ -127,7 +152,7 @@ int menu_run(MenuOpt *o, int *idle)
 {
     cg_u8 *pic;
     cg_u16 suber, oldm;
-    int lmb, rmb, i, wiped = 0, choice;
+    int lmb, rmb, i, wiped = 0, opened = 0, choice;
     const char *shown[CG_MENU_ITEMS];
     CgMenuOpt mo, res;
     disk_keep(1);
@@ -147,12 +172,14 @@ int menu_run(MenuOpt *o, int *idle)
         shown[i] = cg_menu_value(&m, i);
         if (shown[i]) draw_text(pic, CG_MENU_VALUE_X, cg_menu_item_y(i), shown[i], CG_MENU_VALUE_COL);
     }
+    blit_clear(SHOW, 1000, 20, 0);   /* v2: the opening starts black (5 x 200 rows) */
+    menu_planes(SHOW, SPLANE);
     oldm = REG(JOY0DAT);
     suber = (cg_u16)(oldm - 64);   /* the start position is zone 0 */
     lmb = mouse_left(); rmb = mouse_right();   /* a button still held from the last screen does not count */
     wait_line(MWORK);
     set_copper(mcop);
-    if (m.opt.music) music_start(1);   /* song B */
+    if (m.opt.music && !music_playing()) music_start(1);   /* song B (v2: from the hall of fame it plays on) */
     for (;;) {
         int k, l, r;
         cg_u16 j;
@@ -186,11 +213,21 @@ int menu_run(MenuOpt *o, int *idle)
             if (m.opt.music) music_start(1); else music_stop();
         }
         /* display */
+        if (opened < CG_MENU_H / 4) {   /* v2, the opening: the rows as cg_menu_shown, then the picture itself */
+            int y;
+            if (!opened) bwait();
+            for (; opened < m.appear; opened++)
+                for (y = 2 * opened; y < 2 * opened + 2; y++) { menu_show_row(pic, 2 * y); menu_show_row(pic, CG_MENU_H - 1 - 2 * y); }
+            if (opened >= CG_MENU_H / 4) menu_planes(pic, MPLANE);
+        }
         if (m.wipe >= 0) {   /* DelScrLine: the rows the wipe has cleared since the last frame */
             int y;
             for (; wiped < m.wipe; wiped++)
                 for (y = 2 * wiped; y < 2 * wiped + 2; y++) {   /* rows as cg_menu_wiped (CG_MENU_H rows) */
-                    menu_clear_row(pic, 2 * y); menu_clear_row(pic, CG_MENU_H - 1 - 2 * y);
+                    menu_clear_row(pic, MPLANE, 2 * y); menu_clear_row(pic, MPLANE, CG_MENU_H - 1 - 2 * y);
+                    if (opened < CG_MENU_H / 4) {   /* left during the opening: its screen is still shown */
+                        menu_clear_row(SHOW, SPLANE, 2 * y); menu_clear_row(SHOW, SPLANE, CG_MENU_H - 1 - 2 * y);
+                    }
                 }
             if (m.wipe_done) break;
             continue;
@@ -202,8 +239,8 @@ int menu_run(MenuOpt *o, int *idle)
             if (v != shown[i]) { clear_value(pic, i); draw_text(pic, CG_MENU_VALUE_X, cg_menu_item_y(i), v, CG_MENU_VALUE_COL); shown[i] = v; }
         }
     }
-    music_stop();
     cg_menu_result(&m, &choice, &res, idle);
+    if (choice != CG_M_HISC && choice != CG_M_HITEST) music_stop();   /* v2: plays on into the hall of fame */
     o->stage = res.stage; o->difficulty = res.difficulty; o->music = res.music; o->effects = res.effects;
     return choice;
 }

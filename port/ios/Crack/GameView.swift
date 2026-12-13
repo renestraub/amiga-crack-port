@@ -98,6 +98,7 @@ final class GameView: UIView {
         case "game": return UInt32(CRACK_START_GAME)
         case "demo": return UInt32(CRACK_START_DEMO)
         case "hiscore": return UInt32(CRACK_START_HISCORE)
+        case "hiscore-demo": return UInt32(CRACK_START_HISCORE_DEMO)
         default: return UInt32(CRACK_START_INTRO1)
         }
     }
@@ -434,6 +435,7 @@ final class GameView: UIView {
 
     private var touchStart: (time: TimeInterval, at: CGPoint)?
     private var dragged = false
+    private var stoppedFling = false // the touch stopped the list's momentum: its tap is no click (v2: a click closes)
     private var lastMove: (time: TimeInterval, at: CGPoint)?
     private var velocity: CGFloat = 0 // points per second, vertical, while the finger moves
     private var fling: CGFloat = 0 // points per second after a flick
@@ -492,6 +494,7 @@ final class GameView: UIView {
         crack_drag_begin(flow, Double(p.x), Double(p.y)) // scrolls only when started on the hall of fame list
         dragged = false
         velocity = 0
+        stoppedFling = fling != 0
         fling = 0 // a touch stops the momentum
         if !inGame { pointer(t) }
     }
@@ -528,6 +531,12 @@ final class GameView: UIView {
                 return
             }
             if nameEntry && !nameField.isFirstResponder { nameField.becomeFirstResponder() } // bring the keyboard back
+            if stoppedFling { // hall of fame: the tap only stopped the scrolling list (a click would close it)
+                touch = nil
+                touchStart = nil
+                lastMove = nil
+                return
+            }
             crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true)
             crack_button(flow, UInt32(CRACK_BUTTON_LEFT), false)
             // item 50: the magnet finger still holds the button: the click released it (so that it launches a caught

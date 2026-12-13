@@ -6,6 +6,7 @@
  *   --magnet F (cheat + hold bonus at frame F, button held from F+20: the armed magnet)
  *   --screen intro1|intro2 [--click F]    hires PNGs (712 x 284 / 640 x 230); click = mouse button at frame F
  *   --screen menu|hiscore [--score N] [--events "f:action:args,..."]   see screen()
+ *   --attract                             hiscore: the idle mode (v2: scrolls by itself, then the closing wipe)
  * Built by port/scripts/ctool.sh headless (build/work/ctools/headless). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -75,6 +76,7 @@ static void write_png(const char *path, const cg_u32 *px, int w, int h)
 static long frames[4096]; static int nframes = 0; static long last = 0;
 static const char *out = "/tmp/crack";
 static long pause_at = -1;   /* --pause f: the pause key before step f */
+static int attract;           /* --attract: the hall of fame in its idle mode */
 static long magnet_at = -1;  /* --magnet f: v2, cheat + the hold bonus before step f, the button held from f+20 (armed) */
 static int wanted(long f) { int i; for (i = 0; i < nframes; i++) if (frames[i] == f) return 1; return 0; }
 static void dump(long f, const cg_u32 *px, int w, int h)
@@ -267,7 +269,8 @@ static void screen(const char *name, long score)
     } else {
         static CgHiscore h; static CgHiscoreRender r;
         double acc = 0;
-        cg_hiscore_init(&h, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, score >= 0 ? 2 : 0,
+        cg_hiscore_init(&h, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list,
+                        score >= 0 ? CG_HI_NEW : attract ? CG_HI_ATTRACT : CG_HI_BROWSE,
                         score >= 0 ? (cg_s32)score : 0, 1);
         for (f = 0; f <= last; f++) {
             if (wanted(f)) {
@@ -294,7 +297,7 @@ static void screen(const char *name, long score)
                     acc += atof(e->a[2]) / 40.0;
                     n = acc < 0 ? -floor(-acc) : floor(acc);
                     if (n != 0.0) { acc -= n; cg_hiscore_scroll(&h, (int)n); }
-                } else if (!strcmp(e->a[1], "down")) cg_hiscore_mouse_down(&h);
+                } else if (!strcmp(e->a[1], "down")) cg_hiscore_mouse_down(&h, 1);
             }
             h.blink = 0;   /* no eye blink by random number (pixel comparisons) */
             cg_hiscore_step(&h);
@@ -314,6 +317,7 @@ int main(int argc, char **argv)
     for (i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
         if (!strcmp(a, "--demo")) { o.demo = 1; continue; }
+        if (!strcmp(a, "--attract")) { attract = 1; continue; }
         if (i + 1 >= argc) break;
         i++;
         if (!strcmp(a, "--seed")) o.seed = (cg_u32)strtoul(v, 0, 10);

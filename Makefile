@@ -28,12 +28,12 @@
 ## Desktop (macOS/Linux; C + SDL2, SDL2 built from source on first use)
 ##   desktop-build build the desktop app -> build/macos or build/linux
 ##   desktop-run   desktop-build, then start it (a running desktop app is closed first)
-##                   START=intro2|menu|game|demo|hiscore   skip the intros
+##                   START=intro2|menu|game|demo|hiscore|hiscore-demo   skip the intros
 ##
 ## Web (the C core in WebAssembly, plus the HTML reference pages)
 ##   web-build     build the web version -> build/web (a static site)
 ##   web-run       web-build, then serve build/web/ and open the app (/app/) in the browser (Ctrl+C stops)
-##                   START=intro2|menu|game|demo|hiscore                  skip the intros
+##                   START=intro2|menu|game|demo|hiscore|hiscore-demo                  skip the intros
 ##                   PAGE=flow|game|intro1|intro2|menu|hiscore|coconut    open a page of the HTML reference instead
 ##                   PORT=8080                                            server port (default 8000)
 ##
@@ -54,7 +54,7 @@
 ## iOS (macOS only)
 ##   ios-build     build the app for the simulator (no signing) -> build/ios/simulator
 ##   ios-run       ios-build, then launch it in the simulator
-##                   START=intro2|menu|game|demo|hiscore   skip the intros
+##                   START=intro2|menu|game|demo|hiscore|hiscore-demo   skip the intros
 ##                   SIM="iPhone 17"                       simulator (default: newest iPhone Pro)
 ##                   DEVICE=1 | DEVICE="iPad (4)"          a real device instead of the simulator: build signed
 ##                                                         (needs port/ios/Local.xcconfig) -> build/ios/device;

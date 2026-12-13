@@ -38,7 +38,8 @@ static SDL_Renderer *ren;
 static SDL_Texture *tex;
 static int tex_w, tex_h, cursor_shown = -1;
 /* v2: the mouse is captured (SDL relative mode) while a game is played (not in the demo, not paused): the paddle
- * follows the mouse movement, as the Amiga's mouse counters, and the pointer cannot leave the window */
+ * follows the mouse movement, as the Amiga's mouse counters, and the pointer cannot leave the window; also while the
+ * hall of fame list scrolls by hand (cg_flow_hiscore_scrolls): up / down without running into the window's edge */
 static int captured;
 static double pixel_ratio = 1.0;   /* drawable pixels per window point (Retina: 2) */
 
@@ -285,7 +286,11 @@ static int handle(const SDL_Event *e)   /* 0: quit */
         if (e->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) viewport();
         break;
     case SDL_MOUSEMOTION:
-        if (captured) { cg_flow_pointer_move(&flow, e->motion.xrel * pixel_ratio); break; }
+        if (captured) {   /* the paddle (game) or the hall of fame list: each ignores the other screen */
+            cg_flow_pointer_move(&flow, e->motion.xrel * pixel_ratio);
+            cg_flow_mouse_motion(&flow, e->motion.xrel * pixel_ratio, e->motion.yrel * pixel_ratio);
+            break;
+        }
         cg_flow_pointer(&flow, e->motion.x * pixel_ratio, e->motion.y * pixel_ratio);
         /* raw movement: the hall of fame list scrolls with it (JOY0DAT) */
         cg_flow_mouse_motion(&flow, e->motion.xrel * pixel_ratio, e->motion.yrel * pixel_ratio);
@@ -367,12 +372,12 @@ static void step(void)
         SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE);   /* the system pointer is only used in the menu */
         cursor_shown = show;
     }
-    show = cg_flow_screen(&flow) == CG_FS_GAME && !cg_flow_game_paused(&flow);   /* capture the mouse */
+    show = (cg_flow_screen(&flow) == CG_FS_GAME && !cg_flow_game_paused(&flow)) || cg_flow_hiscore_scrolls(&flow);
     if (show != captured && SDL_SetRelativeMouseMode(show ? SDL_TRUE : SDL_FALSE) == 0) captured = show;
 }
 
 static const char *HELP =
-    "crack [--start intro1|intro2|menu|game|demo|hiscore] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--cheat] [--mute] [--resethi] [--version]\n"
+    "crack [--start intro1|intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--cheat] [--mute] [--resethi] [--version]\n"
     "Intros: click (intro 1 also Esc/Space/Enter) skips.\n"
     "Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, click bottom right = name entry test, right/left button on STAGE = next/previous stage, Esc quit;\n"
     "idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n"
@@ -381,7 +386,7 @@ static const char *HELP =
 
 int main(int argc, char **argv)
 {
-    static const char *starts[] = {"intro1", "intro2", "menu", "game", "demo", "hiscore"};
+    static const char *starts[] = {"intro1", "intro2", "menu", "game", "demo", "hiscore", "hiscore-demo"};
     static CgHiEntry stored[100];
     CgFlowData d;
     CgOptions o;
@@ -405,7 +410,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--start")) {
             int k;
             start = CG_START_INTRO1;
-            for (k = 0; k < 6; k++) if (!strcmp(v, starts[k])) start = k;
+            for (k = 0; k < 7; k++) if (!strcmp(v, starts[k])) start = k;
             i++;
         } else if (!strcmp(a, "-h") || !strcmp(a, "--help")) { printf("Crack %s\n%s", crack_version, HELP); return 0; }
         else if (!strcmp(a, "--version")) { printf("Crack %s\n", crack_version); return 0; }

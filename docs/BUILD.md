@@ -87,7 +87,7 @@ on the first `make desktop-build` or by `make setup`; it needs only `cc` and `ma
 links only system frameworks. (SDL2, not SDL3: SDL3 builds only with CMake.) Linux needs the X11/Wayland and ALSA/
 PulseAudio development headers for the SDL build; Windows is not done yet.
 Options:
-- `--start intro1|intro2|menu|game|demo|hiscore` (default `intro1`)
+- `--start intro1|intro2|menu|game|demo|hiscore|hiscore-demo` (default `intro1`; `hiscore-demo` = the hall of fame as the idle menu shows it)
 - `--stage A..O`, `--level 1..32`, `--seed N`
 - `--cheat`, `--mute`
 - `--resethi` (back to the original hall of fame)
@@ -103,7 +103,7 @@ The web app: `?blend=0` in the URL; iOS blends always.
 ### iOS app in the simulator
 ```sh
 make ios-run                      # build, start the simulator, launch Crack (intro 1)
-make ios-run START=demo           # skip the intros: intro2 | menu | game | demo | hiscore
+make ios-run START=demo           # skip the intros: intro2 | menu | game | demo | hiscore | hiscore-demo
 make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devices available)
 ```
 - The simulator window opens in **DeviceHub** (Xcode 27; older Xcode versions have the Simulator app).
@@ -176,7 +176,7 @@ make ios-build DEVICE=1             # build signed only (the device must be conn
 make web-build           # make the changed assets, build build/web
 make web-run             # web-build, serve build/web/ on http://localhost:8000/, open the app
                          # (/app/: the C core in WebAssembly, like the desktop and iOS apps)
-make web-run START=menu  # the app from a screen (also intro2, game, demo, hiscore: as for desktop / iOS)
+make web-run START=menu  # the app from a screen (also intro2, game, demo, hiscore, hiscore-demo: as for desktop / iOS)
 make web-run PAGE=flow   # a page of the HTML reference instead (flow = the full flow; game, intro1, intro2, menu,
                          # hiscore, coconut: the original's coconut game, only in the reference)
 make web-run PORT=8080   # another port

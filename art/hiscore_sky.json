@@ -1,0 +1,6 @@
+{
+  "_": "v2 hall of fame sky (art/README.md): a gradient over the sky rows, keys = [row, \"RGB\" (12-bit, hex)]; the sky's three colours show three neighbouring shades per line, its pixels dithered between them (make_hiscore.py)",
+  "colours": [29, 30, 31],
+  "rows": 107,
+  "keys": [[0, "214"], [33, "70A"], [66, "D36"], [90, "F84"], [106, "FC7"]]
+}

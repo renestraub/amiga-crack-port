@@ -2,7 +2,7 @@
 # Builds the app (scripts/ios_build.sh), starts a simulator, installs and launches Crack.
 #   port/scripts/ios_run.sh                     newest "iPhone NN Pro" (else the first iPhone)
 #   SIM="iPhone 17" scripts/ios_run.sh     a given device (xcrun simctl list devices available)
-#   port/scripts/ios_run.sh --start demo        arguments go to the app (--start intro2|menu|game|demo|hiscore)
+#   port/scripts/ios_run.sh --start demo        arguments go to the app (--start intro2|menu|game|demo|hiscore|hiscore-demo)
 # Called by `make ios-run`.
 set -euo pipefail
 cd "$(dirname "$0")/.." # port/

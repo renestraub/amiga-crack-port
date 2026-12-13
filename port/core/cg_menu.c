@@ -163,6 +163,7 @@ static void step_wipe(CgMenu *m)
 
 void cg_menu_step(CgMenu *m)
 {
+    if (m->wipe < 0 && m->appear < CG_MENU_H / 4) m->appear++;   /* v2: the opening, 4 rows per frame */
     if (!m->ended && m->wipe < 0 && m->opt.idle_frames > 0 && ++m->menu_cnt >= m->opt.idle_frames) {
         report(m, m->opt.idle_next, 1);
         return;
@@ -190,6 +191,12 @@ int cg_menu_result(const CgMenu *m, int *choice, CgMenuOpt *s, int *idle)
     *s = m->res;
     *idle = m->idle;
     return 1;
+}
+
+int cg_menu_shown(const CgMenu *m, int y)
+{   /* the wipe's rows, in the same order: after frame f rows 2i and CG_MENU_H - 1 - 2i for i < 2f */
+    int n = 2 * m->appear;
+    return (y & 1) ? (CG_MENU_H - 1 - y) / 2 < n : y / 2 < n;
 }
 
 int cg_menu_wiped(const CgMenu *m, int y)

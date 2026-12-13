@@ -66,6 +66,8 @@ void cg_flow_layout(const CgFlow *f, double *scale, double *ox, double *oy) { *s
 /* ---------------------------------------------------------------- outputs */
 static void music(CgFlow *f, int ev, int song, float vol)
 {
+    if (ev == CG_FM_PLAY) f->music_on = 1;
+    else if (ev == CG_FM_STOP) f->music_on = 0;
     if (f->nmus >= CG_FLOW_MAXMUS) return;
     f->mus[f->nmus].ev = ev; f->mus[f->nmus].song = song; f->mus[f->nmus].vol = vol;
     f->nmus++;
@@ -154,6 +156,10 @@ int cg_flow_magnet_on(const CgFlow *f)
 }
 int cg_flow_hi_level(const CgFlow *f) { return f->hi_level; }
 int cg_flow_hiscore_list_pos(const CgFlow *f) { return f->screen == S_HISCORE ? f->hi.img_x : -1; }
+int cg_flow_hiscore_scrolls(const CgFlow *f)
+{
+    return f->screen == S_HISCORE && f->hi.mode != CG_HI_ATTRACT && cg_hiscore_can_close(&f->hi);
+}
 
 const cg_u32 *cg_flow_frame(CgFlow *f, int *w, int *h, int *xdiv) { return cg_flow_frame_at(f, 256, w, h, xdiv); }
 
@@ -222,7 +228,7 @@ static void next_screen(CgFlow *f, int n, int mode, cg_s32 score)
         break;
     case N_MENU:   /* the menu plays song B (the shipped disk; the 1995 source has it commented out) from its start */
         f->menu_music = f->menu_opt.music;   /* v2: MUSIC OFF in the menu: no music after intro 2 */
-        if (f->menu_music) music(f, CG_FM_PLAY, 1, 0.0f);
+        if (f->menu_music && !f->music_on) music(f, CG_FM_PLAY, 1, 0.0f);   /* v2: from the hall of fame it plays on */
         cg_menu_init(&f->menu, &f->menu_opt);
         set_screen(f, S_MENU);
         break;
@@ -230,8 +236,8 @@ static void next_screen(CgFlow *f, int n, int mode, cg_s32 score)
         new_game(f, n == N_DEMO);
         set_screen(f, S_GAME);
         break;
-    case N_HISCORE:   /* the hall of fame plays song B too */
-        if (f->menu_opt.music) music(f, CG_FM_PLAY, 1, 0.0f);
+    case N_HISCORE:   /* the hall of fame plays song B too (v2: from the menu it plays on) */
+        if (f->menu_opt.music && !f->music_on) music(f, CG_FM_PLAY, 1, 0.0f);
         cg_hiscore_init(&f->hi, cg_hiscore_section(f->d.hiscore, 0), f->has_stored ? f->stored : f->default_list, mode,
                         score, f->opt.seed);
         f->hi_acc = 0.0;
@@ -274,6 +280,7 @@ int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start
     case CG_START_GAME: next_screen(f, N_GAME, 0, 0); break;
     case CG_START_DEMO: next_screen(f, N_DEMO, 0, 0); break;
     case CG_START_HISCORE: next_screen(f, N_HISCORE, CG_HI_BROWSE, 0); break;
+    case CG_START_HISCORE_DEMO: next_screen(f, N_HISCORE, CG_HI_ATTRACT, 0); break;   /* then the menu */
     default: next_screen(f, N_MENU, 0, 0); break;
     }
     return 1;
@@ -301,7 +308,8 @@ void cg_flow_step(CgFlow *f)
             music(f, f->menu_music ? CG_FM_PLAY : CG_FM_STOP, 1, 0.0f);
         }
         if (cg_menu_result(&f->menu, &choice, &r, &idle)) {
-            if (f->menu_music) music(f, CG_FM_STOP, 0, 0.0f);   /* the menu ends: its music stops at once (no fade) */
+            /* the menu ends: its music stops at once (no fade); v2: not into the hall of fame */
+            if (f->music_on && choice != CG_M_HISC && choice != CG_M_HITEST) music(f, CG_FM_STOP, 0, 0.0f);
             f->menu_opt.stage = r.stage; f->menu_opt.difficulty = r.difficulty;
             f->menu_opt.music = r.music; f->menu_opt.effects = r.effects;
             if (idle) f->menu_opt.idle_next = (cg_u8)(choice == CG_M_DEMO ? CG_M_HISC : CG_M_DEMO);   /* FromMenu toggles */
@@ -335,9 +343,9 @@ void cg_flow_step(CgFlow *f)
         break;
     }
     case S_HISCORE:
-        if (f->hi_fade_on) {   /* FadeSound (Amiga hiscore.c): the picture stays, the volume - 2 per frame from $7E */
-            if (f->hi_fade >= 0) { music(f, CG_FM_VOLUME, 0, (float)f->hi_fade / 128.0f); f->hi_fade -= 2; }
-            else { music(f, CG_FM_STOP, 0, 0.0f); f->hi_fade_on = 0; load(f, N_MENU, 0, 0); }
+        if (f->hi.result != CG_HR_NONE) {   /* v2: the menu's wipe (the original: FadeSound), the music plays on */
+            cg_hiscore_step(&f->hi);
+            if (f->hi.wipe_done || f->hi.wipe < 0) load(f, N_MENU, 0, 0);
         } else {
             int i;
             f->hi.blink = 1;
@@ -348,7 +356,6 @@ void cg_flow_step(CgFlow *f)
                 f->has_stored = 1; f->saved = 1;
             }
             if (f->hi.cheat) f->opt.cheat = 1;   /* name AMIGA 88 -> Cheat=1 */
-            if (f->hi.result != CG_HR_NONE) { f->hi_fade_on = 1; f->hi_fade = 0x80 - 2; }
         }
         break;
     default:
@@ -381,7 +388,7 @@ void cg_flow_button(CgFlow *f, int b, int down)
     case S_GAME: if (f->game.demo || b == CG_PB_LEFT) cg_button(&f->game, down); break;   /* demo: any button ends it */
     case S_INTRO1: if (b == CG_PB_LEFT) cg_intro1_button(&f->i1, down); break;   /* ends the animation / the wait */
     case S_INTRO2: if (b == CG_PB_LEFT && down) cg_intro2_click(&f->i2); break;   /* the left button: fade out */
-    case S_HISCORE: if (down) cg_hiscore_mouse_down(&f->hi); break;
+    case S_HISCORE: if (down) cg_hiscore_mouse_down(&f->hi, b == CG_PB_LEFT); break;   /* v2: left closes */
     case S_MENU: {
         int mb = b == CG_PB_LEFT ? CG_MB_LEFT : b == CG_PB_RIGHT ? CG_MB_RIGHT : CG_MB_MIDDLE;
         if (down) cg_menu_down(&f->menu, mb, to_int(floor_(x), 1e6), to_int(floor_(y), 1e6));

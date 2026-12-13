@@ -82,11 +82,25 @@ void cg_hiscore_build_text(const CgHiscore *h, const cg_u8 *font, cg_u8 *t)
 
 static void build_text(CgHiscore *h, int blank) { h->text_gen++; h->blank_pos = (cg_s16)blank; }
 
+static int auto_rows(const CgHiscore *h)
+{   /* v2 item 13, attract: at the top, then CG_HI_AUTO_SPEED rows per frame down to CG_HI_AUTO_END */
+    int t = (int)h->frame - CG_HI_AUTO_TOP;
+    if (t <= 0) return 0;
+    return t < CG_HI_AUTO_END / CG_HI_AUTO_SPEED ? t * CG_HI_AUTO_SPEED : CG_HI_AUTO_END;
+}
+
 int cg_hiscore_scroll_rows(const CgHiscore *h)
 {   /* ListcNT2 = imgX * 66 bytes (3 rows per count), limited to $6408 (HELP: $81f0) */
     int r = h->img_x * 3, m = h->extended ? 1512 : 1164;
     if (h->fixed_scroll >= 0) return h->fixed_scroll;
+    if (h->mode == CG_HI_ATTRACT) return auto_rows(h);
     return r < m ? r : m;
+}
+
+int cg_hiscore_wiped(int wipe, int y)
+{   /* as cg_menu_wiped: frame f cleared iterations 2f, 2f+1, i.e. rows 2i from the top and 199 - 2i from the bottom */
+    int n = wipe < 0 ? 0 : 2 * wipe;
+    return (y & 1) ? (199 - y) / 2 < n : y / 2 < n;
 }
 
 static void move_list(CgHiscore *h, int d)
@@ -105,6 +119,7 @@ static void compose(CgHiscore *h)
     v->eye = (cg_u8)(h->eye2 > 0);
     copy8(v->sign, h->sign);
     v->text_gen = h->text_gen; v->blank_pos = h->blank_pos;
+    v->wipe = h->wipe; v->appear = h->appear;
 }
 #else
 #define compose(h)
@@ -192,6 +207,7 @@ void cg_hiscore_init(CgHiscore *h, const cg_u8 *anim, const CgHiEntry *stored, i
     h->rnd = seed | 1;
     h->blink = 1;
     h->fixed_scroll = -1;
+    h->wipe = -1;
     h->nphase = CG_HN_LIST;
     for (i = 0; i < 8; i++) h->buf[i] = '.';
     copy8(h->sign, CRACK8);
@@ -247,12 +263,16 @@ static void name_key(CgHiscore *h, int key, int ch)
 }
 
 static void close_list(CgHiscore *h, int timeout)
-{
-    if (h->result == CG_HR_NONE) { h->closed = 1; h->result = (cg_s16)(timeout ? CG_HR_TIMEOUT : CG_HR_CLOSED); }
+{   /* v2: the DelScrLine wipe of the menu starts (the result is set at once: the music fades meanwhile) */
+    if (h->result == CG_HR_NONE) {
+        h->closed = 1; h->result = (cg_s16)(timeout ? CG_HR_TIMEOUT : CG_HR_CLOSED);
+        h->wipe = 0;
+    }
 }
 
 void cg_hiscore_key(CgHiscore *h, int key, int ch)
 {
+    h->idle = 0;
     if (h->mode == CG_HI_ATTRACT) { close_list(h, 0); return; }   /* a key ends the attract display at once */
     if (h->active && h->nphase == CG_HN_NAME) { name_key(h, key, ch); return; }
     if ((h->active && h->nphase != CG_HN_LIST) || h->closed) return;
@@ -269,14 +289,15 @@ void cg_hiscore_key(CgHiscore *h, int key, int ch)
     }
 }
 
-void cg_hiscore_mouse_down(CgHiscore *h)
+void cg_hiscore_mouse_down(CgHiscore *h, int left)
 {
-    if (h->mode == CG_HI_ATTRACT) close_list(h, 0);
+    h->idle = 0;
+    if (h->mode == CG_HI_ATTRACT || (left && cg_hiscore_can_close(h))) close_list(h, 0);
 }
 
 void cg_hiscore_scroll(CgHiscore *h, int counts)
-{
-    if (!h->closed && counts) move_list(h, counts);
+{   /* v2: not in attract (it scrolls by itself) */
+    if (!h->closed && counts && h->mode != CG_HI_ATTRACT) { move_list(h, counts); h->idle = 0; }
 }
 
 int cg_hiscore_can_close(const CgHiscore *h)
@@ -288,10 +309,17 @@ int cg_hiscore_entering_name(const CgHiscore *h) { return h->active && h->nphase
 
 void cg_hiscore_step(CgHiscore *h)
 {
+    if (h->wipe >= 0) {   /* v2: closing: only the wipe goes on (4 rows per frame) */
+        if (!h->wipe_done && ++h->wipe >= CG_HI_WIPE_FRAMES) h->wipe_done = 1;
+        compose(h);
+        return;
+    }
+    if (h->appear < CG_HI_WIPE_FRAMES) h->appear++;   /* v2: the opening, 4 rows per frame */
     h->frame++;
     if (h->active) new_tick(h);
     if (h->eye2 > 0) h->eye2--;   /* Herby blinks: a new blink when Rnd = 0 */
     else if (h->blink) { h->rnd = h->rnd * 1664525u + 1013904223u; if ((h->rnd >> 24) == 0) h->eye2 = 5; }
     if (h->mode == CG_HI_ATTRACT && h->frame >= CG_HI_ATTRACT_FRAMES) close_list(h, 1);
+    if (h->mode == CG_HI_BROWSE && ++h->idle >= CG_HI_BROWSE_IDLE) close_list(h, 1);   /* v2: back to the menu */
     compose(h);
 }

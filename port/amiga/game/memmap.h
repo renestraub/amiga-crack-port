@@ -51,14 +51,15 @@
 #define MEM_M_DATA ((cg_u8 *)0x40000)   /* map menu menu.bin: the menu block (its picture is the screen) */
 #define MEM_M_COP ((cg_u16 *)0x4e000)   /* map menu 2*520: copper list (MCOP_N words; v2 after the larger block) */
 #define MEM_M_CLEAN ((cg_u8 *)0x4e800)  /* map menu 5*10240: the empty picture (menu.c: values drawn again from it) */
+#define MEM_M_SHOW ((cg_u8 *)0x5b000)   /* map menu 5*8000: v2, the screen of the opening (menu.c), 200 rows */
 /* load menu music.pk -> MUSIC keep */
 /* load menu menu.pk -> MEM_M_DATA keep MUSIC */
 
 /* ---------------------------------------------------------------- hall of fame */
 #define MEM_H_DATA ((cg_u8 *)0x3fc00)   /* map hiscore hisc.bin: the hall of fame block */
-#define MEM_H_SCREEN ((cg_u8 *)0x5e400) /* map hiscore 5*12000: screen (5 planes x 200 rows x 60 bytes) */
-#define MEM_H_TEXT ((cg_u8 *)0x6d000)   /* map hiscore 22*1700: text page (22 bytes x 1700 rows) */
-#define MEM_H_COP ((cg_u16 *)0x76300)   /* map hiscore 2*400: copper list (HCOP_N words) */
+#define MEM_H_SCREEN ((cg_u8 *)0x5ec00) /* map hiscore 5*12000: screen (5 planes x 200 rows x 60 bytes; v2 after the sky and water) */
+#define MEM_H_TEXT ((cg_u8 *)0x6d800)   /* map hiscore 22*1700: text page (22 bytes x 1700 rows) */
+#define MEM_H_COP ((cg_u16 *)0x76b00)   /* map hiscore 2*1300: copper list (HCOP_N words) */
 /* load hiscore music.pk -> MUSIC keep */
 /* load hiscore hisc.pk -> MEM_H_DATA keep MUSIC */
 

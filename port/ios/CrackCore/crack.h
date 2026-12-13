@@ -36,6 +36,7 @@ enum {
     CRACK_START_GAME = 3,
     CRACK_START_DEMO = 4,
     CRACK_START_HISCORE = 5,   /* v2: no coconut game (CRACK_START_COCONUT 6, CRACK_SCREEN_COCONUT 7 removed) */
+    CRACK_START_HISCORE_DEMO = 6,   /* v2: the hall of fame as the idle menu shows it */
 };
 
 /* named keys; any code >= 0x20 is a Unicode character as typed (0x20 = Space) */

@@ -7,12 +7,12 @@
   in part) (#17)" (pushed). PRs #1–#17 merged (squash from #4 on). Branches: `main`, `v2` only (merged feature
   branches deleted, local and on GitHub). New work: `feature/<name>` from `v2`, PR back to `v2` (squash).
 - **`docs/GAMEPLAY_IMPROVEMENTS.md`** is sorted into Priority / High / Medium / Low / Done (2026-12-12); the item
-  numbers stay fixed, new items go to Low unless René says otherwise. Items 1–53.
+  numbers stay fixed, new items go to Low unless René says otherwise. Items 1–56.
 - **Make targets (#11):** `<app>-build` / `<app>-run` for `desktop`, `web`, `amiga`, `ios` (run = build + start,
   same options); iOS device with `DEVICE=1|"name"`. The old names (`desktop`, `web`, `amiga`, `ios-sim`,
   `ios-device`, `web-rebuild`, `assets`) are gone. `make help` lists everything.
 - All platforms run on the one C core: desktop (SDL2), iOS (simulator + device), web (WASM), Amiga (bare metal,
-  vAmiga A500 512 KB). `make build`, `make test` (107 + 35 checks), `make check-assets` pass.
+  vAmiga A500 512 KB). `make build`, `make test` (118 + 35 checks), `make check-assets` pass.
 - Asset pipeline: `converted/` (reproducible by `make converted`, never edited) → `custom/` (edited copies, replace
   converted files everywhere) → `art/` (v2 artwork, used by v2 code only; `art/README.md`) → `build/assets` (made by
   every build, not in git). `ORIGINAL=1` + `tools/assets/original.sha256` keep the faithful assets checked.
@@ -169,8 +169,8 @@ type 14, redrawing up to 11 bricks with two balls: item 39 or a brick-redraw bud
    tower warning), 39 (row clear animation + sound; also fixes the two-ball drawing spike), 46 (door bonus cue).
 3. Medium: 1 (wider paddle), 3 (bonus fall speed), 6 (level change: right opening only), 9 (speed by level), 11
    (three balls), 32 (reverse paddle bonus), 38 (animate bonus bricks).
-4. Low: 13, 19, 20, 23–30 (28: left-hand mode done, paddle sensitivity open), 51 (game music), 52 (smooth display:
-   other screens, ProMotion, double refresh), 53 (magnet hum).
+4. Low: 19, 20, 23–30 (28: left-hand mode done, paddle sensitivity open), 51 (game music), 52 (smooth display:
+   other screens, ProMotion, double refresh), 53 (magnet hum), 54, 55 (menu background, intro 2 sky dithered as the hall of fame sky), 56 (fade out the menu music before the game).
 - Not yet seen by René on screen: #16 on web and iOS (desktop timing measured), the 5° aim jump of #15, the magnet
   pulse on the Amiga.
 - For any drawing change on the Amiga: `make amiga-bench BASE=HEAD` before committing; check visually with

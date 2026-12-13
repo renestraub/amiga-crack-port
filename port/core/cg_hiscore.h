@@ -1,8 +1,12 @@
 /* The hall of fame (ListScore, DoHiScore, GetName of game.s): state and rules, port of the former
  * port/rust/crack-core/src/hiscore.rs (from port/web/hiscore/index.html), shared by all platforms; drawn by
  * cg_hiscore_render.c (desktop, iOS, web) or the custom chips (port/amiga/game/hiscore.c).
- * Modes: browse (Esc closes, up / down scroll), attract (idle menu: any key or button, or 750 frames), new score
- * (Herby walks in, the name is typed into the sign, he jumps away, the list stays at the new row).
+ * Modes: browse (Esc or v2 the left button closes, up / down scroll; v2: closes after 60 s without input), attract (idle menu: any key or button ends it; v2 item 13: the list
+ * waits at the top, scrolls down to the last entry by itself, waits there, then closes), new score (Herby walks in,
+ * the name is typed into the sign, he jumps away, the list stays at the new row).
+ * v2: closing starts the menu's DelScrLine wipe (CG_HI_WIPE_FRAMES; cg_hiscore_wiped), the rest of the screen stands
+ * still meanwhile; opening shows the screen in the same pattern (`appear`: the rows cg_hiscore_wiped(appear, y) are
+ * shown, the others black), the logic runs from the start.
  * The list is a text page of 22 x 1700 bytes (font bytes); the platform builds it (cg_hiscore_build_text) whenever
  * `text_gen` changes and shows the 176 x 160 window at (144, 13) scrolled by cg_hiscore_scroll_rows (CopyToPic).
  * Data (anim, big-endian words, the Amiga block's layout from make_gamedata.py): seq1, seq2, seq3 (count, words),
@@ -16,7 +20,15 @@ enum { CG_HR_NONE, CG_HR_CLOSED, CG_HR_TIMEOUT, CG_HR_NOENTRY };                
 enum { CG_HN_WALK, CG_HN_NAME, CG_HN_WAIT, CG_HN_JUMP, CG_HN_LIST };             /* new score phases */
 enum { CG_HK_CHAR, CG_HK_BACKSPACE, CG_HK_ENTER, CG_HK_ESC, CG_HK_UP, CG_HK_DOWN, CG_HK_PGUP, CG_HK_PGDOWN, CG_HK_HOME,
        CG_HK_END, CG_HK_HELP, CG_HK_OTHER };                                    /* keys */
-#define CG_HI_ATTRACT_FRAMES 750
+/* attract (v2 item 13; the original: 750 frames at the top): wait, scroll CG_HI_AUTO_SPEED rows per frame down to
+ * CG_HI_AUTO_END (the last entry at the window's bottom), wait, close */
+#define CG_HI_AUTO_TOP 300       /* frames at the top (6 s, the first 1 s the opening) */
+#define CG_HI_AUTO_SPEED 1       /* text rows per frame */
+#define CG_HI_AUTO_END 1164      /* the scroll rows at the end: as far as browse goes (End key, $6408 / 22) */
+#define CG_HI_AUTO_BOTTOM 200    /* frames at the end (4 s) */
+#define CG_HI_ATTRACT_FRAMES (CG_HI_AUTO_TOP + CG_HI_AUTO_END / CG_HI_AUTO_SPEED + CG_HI_AUTO_BOTTOM)
+#define CG_HI_BROWSE_IDLE 3000   /* v2: browse closes after 60 s without input (key, scroll, button) */
+#define CG_HI_WIPE_FRAMES 50     /* the menu's DelScrLine wipe over the 200 rows: 4 rows per frame */
 #define CG_HI_TW 22      /* text page: 22 bytes (176 px) x 1700 rows */
 #define CG_HI_TH 1700
 
@@ -35,6 +47,7 @@ typedef struct {   /* what the picture shows (compose, at the end of a step) */
     char sign[8];
     cg_u32 text_gen;
     cg_s16 blank_pos;
+    cg_s16 wipe, appear;
 } CgHiView;
 #endif
 
@@ -51,6 +64,10 @@ typedef struct {
     CgHiBob b;
     cg_u32 text_gen;           /* + 1 whenever the text page is to be built anew */
     cg_s16 blank_pos;          /* the list row whose name is blank (1..99), 0 = none */
+    cg_s16 wipe;               /* v2: the closing wipe's frame, -1 = none (cg_hiscore_wiped) */
+    cg_s16 appear;             /* v2: the opening's frame, 0..CG_HI_WIPE_FRAMES (= all shown) */
+    cg_s16 idle;               /* v2: browse: frames without input (CG_HI_BROWSE_IDLE) */
+    cg_u8 wipe_done;
 #if CG_VIEW
     CgHiView view;
 #endif
@@ -63,11 +80,15 @@ void cg_hiscore_step(CgHiscore *h);                 /* one 50 Hz frame (HiscoreI
 /* a key; for CG_HK_CHAR ch is the character for the name (A-Z, 0-9, '-', '=', ' ', '?', '.'; 'H' also toggles the
  * hidden credits while the list is shown); the platform maps its keys (no auto repeat) */
 void cg_hiscore_key(CgHiscore *h, int key, int ch);
-void cg_hiscore_mouse_down(CgHiscore *h);           /* attract: ends it */
+/* a mouse button pressed: attract: any button ends it; v2: the left button closes the list as Esc does (browse, the
+ * list after a name entry; not while Herby walks in or the name is typed) */
+void cg_hiscore_mouse_down(CgHiscore *h, int left);
 void cg_hiscore_scroll(CgHiscore *h, int counts);   /* the vertical mouse counter (1 count = 3 rows) */
 int cg_hiscore_scroll_rows(const CgHiscore *h);     /* the first text page row in the window */
 int cg_hiscore_can_close(const CgHiscore *h);       /* Esc closes it now */
 int cg_hiscore_entering_name(const CgHiscore *h);
+/* v2: row y (0..199) is cleared by the closing wipe at its frame `wipe` (-1 = none), as cg_menu_wiped */
+int cg_hiscore_wiped(int wipe, int y);
 /* the text page (22 x 1700 bytes: font bytes, 1 plane) from the list, with row blank_pos blank (ClearPic + WritePic +
  * OverWrite); font = 8 x 10 glyphs from ' ' (590 bytes) */
 void cg_hiscore_build_text(const CgHiscore *h, const cg_u8 *font, cg_u8 *t);

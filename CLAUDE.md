@@ -107,7 +107,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   `port/amiga/link.ld`: code+data $12000..$24000, BSS $78000..$7BF00; `amiga.sh` checks the limits). Run in vAmiga:
   A500, Kickstart 1.3, 512 KB chip, PAL — `make amiga-run` (`amiga_run.sh`: writes the workspace
   `build/amiga/crack.vamiga`, quits a running vAmiga, opens it; `ADF=`, `KICK=`, `TWOBALL=1`).
-- Desktop: `make desktop-run START=menu|game|demo|hiscore` (→ `build/macos/crack`).
+- Desktop: `make desktop-run START=menu|game|demo|hiscore|hiscore-demo` (→ `build/macos/crack`).
 - Web: `make web-run` (serve `build/web` on :8000, opens the app `/app/`; `START=menu|game|...` as desktop, `PAGE=flow|game|...`
   opens an HTML reference page instead), `make web-build`.
 - iOS: `make ios-build`, `make ios-run START=demo` (simulator); with `DEVICE=1` or `DEVICE="name"` the signed device

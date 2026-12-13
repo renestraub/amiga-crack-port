@@ -70,6 +70,8 @@ void cg_hiscore_render(const CgHiscore *h, const cg_u8 *bin, CgHiscoreRender *rr
         cg_u32 p[32];
         while (ke < nev && (cg_s16)rdu16(ev + 2 + 6 * ke) <= y) { st[rdu16(ev + 4 + 6 * ke) & 31] = rdu16(ev + 6 + 6 * ke); ke++; }
         for (i = 0; i < 32; i++) p[i] = rgb(st[i]);
-        for (x = 0; x < W; x++) out[y * W + x] = p[cur[y * W + x] & 31];
+        if (cg_hiscore_wiped(v->wipe, y) || !cg_hiscore_wiped(v->appear, y))   /* v2: the closing wipe, the opening */
+            for (x = 0; x < W; x++) out[y * W + x] = p[0];
+        else for (x = 0; x < W; x++) out[y * W + x] = p[cur[y * W + x] & 31];
     }
 }

@@ -9,6 +9,8 @@
 #define forbid()
 #define permit()
 #define gfx_open() ((cg_u8 *)0)
+#define music_vbl_on()
+#define music_vbl_off()
 #else
 extern int td_read(void *buf, long offset, long length);
 extern int td_write(const void *buf, long offset, long length);
@@ -16,12 +18,16 @@ extern void td_motor_off(void);
 extern void forbid(void);
 extern void permit(void);
 extern cg_u8 *gfx_open(void);
+extern void music_vbl_on(void);    /* music_irq.s: an OS vertical blank server ticks the music while the OS loads */
+extern void music_vbl_off(void);
 #endif
 
 cg_u16 spr_null[4];
 static cg_u16 cop_black[40];   /* while the OS loads: no bitplanes, black, empty sprites */
 static cg_u16 os_intena, os_dmacon;
 static int taken;
+static int music_on;           /* v2: started, not stopped (the music player below) */
+static int vbl_on;             /* v2: the vertical blank server ticks the music (the OS has the machine) */
 static cg_u8 *gfx;             /* GfxBase */
 
 void bwait(void)   /* DMACONR bit 14; read twice for the early Agnus */
@@ -151,10 +157,15 @@ void sys_init(void)
     COP_END(p, cop_black, 40);
 }
 
+/* v2: music playing across a disk transfer (menu <-> hall of fame): the audio interrupts (bits 7..10, our level 4
+ * vector stays), their requests and the audio DMA (bits 0..3) are left as the player set them, and the OS's vertical
+ * blank ticks the music meanwhile */
 void sys_takeover(void)
 {
+    if (vbl_on) { music_vbl_off(); vbl_on = 0; }
     forbid();
-    REG(INTENA) = 0x7fff; REG(INTREQ) = 0x7fff; REG(DMACON) = 0x7fff;   /* the machine is ours */
+    if (music_on) { REG(INTENA) = 0x387f; REG(INTREQ) = 0x787f; REG(DMACON) = 0x7df0; }   /* all but the audio (and DMAEN) */
+    else { REG(INTENA) = 0x7fff; REG(INTREQ) = 0x7fff; REG(DMACON) = 0x7fff; }   /* the machine is ours */
     REG(DMACON) = 0x8640;   /* blitter DMA on at once (else bwait never ends), blitter nasty as the originals */
     taken = 1;
 }
@@ -167,12 +178,13 @@ static void sys_release(void)
     bwait();
     REG(COP1LCH) = (cg_u16)((cg_u32)cop_black >> 16); REG(COP1LCL) = (cg_u16)(cg_u32)cop_black; REG(COPJMP1) = 0;
     if (gfx) *(cg_u16 **)(gfx + 0x32) = cop_black;
-    REG(DMACON) = 0x7fff;
+    REG(DMACON) = music_on ? 0x7df0 : 0x7fff;   /* v2: the audio DMA goes on (sys_takeover) */
     REG(DMACON) = (cg_u16)(0x8000 | os_dmacon | 0x0080);   /* + copper */
-    REG(INTREQ) = 0x7fff;
+    REG(INTREQ) = music_on ? 0x787f : 0x7fff;
     REG(INTENA) = (cg_u16)(0x8000 | os_intena);
     permit();
     taken = 0;
+    if (music_on) { music_vbl_on(); vbl_on = 1; }
 }
 
 static int keep_motor, motor_on;   /* disk_keep: the motor stays on between reads; it is on now */
@@ -217,7 +229,6 @@ int disk_write(const void *buf, long offset, long length)
 CmPlayer music_player;        /* the C player (runtime.s music_level4 hands it the audio interrupts) */
 static int music_res;        /* the music file lies at MUSIC */
 static cg_u32 music_vec70;   /* the OS's level 4 vector, back at music_stop */
-static int music_on;         /* v2: started, not stopped */
 cg_u8 sound_music = 1, sound_effects = 1;
 
 void music_load(void)
@@ -275,13 +286,13 @@ static int read_packed(cg_u8 *dst, long offset, cg_u32 *usize)
     if (!err && (dst + lzhead[0] > (cg_u8 *)LOAD_TOP || (cg_u32)(src - dst) < lzhead[2])) err = 98;   /* does not fit */
     if (!err) err = td_read(src, offset, (long)total);
     motor_after();
-    sys_takeover();
-    if (!err) {
+    if (!err) {   /* v2: still under the OS, so a playing music goes on being ticked (sys_release) */
 #ifndef PROFILE
         lz_unpack(src + 12, dst, dst + lzhead[0]);
 #endif
         *usize = lzhead[0];
     }
+    sys_takeover();
     return err;
 }
 

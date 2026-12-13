@@ -11,7 +11,8 @@
  * the menu, DIFFICULTY / MUSIC / EFFECTS change their value (the right button / key left: DIFFICULTY backwards); on
  * STAGE the buttons held count the letter down / up (left / right, faster while held), the keys left / right step it.
  * After 4800 frames without input: demo or hall of fame (MenuCnt). Leaving: the DelScrLine wipe (50 frames), then
- * the result. */
+ * the result. v2: opening: the picture appears in the wipe's pattern from black (50 frames, cg_menu_shown; as the hall
+ * of fame), the menu works meanwhile. */
 #ifndef CG_MENU_H_INCLUDED
 #define CG_MENU_H_INCLUDED
 #include "cg_game.h"
@@ -58,6 +59,7 @@ typedef struct CgMenu {
     cg_s16 mouse_pos, sel_pos;   /* the shown item; the one under the pointer */
     cg_u8 ended, wipe_done, lmb, rmb, stage_active, toggle_lock;
     cg_s16 wipe;                 /* DelScrLine frame, -1 = no wipe */
+    cg_s16 appear;               /* v2: the opening's frame, 0..CG_MENU_H / 4 (= all shown; stops when the wipe starts) */
     cg_s16 stage_timer, verz;
     cg_s32 menu_cnt;
     cg_u8 has_result, choice, idle;   /* the result, taken when the menu ends */
@@ -75,6 +77,7 @@ void cg_menu_set_stage(CgMenu *m, char letter);        /* touch front end: the s
 /* 1 once the wipe has ended: the choice and the settings */
 int cg_menu_result(const CgMenu *m, int *choice, CgMenuOpt *settings, int *idle);
 int cg_menu_wiped(const CgMenu *m, int y);              /* row y is cleared by the wipe */
+int cg_menu_shown(const CgMenu *m, int y);              /* v2: row y is shown by the opening */
 
 /* ---------------------------------------------------------------- the menu font (art/menu_font.png, make_menu.py) */
 #define CG_MENU_FONT_MAXPAIRS 64

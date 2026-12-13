@@ -76,3 +76,31 @@ original build (`ORIGINAL=1`), but only by v2 code.
   shadow follows any edit).
 - Read by `tools/assets/make_game.py` (`lives.json`, `gfx.bin` section 10; the Amiga via `make_gamedata.py`);
   drawn by `port/core/cg_render.c` and `port/amiga/game/game.c` (`draw_lives`).
+
+### `hiscore_sky.json` — the hall of fame's sky gradient (v2)
+- The sky (colours 29, 30, 31 of the hall of fame picture, rows 0..106; the original: one magenta, `$A0B` with two
+  near-identical shades) as a gradient: `keys` = `[row, "RGB"]` (12-bit hex), linear between them. Now: a sunset,
+  `$214` night violet → `$70A` → `$D36` → `$F84` → `$FC7` pale gold at the horizon (René 2026-12-13, proposal A).
+- `make_hiscore.py` gives the three colours three neighbouring shades per row (copper events, only where a value
+  changes) and dithers the sky pixels among them (8 × 8 Bayer), so the 4-bit copper steps soften. Only the C form
+  (`hiscore.bin`: picture, start colours, events; the Amiga block is made from it); the HTML reference keeps the
+  original sky.
+
+### `hiscore_water.json` — the hall of fame's water gradient (v2)
+- The water and ice (colours 13, 14, 15, 17, 18, 20, rows 108..199; the texture stays) darker towards the horizon:
+  `from` × the current colours in row `first` (0.5) to `to` × in row `last` (1.0, the original colours) (René
+  2026-12-13).
+- Mixing: each water colour gets a free partner (`pairs`: 13–31, 14–30, 15–17, 18–29, 20–19; 29..31 are the sky's,
+  free below it, 19 is unused): per row the lower of the two neighbouring 12-bit shades in the water colour, the
+  upper in the partner, the colour's pixels dithered between them (8 × 8 Bayer). 17 has the value of 15: its water
+  pixels are joined into 15 first (`merge`), which frees it. Copper events from row 108 (up to 11 on a line); only
+  the C form (`hiscore.bin`), as the sky.
+
+### `hiscore_pic.png` — the hall of fame picture (v2 rework)
+- 320 × 200, indexed, the hall of fame picture (`converted/data/hi_index.png`, the colour numbers as there; the palette
+  in the PNG for viewing only) with the notch in the cave's upper left corner filled with stone (René 2026-12-13):
+  rows 34..48, up to a diagonal edge from x 167 (row 37) to x 157 (row 48), 85 pixels; each black pixel there took
+  the colour of a rock pixel near it (greys 16, 21..28, filled from the rock outwards).
+- `make_hiscore.py` uses it for the C form (`hiscore.bin`, also the Amiga block) and narrows the list window's mask
+  to the pixels that are still black, so the names pass behind the stone. The sky and water (`hiscore_sky.json`,
+  `hiscore_water.json`) are applied on top of it. The HTML reference keeps the original picture.

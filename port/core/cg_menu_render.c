@@ -28,7 +28,7 @@ static void text(const CgMenu *m, const CgMenuFont *ft, cg_u32 *out, int x, int 
             for (r = 0; r < ft->cell_h; r++) {
                 int row = y - ft->oy + r;
                 cg_u32 bits;
-                if (row < 0 || row >= CG_MENU_H || cg_menu_wiped(m, row)) continue;
+                if (row < 0 || row >= CG_MENU_H || cg_menu_wiped(m, row) || !cg_menu_shown(m, row)) continue;
                 bits = pass ? cg_menu_font_letter(ft, chr[i], r) : cg_menu_font_shadow(ft, chr[i], r);
                 for (b = 0; bits; b++, bits <<= 1) {
                     int px = cx[i] + b;
@@ -55,7 +55,7 @@ void cg_menu_render(const CgMenu *m, const cg_u8 *bin, cg_u32 *out)
             st[rdu16(e + 2) & 31] = label == 11 ? rdu16(pal + 2 * 13) : rdu16(e + 4);   /* rightcol: colour 13 */
         }
         for (i = 0; i < 32; i++) p[i] = rgb(st[i]);
-        if (cg_menu_wiped(m, y)) for (x = 0; x < CG_MENU_W; x++) out[y * CG_MENU_W + x] = p[0];
+        if (cg_menu_wiped(m, y) || !cg_menu_shown(m, y)) for (x = 0; x < CG_MENU_W; x++) out[y * CG_MENU_W + x] = p[0];
         else for (x = 0; x < CG_MENU_W; x++) out[y * CG_MENU_W + x] = p[pic[y * CG_MENU_W + x] & 31];
     }
     if (!cg_menu_font_init(&ft, bin + rd32(bin + 24), 0x10000)) return;
