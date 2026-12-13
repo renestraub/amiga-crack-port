@@ -1,21 +1,18 @@
-# Handoff (2026-12-13: armed magnet pulse + iOS magnet zone / left-handed mode on `feature/magnet-armed`)
+# Handoff (2026-12-13: armed magnet pulse + iOS magnet zone / left-handed mode merged, #17)
 
 ## State
 - **`main`** = the faithful version, released as `v1.0.0` (GitHub release: `crack-1.0.0.adf`, web zip, macOS zip).
   Fixes only.
-- **`v2`** = the improved version, at `c8a9f87` "Docs: item 40 (smooth display, #16) done; the rest split off as
-  item 52" (pushed). PRs #1–#16 merged (squash from #4 on). Branches: `main`, `v2` only (merged feature branches
-  deleted, local and on GitHub). New work: `feature/<name>` from `v2`, PR back to `v2` (squash).
-- **`feature/magnet-armed`** (from `v2` at `9e307c7`): item 50 + the iOS magnet zone, **not committed yet** (René
-  asks; commit message draft in the session: "v2: magnet armed indicator + touch magnet zone (item 50, item 28 in
-  part)"). Tests and builds pass; tried on René's iPhone with `make ios-run DEVICE=1 START="game --magnet"`.
+- **`v2`** = the improved version, at `6f7fd47` "v2: magnet armed indicator + touch magnet zone (item 50, item 28
+  in part) (#17)" (pushed). PRs #1–#17 merged (squash from #4 on). Branches: `main`, `v2` only (merged feature
+  branches deleted, local and on GitHub). New work: `feature/<name>` from `v2`, PR back to `v2` (squash).
 - **`docs/GAMEPLAY_IMPROVEMENTS.md`** is sorted into Priority / High / Medium / Low / Done (2026-12-12); the item
   numbers stay fixed, new items go to Low unless René says otherwise. Items 1–53.
 - **Make targets (#11):** `<app>-build` / `<app>-run` for `desktop`, `web`, `amiga`, `ios` (run = build + start,
   same options); iOS device with `DEVICE=1|"name"`. The old names (`desktop`, `web`, `amiga`, `ios-sim`,
   `ios-device`, `web-rebuild`, `assets`) are gone. `make help` lists everything.
 - All platforms run on the one C core: desktop (SDL2), iOS (simulator + device), web (WASM), Amiga (bare metal,
-  vAmiga A500 512 KB). `make build`, `make test` (107 + 35 checks on the branch), `make check-assets` pass.
+  vAmiga A500 512 KB). `make build`, `make test` (107 + 35 checks), `make check-assets` pass.
 - Asset pipeline: `converted/` (reproducible by `make converted`, never edited) → `custom/` (edited copies, replace
   converted files everywhere) → `art/` (v2 artwork, used by v2 code only; `art/README.md`) → `build/assets` (made by
   every build, not in git). `ORIGINAL=1` + `tools/assets/original.sha256` keep the faithful assets checked.
@@ -122,7 +119,7 @@
   preview tools take the game palette from `converted/gfx/Back.png`. Decision in `docs/TODO.md`.
 - **Docs (2026-12-12):** gameplay list sorted by priority; items 14, 15, 17, 31, 49 marked done (menu rework / earlier
   work); game music split off as item 51; TODO done log has #12, #13, #15, #16.
-- **Item 50, armed magnet (2026-12-12/13, `feature/magnet-armed`, uncommitted):**
+- **#17 Armed magnet (item 50, item 28 in part; 2026-12-12/13):**
   - While the hold bonus would catch (in play, button held, no ball held by it) the paddle's blue / red ends pulse
     between the plain colours and a bright set (`make_game.py MAG_ARMED`): `CgGame.mag_t` counts the armed frames,
     `cg_magnet_glow` = triangle of 32 frames, level 8 (at once on the press) → 2 → 8; `cg_mix_col`. A steady
@@ -164,9 +161,10 @@ type 14, redrawing up to 11 bricks with two balls: item 39 or a brick-redraw bud
    a better sound hint in the web app.
    Ball model, to check: the demo / Auto paddle with the sticky bend (it follows the ball, so it now bends it steep);
    the aim pointer colour (colour cycling).
-1. Finish `feature/magnet-armed`: René's verdict from the iPhone (resting thumb over the power tower, left-handed
-   pad speed, pause / close buttons over the score panel in left-handed mode); check the pulse in vAmiga (C, M,
-   hold the button); commit + PR to `v2` when René asks. Priority section is empty after that: René picks.
+1. Follow-ups to #17 (merged): René's verdict from the iPhone (resting thumb over the power tower, left-handed pad
+   speed, pause / close buttons over the score panel in left-handed mode; tried with
+   `make ios-run DEVICE=1 START="game --magnet"`); check the pulse in vAmiga (C, M, hold the button). The Priority
+   section is empty: René picks the next item.
 2. High: 5 (enemies: to be removed), 7 + 37 (distinct falling bonus pictures, bonus type on the brick), 22 (power
    tower warning), 39 (row clear animation + sound; also fixes the two-ball drawing spike), 46 (door bonus cue).
 3. Medium: 1 (wider paddle), 3 (bonus fall speed), 6 (level change: right opening only), 9 (speed by level), 11
