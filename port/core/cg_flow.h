@@ -38,7 +38,7 @@ typedef struct { int ev, song; float vol; } CgFlowMusic;
 
 /* the data, all from build/assets (pointers stay valid as long as the flow) */
 typedef struct {
-    const cg_u8 *stages[15], *bahn, *enemy;   /* the game (game/stages, game/bin) */
+    const cg_u8 *stages[CG_STAGES], *bahn, *enemy;   /* the game (game/stages, game/bin) */
     const cg_u8 *gfx; cg_u32 gfx_len;          /* game/bin/gfx.bin */
     const cg_u8 *intro1, *intro2, *menu, *hiscore;   /* <screen>/bin/<screen>.bin */
 } CgFlowData;

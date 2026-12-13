@@ -4,11 +4,11 @@
 #define ASSETS_EMBED_H
 
 enum {
-    A_STAGE_A = 0,               /* 0..14: game/stages/Stage_A..O.raw */
-    A_BAHN = 15, A_ENEMY, A_GFX, /* game/bin/Bahn.raw, enemy.bin, gfx.bin */
+    A_STAGE_A = 0,               /* 0..6: game/stages/Stage_A..G.raw */
+    A_BAHN = 7, A_ENEMY, A_GFX, /* game/bin/Bahn.raw, enemy.bin, gfx.bin */
     A_INTRO1, A_INTRO2, A_MENU, A_HISCORE,   /* <screen>/bin/<screen>.bin (v2: no coconut game) */
-    A_WAV = 22,                  /* 22..29: game/sound/<name>.wav in CG_SND_* order */
-    A_MUSIC = 30,                /* intro2/sound/music.bin */
+    A_WAV = 14,                  /* 14..21: game/sound/<name>.wav in CG_SND_* order */
+    A_MUSIC = 22,                /* intro2/sound/music.bin */
     A_COUNT
 };
 

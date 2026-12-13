@@ -107,12 +107,12 @@ def main():
 def load_all(mem, o, hi, binary):
     """Program, game data and parameter words into the emulator's memory; the return address stops the run."""
     mem.w_block(LOAD, open(binary, 'rb').read())
-    for i, L in enumerate('ABCDEFGHIJKLMNO'):
+    for i, L in enumerate('ABCDEFG'):
         mem.w_block(STAGES + i * 6144, open(f'{ROOT}/build/assets/game/stages/Stage_{L}.raw', 'rb').read())
     mem.w_block(BAHN, open(f'{ROOT}/build/assets/game/bin/Bahn.raw', 'rb').read())
     mem.w_block(ENEMY, open(f'{ROOT}/build/assets/game/bin/enemy.bin', 'rb').read())
     mem.w_block(HISC, b''.join(struct.pack('>i', v) for v in hi))
-    words = [STAGES + i * 6144 for i in range(15)] + [BAHN, ENEMY, HISC, o.seed & 0xffffffff, ord(o.stage), o.level,
+    words = [STAGES + i * 6144 for i in range(7)] + [BAHN, ENEMY, HISC, o.seed & 0xffffffff, ord(o.stage), o.level,
                                                       o.frames, o.script, OUT, int(o.demo)]
     mem.w_block(PARAMS, b''.join(struct.pack('>I', w) for w in words))
     mem.w16(RET, 0x60FE)   # bra.s * : stop here

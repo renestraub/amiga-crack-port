@@ -4,7 +4,7 @@
 /* ---------------------------------------------------------------- layout and texts */
 static const cg_u8 LINE[CG_MENU_ITEMS] = {0, 1, 3, 4, 5, 6};   /* line 2 stays empty */
 static const char *const LABEL[CG_MENU_ITEMS] = {"START", "HISCORE", "STAGE:", "DIFFICULTY:", "MUSIC:", "EFFECTS:"};
-static const char *const STAGES[15] = {"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O"};
+static const char *const STAGES[CG_STAGES] = {"A", "B", "C", "D", "E", "F", "G"};
 static const char *const DIFF[3] = {"EASY", "NORMAL", "HARD"};
 
 int cg_menu_item_line(int item) { return item >= 0 && item < CG_MENU_ITEMS ? LINE[item] : 0; }
@@ -14,7 +14,7 @@ const char *cg_menu_label(int item) { return item >= 0 && item < CG_MENU_ITEMS ?
 const char *cg_menu_value(const CgMenu *m, int item)
 {
     switch (item) {
-    case CG_MI_STAGE: return m->opt.stage >= 'A' && m->opt.stage <= 'O' ? STAGES[m->opt.stage - 'A'] : "A";
+    case CG_MI_STAGE: return m->opt.stage >= 'A' && m->opt.stage <= CG_STAGE_LAST ? STAGES[m->opt.stage - 'A'] : "A";
     case CG_MI_DIFFICULTY: return DIFF[m->opt.difficulty <= CG_DIFF_HARD ? m->opt.difficulty : CG_DIFF_NORMAL];
     case CG_MI_MUSIC: return m->opt.music ? "ON" : "OFF";
     case CG_MI_EFFECTS: return m->opt.effects ? "ON" : "OFF";
@@ -44,7 +44,7 @@ void cg_menu_init(CgMenu *m, const CgMenuOpt *o)
     for (i = 0; i < sizeof(*m); i++) p[i] = 0;
     m->opt = *o;
     if (st >= 'a' && st <= 'z') st = (char)(st - 32);
-    m->opt.stage = st >= 'A' && st <= 'O' ? st : 'A';
+    m->opt.stage = st >= 'A' && st <= CG_STAGE_LAST ? st : 'A';
     if (m->opt.difficulty > CG_DIFF_HARD) m->opt.difficulty = CG_DIFF_NORMAL;
     m->opt.music = m->opt.music != 0; m->opt.effects = m->opt.effects != 0;
     m->wipe = -1;
@@ -66,12 +66,12 @@ static void report(CgMenu *m, int choice, int idle)
     m->res = m->opt;   /* the settings now (later changes do not count) */
 }
 
-/* a value one step on (dir +1) or back (-1): the stage stops at A / O, the others go round */
+/* a value one step on (dir +1) or back (-1): the stage stops at A / G, the others go round */
 static void change(CgMenu *m, int item, int dir)
 {
     switch (item) {
     case CG_MI_STAGE:
-        if (dir > 0 && m->opt.stage < 'O') m->opt.stage++;
+        if (dir > 0 && m->opt.stage < CG_STAGE_LAST) m->opt.stage++;
         if (dir < 0 && m->opt.stage > 'A') m->opt.stage--;
         break;
     case CG_MI_DIFFICULTY: m->opt.difficulty = (cg_u8)((m->opt.difficulty + (dir > 0 ? 1 : 2)) % 3); break;
@@ -138,7 +138,7 @@ void cg_menu_key(CgMenu *m, int k)
     case CG_MK_HISC: report(m, CG_M_HISC, 0); break;
     case CG_MK_ENTER:
         m->mouse_pos = m->sel_pos;
-        if (m->mouse_pos == CG_MI_STAGE) m->opt.stage = m->opt.stage < 'O' ? (char)(m->opt.stage + 1) : 'A';
+        if (m->mouse_pos == CG_MI_STAGE) m->opt.stage = m->opt.stage < CG_STAGE_LAST ? (char)(m->opt.stage + 1) : 'A';
         else press(m, CG_MB_LEFT);
         break;
     case CG_MK_LEFT: case CG_MK_RIGHT:
@@ -152,7 +152,7 @@ void cg_menu_key(CgMenu *m, int k)
 void cg_menu_set_stage(CgMenu *m, char letter)
 {
     if (letter >= 'a' && letter <= 'z') letter = (char)(letter - 32);
-    if (letter >= 'A' && letter <= 'O') m->opt.stage = letter;
+    if (letter >= 'A' && letter <= CG_STAGE_LAST) m->opt.stage = letter;
 }
 
 static void step_wipe(CgMenu *m)

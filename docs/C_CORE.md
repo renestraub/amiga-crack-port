@@ -275,7 +275,7 @@ René (intros 2026-12-04).
     $3EA00..$6D798.
   Disk (`disk.txt`, generated): program from $400 up to $12400 (as much as it may take in memory, $12000..$24000;
   until 2026-12-05 up to $F000, which the program outgrew), the hall of fame list $12400, the packed blocks from
-  $13000 (game, menu, hall of fame, intro 1, intro 2, coconut game, music, the 8 stage files, the 8 pictures); used up
+  $13000 (game, menu, hall of fame, intro 1, intro 2, coconut game, music, the 7 stage files, the 8 pictures); used up
   to $9D600 of $DC000. A list saved on an older ADF (at $F000) is not taken over.
 - Copper lists are built at run time; `COP_END(p, list, n)` stops with a magenta screen if one is longer than its
   space (the hall of fame list once overwrote Herby's animation pointers).
@@ -565,7 +565,7 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   shows the most raster lines one frame needed during the last second. Off at the start (POINTS = the points).
 - Data block (120.5 KB, 84 KB packed): the frame is LZ-packed inside the block and unpacked into the screen at a
   level start; the samples of `SoundFX` (66 KB, without NussFangen) are in the block. The stages and pictures are
-  not: the 8 different stage files (H-O are copies of one template, `stage_map`) are packed files of their own on
+  not: the 7 stage files A..G (v2: not H..O, copies of one template) are packed files of their own on
   the disk (`STAGE_DISK` in `disk.h`), the game loads the chosen one at the start; the 8 background pictures are
   packed files too (`PIC_DISK`, 14-21 KB each, 25,220 bytes unpacked), the current one is read at a level start
   with a new picture (`load_pic` in `draw_screen`, as LoadBackPic in game.s; the screen is black then; afterwards

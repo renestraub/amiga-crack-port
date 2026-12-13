@@ -10,7 +10,7 @@ writes game.bin (game screen), menu.bin (main menu), hisc.bin (hall of fame), in
 coconut game, ccn.bin), hilist.bin (the
 default hall of fame list, 128 x 12 bytes like the original Hiscore file: 8 name characters, score / 10 as a 32-bit
 word), each block also LZ-packed as *.pk (lzpack.py; music.pk = the original music file unchanged, its songs played by
-the C player), stage0..N.pk (the different stage files, packed; the game loads the chosen one), pic0..7.pk
+the C player), stage0..6.pk (the stage files A..G, packed; the game loads the chosen one), pic0..7.pk
 (the background pictures, read at a level start), the disk
 layout disk.h (disk offsets for the C code) and disk.txt (FILE@OFFSET for make_adf.py).
 """
@@ -24,7 +24,7 @@ ASSETS = f'{ROOT}/build/original/assets' if os.environ.get('CRACK_ORIGINAL', '')
 A =f'{ASSETS}/game'
 # entry order: keep in step with port/amiga/game/gamedata.h
 GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'sound', 'bahn',
-        'enemy', 'hiscore', 'bonus', 'icon', 'stage_map', 'expl', 'hole', 'padmag']   # v2: no drops; magnet paddles
+        'enemy', 'hiscore', 'bonus', 'icon', 'expl', 'hole', 'padmag']   # v2: no drops; magnet paddles
 INTRO1 = ['page', 'herby', 'logo', 'text', 'tables']
 INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim', 'sky']
 MENU = ['pic', 'pal', 'copper', 'font']
@@ -86,14 +86,8 @@ def pic_files():
 
 
 def stage_files():
-    """the different stage files (H..O are copies of one template) and the map stage A..O -> file"""
-    uniq, smap = [], []
-    for L in 'ABCDEFGHIJKLMNO':
-        d = open(f'{A}/stages/Stage_{L}.raw', 'rb').read()
-        if d not in uniq:
-            uniq.append(d)
-        smap.append(uniq.index(d))
-    return uniq, smap
+    """the stage files A..G (6144 bytes; v2: not H..O, see CG_STAGES), in STAGE_DISK order"""
+    return [open(f'{A}/stages/Stage_{L}.raw', 'rb').read() for L in 'ABCDEFG']
 
 
 def game_block():
@@ -139,11 +133,9 @@ def game_block():
     # v2 magnet paddles (hold bonus on): only the 5 colour planes differ, mask and shadow from 'paddle'
     e['padmag'] = b''.join(cell_planes(c, 48, 8, 5) for c in mag['paddle_col'])                    # 6 x 240
     e['font'] = open(f'{ASSETS}/common/bin/font.bin', 'rb').read()
-    # the samples (SoundFX without NussFangen, from the WAVs); the stages are separate files on the disk, stage_map:
-    # stage A..O -> stage file
+    # the samples (SoundFX without NussFangen, from the WAVs); the stages are separate files on the disk
     e['sound'] = sound_bank()
     assert len(e['sound']) % 2 == 0
-    e['stage_map'] = bytes(stage_files()[1])
     e['bahn'] = open(f'{A}/bin/Bahn.raw', 'rb').read()
     e['enemy'] = open(f'{A}/bin/enemy.bin', 'rb').read()
     e['hiscore'] = b''.join(struct.pack('>i', x[1]) for x in json.load(open(f'{A}/data/hiscore_default.json')))
@@ -317,7 +309,7 @@ def main():
         files.append((fn, blob))
         print(f'{fn}.bin: {len(blob)} bytes, ' + ', '.join(f'{nme} {len(e[nme])}' for nme in names))
     files.append(('music', music_file(o.out_dir)))   # the original music file, unchanged
-    for k, d in enumerate(stage_files()[0]):
+    for k, d in enumerate(stage_files()):
         files.append((f'stage{k}', d))
     for k, d in enumerate(pic_files()):
         files.append((f'pic{k}', d))
@@ -341,7 +333,7 @@ def main():
             print(f'{fn}.pk: {len(pk)} bytes at disk offset ${off:X}')
         off = (off + len(pk) + 511) & ~511
     assert off <= 80 * 2 * 11 * 512, f'the disk is full: ${off:X}'
-    hdr.append(f'#define STAGE_DISK {{{", ".join(f"{x:#x}" for x in stage_disk)}}}   /* the stage files (GD_STAGE_MAP) */')
+    hdr.append(f'#define STAGE_DISK {{{", ".join(f"{x:#x}" for x in stage_disk)}}}   /* the stage files A..G */')
     hdr.append(f'#define PIC_DISK {{{", ".join(f"{x:#x}" for x in pic_disk)}}}   /* the pictures 1..8 */')
     print(f'{len(stage_disk)} stage files from disk offset ${stage_disk[0]:X}, {len(pic_disk)} pictures from ${pic_disk[0]:X}')
     print(f'disk used up to ${off:X} of $DC000')

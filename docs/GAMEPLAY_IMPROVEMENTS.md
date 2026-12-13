@@ -109,6 +109,9 @@ a better sound hint in the web app.
 - Area: Bricks/Levels
 - Problem in the original: the menu offers stages A–O, but on the disk H–O are byte-identical copies of a Stage A template; only A–G are real stages.
 - Improvement idea: design new stages H–O (32 levels each), or offer only the real stages.
+- Done (v2, René 2026-12-13, branch `feature/stages-a-g`): only the real stages. The menu offers STAGE A..G
+  (`CG_STAGES`, `cg_game.h`), the iOS picker too, `--stage` / `?stage=` above G give G; the C builds and the Amiga disk
+  no longer carry H–O (`GD_STAGE_MAP` removed). `converted/` and the HTML reference keep all 15. New stages: still open.
 - Dependency: item 20 (an editor makes it easier).
 
 ### 20. Level editor

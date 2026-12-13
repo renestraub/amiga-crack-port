@@ -377,7 +377,7 @@ static void step(void)
 }
 
 static const char *HELP =
-    "crack [--start intro1|intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..O] [--level 1..32] [--pic 1..8] [--seed N] [--difficulty easy|normal|hard] [--cheat] [--mute] [--resethi] [--version]\n"
+    "crack [--start intro1|intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..G] [--level 1..32] [--pic 1..8] [--seed N] [--difficulty easy|normal|hard] [--cheat] [--mute] [--resethi] [--version]\n"
     "Intros: click (intro 1 also Esc/Space/Enter) skips.\n"
     "Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, click bottom right = name entry test, right/left button on STAGE = next/previous stage, Esc quit;\n"
     "idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n"
@@ -423,7 +423,7 @@ int main(int argc, char **argv)
     }
 
     memset(&d, 0, sizeof d);
-    for (i = 0; i < 15; i++) d.stages[i] = asset_data[A_STAGE_A + i];
+    for (i = 0; i < CG_STAGES; i++) d.stages[i] = asset_data[A_STAGE_A + i];
     d.bahn = asset_data[A_BAHN]; d.enemy = asset_data[A_ENEMY];
     d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
     d.intro1 = asset_data[A_INTRO1]; d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];

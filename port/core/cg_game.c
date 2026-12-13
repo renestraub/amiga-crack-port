@@ -962,7 +962,7 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     set_difficulty(g, o->difficulty);
     for (i = 0; i < 100; i++) g->hi[i] = a->hiscore[i];
     i = (unsigned char)(o->stage - 'A');
-    g->stage = i > 14 ? 14 : (cg_s32)i;
+    g->stage = i >= CG_STAGES ? CG_STAGES - 1 : (cg_s32)i;
     g->level_no = mini(32, maxi(1, o->level));
     g->pic_no = mini(8, maxi(1, o->pic));
     g->size = g->pad_base; g->mous_x = 60; g->raw_x = 60 * CG_FIX; g->gx = 120 * CG_FIX; g->pad_x = 60;

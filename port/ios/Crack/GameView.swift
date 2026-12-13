@@ -566,7 +566,7 @@ final class GameView: UIView {
 
     // MARK: stage picker
     // The core only changes the stage letter while a mouse button is held on the STAGE line, which a finger cannot
-    // do. A tap there opens a plain popup with A-O instead and sets the letter directly (crack_set_stage).
+    // do. A tap there opens a plain popup with A-G instead and sets the letter directly (crack_set_stage).
 
     /// Is this viewport point on the menu's STAGE line (x 60..<272, y 89..<105 of the 320 x 200 picture; the v2 menu,
     /// port/core/cg_menu.c cg_menu_item_at)?
@@ -595,7 +595,7 @@ final class GameView: UIView {
         picker = v
     }
 
-    private func setStage(_ n: Int) { // n = 0 (A) ... 14 (O)
+    private func setStage(_ n: Int) { // n = 0 (A) ... 6 (G)
         crack_set_stage(flow, UInt32(65 + n))
     }
 
@@ -671,7 +671,7 @@ enum HallOfFame {
     }
 }
 
-/// Plain popup: stage letters A-O in a 5 x 3 grid; tapping outside the box cancels.
+/// Plain popup: stage letters A-G, 4 + 3; tapping outside the box cancels.
 private final class StagePicker: UIView {
     var onPick: ((Int) -> Void)?
     var onCancel: (() -> Void)?
@@ -696,13 +696,12 @@ private final class StagePicker: UIView {
         let rows = UIStackView()
         rows.axis = .vertical
         rows.spacing = 8
-        for r in 0..<3 {
+        rows.alignment = .center
+        for r in 0..<2 {
             let row = UIStackView()
             row.axis = .horizontal
             row.spacing = 8
-            row.distribution = .fillEqually
-            for c in 0..<5 {
-                let n = r * 5 + c
+            for n in (r * 4)..<min(r * 4 + 4, 7) {
                 var cfg = UIButton.Configuration.filled()
                 cfg.title = String(UnicodeScalar(UInt8(65 + n)))
                 cfg.baseBackgroundColor = UIColor(white: 0.22, alpha: 1)

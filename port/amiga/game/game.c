@@ -1115,7 +1115,7 @@ static void game_init(const CgOptions *o, const cg_s32 *hiscores)
     int i;
     {   int r, c, k = 0;
         for (r = 0; r < 16; r++) for (c = 0; c < 11; c++, k++) { cell_r[k] = (cg_u8)r; cell_c[k] = (cg_u8)c; } }
-    for (i = 0; i < 15; i++) assets.stages[i] = STAGEBUF;   /* only the chosen stage is loaded */
+    for (i = 0; i < CG_STAGES; i++) assets.stages[i] = STAGEBUF;   /* only the chosen stage is loaded */
     assets.bahn = gd(GD_BAHN);
     assets.enemy = gd(GD_ENEMY);
     assets.hiscore = hiscores ? hiscores : (const cg_s32 *)gd(GD_HISCORE);
@@ -1162,7 +1162,7 @@ static void game_load(int stage)
     static const long stage_disk[] = STAGE_DISK;
     music_gone();   /* the screen covers the music player */
     if (load_block(GDATA, GAME_DISK, gdp, GD_COUNT)) halt(0xf00);
-    if (load_packed(STAGEBUF, stage_disk[gd(GD_STAGE_MAP)[stage]])) halt(0xf00);
+    if (load_packed(STAGEBUF, stage_disk[stage])) halt(0xf00);
 }
 
 
@@ -1245,7 +1245,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
     int oldx, btn, btn2, res, finished, pending = 0;
     disk_keep(1);   /* block, stage, picture (game_init): one motor spin-up */
     {   unsigned st = (unsigned char)(o->stage - 'A');
-        game_load(st > 14 ? 14 : (int)st); }
+        game_load(st >= CG_STAGES ? CG_STAGES - 1 : (int)st); }
     game_init(o, hiscores);
     disk_keep(0);
     wait_line(WORK_LINE);

@@ -28,7 +28,7 @@ static void setup(void)
         default_list[i].score = (cg_s32)((cg_u32)dl[12 * i + 8] << 24 | (cg_u32)dl[12 * i + 9] << 16 | (cg_u32)dl[12 * i + 10] << 8 | dl[12 * i + 11]);
         hi_scores[i] = default_list[i].score;
     }
-    for (i = 0; i < 15; i++) ga.stages[i] = fd.stages[i] = asset_data[A_STAGE_A + i];
+    for (i = 0; i < CG_STAGES; i++) ga.stages[i] = fd.stages[i] = asset_data[A_STAGE_A + i];
     ga.bahn = fd.bahn = asset_data[A_BAHN]; ga.enemy = fd.enemy = asset_data[A_ENEMY]; ga.hiscore = hi_scores;
     fd.gfx = asset_data[A_GFX]; fd.gfx_len = asset_len[A_GFX];
     fd.intro1 = asset_data[A_INTRO1]; fd.intro2 = asset_data[A_INTRO2]; fd.menu = asset_data[A_MENU];
@@ -576,14 +576,14 @@ static void menu_items_values_and_keys(void)
     CHECK(!m.opt.music && !strcmp(cg_menu_value(&m, CG_MI_MUSIC), "OFF"), "music %d", m.opt.music);
     click_item(&m, CG_MI_EFFECTS, CG_MB_LEFT);
     CHECK(!m.opt.effects, "effects %d", m.opt.effects);
-    /* stage: keys left / right step and stop at A / O, Enter goes round */
+    /* stage: keys left / right step and stop at A / G, Enter goes round */
     cg_menu_select(&m, CG_MI_STAGE);
     cg_menu_key(&m, CG_MK_LEFT);
     CHECK(m.opt.stage == 'A', "stage below A: %c", m.opt.stage);
     for (k = 0; k < 20; k++) cg_menu_key(&m, CG_MK_RIGHT);
-    CHECK(m.opt.stage == 'O' && !strcmp(cg_menu_value(&m, CG_MI_STAGE), "O"), "stage %c", m.opt.stage);
+    CHECK(m.opt.stage == 'G' && !strcmp(cg_menu_value(&m, CG_MI_STAGE), "G"), "stage %c", m.opt.stage);
     cg_menu_key(&m, CG_MK_ENTER);
-    CHECK(m.opt.stage == 'A', "Enter after O: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'A', "Enter after G: %c", m.opt.stage);
     /* START ends the menu with the settings */
     cg_menu_select(&m, CG_MI_START);
     cg_menu_key(&m, CG_MK_ENTER);

@@ -255,7 +255,7 @@ int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start
     const cg_u8 *dl;
     for (i = 0; i < sizeof(*f); i++) p[i] = 0;
     f->d = *d;
-    for (i = 0; i < 15; i++) f->ga.stages[i] = d->stages[i];
+    for (i = 0; i < CG_STAGES; i++) f->ga.stages[i] = d->stages[i];
     f->ga.bahn = d->bahn; f->ga.enemy = d->enemy; f->ga.hiscore = f->hi_scores;
     if (!d->hiscore || rd32(d->hiscore + 8 + 4 * 7) == 0) return 0;
     dl = cg_hiscore_section(d->hiscore, 7);   /* the default list: 8 name characters, score / 10 (big-endian) */

@@ -111,7 +111,7 @@ static void game(CgOptions *o, const char *script, long next)
     static CgGame g; static CgRender r; static CgAssets a;
     int i;
     long f;
-    for (i = 0; i < 15; i++) a.stages[i] = asset_data[i];
+    for (i = 0; i < CG_STAGES; i++) a.stages[i] = asset_data[i];
     a.bahn = asset_data[A_BAHN]; a.enemy = asset_data[A_ENEMY]; a.hiscore = hi_scores;
     cg_init(&g, &a, o);
     if (!cg_render_init(&r, asset_data[A_GFX], asset_len[A_GFX])) { fprintf(stderr, "gfx.bin: not a CGFX file\n"); exit(1); }

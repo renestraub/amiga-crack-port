@@ -1,7 +1,7 @@
 # Crack
 
 **Crack** is a brick-breaker game for the Commodore Amiga, written by René Straub in 68000 assembler between 1986
-and 1995. Herby Stone, a stone-age hero, guides the ball through 15 stages of 32 levels each, over hand-painted
+and 1995. Herby Stone, a stone-age hero, guides the ball through 7 stages of 32 levels each, over hand-painted
 backgrounds, with bonuses, enemies, a power tower that runs down while you play, music and a hall of fame.
 
 This repository brings the game back. It holds the original sources and data and runs the game today on:

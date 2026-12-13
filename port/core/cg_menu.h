@@ -3,7 +3,7 @@
  * v2 menu (René 2026-12-12; the original MainMenu of game.s: EDITOR, ONE PLAYER, TWO PLAYER, BATTLE MODE, the
  * controls, STAGE): the empty stone picture with all texts drawn by the menu in the menu font (art/menu_stone.png,
  * art/menu_font.png + .json, packed by tools/assets/make_menu.py). Items, top to bottom:
- *   START (the game), HISCORE (the hall of fame), an empty line, STAGE: A..O, DIFFICULTY: EASY / NORMAL / HARD (the
+ *   START (the game), HISCORE (the hall of fame), an empty line, STAGE: A..G, DIFFICULTY: EASY / NORMAL / HARD (the
  *   game's paddle size, ball speed, auto launch and enemies: cg_game.h CG_DIFF_*), MUSIC: ON / OFF, EFFECTS: ON / OFF.
  * The labels in CG_MENU_LABEL_COL, the values in a column of their own in CG_MENU_VALUE_COL; the item under the
  * pointer in white (the copper, per line, as the original highlight). Choosing: by pointer position (cg_menu_pointer)
@@ -45,7 +45,7 @@ enum { CG_MB_LEFT, CG_MB_MIDDLE, CG_MB_RIGHT };                              /* 
 enum { CG_MK_UP, CG_MK_DOWN, CG_MK_HISC, CG_MK_ENTER, CG_MK_HITEST, CG_MK_LEFT, CG_MK_RIGHT };   /* keys */
 
 typedef struct {
-    char stage;          /* 'A'..'O' */
+    char stage;          /* 'A'..CG_STAGE_LAST */
     cg_u8 difficulty;    /* CG_DIFF_* (cg_game.h): passed to the game (CgOptions.difficulty) */
     cg_u8 music;         /* 1 = on: the menu's and the hall of fame's music (intro 2 always plays) */
     cg_u8 effects;       /* 1 = on: the game's sound effects */
