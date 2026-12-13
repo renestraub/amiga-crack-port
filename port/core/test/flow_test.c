@@ -386,6 +386,31 @@ static void menu_h_opens_hall_of_fame(void)
     CHECK(choice == CG_M_HISC && !idle, "choice %d idle %d", choice, idle);
 }
 
+/* v2 (item 56): the menu's music fades out with the wipe into the game / demo, not into the hall of fame */
+static void menu_music_fades_with_the_wipe(void)
+{
+    static CgMenu m;
+    CgMenuOpt o;
+    int i, v, last = 128;
+    memset(&o, 0, sizeof o);
+    o.stage = 'A'; o.music = 1; o.effects = 1; o.idle_next = CG_M_DEMO; o.idle_frames = CG_MENU_IDLE;
+    cg_menu_init(&m, &o);
+    cg_menu_step(&m);
+    CHECK(cg_menu_music_volume(&m) == -1, "no fade before the wipe");
+    cg_menu_key(&m, CG_MK_ENTER);   /* START */
+    for (i = 0; i < CG_MENU_H / 4; i++) {
+        cg_menu_step(&m);
+        v = cg_menu_music_volume(&m);
+        CHECK(v >= 0 && v < last + (v == 0), "frame %d: volume %d after %d", i, v, last);
+        last = v;
+    }
+    CHECK(last == 0, "end volume %d", last);
+    cg_menu_init(&m, &o);
+    cg_menu_key(&m, CG_MK_HISC);
+    cg_menu_step(&m);
+    CHECK(cg_menu_music_volume(&m) == -1, "plays on into the hall of fame");
+}
+
 static CgHiscore hs;
 static double hs_acc;
 static void hs_drag(double dy)   /* the flow's touch drag: 3 lores pixels = 1 count, whole counts, the rest kept */
@@ -681,11 +706,12 @@ static void menu_h_hall_of_fame_and_back(void)
     run_until(CG_FS_MENU, 100);
     n = take_music();
     CHECK(n == 0, "v2: the music plays on into the menu (%d events)", n);
-    cg_menu_select(&f.menu, CG_MI_START);   /* START: the music stops */
+    cg_menu_select(&f.menu, CG_MI_START);   /* START: the music fades out */
     key(CG_FK_ENTER, 0);
     run_until(CG_FS_GAME, 200);
     n = take_music();
-    CHECK(n == 1 && mus[0].ev == CG_FM_STOP, "into the game: stopped (%d events)", n);
+    CHECK(n == CG_MENU_H / 4 + 1 && mus[0].ev == CG_FM_VOLUME && mus[n - 2].ev == CG_FM_VOLUME && mus[n - 2].vol == 0.0f &&
+          mus[n - 1].ev == CG_FM_STOP, "into the game: faded out, then stopped (%d events)", n);
 }
 
 /* v2: --start hiscore-demo: the hall of fame as the idle menu shows it, then the menu */
@@ -892,6 +918,7 @@ int main(void)
     T(game_end_results);
     T(menu_h_opens_hall_of_fame);
     T(menu_opens_in_the_wipe_pattern);
+    T(menu_music_fades_with_the_wipe);
     T(hiscore_name_entry_saves_and_cheat);
     T(demo_mode_ends);
     T(waiting_ball_follows_pointer_and_tap_launches);

@@ -189,18 +189,6 @@ a better sound hint in the web app.
   use of the effects first.
 - Amiga cost/risk: low (no drawing; one channel, a small sample).
 
-### 56. Fade out the menu music before the game starts
-- Area: Sound/Music
-- Problem: the menu music (song B) stops at once when the menu leads into the game or the demo (after the menu's
-  DelScrLine wipe: `cg_flow.c` S_MENU sends CG_FM_STOP; Amiga `menu.c` `music_stop` after the loop). Into the hall of
-  fame it plays on (v2, 2026-12-13).
-- Improvement idea (René 2026-12-13): fade it out instead, e.g. during the menu's wipe (50 frames: the master volume
-  down per frame, as the original FadeSound after the hall of fame did, $80 - 2 per frame = 64 frames, or faster to
-  fit the wipe), then stop. Only towards START / the demo, not towards the hall of fame.
-- Where: the flow (`cg_flow.c`: CG_FM_VOLUME per frame while `menu.wipe` runs and the choice is START / demo; the
-  choice is known once the menu ends) and the Amiga `menu.c` (`music_volume` in the wipe loop). Desktop / web / iOS
-  play the volume requests already (intro 2's fade).
-
 ## Done
 
 Done and closed items, by number.
@@ -525,6 +513,15 @@ Done and closed items, by number.
 - Done (v2, 2026-12-13): the same blue ramp, per line dithered between colours 29 and 30 (8 x 8 Bayer, baked into
   `art/intro2_pic.png`; `make_intro2.py sky_events`; the gradient moved from code into the data, C renderer and Amiga
   copper; the HTML reference keeps the original). The effect is small: the trees break the sky into small patches.
+- Priority: done
+
+### 56. Fade out the menu music before the game starts
+- Area: Sound/Music
+- Problem: the menu music (song B) stopped at once when the menu leads into the game or the demo (after the menu's
+  DelScrLine wipe: `cg_flow.c` S_MENU sends CG_FM_STOP; Amiga `menu.c` `music_stop` after the loop). Into the hall of
+  fame it plays on (v2, 2026-12-13).
+- Done (v2, 2026-12-13): the music fades out with the menu's wipe (50 frames, master volume $80 -> 0:
+  `cg_menu_music_volume`, used by `cg_flow.c` and the Amiga `menu.c`), then stops; only towards the game and the demo.
 - Priority: done
 
 ## Open questions

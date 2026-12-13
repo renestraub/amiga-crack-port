@@ -76,6 +76,9 @@ void cg_menu_set_stage(CgMenu *m, char letter);        /* touch front end: the s
 /* 1 once the wipe has ended: the choice and the settings */
 int cg_menu_result(const CgMenu *m, int *choice, CgMenuOpt *settings, int *idle);
 int cg_menu_wiped(const CgMenu *m, int y);              /* row y is cleared by the wipe */
+/* v2: the music's master volume during the wipe into the game or the demo (128 = full, 0 at its end), else -1
+ * (no fade: no wipe, or into the hall of fame, where the music plays on) */
+int cg_menu_music_volume(const CgMenu *m);
 int cg_menu_shown(const CgMenu *m, int y);              /* v2: row y is shown by the opening */
 
 /* ---------------------------------------------------------------- the menu font (art/menu_font.png, make_menu.py) */

@@ -302,15 +302,17 @@ void cg_flow_step(CgFlow *f)
         if (f->i2.phase == CG_I2_DONE) load(f, N_MENU, 0, 0);
         break;
     case S_MENU: {
-        int choice, idle;
+        int choice, idle, vol;
         CgMenuOpt r;
         cg_menu_step(&f->menu);
         if (f->menu.opt.music != f->menu_music && !f->menu.ended) {   /* v2: MUSIC switched in the menu */
             f->menu_music = f->menu.opt.music;
             music(f, f->menu_music ? CG_FM_PLAY : CG_FM_STOP, 1, 0.0f);
         }
+        vol = cg_menu_music_volume(&f->menu);   /* v2: the music fades out with the wipe */
+        if (vol >= 0 && f->music_on) music(f, CG_FM_VOLUME, 0, (float)vol / 128.0f);
         if (cg_menu_result(&f->menu, &choice, &r, &idle)) {
-            /* the menu ends: its music stops at once (no fade); v2: not into the hall of fame */
+            /* the menu ends: its music stops (v2: faded out by now); v2: not into the hall of fame */
             if (f->music_on && choice != CG_M_HISC && choice != CG_M_HITEST) music(f, CG_FM_STOP, 0, 0.0f);
             f->menu_opt.stage = r.stage; f->menu_opt.difficulty = r.difficulty;
             f->menu_opt.music = r.music; f->menu_opt.effects = r.effects;

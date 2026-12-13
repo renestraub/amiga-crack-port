@@ -199,6 +199,14 @@ int cg_menu_shown(const CgMenu *m, int y)
     return (y & 1) ? (CG_MENU_H - 1 - y) / 2 < n : y / 2 < n;
 }
 
+int cg_menu_music_volume(const CgMenu *m)
+{   /* 50 wipe frames: 41 / 16 per frame, 128 at the end */
+    int v;
+    if (m->wipe < 0 || m->choice == CG_M_HISC || m->choice == CG_M_HITEST) return -1;
+    v = 128 - ((m->wipe * 41) >> 4);
+    return v > 0 ? v : 0;
+}
+
 int cg_menu_wiped(const CgMenu *m, int y)
 {   /* frame f cleared i = 2f, 2f+1: rows 2i (from the top) and CG_MENU_H - 1 - 2i (from the bottom) */
     int n = m->wipe < 0 ? 0 : 2 * m->wipe;   /* iterations done */

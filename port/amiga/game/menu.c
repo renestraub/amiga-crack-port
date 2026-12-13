@@ -12,7 +12,8 @@
  * entry test with the lowest score that makes the list (not in the original). After 4800 frames (96 s) without
  * input: demo and hall of fame in turns (MenuCnt, FromMenu). Leaving: DelScrLine wipe (4 lines per frame).
  * Music as on the shipped disk (the 1995 source has it commented out): LoadSound, song B, the player ticked every
- * frame (also during the wipe), cleanup at the end; v2: MUSIC switches it at once. v2 opening: the screen MEM_M_SHOW
+ * frame (also during the wipe), cleanup at the end; v2: MUSIC switches it at once, and it fades out with the wipe
+ * into the game or the demo (cg_menu_music_volume). v2 opening: the screen MEM_M_SHOW
  * starts black, the rows the core shows (cg_menu_shown) are copied in from the picture, then the copper shows the
  * picture itself (value changes meanwhile appear at the switch).
  * Memory: the player $24000..$3F800, the menu block MEM_M_DATA, its copper list MEM_M_COP, the copy MEM_M_CLEAN. */
@@ -221,7 +222,8 @@ int menu_run(MenuOpt *o, int *idle)
             if (opened >= CG_MENU_H / 4) menu_planes(pic, MPLANE);
         }
         if (m.wipe >= 0) {   /* DelScrLine: the rows the wipe has cleared since the last frame */
-            int y;
+            int y, vol = cg_menu_music_volume(&m);   /* v2: the music fades out with the wipe */
+            if (vol >= 0) music_volume(vol);
             for (; wiped < m.wipe; wiped++)
                 for (y = 2 * wiped; y < 2 * wiped + 2; y++) {   /* rows as cg_menu_wiped (CG_MENU_H rows) */
                     menu_clear_row(pic, MPLANE, 2 * y); menu_clear_row(pic, MPLANE, CG_MENU_H - 1 - 2 * y);

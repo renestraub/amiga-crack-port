@@ -2,7 +2,8 @@
  * Rust flow.rs. Like web/index.html: intro 1 -> intro 2 -> menu -> game -> hall of fame (only when the score makes the
  * list, DoHiScore; name entry) -> menu, with a black loading pause of 40 frames between the screens; an idle menu
  * shows the demo and the hall of fame in turns. v2: no coconut game (the original: every 3rd level change); the menu
- * music plays on into the hall of fame and back (the original: stopped, restarted, faded out).
+ * music plays on into the hall of fame and back (the original: stopped, restarted, faded out) and fades out during
+ * the menu's wipe into the game or the demo (the original: stops at once).
  *
  * The front end calls cg_flow_step 50 times per second and cg_flow_frame for the picture (w x h pixels 0x00RRGGBB,
  * xdiv = pixels per lores pixel horizontally), shown at the layout (scale and offset of a lores pixel in the viewport,
