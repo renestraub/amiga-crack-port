@@ -12,7 +12,7 @@ Falling bonuses (brick types 9..17, sprite 7 `fspr1`, catch -> `catchBonus()` in
 | 14 | clears the brick row (not a falling bonus) | ported |
 | 15 | door to the previous/next level (+ original slide-out animation) | ported |
 | 16 | two balls | ported 2026-11-17 |
-| 17 | reverse mouse OR second mirrored paddle (coin flip by MousX bit 0) | ported 2026-11-17 |
+| 17 | reverse mouse OR second mirrored paddle (coin flip by MousX bit 0); v2: always the second paddle (item 32) | ported 2026-11-17 |
 
 Hold details (game.s `treffer` -> `Kept2=1, waitb=1` -> `WaitBall`): the ball keeps its bounced velocity, jumps to paddle left + 8 like at level start, waits up to 250 frames; a button already held when the ball is caught ends the wait at once. WaitBall blocks the main loop, so while a ball is held the falling bonus, drops, power tower and enemies stand still (checked in the source 2026-11-17, René accepted: MoveFSpr is only called from the main loop, line 253). Template: `held` flag (ball y stays as set by the paddle hit), `pressed=btn` in `checkBall`. Not ported: `alter` (a bonus caught in the same frame as the hold start ends the wait at once).
 

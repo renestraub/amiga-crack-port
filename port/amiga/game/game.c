@@ -1094,7 +1094,9 @@ static void game_key(int k)
     case 0x01: case 0x02: case 0x03: case 0x04: case 0x05: cg_key(&g, CG_KEY_SIZE0 + k); break;   /* 1..5 */
     case 0x28: cg_key(&g, CG_KEY_DOOR); break;        /* L */
     case 0x27: cg_key(&g, CG_KEY_ENEMY); break;       /* K */
-    case 0x37: cg_key(&g, CG_KEY_MAGNET); break;      /* M: v2, cheat mode: the hold bonus */    case 0x21: cg_key(&g, CG_KEY_SOUND); break;       /* S */
+    case 0x37: cg_key(&g, CG_KEY_MAGNET); break;      /* M: v2, cheat mode: the hold bonus */
+    case 0x19: cg_key(&g, CG_KEY_SECOND); break;      /* P: v2, cheat mode: the second paddle on / off */
+    case 0x21: cg_key(&g, CG_KEY_SOUND); break;       /* S */
     case 0x13: cg_key(&g, CG_KEY_RESTART); break;     /* R */
     case 0x14: show_time = !show_time; break;         /* T: time measurement (not in the original) */
     case 0x4e: if (snd_vol <= 63) snd_vol++; break;   /* cursor right / left: volume (vol1, 0..64) */
@@ -1169,15 +1171,14 @@ static void game_load(int stage)
 #ifdef BENCH
 /* the test bench (make amiga-bench): the paddle steered as the catch script of the headless test
  * (port/core/test/headless.c): under the ball with a changing offset, under a falling bonus while the ball is high or
- * the bonus is about to be caught; mirrored while the mouse is reversed (bonus 17); a click at frame 10 and every
- * 300 frames (launch, release a held ball) */
+ * the bonus is about to be caught; a click at frame 10 and every 300 frames (launch, release a held ball) */
 static void bench_input(cg_s32 f)
 {
     static const int TAB2[6] = {19, 18, 17, 16, 15, 15}, OFF[5] = {0, 4, -4, 8, -8};
     cg_s32 t;
     if (g.fall && g.fh > 0 && (CG_BALL_Y(&g) < 107 || (g.fv > 190 && CG_BALL_Y(&g) < 152))) t = 2 * (g.fh - 74) - TAB2[g.size];
     else t = CG_BALL_X(&g) - 42 + OFF[(f / 250) % 5];
-    cg_pointer(&g, ((g.revers ? 148 - t : t) + 46) * CG_FIX);
+    cg_pointer(&g, (t + 46) * CG_FIX);
     if (f == 10 || (f >= 300 && f % 300 == 0)) cg_button(&g, 1);
     if (f == 12 || (f >= 302 && f % 300 == 2)) cg_button(&g, 0);
 }

@@ -1,12 +1,20 @@
-# Handoff (2026-12-13: dithered sky gradients merged, #20)
+# Handoff (2026-12-13: menu music fade merged, #22)
 
-Per-PR detail of v2 (#1–#20): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
+Per-PR detail of v2 (#1–#22): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show 7ea2b9f:HANDOFF.md`, up to #17).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** at `3b9e223` "v2: dithered sky gradients in
-  the menu and intro 2 (items 54, 55) (#20)", local = remote; PRs #1–#20 merged (squash). Only branches `main`, `v2`;
-  new work on `feature/<name>` from `v2`, PR back (squash). This handoff (`HANDOFF.md`, `docs/TODO.md`) is uncommitted.
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** at `9607d9d` (#22), local = remote; PRs
+  #1–#22 merged (squash). New work on `feature/<name>` from `v2`, PR back. `feature/music-fade` (local and remote) is
+  merged and can be deleted when René says so.
+- **Item 32 (`feature/no-reverse-paddle`, PR into `v2`):** bonus 17 always gives the second paddle; cheat key P turns
+  it on / off. `make test` and `make amiga-build` pass; P not yet tried in a running game.
+- **#22 (item 56):** menu music fades out over the 50-frame wipe into game / demo (`cg_menu_music_volume`; flow and
+  Amiga `menu.c`). `make test` (229 + 35 checks) and `make build` pass on the same tree; Amiga code + data ends
+  `$22056` (limit `$24000`), BSS `$7B5A0`. Not heard on any platform; no bench run (no game drawing change).
+- **#21 (item 19):** menu, iOS picker and `--stage` / `?stage=` stop at G; C builds and Amiga disk without H–O
+  (`converted/`, HTML keep 15). New stages still open.
+- `stash@{0}` = an outdated copy of the item 19 doc move (superseded by #21); René can `git stash drop` it.
 - **#20 gradients:** menu colour 13 (rows 0..167) dithered among 13 / 27 / 28 (`art/menu_stone.png`, `make_menu.py
   gradient_events`); intro 2 sky among 29 / 30 (`art/intro2_pic.png`, `make_intro2.py sky_events`, data section 8 /
   block `I2_SKY`, no longer tables in code). C form and Amiga only; HTML keeps the originals (`art/README.md`).
@@ -28,7 +36,7 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   Frames over 112 = row-clear brick (type 14) redrawing up to 11 bricks with two balls (item 39 or a brick-redraw
   budget). Whole frame on HARD (#19, 4 ball sub-steps): 99 % 283, max 316 of 313 lines (2 of 18,038 two-ball
   frames over; before: 273 / 306) — a cheaper `move_ball` would fix it.
-- **Amiga memory:** code + data `$12000..$21FDE` (8.0 KB free below `$24000`); BSS `$78000..$7B5A0` (2.4 KB free
+- **Amiga memory:** code + data `$12000..$22056` (7.9 KB free below `$24000`); BSS `$78000..$7B5A0` (2.4 KB free
   below `$7BF00`). Menu: block `$40000..$4DB54`, copper `$4E000`, empty-picture copy `$4E800..$5B000`, opening
   screen `MEM_M_SHOW` `$5B000..$64C40`. Hall of fame: screen `$5EC00`, text page `$6D800`, copper `$76B00` (1300
   words, 335 colour events). Game: 124 KB free at `$4D360..$6C400`. Map: `port/amiga/game/memmap.h`,
@@ -56,19 +64,18 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   copy; RetroShell reads `-1` as a flag (write `$-1`); vAmiga core is GPL v3, test tool only.
 
 ## Not yet seen / confirmed by René
-- #20: menu and intro 2 in vAmiga (`make amiga-run`), intro 2 during reveal and fade; iOS build.
-- #19 in play: the three difficulties; the continue prompt on the Amiga (NORMAL, let the balls drop); Enter as
-  "click" on the desktop.
+- #22 fade by ear (`make desktop-run START=menu`, `make amiga-run`); #21 STAGE A..G in the menu.
+- #20: menu and intro 2 in vAmiga, intro 2 during reveal and fade; iOS build.
+- #19 in play: the three difficulties; the continue prompt on the Amiga; Enter as "click" on the desktop.
 - #16 on web / iOS; 5° aim jump (#15); magnet pulse in vAmiga; #18 on the Amiga and its music by ear (also
   `FASTDISK=0`); #17 and iOS tap-to-close on a device (`make ios-run DEVICE=1 START="game --magnet"`).
 
 ## Exact next step
-1. René: commit this handoff ("Docs: handoff after #20") and push when wanted.
-2. René picks the next v2 item. Candidates: High 5 (enemies, now HARD only), 7 + 37, 22, 39 (row clear animation:
-   `cg_game.c brick_hit` type 14 and Amiga `game.c` brick redraw), 46; Medium 32 (remove the reverse paddle: decide
-   what bonus 17 does), 1, 3, 6, 9, 11, 38; Low 56 (fade out menu music). Also open in `docs/TODO.md`: remove the
-   laser bonus, menu settings not saved, web sound hint.
-3. Open decisions on #19 in `docs/TODO.md` ("v2 difficulties"): score before a continue, hall of fame per
-   difficulty, demo difficulty, HARD frame overrun.
+1. René picks the next v2 item. Then: read
+   the item in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
+2. Candidates: High 5 (enemies, now HARD only), 7 + 37, 22, 39 (row clear animation: `cg_game.c brick_hit` type 14
+   and Amiga `game.c` brick redraw), 46; Medium 1, 3, 6, 9,
+   11, 38; Low 53 (magnet hum). Also open in `docs/TODO.md`: remove the laser bonus, menu settings not saved, web
+   sound hint, the #19 decisions ("v2 difficulties").
 - Any Amiga game drawing change: `make amiga-bench BASE=HEAD` before committing, headless renders, vAmiga.
 - Later drawing optimisation: interleaved bitplanes (1 blit per object) + double buffering; each bob ≈ 18 lines.

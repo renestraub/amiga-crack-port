@@ -34,8 +34,7 @@ static void emu_run(EmuRun *e)
             cg_s32 gx;
             if (e->script == 1) gx = 40 + (t < 180 ? t : 360 - t);   /* t = (f * 2) % 360 */
             else if (e->script == 2 && g.fall && g.fh > 0 && (CG_BALL_Y(&g) < 107 || (g.fv > 190 && CG_BALL_Y(&g) < 152))) {
-                cg_s32 u = 2 * (g.fh - 74) - T2[g.size];
-                gx = (g.revers ? 148 - u : u) + 46;
+                gx = 2 * (g.fh - 74) - T2[g.size] + 46;
             } else gx = CG_BALL_X(&g) + 4 + OFF[k5];   /* k5 = (f / 250) % 5 */
             cg_pointer(&g, gx * CG_FIX);
             if (f == 10 || (f >= 300 && c300 == 0)) cg_button(&g, 1);   /* c300 = f % 300 */

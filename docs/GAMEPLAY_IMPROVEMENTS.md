@@ -96,6 +96,8 @@ a better sound hint in the web app.
 - Problem in the original: bonus 17 reverses the paddle movement (the mouse works the wrong way round) when MousX is odd at the catch; with the other half of the coin flip it gives a second, mirrored paddle (`BONUS_STATUS.md`).
 - Improvement idea: remove the reverse effect. Decide what bonus 17 does instead: always the second paddle, or a new bonus (e.g. item 11, multi-ball).
 - Dependency: items 7 and 11.
+- Done (v2, branch `feature/no-reverse-paddle`, René 2026-12-14): the reverse effect is removed; bonus 17 always gives the second paddle. The level files are unchanged (81 bricks of type 17 in stages A–G).
+- Priority: done
 
 ### 38. Animate the bonus bricks
 - Area: Power-ups, Bricks/Levels, Intro/Presentation

@@ -130,7 +130,6 @@ static void sound_level_end(CgGame *g)
     sound(g, CG_SND_FANFARE, 0, 2, 0, 128, 180, -1);
     sound(g, CG_SND_FANFARE, 0, 3, 2000, 128, 180, -1);
 }
-static cg_s32 rv(const CgGame *g, cg_s32 v) { return g->revers ? 148 * CG_FIX - v : v; }
 static cg_s32 pad2(const CgGame *g, cg_s32 m) { return maxi(1, mini(TAB[g->size], TAB3[g->size] - m)); }
 static cg_s32 home(const CgGame *g) { return g->gx - 32 * CG_FIX - ((PW[g->pad_base] * CG_FIX) >> 1); }   /* gx - 32 - PW/2 (the normal paddle) */
 
@@ -357,11 +356,11 @@ static void start_ready(CgGame *g)
 {
     g->away = 0; g->en_on = 0;                 /* WaitStart: ClearSpr, clr Away */
     g->demo_rnd = rnd(g) & 63;                 /* the demo launches the ball after 0..63 frames */
-    g->twoschl = 0; g->revers = 0; g->twoball = 0; g->held = 0; g->kept = 1; g->waiter = 0; g->pressed = 0;
+    g->twoschl = 0; g->twoball = 0; g->held = 0; g->kept = 1; g->waiter = 0; g->pressed = 0;
     g->raw_x = 0; g->mous_x = 1;
     g->bx = rest_x(g); g->by = BALL_REST * CG_FIX; ball_dir(g, &g->bvx, &g->bvy, LAUNCH_K, 1);
     g->lost = 0;
-    set_raw(g, rv(g, home(g)));
+    set_raw(g, home(g));
     g->pad_x = g->mous_x;
     g->bx = rest_x(g);
     g->dist = 0; g->mh_i = 0; g->mhist[0] = g->mhist[1] = g->mhist[2] = g->mhist[3] = g->mous_x;
@@ -435,7 +434,6 @@ static void begin(CgGame *g, cg_s32 col, cg_s32 row, cg_s32 tt)
 static void clear_bonus(CgGame *g)
 {
     g->twoschl = 0;
-    if (g->revers) { g->revers = 0; set_raw(g, home(g)); }
     g->twoball = 0; g->smash = 0; g->hold = 0; g->ext = -1; g->door = 0; g->laser = 0; g->autop = 0;
 }
 static void cfall(CgGame *g) { g->fh = 0; g->fall = 0; g->score += 10; sfx_period(g, CG_SND_FANFARE, 35, 2, 170); }   /* SoundOn7 */
@@ -451,12 +449,7 @@ static void catch_bonus(CgGame *g)
     switch (g->bonus_type) {
     case 11: if (g->twoschl) return; clear_bonus(g); if (g->size > 0) g->ext = 1; cfall(g); break;
     case 15: clear_bonus(g); g->door = 1; cfall(g); set_raw(g, g->raw_x); break;
-    case 17:
-        clear_bonus(g);
-        if (g->mous_x & 1) { g->revers = 1; set_raw(g, rv(g, home(g))); }
-        else g->twoschl = 1;
-        cfall(g);
-        break;
+    case 17: clear_bonus(g); g->twoschl = 1; cfall(g); break;   /* v2 (item 32): always the second paddle */
     case 16: if (g->twoball) return; clear_bonus(g); start_two(g); cfall(g); break;
     case 10: clear_bonus(g); g->lives++; cfall(g); break;
     case 12: clear_bonus(g); g->hold = 1; cfall(g); break;
@@ -986,13 +979,13 @@ void cg_pointer(CgGame *g, cg_s32 gx)
 {
     if (g->demo || g->autop) return;   /* demo / Auto: the mouse is ignored */
     g->gx = gx;
-    set_raw(g, rv(g, home(g)));
+    set_raw(g, home(g));
 }
 void cg_pointer_rel(CgGame *g, cg_s32 dx)
 {
     cg_s32 v;
     if (g->demo || g->autop) return;
-    v = g->raw_x + (g->revers ? -dx : dx);
+    v = g->raw_x + dx;
     v = maxi(-CG_FIX, mini(v, (TAB[g->size] + 1) * CG_FIX));
     set_raw(g, v);
 }
@@ -1019,6 +1012,12 @@ void cg_key(CgGame *g, int k)
     case CG_KEY_PREVLEVEL: if (g->cheat && g->phase == CG_PLAY && !g->game_paused) start_slide(g, -1); break;
     case CG_KEY_MAGNET:   /* v2 (René 2026-12-11, a test case): as catching bonus 12, without score and sound */
         if (g->cheat && !g->demo && g->phase == CG_PLAY && !g->game_paused) { clear_bonus(g); g->hold = 1; }
+        break;
+    case CG_KEY_SECOND:   /* v2 (René 2026-12-14): off, or on as catching bonus 17, without score and sound */
+        if (g->cheat && !g->demo && g->phase == CG_PLAY && !g->game_paused) {
+            if (g->twoschl) g->twoschl = 0;
+            else { clear_bonus(g); g->twoschl = 1; }
+        }
         break;
     default:
         if (k >= CG_KEY_SIZE0 && k <= CG_KEY_SIZE5) { g->size = k - CG_KEY_SIZE0; g->ext = 0; set_raw(g, g->raw_x); }

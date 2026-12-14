@@ -72,7 +72,8 @@ enum {
     CG_KEY_PAUSE, CG_KEY_LOSELIFE, CG_KEY_ENLARGE, CG_KEY_NORMAL, CG_KEY_RESTART, CG_KEY_SOUND, CG_KEY_DOOR,
     CG_KEY_SIZE0, CG_KEY_SIZE1, CG_KEY_SIZE2, CG_KEY_SIZE3, CG_KEY_SIZE4, CG_KEY_SIZE5,
     CG_KEY_CHEAT, CG_KEY_NEXTLEVEL, CG_KEY_PREVLEVEL, CG_KEY_QUIT, CG_KEY_ENEMY,
-    CG_KEY_MAGNET   /* v2 test key (cheat mode): the hold (magnet) bonus 12 on */
+    CG_KEY_MAGNET,  /* v2 test key (cheat mode): the hold (magnet) bonus 12 on */
+    CG_KEY_SECOND   /* v2 test key (cheat mode): the second paddle (bonus 17) on / off */
 };
 enum { CG_END_NONE, CG_END_QUIT, CG_END_OVER, CG_END_DEMO };
 
@@ -168,7 +169,7 @@ typedef struct {
     cg_u8 kept, demo, pressed, btn, lost, held;
     cg_u8 mag_t;                   /* v2 item 50: frames the magnet has been armed, 1..32 cycling (0 = not armed) */
     /* bonuses */
-    cg_u8 smash, hold, autop, laser, revers, twoschl, twoball, fall;
+    cg_u8 smash, hold, autop, laser, twoschl, twoball, fall;
     cg_s32 b2x, b2y;
     cg_s16 b2vx, b2vy, fh, fv, fcnt, fdir, bonus_type, shot_v, shot_e, shot_h;
     /* enemies */

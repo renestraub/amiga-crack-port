@@ -120,16 +120,15 @@ static void game(CgOptions *o, const char *script, long next)
         if (catch_ && !o->demo) {
             /* bonus test (the same formulas as compare_game.py --script catch): launch at 10, a click every 300
              * frames; the paddle follows the ball with a changing offset, or moves under a visible falling bonus while
-             * the ball is high (y < 150) or the bonus is about to be caught; pointer x = MousX + 46, mirrored while the
-             * mouse is reversed (bonus 17); catch-even: an even MousX at the catch (bonus 17: second paddle) */
+             * the ball is high (y < 150) or the bonus is about to be caught; pointer x = MousX + 46 */
             if (f == 10 || (f >= 300 && f % 300 == 0)) cg_button(&g, 1);
             if (f == 12 || (f >= 302 && f % 300 == 2)) cg_button(&g, 0);
             if (f >= 3) {
                 static const int TAB2[6] = {19, 18, 17, 16, 15, 15}, OFF[5] = {0, 4, -4, 8, -8};
-                int even = !strcmp(script, "catch-even") ? ~1 : ~0, t;
-                if (g.fall && g.fh > 0 && (CG_BALL_Y(&g) < 107 || (g.fv > 190 && CG_BALL_Y(&g) < 152))) t = (2 * (g.fh - 74) - TAB2[g.size]) & even;
+                int t;
+                if (g.fall && g.fh > 0 && (CG_BALL_Y(&g) < 107 || (g.fv > 190 && CG_BALL_Y(&g) < 152))) t = 2 * (g.fh - 74) - TAB2[g.size];
                 else t = CG_BALL_X(&g) - 42 + OFF[f / 250 % 5];
-                cg_pointer(&g, rnd((double)((g.revers ? 148 - t : t) + 46) * CG_FIX));
+                cg_pointer(&g, rnd((double)(t + 46) * CG_FIX));
             }
         }
         if (!o->demo && !catch_ && strcmp(script, "none")) {
@@ -146,10 +145,10 @@ static void game(CgOptions *o, const char *script, long next)
             cg_render(&r, &g, fb);
             dump(f, fb, 320, 200);
             printf("frame %ld: stage %c level %d pic %d  lives %d  score %ld  size %d  power %d/%d  %s  catches []  "
-                   "[laser %d hold %d auto %d door %d twoball %d twoschl %d revers %d]\n",
+                   "[laser %d hold %d auto %d door %d twoball %d twoschl %d]\n",
                    f, 'A' + g.stage, (int)g.level_no, (int)g.pic_no, (int)g.lives, (long)g.score * 10, (int)g.size,
                    (int)g.power, (int)g.power_soll, PHASES[g.phase], g.laser != 0, g.hold != 0, g.autop != 0,
-                   g.door != 0, g.twoball != 0, g.twoschl != 0, g.revers != 0);
+                   g.door != 0, g.twoball != 0, g.twoschl != 0);
         }
         cg_step(&g);
     }
