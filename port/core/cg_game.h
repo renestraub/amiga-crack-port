@@ -173,6 +173,8 @@ typedef struct {
     cg_u8 mag_t;                   /* v2 item 50: frames the magnet has been armed, 1..32 cycling (0 = not armed) */
     /* bonuses */
     cg_u8 smash, hold, autop, laser, twoschl, twoball, fall;
+    cg_s16 big_n, big_f, big_end;   /* v2 item 60: the timed enlarged paddle: tower steps left (0 = none), frames of
+                                     * this one, frames the empty tower stays after the time is up */
     cg_s32 b2x, b2y;
     cg_s16 b2vx, b2vy, fh, fv, fcnt, fdir, bonus_type, shot_v, shot_e, shot_h;
     /* enemies */

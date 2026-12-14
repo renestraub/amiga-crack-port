@@ -1,28 +1,25 @@
-# Handoff (2026-12-13: menu music fade merged, #22)
+# Handoff (2026-12-14: 5-life cap and life icon animation merged, #24)
 
-Per-PR detail of v2 (#1–#22): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
+Per-PR detail of v2 (#1–#24): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show 7ea2b9f:HANDOFF.md`, up to #17).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** at `9607d9d` (#22), local = remote; PRs
-  #1–#22 merged (squash). New work on `feature/<name>` from `v2`, PR back. `feature/music-fade` (local and remote) is
-  merged and can be deleted when René says so.
-- **Item 32 (`feature/no-reverse-paddle`, PR into `v2`):** bonus 17 always gives the second paddle; cheat key P turns
-  it on / off. `make test` and `make amiga-build` pass; P not yet tried in a running game.
-- **#22 (item 56):** menu music fades out over the 50-frame wipe into game / demo (`cg_menu_music_volume`; flow and
-  Amiga `menu.c`). `make test` (229 + 35 checks) and `make build` pass on the same tree; Amiga code + data ends
-  `$22056` (limit `$24000`), BSS `$7B5A0`. Not heard on any platform; no bench run (no game drawing change).
-- **#21 (item 19):** menu, iOS picker and `--stage` / `?stage=` stop at G; C builds and Amiga disk without H–O
-  (`converted/`, HTML keep 15). New stages still open.
-- `stash@{0}` = an outdated copy of the item 19 doc move (superseded by #21); René can `git stash drop` it.
-- **#20 gradients:** menu colour 13 (rows 0..167) dithered among 13 / 27 / 28 (`art/menu_stone.png`, `make_menu.py
-  gradient_events`); intro 2 sky among 29 / 30 (`art/intro2_pic.png`, `make_intro2.py sky_events`, data section 8 /
-  block `I2_SKY`, no longer tables in code). C form and Amiga only; HTML keeps the originals (`art/README.md`).
-- Verified before the merge: `make test`, Amiga / desktop / web builds, `check_assets` (original hashes updated);
-  menu and intro 2 seen in headless vAmiga. **iOS not built.** No bench run (no game drawing change).
-- v2 also has: ball shadow, power tower fade, `make amiga-bench`, menu rework (320×200, run-time font), no coconut
-  game, v2 artwork, new ball model (`docs/BALL_MODEL.md`), sticky bend, 5° minimum angle, smooth host display, armed
-  magnet, hall of fame scroll / wipes, difficulties (EASY / NORMAL / HARD) + continue after game over.
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** at `0e6eb01` (#24), local = remote; PRs
+  #1–#24 merged (squash). New work on `feature/<name>` from `v2`, PR back. `feature/music-fade` and
+  `feature/no-reverse-paddle` (local and remote) are merged and can be deleted when René says so.
+  `HANDOFF.md` / `docs/TODO.md` of this handoff are not committed.
+- **#24 (items 57, 58):** at most 5 lives (`SPARE_MAX` = 4 icons, bonus 10 and score thresholds); a new life icon
+  rises from below the screen, a lost one sinks (`CG_LIFE_F` 18 frames, `life_move` > 0 rise / < 0 sink,
+  `cg_game.c`; `cg_render.c`; Amiga `game.c draw_lives`). `make test` (229 + 35 checks) passes; rise and sink seen in
+  vAmiga snapshots, not yet by René in motion. `build/amiga/crack.adf` was last built with test bricks
+  (`CRACK_TEST_BONUS="1:10,3:10,5:10,7:10,9:10"`); `make amiga-build` gives the normal one.
+- **#23 (item 32):** bonus 17 always gives the second paddle; cheat key P turns it on / off (not tried in a game).
+- **#22 (item 56):** menu music fades out over the 50-frame wipe into game / demo (`cg_menu_music_volume`). Not heard.
+- **#21 (item 19):** only stages A–G (menu, iOS, C builds, Amiga disk; `converted/` and HTML keep 15).
+- `stash@{0}` = outdated (superseded by #21); René can `git stash drop` it.
+- v2 also has: dithered sky gradients (#20), ball shadow, power tower fade, `make amiga-bench`, menu rework, no
+  coconut game, v2 artwork, new ball model (`docs/BALL_MODEL.md`), armed magnet, hall of fame scroll / wipes,
+  difficulties + continue. iOS not built since before #20.
 
 ## Key technical findings (verified, do not re-investigate)
 - **Amiga bench** (`make amiga-bench`, 2026-12-11, after #9; drawing unchanged by #19, re-checked 2026-12-13; the
@@ -36,7 +33,16 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   Frames over 112 = row-clear brick (type 14) redrawing up to 11 bricks with two balls (item 39 or a brick-redraw
   budget). Whole frame on HARD (#19, 4 ball sub-steps): 99 % 283, max 316 of 313 lines (2 of 18,038 two-ball
   frames over; before: 273 / 306) — a cheaper `move_ball` would fix it.
-- **Amiga memory:** code + data `$12000..$22056` (7.9 KB free below `$24000`); BSS `$78000..$7B5A0` (2.4 KB free
+- **Life icons frame cost (#24):** redrawing all icons with the CPU costs ~25 raster lines per step (rejected: 38 %
+  of two-ball frames over 112). Now only the moving icon is blitted over a saved copy (`life_save`), ~8 lines per
+  step (estimate). Stress test with the rise repeating nonstop: two balls 99 % 113.8, 1.37 % over 112 (last commit
+  0.09 %); not re-measured with the sink. `draw_lives` must run before the balls save their boxes.
+- **vbench runs in warp mode:** the video texture (and `SNAP=` / `worst*.ppm`) refreshes only about every 17 frames.
+  For real consecutive frames set `Warp::NEVER` in `port/tools/amiga/bench/vbench.cpp`, `port/scripts/vamiga.sh`,
+  then restore.
+- **Desktop renderer:** `cg_render` draws the snapshot `g->view`; the life icons read `g->lives` / `g->life_move`
+  directly (they move in phases that do not compose).
+- **Amiga memory:** code + data `$12000..$2248A` (7 KB free below `$24000`); BSS `$78000..$7B65C` (2.2 KB free
   below `$7BF00`). Menu: block `$40000..$4DB54`, copper `$4E000`, empty-picture copy `$4E800..$5B000`, opening
   screen `MEM_M_SHOW` `$5B000..$64C40`. Hall of fame: screen `$5EC00`, text page `$6D800`, copper `$76B00` (1300
   words, 335 colour events). Game: 124 KB free at `$4D360..$6C400`. Map: `port/amiga/game/memmap.h`,
@@ -64,6 +70,7 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   copy; RetroShell reads `-1` as a flag (write `$-1`); vAmiga core is GPL v3, test tool only.
 
 ## Not yet seen / confirmed by René
+- #24 rise / sink speed in play (desktop, Amiga); #23 cheat key P.
 - #22 fade by ear (`make desktop-run START=menu`, `make amiga-run`); #21 STAGE A..G in the menu.
 - #20: menu and intro 2 in vAmiga, intro 2 during reveal and fade; iOS build.
 - #19 in play: the three difficulties; the continue prompt on the Amiga; Enter as "click" on the desktop.
@@ -71,8 +78,7 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   `FASTDISK=0`); #17 and iOS tap-to-close on a device (`make ios-run DEVICE=1 START="game --magnet"`).
 
 ## Exact next step
-1. René picks the next v2 item. Then: read
-   the item in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
+1. René picks the next v2 item (nothing is in progress). Then: read the item in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
 2. Candidates: High 5 (enemies, now HARD only), 7 + 37, 22, 39 (row clear animation: `cg_game.c brick_hit` type 14
    and Amiga `game.c` brick redraw), 46; Medium 1, 3, 6, 9,
    11, 38; Low 53 (magnet hum). Also open in `docs/TODO.md`: remove the laser bonus, menu settings not saved, web

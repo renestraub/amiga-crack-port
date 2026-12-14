@@ -544,6 +544,24 @@ Done and closed items, by number.
   or at game over (no spare icon left).
 - Priority: done
 
+### 59. Enlarge bonus never shrinks the paddle
+- Area: Bonus
+- Problem in the original: bonus 11 caught at the largest paddle size shrinks it back to normal.
+- Done (v2, René 2026-12-14): the paddle stays at the largest size (`catch_bonus`, `cg_game.c`). The catch still clears
+  the active bonus and scores as usual. The HTML reference keeps the original behaviour.
+- Priority: done
+
+### 60. Time limit for the enlarged paddle
+- Area: Bonus, Difficulty
+- Problem in the original: the enlarged paddle lasts until the next bonus catch, lost ball or level change.
+- Done (v2, René 2026-12-14): on NORMAL and HARD it ends after 60 s (to be tuned: `BIG_BAND_F`, `cg_game.c`); EASY is
+  unchanged. Meanwhile the power tower shows the time left instead of the power (a step every 2.7 s; the bottom two boxes share a
+  colour and turn grey together at the moment the paddle shrinks, shown for 0.5 s: `BIG_END_F`); the power keeps
+  counting and is shown again afterwards, the bands coming back one per frame (no jump; the same at the catch and at a
+  level change). Only frames with the ball in play count (not the pause or the start wait).
+  Catching bonus 11 again restarts the 60 s.
+- Priority: done
+
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,
   later on v2.)

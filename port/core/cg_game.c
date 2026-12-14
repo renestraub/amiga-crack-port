@@ -42,7 +42,12 @@ enum {
     PAD_TOL = 2,                                /* paddle hit: px beyond each end that still count */
     STUCK_N = 20,                               /* reflections without a brick change before the ball is nudged */
     NUDGE_MAX = 4,                              /* the nudge: up to 4 angle steps (10 deg), growing every 8 reflections */
-    SPARE_MAX = 4                               /* v2 item 57: at most 5 lives = 4 spare ones (life icons) */
+    SPARE_MAX = 4,                              /* v2 item 57: at most 5 lives = 4 spare ones (life icons) */
+    /* v2 item 60: NORMAL and HARD limit the enlarged paddle; the power tower shows the time left. BIG_EMPTY = the
+     * power level that greys the last box (the bottom two boxes share it), reached in BIG_STEPS steps when the time
+     * is up. To tune: frames per step (136 = 2.7 s, 22 steps = 60 s) */
+    BIG_EMPTY = 23, BIG_STEPS = 22, BIG_BAND_F = 136,
+    BIG_END_F = 25                              /* the empty tower stays this long before it refills */
 };
 static const cg_s32 SHIPTABLE[8] = {2500, 5000, 10000, 25000, 100000, 250000, 0x7fffffff, 0x7fffffff};
 static const cg_s32 ORG[25] = {0x0f0, 0x2f0, 0x3f0, 0x4f0, 0x5f0, 0x6f0, 0x7f0, 0x8f0, 0x9f0, 0xaf0, 0xbf0, 0xce0, 0xdd0,
@@ -188,12 +193,14 @@ static void level_change(CgGame *g, cg_s32 dir, int after_slide)
     g->lv_slide = (cg_u8)after_slide;
     g->phase = CG_PDOWN;
     g->fade_n = 0;
+    g->big_n = 0; g->big_end = 0;   /* the tower refills to the power during the countdown (tower_show) */
     sound_level_end(g);
 }
 static void finish_level_change(CgGame *g)
 {
     g->size = g->pad_base; g->ext = 0; g->ex_cnt = 0; g->door = 0; g->smash = 0; g->hold = 0; g->laser = 0; g->autop = 0;
     g->shot_v = 0; g->fall = 0; g->fh = 0;
+    g->big_n = 0; g->big_end = 0;
     load_level(g);
     start_ready(g);
     g->pad_x = g->mous_x;
@@ -230,7 +237,7 @@ static void restart(CgGame *g)
     g->fall = 0; g->fh = 0;
     load_level(g);
     start_ready(g);
-    g->phase = CG_PLAY; g->fade_n = 0; g->game_paused = 0; g->size = g->pad_base; g->ext = 0;
+    g->phase = CG_PLAY; g->fade_n = 0; g->game_paused = 0; g->size = g->pad_base; g->ext = 0; g->big_n = 0; g->big_end = 0;
     g->hi_score = g->hi[0];
     compose(g);
 }
@@ -260,17 +267,37 @@ static void update_score(CgGame *g)
 }
 
 /* ---------------------------------------------------------------- power tower */
+/* bands 0..d0 grey (used up), the others in their colours; called every frame. v2 item 60: fewer grey bands than
+ * shown come back one band per frame (the enlarge time ends or starts: no jump) */
+static void tower_show(CgGame *g, cg_s32 d0)
+{
+    int k;
+    if (d0 == g->pw_d0) return;   /* pw_col already shows this level */
+    if (d0 < g->pw_d0) { g->pw_col[g->pw_d0] = ORG[g->pw_d0]; g->pw_d0--; return; }
+    for (k = 0; k < 25; k++) g->pw_col[k] = k <= d0 ? GREY : ORG[k];
+    g->pw_d0 = d0;
+}
+/* bonus 11 (and the E key): grow the paddle, on NORMAL / HARD for a limited time (again = the full time) */
+static void enlarge(CgGame *g)
+{
+    g->ext = 1;
+    if (g->opt.difficulty != CG_DIFF_EASY) { g->big_n = BIG_STEPS; g->big_f = BIG_BAND_F; g->big_end = 0; }
+}
+static void big_step(CgGame *g)
+{
+    if (g->big_end) g->big_end--;
+    if (!g->big_n || --g->big_f) return;
+    g->big_f = BIG_BAND_F;
+    if (--g->big_n == 0) { g->ext = -1; g->big_end = BIG_END_F; }   /* time is up: shrink back to the normal size */
+}
 static void power_step(CgGame *g)
 {
-    cg_s32 d0; int k;
     if (g->demo && ++g->pw_cnt2 >= 10) { g->pw_cnt2 = 0; g->power_soll++; }   /* Demo: Powercnt2 / PowerSoll */
     if (g->power_soll < g->power) g->power -= 2;
     else if (g->power_soll > g->power) g->power += 2;
     if (g->power > 240) { die(g); return; }
-    d0 = div10(g->power);
-    if (d0 == g->pw_d0) return;   /* pw_col already shows this level */
-    for (k = 0; k < 25; k++) g->pw_col[k] = k <= d0 ? GREY : ORG[k];
-    g->pw_d0 = d0;
+    /* v2: the enlarge time, else the power */
+    tower_show(g, g->big_n ? BIG_EMPTY - g->big_n : g->big_end ? BIG_EMPTY : div10(g->power));
 }
 static void start_restore(CgGame *g, int flash_all)
 {
@@ -441,6 +468,7 @@ static void clear_bonus(CgGame *g)
 {
     g->twoschl = 0;
     g->twoball = 0; g->smash = 0; g->hold = 0; g->ext = -1; g->door = 0; g->laser = 0; g->autop = 0;
+    g->big_n = 0; g->big_end = 0;
 }
 static void cfall(CgGame *g) { g->fh = 0; g->fall = 0; g->score += 10; sfx_period(g, CG_SND_FANFARE, 35, 2, 170); }   /* SoundOn7 */
 static void start_two(CgGame *g)
@@ -453,7 +481,7 @@ static void catch_bonus(CgGame *g)
 {
     g->power_soll >>= 1;
     switch (g->bonus_type) {
-    case 11: if (g->twoschl) return; clear_bonus(g); if (g->size > 0) g->ext = 1; cfall(g); break;
+    case 11: if (g->twoschl) return; clear_bonus(g); enlarge(g); cfall(g); break;   /* v2 (item 59): never shrinks */
     case 15: clear_bonus(g); g->door = 1; cfall(g); set_raw(g, g->raw_x); break;
     case 17: clear_bonus(g); g->twoschl = 1; cfall(g); break;   /* v2 (item 32): always the second paddle */
     case 16: if (g->twoball) return; clear_bonus(g); start_two(g); cfall(g); break;
@@ -852,6 +880,7 @@ void cg_step(CgGame *g)
             move_f2spr(g);
             do_loch(g);
             drops(g);
+            big_step(g);
             power_step(g);
         }
         if (!g->cleared && !bricks_left(g)) { g->cleared = 1; g->pending_next = 1; }
@@ -888,8 +917,7 @@ void cg_step(CgGame *g)
     case CG_PDOWN:
         g->power += 2;
         g->score++;
-        if (g->power <= 230) { cg_s32 d0 = div10(g->power), k; for (k = 0; k <= mini(d0, 24); k++) g->pw_col[k] = GREY; }
-        g->pw_d0 = -1;
+        if (g->power <= 230) tower_show(g, div10(g->power));
         compose(g);
         if (g->power > 230) { g->phase = CG_LFADE; g->fade_n = 0; }
         break;
@@ -1011,8 +1039,8 @@ void cg_key(CgGame *g, int k)
     case CG_KEY_ENEMY: if (!g->away && g->loch_dir == 0) g->loch_dir = 1; break;
     case CG_KEY_PAUSE: g->game_paused = !g->game_paused; break;
     case CG_KEY_LOSELIFE: die(g); break;
-    case CG_KEY_ENLARGE: g->ext = 1; break;
-    case CG_KEY_NORMAL: g->ext = -1; break;
+    case CG_KEY_ENLARGE: enlarge(g); break;
+    case CG_KEY_NORMAL: g->ext = -1; g->big_n = 0; g->big_end = 0; break;
     case CG_KEY_RESTART: restart(g); break;
     case CG_KEY_SOUND: g->sound_on = !g->sound_on; score_sound(g, 0); break;
     case CG_KEY_DOOR: g->door = !g->door; set_raw(g, g->raw_x); break;
@@ -1029,7 +1057,7 @@ void cg_key(CgGame *g, int k)
         }
         break;
     default:
-        if (k >= CG_KEY_SIZE0 && k <= CG_KEY_SIZE5) { g->size = k - CG_KEY_SIZE0; g->ext = 0; set_raw(g, g->raw_x); }
+        if (k >= CG_KEY_SIZE0 && k <= CG_KEY_SIZE5) { g->size = k - CG_KEY_SIZE0; g->ext = 0; g->big_n = 0; g->big_end = 0; set_raw(g, g->raw_x); }
         break;
     }
 }
