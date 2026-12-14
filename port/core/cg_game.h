@@ -112,6 +112,14 @@ typedef struct {
 #endif
 #endif
 
+/* v2 item 46: the door to the next level is a gate in the right bamboo (screen x 208..214). door_k / 2 = rows open
+ * above and below CG_DOOR_Y; each cut end gets a copy of the picture's node (3 rows from CG_DOOR_NODE). Fully open
+ * (CG_DOOR_ROWS each way, rows 178..191) a '>' in colour 31 (copper cycling) marks the way out. */
+#define CG_DOOR_ROWS 7
+#define CG_DOOR_OPEN (2 * CG_DOOR_ROWS)
+#define CG_DOOR_Y 185
+#define CG_DOOR_NODE 161
+
 /* what the picture shows (compose of the Rust core): taken at the compose points, so a renderer called after the step
  * draws the state the Rust core drew (the explosion frame before exp_k counts on, the slide before slide_x moves ...).
  * The colours (palette, fades, power tower, colour cycling) are taken from CgGame when rendering, as in Rust. */
@@ -123,8 +131,8 @@ typedef struct {
     cg_s16 aim_k;                  /* v2: the start aim pointer's angle index (cg_aim_dots), CG_AIM_OFF = none */
     cg_u8 magnet;                  /* v2: the hold bonus is on (the paddle's blue / red ends) */
     cg_u8 kept;                    /* the ball waits on the paddle (it moves with the paddle: never blended) */
-    cg_u8 pad_base;                /* v2: the difficulty's normal paddle size (drawn in the slide through the door) */
-    cg_s16 cont_n;                 /* v2 item 23: the continue countdown digit (phase CG_CONTINUE) */
+    cg_s16 door_k;                 /* v2 item 46: the gate, 0 closed .. CG_DOOR_OPEN */
+    cg_s16 cont_n;                /* v2 item 23: the continue countdown digit (phase CG_CONTINUE) */
     cg_s32 points, score, hi_score, place;
     cg_u8 z[176], fkeep[176];      /* the brick cells (z[14..189] of CgGame) and their kept flash frames */
 } CgView;
@@ -159,11 +167,12 @@ typedef struct {
     cg_u8 fl_any;                  /* some fl[] entry may be set (flash_step skips the loop otherwise) */
     cg_s16 fa_k;
     /* paddle / mouse */
-    cg_s16 size, mous_x, pad_x, ext, ex_cnt, out_level, slide_dir, slide_x, slide_k;
+    cg_s16 size, mous_x, pad_x, ext, ex_cnt, slide_x, slide_k, door_k;
     cg_s16 dist, mhist[4], mh_i;   /* paddle movement over the last 4 frames (MousX now - 4 frames ago, > 0 = right) */
     cg_s16 aim_k, aim_d, aim_t, aim_mx;   /* v2 start aim: signed angle index, swing direction, frame count, MousX seen */
     cg_s16 stuck;   /* v2: reflections since a brick last changed (a loop: the ball is nudged, STUCK_N in cg_game.c) */    cg_s32 raw_x, gx;              /* CG_FIX units */
     cg_u8 door;
+    cg_s16 door_n, door_f;         /* v2 item 46: the timed door (NORMAL / HARD), as big_n / big_f; 0 = no limit */
     /* ball (v2 ball model, docs/BALL_MODEL.md): bx, by = the visible ball's top-left screen pixel in CG_FIX units
      * (CG_BALL_X / CG_BALL_Y: whole pixels); bvx, bvy = velocity per sub-step (CG_BALL_SUB sub-steps per frame) */
     cg_s32 bx, by;

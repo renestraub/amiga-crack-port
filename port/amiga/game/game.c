@@ -636,30 +636,68 @@ static void ball_blit(int i)
     }
 }
 
-/* CPU version: only for the slide-out through the left opening (x0 < 32, clipped on the left). Only the visible
- * words (x 32.., at most 3): word k of the shifted row = (source word k-1 : source word k) >> s. Pointers, no
- * array indexing (vbcc multiplies indices with 32-bit helpers: 158k cycles per frame before). */
-#define SW(q) (cg_u16)((((cg_u32)(k > 0 ? (q)[-1] : 0) << 16) | (k < 3 ? (q)[0] : 0)) >> s)
-static void paddle_cpu(int x0, int ps, int shadow)
+/* v2 item 46: the gate in the right bamboo (cg_game.h CG_DOOR_*; draw_gate of cg_render.c). Only word 13
+ * (x 208..223), which the paddle's restore never touches: drawn only when its state changes (and after draw_screen).
+ * It moves in play (also with two balls): a step of one row, either way, writes only what changes, 8 words per plane,
+ * unrolled and with the node rows cached (a full redraw is ~24 raster lines). */
+static int gate_n, gate_arrow;   /* on the screen: rows open each way, the '>' */
+static cg_u16 gate_cap[15];      /* per plane: the node's 3 rows of word 13 */
+
+static void gate_reset(void)     /* after draw_screen: the picture's pole (the gate is shut at a new level) */
 {
-    const cg_u16 *pd = (const cg_u16 *)(gd(GD_PADDLE) + ps * 336);   /* 5 colour planes, mask, shadow: 7 x 24 words */
-    int s = x0 & 15, w0 = x0 >> 4, k = 2 - w0, r, p;
+    const cg_u16 *s = (const cg_u16 *)(pic() + (CG_DOOR_NODE - 6) * 26 + 24);   /* the picture lies at x 16, y 6 */
+    cg_u16 *c = gate_cap;
+    int p;
+    for (p = 5; p; p--, s += 13 * 194) {
+        *c++ = (cg_u16)(s[0] & 0xfe00); *c++ = (cg_u16)(s[13] & 0xfe00); *c++ = (cg_u16)(s[26] & 0xfe00);
+    }
+    gate_n = 0; gate_arrow = 0;
+}
+
+static void draw_gate(void)
+{
+    enum { CAP = 0xfe00, ARROW = 0x3800, ROW = 20 };   /* ROW: screen row in words */
+    int n = g.door_k >> 1, arrow = g.door_k == CG_DOOR_OPEN, step = n - gate_n, p;
+    int un_arrow = gate_arrow && !arrow;
+    cg_u16 *a = (cg_u16 *)(SCREEN + 26 + Y40(CG_DOOR_Y - n - 3));   /* the top cap, word 13 */
+    cg_u16 *b = (cg_u16 *)(SCREEN + 26 + Y40(CG_DOOR_Y + n));       /* the bottom cap */
+    cg_u16 *m = (cg_u16 *)(SCREEN + 26 + Y40(CG_DOOR_Y - 3));       /* the '>' */
+    const cg_u16 *q = 0, *c = gate_cap;
+    int below = 0;
+    if (step == -1) {   /* the old caps' outer rows come back from the picture (picture word 12) */
+        int y = CG_DOOR_Y - 6 - 4 - n, k = (n << 1) + 7;
+        q = (const cg_u16 *)(pic() + 24 + (y << 4) + (y << 3) + (y << 1));
+        below = (k << 3) + (k << 2) + k;                            /* k picture rows of 13 words */
+    }
+    gate_n = n; gate_arrow = arrow;
     BWAIT();
-    for (; k < 4; k++) {
-        const cg_u16 *src = pd + k;
-        cg_u16 *row = (cg_u16 *)(SCREEN + PAD_Y * 40) + w0 + k;
-        cg_u16 *srow = (cg_u16 *)(SCREEN + 5 * PLANE + (PAD_Y + 2) * 40) + w0 + k;
-        for (r = 0; r < 8; r++, src += 3, row += 20, srow += 20) {
-            const cg_u16 *q = src;
-            cg_u16 *d = row;
-            cg_u16 m = SW(src + 5 * 24);
-            if (m)
-                for (p = 0; p < 5; p++, q += 24, d += PLANE / 2) *d = (cg_u16)((*d & ~m) | (SW(q) & m));
-            if (shadow) *srow |= SW(src + 6 * 24);
+    for (p = 5; p; p--, a += PLANE / 2, b += PLANE / 2, m += PLANE / 2, c += 3) {
+        if (un_arrow) {
+            m[0] &= (cg_u16)~ARROW; m[ROW] &= (cg_u16)~ARROW; m[2 * ROW] &= (cg_u16)~ARROW;
+            m[3 * ROW] &= (cg_u16)~ARROW; m[4 * ROW] &= (cg_u16)~ARROW;
+        }
+        if (step == 1) {          /* opening: the old caps' inner rows go black */
+            a[3 * ROW] &= (cg_u16)~CAP;
+            b[-ROW] &= (cg_u16)~CAP;
+        } else {                  /* closing */
+            a[-ROW] = q[0];
+            b[3 * ROW] = q[below];
+            q += 13 * 194;
+            if (!n) {             /* shut: the rest of the caps and the gap too (rows 182..187, the picture's) */
+                const cg_u16 *s = q - 13 * 194 + 13;
+                a[0] = s[0]; a[ROW] = s[13]; a[2 * ROW] = s[26];
+                a[3 * ROW] = s[39]; a[4 * ROW] = s[52]; a[5 * ROW] = s[65];
+                continue;
+            }
+        }
+        a[0] = (cg_u16)((a[0] & ~CAP) | c[0]); b[0] = (cg_u16)((b[0] & ~CAP) | c[0]);
+        a[ROW] = (cg_u16)((a[ROW] & ~CAP) | c[1]); b[ROW] = (cg_u16)((b[ROW] & ~CAP) | c[1]);
+        a[2 * ROW] = (cg_u16)((a[2 * ROW] & ~CAP) | c[2]); b[2 * ROW] = (cg_u16)((b[2 * ROW] & ~CAP) | c[2]);
+        if (arrow) {
+            m[0] |= 0x2000; m[ROW] |= 0x1000; m[2 * ROW] |= 0x0800; m[3 * ROW] |= 0x1000; m[4 * ROW] |= 0x2000;
         }
     }
 }
-#undef SW
 
 /* explosion (Explosion): frame k (0..17) of 48 x 16 at x0, y EXPL_Y */
 static int expl_on, expl_x0;
@@ -853,6 +891,7 @@ static void draw_screen(void)
     lives_drawn = -1;
     lives_sink = 0;
     hole_drawn = -1;
+    gate_reset();
     pause_drawn = 0;
     cont_drawn = -1;
     for (i = 0; i < 4; i++) { int k; hud_v[i] = -1; for (k = 0; k < 7; k++) hud_s[i][k] = 0; }
@@ -924,6 +963,7 @@ static void update_display(cg_s32 lines)
     SECTION(0xf0f, 1);
     if (g.level_no != scr_level || g.pic_no != scr_pic || g.stage != scr_stage) draw_screen();
     else if (g.bricks_dirty) draw_bricks(0);
+    if ((g.door_k >> 1) != gate_n || (g.door_k == CG_DOOR_OPEN) != gate_arrow) draw_gate();
     SECTION(0x00f, 2);
     /* restore the old places of paddles and explosion, then the things on the picture, then draw them anew */
     if (pad_on) paddle_restore(pad_x0);
@@ -959,8 +999,8 @@ static void update_display(cg_s32 lines)
     }
     SECTION(0x0ff, 7);
     if (show) {
-        int sl = g.phase == CG_SLIDE, x0 = sl ? g.slide_x : 32 + pad_now(), ps = sl ? g.pad_base : g.size;
-        if (x0 >= 32) paddle_blit(x0, ps, !sl, g.hold && !sl); else paddle_cpu(x0, ps, !sl);   /* cpu: the slide */
+        int sl = g.phase == CG_SLIDE, x0 = sl ? g.slide_x : 32 + pad_now(), ps = g.size;
+        paddle_blit(x0, ps, !sl, g.hold && !sl);
         pad_on = 1; pad_x0 = x0;
         if (g.twoschl && !sl) {
             cg_s32 m = pad_now(), t3 = g.size < 2 ? 150 : 152, tab = 140 + 2 * (g.size < 5 ? g.size : 4);
@@ -1210,9 +1250,9 @@ void game_profile(void)
         *(volatile cg_u32 *)0x108 = (cg_u32)&g;  /* the game state, for tests (brick grid) */
 #if defined(PROFILE_LOSE)   /* from this frame on the paddle stays at the left edge: game over, restart (tests) */
         cg_pointer(&g, (i < PROFILE_LOSE ? CG_BALL_X(&g) + 4 : 0) * CG_FIX);
-#elif defined(PROFILE_DOOR)   /* at this frame the door opens and the paddle goes left: slide-out (tests) */
+#elif defined(PROFILE_DOOR)   /* at this frame the door opens and the paddle goes right: gate, slide-out (tests) */
         if (i == PROFILE_DOOR) cg_key(&g, CG_KEY_DOOR);
-        cg_pointer(&g, (i < PROFILE_DOOR ? CG_BALL_X(&g) + 4 : 0) * CG_FIX);
+        cg_pointer(&g, (i < PROFILE_DOOR ? CG_BALL_X(&g) + 4 : 400) * CG_FIX);
 #else
         cg_pointer(&g, (CG_BALL_X(&g) + 4) * CG_FIX);
 #endif

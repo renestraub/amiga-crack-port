@@ -1,25 +1,25 @@
-# Handoff (2026-12-14: 5-life cap and life icon animation merged, #24)
+# Handoff (2026-12-14: enlarge bonus time limit and life bonus merged, #25, #26)
 
-Per-PR detail of v2 (#1–#24): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
+Per-PR detail of v2 (#1–#26): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show 7ea2b9f:HANDOFF.md`, up to #17).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** at `0e6eb01` (#24), local = remote; PRs
-  #1–#24 merged (squash). New work on `feature/<name>` from `v2`, PR back. `feature/music-fade` and
-  `feature/no-reverse-paddle` (local and remote) are merged and can be deleted when René says so.
-  `HANDOFF.md` / `docs/TODO.md` of this handoff are not committed.
-- **#24 (items 57, 58):** at most 5 lives (`SPARE_MAX` = 4 icons, bonus 10 and score thresholds); a new life icon
-  rises from below the screen, a lost one sinks (`CG_LIFE_F` 18 frames, `life_move` > 0 rise / < 0 sink,
-  `cg_game.c`; `cg_render.c`; Amiga `game.c draw_lives`). `make test` (229 + 35 checks) passes; rise and sink seen in
-  vAmiga snapshots, not yet by René in motion. `build/amiga/crack.adf` was last built with test bricks
-  (`CRACK_TEST_BONUS="1:10,3:10,5:10,7:10,9:10"`); `make amiga-build` gives the normal one.
-- **#23 (item 32):** bonus 17 always gives the second paddle; cheat key P turns it on / off (not tried in a game).
-- **#22 (item 56):** menu music fades out over the 50-frame wipe into game / demo (`cg_menu_music_volume`). Not heard.
-- **#21 (item 19):** only stages A–G (menu, iOS, C builds, Amiga disk; `converted/` and HTML keep 15).
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** at `08c8174` (#26), local = remote; PRs
+  #1–#26 merged (squash). New work on `feature/<name>` from `v2`, PR back. The merged `feature/*` branches
+  (music-fade, no-reverse-paddle, bonus-large-paddle, life-bonus-keeps-others) can be deleted when René says so.
+- **Door (item 46), PR from `feature/door-gate`:** bonus 15 opens a gate in the right bamboo (next level only, no
+  left door); it stays through other catches, closes on a lost life and on NORMAL / HARD after 60 s (power tower).
+  `cg_game.c` `gate_step` / `open_door` / `big_step`, `draw_gate` in `cg_render.c` and Amiga `game.c` (a step ~6..9
+  raster lines). `make build` / `make test` pass; not yet played by René. Cheat key L toggles it.
+- **#26 (item 61):** bonus 10 (extra life) no longer calls `clear_bonus`; the active bonus stays.
+- **#25 (items 59, 60):** bonus 11 never shrinks the paddle. NORMAL / HARD: the enlarged paddle ends after 60 s of
+  ball in play (`cg_game.c`: `enlarge`, `big_step`, `tower_show`; `BIG_BAND_F` 136 x `BIG_STEPS` 22, empty tower
+  `BIG_END_F` 25 frames); the tower shows the time, then refills one band per frame.
+- Last verified (tree of #26): `make test` (9545 + 35 checks) and `make amiga-build` pass; `build/amiga/crack.adf` is
+  the normal build. No bench run (no drawing change); iOS / web not built. #25 / #26 not watched by Claude in a game.
+- **#21–#24:** at most 5 lives, life icons rise / sink (`CG_LIFE_F`, `life_move`; Amiga `game.c draw_lives`); bonus 17
+  always gives the second paddle (cheat key P); menu music fade; only stages A–G.
 - `stash@{0}` = outdated (superseded by #21); René can `git stash drop` it.
-- v2 also has: dithered sky gradients (#20), ball shadow, power tower fade, `make amiga-bench`, menu rework, no
-  coconut game, v2 artwork, new ball model (`docs/BALL_MODEL.md`), armed magnet, hall of fame scroll / wipes,
-  difficulties + continue. iOS not built since before #20.
 
 ## Key technical findings (verified, do not re-investigate)
 - **Amiga bench** (`make amiga-bench`, 2026-12-11, after #9; drawing unchanged by #19, re-checked 2026-12-13; the
@@ -42,13 +42,16 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   then restore.
 - **Desktop renderer:** `cg_render` draws the snapshot `g->view`; the life icons read `g->lives` / `g->life_move`
   directly (they move in phases that do not compose).
-- **Amiga memory:** code + data `$12000..$2248A` (7 KB free below `$24000`); BSS `$78000..$7B65C` (2.2 KB free
+- **Power tower bands (measured on `art/game_frame.png`):** 23 boxes on screen for `pw_col[1..24]`: boxes 1..21 =
+  `pw_col[2..22]`, boxes 22 and 23 both `pw_col[23]`; indices 1 and 24 colour no box. So level 23 = the tower looks
+  empty (`BIG_EMPTY`).
+- **Amiga memory:** code + data `$12000..$2257A` (6.6 KB free below `$24000`); BSS `$78000..$7B660` (2.2 KB free
   below `$7BF00`). Menu: block `$40000..$4DB54`, copper `$4E000`, empty-picture copy `$4E800..$5B000`, opening
   screen `MEM_M_SHOW` `$5B000..$64C40`. Hall of fame: screen `$5EC00`, text page `$6D800`, copper `$76B00` (1300
   words, 335 colour events). Game: 124 KB free at `$4D360..$6C400`. Map: `port/amiga/game/memmap.h`,
   `check_memmap.py`.
-- **#20 copper budgets (estimates, `COP_END` halts on overflow):** menu about 460 of `MCOP_N` 520 words, intro 2
-  about 280 of `COP2_N` 300. Intro 2's sky effect is small (trees break the sky up); more colour was not tried.
+- **#20 copper budgets (estimates, `COP_END` halts on overflow):** menu ~460 of `MCOP_N` 520 words, intro 2 ~280 of
+  `COP2_N` 300.
 - **Difficulties (#19):** `cg_game.c set_difficulty`; hosts must set `CgOptions.difficulty` (0 = EASY), tests' `opts()`
   too. EASY 32 px / 3.0 px, NORMAL 30 / 3.0, both without enemies; HARD 28 / 3.4 px with enemies.
 - **#18 music hand-over:** song B runs on between menu and hall of fame; on the Amiga an exec VBL server
@@ -63,24 +66,23 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   rebuild after `git stash` round trips (touch the source). `port/amiga/test/profile_game.py` no longer links
   (helper name collisions since 2026-12-05).
 - **Other watchouts:** sprites (enemy, shot, falling bonus) draw in front of ball bobs; falling bonus has no shadow;
-  on the Amiga one ball's shadow can darken the other; bonus 15 (door) has no cue (item 46); `gfx.bin` section 8
+  on the Amiga one ball's shadow can darken the other; `gfx.bin` section 8
   and `lcnt` / `cur_d0` are unused leftovers; desktop: one double-wait present every 5–8 s (item 52).
 - **Tools:** `vbench` runs any ADF with snapshots (`VBENCH_CLICK=400,1800 .buildtools/vamiga-*/build/vbench
   Kickstarts/kick13.rom build/amiga/crack.adf 3200 <out> 2400,3190` → menu). vAmiga keeps disk writes in its own
   copy; RetroShell reads `-1` as a flag (write `$-1`); vAmiga core is GPL v3, test tool only.
 
 ## Not yet seen / confirmed by René
-- #24 rise / sink speed in play (desktop, Amiga); #23 cheat key P.
-- #22 fade by ear (`make desktop-run START=menu`, `make amiga-run`); #21 STAGE A..G in the menu.
-- #20: menu and intro 2 in vAmiga, intro 2 during reveal and fade; iOS build.
-- #19 in play: the three difficulties; the continue prompt on the Amiga; Enter as "click" on the desktop.
-- #16 on web / iOS; 5° aim jump (#15); magnet pulse in vAmiga; #18 on the Amiga and its music by ear (also
-  `FASTDISK=0`); #17 and iOS tap-to-close on a device (`make ios-run DEVICE=1 START="game --magnet"`).
+- #25 tower countdown / refill and the 60 s; #26 in play; #24 rise / sink speed; #23 cheat key P.
+- #22 fade by ear; #21 STAGE A..G; #20 menu and intro 2 in vAmiga; iOS not built since before #20.
+- #19 difficulties, Amiga continue prompt, desktop Enter as click; #16 web / iOS; #15 5° aim; magnet pulse; #18 on the
+  Amiga (also `FASTDISK=0`); #17 and iOS tap-to-close on a device (`make ios-run DEVICE=1 START="game --magnet"`).
 
 ## Exact next step
-1. René picks the next v2 item (nothing is in progress). Then: read the item in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
+1. Nothing is in progress: René picks the next v2 item (or reports what they saw of #25 / #26). Then: read the item in
+   `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
 2. Candidates: High 5 (enemies, now HARD only), 7 + 37, 22, 39 (row clear animation: `cg_game.c brick_hit` type 14
-   and Amiga `game.c` brick redraw), 46; Medium 1, 3, 6, 9,
+   and Amiga `game.c` brick redraw); Medium 1, 3, 6, 9,
    11, 38; Low 53 (magnet hum). Also open in `docs/TODO.md`: remove the laser bonus, menu settings not saved, web
    sound hint, the #19 decisions ("v2 difficulties").
 - Any Amiga game drawing change: `make amiga-bench BASE=HEAD` before committing, headless renders, vAmiga.

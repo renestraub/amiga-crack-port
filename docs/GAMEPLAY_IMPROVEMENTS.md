@@ -64,9 +64,17 @@ a better sound hint in the web app.
 ### 46. Door bonus (15): show that the door is open
 - Area: Graphics / bonus (game screen)
 - Problem: bonus 15 (`level` / `g->door`) lets the paddle leave the field at the left (previous level) or right (next level) side. In the original the only sign was that the side drops froze (`cur_d0 = 0`); since item 45 removed the drops and closed the bamboo openings, an open door has no visual cue at all.
-- Improvement idea (René 2026-12-11: note for later): while the door is open, open the bamboos again at the paddle's height, i.e. the black gap at y 175..190 (left x 26..30, right x 209..213; closed in `art/game_pic1..8.png`, the original rows are in `BackPic1-8_index.png`), so pushing the paddle into the side visibly is an exit. Variants: only the gap; the gap plus a short animation when the door opens; colour cue (e.g. the gap in the cycling colour 31).
-- Amiga cost/risk: low. Draw / restore the two 5 x 16 gaps only when `door` changes (blitter clear of planes 1..5 or a picture restore), not per frame; the closed bamboo comes back with `restore` from the picture. C core: in `compose` (or `build_base` keyed on `door`).
-- Analysis: `door` is set in `catchBonus` and cleared by ClearBonus (lost ball, level change), so the gap opens and closes only at those events. Check the slide-out (`start_slide`) still looks right with the paddle passing the gap.
+- Done (v2, René 2026-12-14): the door is only on the right (next level); the left one is dropped. A gate in the
+  right bamboo opens from the middle (rows 178..191, one row each way every 2 frames, a node on each cut end) and then
+  shows a `>` in the cycling colour 31. The paddle leaves only once it is fully open. Other bonus catches keep the door
+  open; a lost life closes it (twice as fast), and a level change resets it. On NORMAL and HARD it also closes after
+  60 s, counted and shown by the power tower as the enlarged paddle's time (item 60; catching 15 again restarts it;
+  with both running the tower shows the door's, which ends first). EASY: no limit. Cheat key Y (previous level)
+  changes the level without a slide. Code: `gate_step`, `open_door`, `big_step` (`cg_game.c`), `draw_gate`
+  (`cg_render.c`, Amiga `game.c`).
+- Amiga cost (bench with the gate forced to cycle): a step, opening or closing, about 6 to 9 raster lines (2 balls:
+  99 % of the drawing 98.8 lines in that stress run, limit 112).
+- Priority: done
 
 ## Medium
 

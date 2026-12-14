@@ -232,6 +232,21 @@ static void draw_hole(CgRender *r, const CgView *v)
         }
 }
 
+/* v2 item 46: the gate in the right bamboo (cg_game.h CG_DOOR_*; draw_gate of the Amiga) */
+static void draw_gate(CgRender *r, int door_k)
+{
+    int n = door_k >> 1, rr, c;
+    if (!n) return;
+    for (rr = CG_DOOR_Y - n; rr < CG_DOOR_Y + n; rr++)
+        for (c = 209; c < 214; c++) r->idx[rr * W + c] = 0;
+    for (rr = 0; rr < 3; rr++)
+        for (c = 208; c < 215; c++)
+            r->idx[(CG_DOOR_Y - n - 3 + rr) * W + c] = r->idx[(CG_DOOR_Y + n + rr) * W + c] =
+                r->base[(CG_DOOR_NODE + rr) * W + c];
+    if (door_k == CG_DOOR_OPEN)
+        for (rr = 0; rr < 5; rr++) r->idx[(CG_DOOR_Y - 3 + rr) * W + 210 + (rr < 3 ? rr : 4 - rr)] = 31;
+}
+
 static void hud_num(CgRender *r, int base, const char *s, int len)
 {
     int k, rr, c;
@@ -297,12 +312,13 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
     for (i = 0; i < W * H; i++) r->idx[i] = r->layer[i];
     draw_hud(r, v);
     draw_hole(r, v);
+    draw_gate(r, v->door_k);
     /* v2: no drops (MakeBlitz): the bamboos' openings are closed in the pictures (make_game.py close_bamboo_v2) */
     lfade_ok = v->phase == CG_LFADE && !v->lv_slide;
     /* not in Hell/PreStore: NextLevel rebuilds the screen, the paddle is drawn again from WaitStart on */
     if (v->phase == CG_PLAY || v->phase == CG_SLIDE || lfade_ok) {
         int sl = v->phase == CG_SLIDE;
-        int x0 = sl ? v->slide_x : 32 + v->pad_x, ps = sl ? v->pad_base : v->size;
+        int x0 = sl ? v->slide_x : 32 + v->pad_x, ps = v->size;
         draw_paddle(r, x0, ps, !sl, v->magnet && !sl);
         if (v->twoschl && !sl) draw_paddle(r, 32 + maxi(1, mini(TAB[v->size], TAB3[v->size] - v->pad_x)), ps, 1, 0);
         if (v->phase != CG_LFADE) {

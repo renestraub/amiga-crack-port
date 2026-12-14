@@ -10,7 +10,7 @@ Falling bonuses (brick types 9..17, sprite 7 `fspr1`, catch -> `catchBonus()` in
 | 12 | hold (ball sticks to the paddle on every hit until a button press + release; ball y=217 while held; lasts until the next ClearBonus: any bonus catch, lost ball, level change) | ported 2026-11-17 |
 | 13 | auto (paddle follows the ball until a mouse button is pressed) | ported 2026-11-15 |
 | 14 | clears the brick row (not a falling bonus) | ported |
-| 15 | door to the previous/next level (+ original slide-out animation) | ported |
+| 15 | door to the previous/next level (+ original slide-out animation); v2: next level only, a gate opens in the right bamboo, stays through other catches, closes on a lost life and, on NORMAL / HARD, after 60 s (item 46) | ported |
 | 16 | two balls | ported 2026-11-17 |
 | 17 | reverse mouse OR second mirrored paddle (coin flip by MousX bit 0); v2: always the second paddle (item 32) | ported 2026-11-17 |
 

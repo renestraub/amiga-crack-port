@@ -95,7 +95,7 @@ static void compose_view(CgGame *g)
 #define compose(g)
 #endif
 static void die(CgGame *g);
-static void start_slide(CgGame *g, cg_s32 d);
+static void start_slide(CgGame *g);
 static void set_raw(CgGame *g, cg_s32 v);
 static void start_ready(CgGame *g);
 static void aim_start(CgGame *g, cg_s32 k);
@@ -193,12 +193,12 @@ static void level_change(CgGame *g, cg_s32 dir, int after_slide)
     g->lv_slide = (cg_u8)after_slide;
     g->phase = CG_PDOWN;
     g->fade_n = 0;
-    g->big_n = 0; g->big_end = 0;   /* the tower refills to the power during the countdown (tower_show) */
+    g->big_n = 0; g->door_n = 0; g->big_end = 0;   /* the tower refills to the power during the countdown (tower_show) */
     sound_level_end(g);
 }
 static void finish_level_change(CgGame *g)
 {
-    g->size = g->pad_base; g->ext = 0; g->ex_cnt = 0; g->door = 0; g->smash = 0; g->hold = 0; g->laser = 0; g->autop = 0;
+    g->size = g->pad_base; g->ext = 0; g->ex_cnt = 0; g->door = 0; g->door_k = 0; g->smash = 0; g->hold = 0; g->laser = 0; g->autop = 0;
     g->shot_v = 0; g->fall = 0; g->fh = 0;
     g->big_n = 0; g->big_end = 0;
     load_level(g);
@@ -235,6 +235,7 @@ static void restart(CgGame *g)
     for (k = 0; k < 25; k++) g->pw_col[k] = ORG[k];
     g->pw_d0 = -1;
     g->fall = 0; g->fh = 0;
+    g->door = 0; g->door_k = 0; g->door_n = 0;
     load_level(g);
     start_ready(g);
     g->phase = CG_PLAY; g->fade_n = 0; g->game_paused = 0; g->size = g->pad_base; g->ext = 0; g->big_n = 0; g->big_end = 0;
@@ -283,12 +284,23 @@ static void enlarge(CgGame *g)
     g->ext = 1;
     if (g->opt.difficulty != CG_DIFF_EASY) { g->big_n = BIG_STEPS; g->big_f = BIG_BAND_F; g->big_end = 0; }
 }
+/* bonus 15 (and the L key): open the door, on NORMAL / HARD for the same limited time (again = the full time) */
+static void open_door(CgGame *g)
+{
+    g->door = 1;
+    if (g->opt.difficulty != CG_DIFF_EASY) { g->door_n = BIG_STEPS; g->door_f = BIG_BAND_F; g->big_end = 0; }
+}
 static void big_step(CgGame *g)
 {
     if (g->big_end) g->big_end--;
-    if (!g->big_n || --g->big_f) return;
-    g->big_f = BIG_BAND_F;
-    if (--g->big_n == 0) { g->ext = -1; g->big_end = BIG_END_F; }   /* time is up: shrink back to the normal size */
+    if (g->big_n && !--g->big_f) {
+        g->big_f = BIG_BAND_F;
+        if (--g->big_n == 0) { g->ext = -1; g->big_end = BIG_END_F; }   /* time is up: shrink back to the normal size */
+    }
+    if (g->door_n && !--g->door_f) {
+        g->door_f = BIG_BAND_F;
+        if (--g->door_n == 0) { g->door = 0; g->big_end = BIG_END_F; }   /* time is up: the gate closes */
+    }
 }
 static void power_step(CgGame *g)
 {
@@ -296,8 +308,10 @@ static void power_step(CgGame *g)
     if (g->power_soll < g->power) g->power -= 2;
     else if (g->power_soll > g->power) g->power += 2;
     if (g->power > 240) { die(g); return; }
-    /* v2: the enlarge time, else the power */
-    tower_show(g, g->big_n ? BIG_EMPTY - g->big_n : g->big_end ? BIG_EMPTY : div10(g->power));
+    /* v2: the door's time (with both running it ends first: an enlargement can only be caught after it), else the
+     * enlarge time, else the power */
+    tower_show(g, g->door_n ? BIG_EMPTY - g->door_n : g->big_n ? BIG_EMPTY - g->big_n :
+                  g->big_end ? BIG_EMPTY : div10(g->power));
 }
 static void start_restore(CgGame *g, int flash_all)
 {
@@ -352,22 +366,30 @@ static void auto_paddle(CgGame *g)
 {   /* the paddle centred under the ball */
     cg_s32 v = CG_BALL_X(g) + 3 - FIELD_L - (PW[g->size] >> 1);
     g->raw_x = v * CG_FIX;
-    g->out_level = 0;
     g->mous_x = v <= 0 ? 1 : v >= TAB[g->size] ? TAB[g->size] : v;
 }
 static void set_raw(CgGame *g, cg_s32 v)
 {
     g->raw_x = v;
-    g->out_level = 0;
-    if (v <= 0) { g->mous_x = 1; if (g->door) g->out_level = -1; }
-    else if (v >= TAB[g->size] * CG_FIX) { g->mous_x = TAB[g->size]; if (g->door) g->out_level = 1; }
-    else g->mous_x = fround(v);
-    if (g->out_level != 0 && g->door && g->phase == CG_PLAY && !g->game_paused) start_slide(g, v <= 0 ? -1 : 1);
+    if (v <= 0) g->mous_x = 1;
+    else if (v >= TAB[g->size] * CG_FIX) {
+        g->mous_x = TAB[g->size];
+        /* v2 (item 46): through the door on the right once the gate is fully open (no door on the left); not while
+         * the paddle steers itself */
+        if (g->door_k == CG_DOOR_OPEN && !g->autop && !g->demo && g->phase == CG_PLAY && !g->game_paused) start_slide(g);
+    } else g->mous_x = fround(v);
     compose(g);
 }
-static void start_slide(CgGame *g, cg_s32 d)
+static void start_slide(CgGame *g)
+{   /* out to the right, at the paddle's current size */
+    g->phase = CG_SLIDE; g->slide_k = 0; g->slide_x = (cg_s16)(FIELD_R - PW[g->size]);
+}
+/* v2 (item 46): the gate in the right bamboo opens one row each way every 2 frames and closes twice as fast; a paddle
+ * already at the right edge leaves as soon as it is open */
+static void gate_step(CgGame *g)
 {
-    g->phase = CG_SLIDE; g->slide_dir = d; g->slide_k = 0; g->slide_x = (cg_s16)(d < 0 ? 31 : FIELD_R - PW[g->pad_base]);   /* the right: 180 (v2: the EASY paddle 176) */
+    if (!g->door) g->door_k = (cg_s16)maxi(0, g->door_k - 2);
+    else if (g->door_k < CG_DOOR_OPEN && ++g->door_k == CG_DOOR_OPEN) set_raw(g, g->raw_x);
 }
 static void handle_schlaeger(CgGame *g)
 {
@@ -467,7 +489,7 @@ static void begin(CgGame *g, cg_s32 col, cg_s32 row, cg_s32 tt)
 static void clear_bonus(CgGame *g)
 {
     g->twoschl = 0;
-    g->twoball = 0; g->smash = 0; g->hold = 0; g->ext = -1; g->door = 0; g->laser = 0; g->autop = 0;
+    g->twoball = 0; g->smash = 0; g->hold = 0; g->ext = -1; g->laser = 0;   /* v2 (item 46): an open door stays */ g->autop = 0;
     g->big_n = 0; g->big_end = 0;
 }
 static void cfall(CgGame *g) { g->fh = 0; g->fall = 0; g->score += 10; sfx_period(g, CG_SND_FANFARE, 35, 2, 170); }   /* SoundOn7 */
@@ -482,7 +504,7 @@ static void catch_bonus(CgGame *g)
     g->power_soll >>= 1;
     switch (g->bonus_type) {
     case 11: if (g->twoschl) return; clear_bonus(g); enlarge(g); cfall(g); break;   /* v2 (item 59): never shrinks */
-    case 15: clear_bonus(g); g->door = 1; cfall(g); set_raw(g, g->raw_x); break;
+    case 15: clear_bonus(g); open_door(g); cfall(g); break;   /* the gate opens (gate_step) */
     case 17: clear_bonus(g); g->twoschl = 1; cfall(g); break;   /* v2 (item 32): always the second paddle */
     case 16: if (g->twoball) return; clear_bonus(g); start_two(g); cfall(g); break;
     case 10: add_life(g); cfall(g); break;   /* v2 (item 61): the active bonus stays */
@@ -814,6 +836,7 @@ static void die(CgGame *g)
     g->fh = 0; g->fv = 0; g->shot_v = 0;
     g->en_on = 0;   /* Explosion: clr.l fspr2 (Away stays set until WaitStart) */
     clear_bonus(g);
+    g->door = 0; g->door_n = 0;   /* a lost life closes the gate */
     g->ext = 0; g->power = 0; g->phase = CG_EXPLODE; g->exp_k = 0; g->exp_x = g->mous_x; g->size = g->pad_base;
 }
 /* v2 item 23 (René 2026-12-13, as arcade machines): after the last life, EASY and NORMAL offer to continue at the
@@ -851,6 +874,7 @@ void cg_step(CgGame *g)
     cycle(g);
     if (g->life_move && !(g->game_paused && g->phase == CG_PLAY)) g->life_move += g->life_move > 0 ? -1 : 1;
     update_score(g);
+    if (!(g->game_paused && g->phase == CG_PLAY)) gate_step(g);
     switch (g->phase) {
     case CG_PLAY:
         if (g->game_paused) { compose(g); break; }
@@ -899,8 +923,8 @@ void cg_step(CgGame *g)
     case CG_SLIDE:
         compose(g);
         g->slide_k++;
-        g->slide_x += g->slide_dir;
-        if (g->slide_k >= (g->slide_dir < 0 ? 32 : 5 + PW[g->pad_base])) level_change(g, g->slide_dir, 1);
+        g->slide_x++;
+        if (g->slide_k >= 5 + PW[g->size]) level_change(g, 1, 1);
         break;
     case CG_FLASHALL:
         flash_step(g);
@@ -1043,10 +1067,10 @@ void cg_key(CgGame *g, int k)
     case CG_KEY_NORMAL: g->ext = -1; g->big_n = 0; g->big_end = 0; break;
     case CG_KEY_RESTART: restart(g); break;
     case CG_KEY_SOUND: g->sound_on = !g->sound_on; score_sound(g, 0); break;
-    case CG_KEY_DOOR: g->door = !g->door; set_raw(g, g->raw_x); break;
+    case CG_KEY_DOOR: if (g->door) { g->door = 0; g->door_n = 0; } else open_door(g); break;
     case CG_KEY_CHEAT: g->cheat = !g->cheat; break;
-    case CG_KEY_NEXTLEVEL: if (g->cheat && g->phase == CG_PLAY && !g->game_paused) start_slide(g, 1); break;
-    case CG_KEY_PREVLEVEL: if (g->cheat && g->phase == CG_PLAY && !g->game_paused) start_slide(g, -1); break;
+    case CG_KEY_NEXTLEVEL: if (g->cheat && g->phase == CG_PLAY && !g->game_paused) start_slide(g); break;
+    case CG_KEY_PREVLEVEL: if (g->cheat && g->phase == CG_PLAY && !g->game_paused) level_change(g, -1, 0); break;
     case CG_KEY_MAGNET:   /* v2 (René 2026-12-11, a test case): as catching bonus 12, without score and sound */
         if (g->cheat && !g->demo && g->phase == CG_PLAY && !g->game_paused) { clear_bonus(g); g->hold = 1; }
         break;
@@ -1086,7 +1110,7 @@ void cg_view(const CgGame *g, CgView *v)
     v->cur_d0 = g->cur_d0; v->hole_frame = g->hole_frame;
     v->aim_k = (cg_s16)cg_aim(g);
     v->magnet = g->hold != 0;
-    v->kept = g->kept; v->pad_base = g->pad_base; v->cont_n = g->cont_n;
+    v->kept = g->kept; v->door_k = g->door_k; v->cont_n = g->cont_n;
     v->points = g->points; v->score = g->score; v->hi_score = g->hi_score; v->place = g->place;
     v->level_no = g->level_no; v->pic_no = g->pic_no;
     for (i = 0; i < 176; i++) { v->z[i] = g->z[14 + i]; v->fkeep[i] = g->fkeep[i]; }
