@@ -24,8 +24,6 @@ Test brick (patch in `tools/assets/make_game.py`, marked TEST René 2026-11-17):
 Verified headless 2026-11-17 (life, hold, two balls, 17: odd -> reverse with mirrored pointer mapping and reset by another bonus, even -> second paddle drawn, ball bounce on paddle 2, bonus caught by paddle 2, bonus 11 without effect). Not compared with vAmiga.
 Details: see `docs/TODO.md` entries of 2026-11-14/15/17 and the "Falling bonuses" section of `docs/PROJECT_STATE.md` (that section predates 9, 10, 12, 13, 16 and 17; this table is current). All eleven falling bonuses of the original (9-17) are now ported; open: compare with vAmiga, enemies.
 
-The Rust port (`port/rust/crack-core`) implements all of these, pixel-identical to the HTML port in the tested scenes (see `RUST_PORT.md`).
-
 
 ## Rust vs HTML check of all bonuses (2026-11-18)
 Test patch (off by default since 2026-11-21, generate with `CRACK_TEST_BONUS=all`): Stage A level 1, row 5, columns 1..9 = types 9..17 (`tools/assets/make_game.py`; `CRACK_TEST_BONUS="5:T"` for a single brick). Scripted catch runs (`port/rust/tools/compare_game.py --script catch|catch-even`: the paddle follows the ball, moves under a visible falling bonus while the ball is high or the bonus is about to be caught, click every 300 frames), Rust headless vs HTML page, frame by frame:

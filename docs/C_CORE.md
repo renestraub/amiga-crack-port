@@ -455,8 +455,7 @@ René (intros 2026-12-04).
   build/work/amiga/music.bin` (base $20000): identical to the original (2026-12-06; also with the relocated file). Code + data now end at $2099C (+5.3 KB),
   the player state is 572 bytes of BSS. Later, if wanted: a music file without the code (needs a converter for the
   file offsets `cg_music.c` uses).
-- In the Rust / iOS mixer since 2026-12-05 (callback output, a Paula model, the menu and hall of fame music too):
-  see RUST_PORT.md, Music.
+- In the Rust / iOS mixer since 2026-12-05 (callback output, a Paula model, the menu and hall of fame music too).
 - Interrupts (2026-12-05): the Amiga program takes the machine over with all interrupts off and calls the tick
   from its main loop once per frame (`wait_line`, then the tick); song start, cleanup and the volume fade (master
   volume, intro 2 and hall of fame) run in the same loop, so nothing interrupts a tick half-way. The original's VBL

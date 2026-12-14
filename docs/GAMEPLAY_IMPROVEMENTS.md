@@ -91,14 +91,6 @@ a better sound hint in the web app.
 - Amiga cost/risk: medium (three balls to draw, test and shadow; the ball loop must be efficient).
 - Dependency: item 8 (ball movement) should be done first, item 4 (shadows) multiplies the drawing cost.
 
-### 32. Remove the reverse paddle bonus
-- Area: Power-ups, Paddle/Control
-- Problem in the original: bonus 17 reverses the paddle movement (the mouse works the wrong way round) when MousX is odd at the catch; with the other half of the coin flip it gives a second, mirrored paddle (`BONUS_STATUS.md`).
-- Improvement idea: remove the reverse effect. Decide what bonus 17 does instead: always the second paddle, or a new bonus (e.g. item 11, multi-ball).
-- Dependency: items 7 and 11.
-- Done (v2, branch `feature/no-reverse-paddle`, René 2026-12-14): the reverse effect is removed; bonus 17 always gives the second paddle. The level files are unchanged (81 bricks of type 17 in stages A–G).
-- Priority: done
-
 ### 38. Animate the bonus bricks
 - Area: Power-ups, Bricks/Levels, Intro/Presentation
 - Problem in the original: bonus bricks are static (only the small bar in colour 31 cycles with the copper colours), so they barely stand out from the normal bricks.
@@ -106,15 +98,6 @@ a better sound hint in the web app.
 - Dependency: items 7 and 37 (the animation could show the bonus type).
 
 ## Low
-
-### 19. New levels for stages H–O
-- Area: Bricks/Levels
-- Problem in the original: the menu offers stages A–O, but on the disk H–O are byte-identical copies of a Stage A template; only A–G are real stages.
-- Improvement idea: design new stages H–O (32 levels each), or offer only the real stages.
-- Done (v2, René 2026-12-13, branch `feature/stages-a-g`): only the real stages. The menu offers STAGE A..G
-  (`CG_STAGES`, `cg_game.h`), the iOS picker too, `--stage` / `?stage=` above G give G; the C builds and the Amiga disk
-  no longer carry H–O (`GD_STAGE_MAP` removed). `converted/` and the HTML reference keep all 15. New stages: still open.
-- Dependency: item 20 (an editor makes it easier).
 
 ### 20. Level editor
 - Area: Bricks/Levels, Platform
@@ -321,6 +304,15 @@ Done and closed items, by number.
 - Done (v2, 2026-12-10, PR #6): removed on all platforms with the menu switch, key C and the title-bar tap. Details:
   item 44. Still open: the score balance without the coconut points (see the dependency above).
 
+### 19. New levels for stages H–O
+- Area: Bricks/Levels
+- Problem in the original: the menu offers stages A–O, but on the disk H–O are byte-identical copies of a Stage A template; only A–G are real stages.
+- Improvement idea: design new stages H–O (32 levels each), or offer only the real stages.
+- Done (v2, René 2026-12-13, branch `feature/stages-a-g`): only the real stages. The menu offers STAGE A..G
+  (`CG_STAGES`, `cg_game.h`), the iOS picker too, `--stage` / `?stage=` above G give G; the C builds and the Amiga disk
+  no longer carry H–O (`GD_STAGE_MAP` removed). `converted/` and the HTML reference keep all 15. New stages: still open.
+- Dependency: item 20 (an editor makes it easier).
+
 ### 21. "Last brick" problem
 - Area: Ball/Physics, Difficulty
 - Problem in the original: the last few bricks can take very long when the ball repeats the same path.
@@ -348,6 +340,14 @@ Done and closed items, by number.
 - Improvement idea: port it; optionally also music during the game (the original has none).
 - Done (faithful port, 2026-12-05): song B of the intro 2 player in the menu and the hall of fame, on all platforms
   (`cg_flow.c`; Amiga `menu.c` / `hiscore.c`). v2 (PR #12): the menu's MUSIC ON / OFF. Music during the game: item 51.
+
+### 32. Remove the reverse paddle bonus
+- Area: Power-ups, Paddle/Control
+- Problem in the original: bonus 17 reverses the paddle movement (the mouse works the wrong way round) when MousX is odd at the catch; with the other half of the coin flip it gives a second, mirrored paddle (`BONUS_STATUS.md`).
+- Improvement idea: remove the reverse effect. Decide what bonus 17 does instead: always the second paddle, or a new bonus (e.g. item 11, multi-ball).
+- Dependency: items 7 and 11.
+- Done (v2, branch `feature/no-reverse-paddle`, René 2026-12-14): the reverse effect is removed; bonus 17 always gives the second paddle. The level files are unchanged (81 bricks of type 17 in stages A–G).
+- Priority: done
 
 ### 33. No black line between adjacent bricks
 - Area: Bricks/Levels, Intro/Presentation
@@ -424,7 +424,7 @@ Done and closed items, by number.
   - C core: `cg_coconut.c/.h`, `cg_coconut_render.c/.h` removed; `cg_game` without `CG_COCONUT` / `CG_CCNBONUS`, `LGameCnt` and the bonus count (`CgOptions.coconut` / `.lgame` gone); `cg_menu` without item 5 (the switch; its number stays unused: `CG_MENU_NO_ITEM`, the arrow keys pass over it, its rows select nothing), the title-bar click and key C; `cg_flow` without the coconut screen (`CG_START_COCONUT`, `CG_FS_COCONUT` gone).
   - Desktop, web, iOS: no coconut screen, no `--start coconut`; the built-in asset ids without the coconut block (WAVs 22..29, music 30); iOS `CoconutPad` removed.
   - Amiga: `coconut.c`, the bonus screen and the coconut block on the disk removed (code −6.8 KB, BSS −2 KB, disk −64 KB); the menu's mouse zone 5 (the switch) is STAGE too.
-  - Kept: the HTML reference pages (`port/web/coconut`, the reference flow), the coconut assets for them (`make_coconut.py`), `converted/` and the analysis docs (`docs/COCONUT_GAME.md`).
+  - Kept: the HTML reference pages (`port/web/coconut`, the reference flow), the coconut assets for them (`make_coconut.py`), and `converted/`.
 
 ### 45. Game screen: bricks without the black line, left border aligned, life icons with a shadow
 - Area: Graphics (game screen)

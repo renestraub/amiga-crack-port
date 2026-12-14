@@ -40,7 +40,7 @@ until the game over; after the black screen the headless run restarts the game b
     python3 port/tools/compare/compare_intro.py intro2 0:10620:20
     python3 port/tools/compare/compare_intro.py intro2 1490:1560:1 --click 1500
 
-Result (2026-11-18, the Rust side then): 0 differing pixels in all runs (see docs/RUST_PORT.md).
+Result (2026-11-18, the Rust side then): 0 differing pixels in all runs.
 
 ## Menu and hall of fame
 `compare_screen.py` replays the same scripted events (mouse, keys, wheel) in the HTML page and the C headless tool:
