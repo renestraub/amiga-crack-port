@@ -833,7 +833,7 @@ static void die(CgGame *g)
     if (g->phase != CG_PLAY || g->game_paused) return;
     sfx(g, CG_SND_EXPLOSION, 16, 0);
     sfx(g, CG_SND_EXPLOSION, 16, 1);
-    g->fh = 0; g->fv = 0; g->shot_v = 0;
+    g->fall = 0; g->fh = 0; g->fv = 0; g->shot_v = 0;   /* v2: a falling bonus ends here (the original: only its sprite) */
     g->en_on = 0;   /* Explosion: clr.l fspr2 (Away stays set until WaitStart) */
     clear_bonus(g);
     g->door = 0; g->door_n = 0;   /* a lost life closes the gate */
