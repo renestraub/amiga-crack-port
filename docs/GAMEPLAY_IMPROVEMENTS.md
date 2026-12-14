@@ -531,7 +531,7 @@ Done and closed items, by number.
 - Problem in the original: no limit on the lives (bonus 10, score thresholds); the icon row shows at most 5, so more
   spare lives are invisible.
 - Done (v2, René 2026-12-14): at most 5 lives = 4 spare ones = 4 life icons (`SPARE_MAX`, `cg_game.c`). At the limit
-  bonus 10 is still caught (it clears the active bonus and scores as usual) but adds nothing; a score threshold passed
+  bonus 10 is still caught (it scores as usual; see item 61) but adds nothing; a score threshold passed
   at the limit is used up. The HTML reference keeps no limit.
 - Priority: done
 
@@ -560,6 +560,13 @@ Done and closed items, by number.
   counting and is shown again afterwards, the bands coming back one per frame (no jump; the same at the catch and at a
   level change). Only frames with the ball in play count (not the pause or the start wait).
   Catching bonus 11 again restarts the 60 s.
+- Priority: done
+
+### 61. The extra life keeps the active bonus
+- Area: Bonus
+- Problem in the original: catching the extra life ends the active bonus, as every catch does.
+- Done (v2, René 2026-12-14): bonus 10 only adds the life; the enlarged paddle (and its time), laser, hold, auto, door,
+  second paddle and second ball stay (`catch_bonus`, `cg_game.c`). The HTML reference keeps the original behaviour.
 - Priority: done
 
 ## Open questions

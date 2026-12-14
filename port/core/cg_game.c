@@ -485,7 +485,7 @@ static void catch_bonus(CgGame *g)
     case 15: clear_bonus(g); g->door = 1; cfall(g); set_raw(g, g->raw_x); break;
     case 17: clear_bonus(g); g->twoschl = 1; cfall(g); break;   /* v2 (item 32): always the second paddle */
     case 16: if (g->twoball) return; clear_bonus(g); start_two(g); cfall(g); break;
-    case 10: clear_bonus(g); add_life(g); cfall(g); break;
+    case 10: add_life(g); cfall(g); break;   /* v2 (item 61): the active bonus stays */
     case 12: clear_bonus(g); g->hold = 1; cfall(g); break;
     case 13: clear_bonus(g); g->autop = 1; cfall(g); break;
     case 9: clear_bonus(g); g->laser = 1; cfall(g); break;

@@ -218,6 +218,14 @@ static void difficulty_settings(void)
         cg_key(&g, CG_KEY_ENLARGE);
         for (f = 0; f < 20; f++) cg_step(&g);
         CHECK(g.size == 0, "%d: enlarged to size %d", d, g.size);
+        /* item 61: catching the extra life (a falling bonus 10 just above the paddle) keeps the enlarged paddle */
+        {
+            int lives = g.lives;
+            g.fall = 1; g.bonus_type = 10; g.fcnt = 1; g.fdir = 1; g.fv = 222;
+            g.fh = (cg_s16)(((((g.mous_x & 255) >> 1) + 74) & 255) + 8);
+            for (f = 0; f < 10; f++) cg_step(&g);
+            CHECK(!g.fall && g.lives == lives + 1 && g.size == 0, "%d: life caught: lives %d, size %d", d, g.lives, g.size);
+        }
         cg_key(&g, CG_KEY_NORMAL);
         for (f = 0; f < 20; f++) cg_step(&g);
         CHECK(g.size == SIZE[d], "%d: back to size %d", d, g.size);
