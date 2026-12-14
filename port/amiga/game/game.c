@@ -743,28 +743,94 @@ static void draw_continue(int n)
 
 /* life icons (MakeLives): min(lives, 5); v2: icon 15x7 with a drop shadow 2 down right on plane 6, at x 191 - 17 n,
  * y 191 (original: 16x8 at 192 - 16 n, 192). Data (make_game.py lives): a 32x9 cell, 5 colour planes, mask, shadow,
- * one long per row; each row shifted right by x & 15 into the two words at x >> 4 (CPU, only when the lives change).
- * Nothing else casts a shadow into rows 191..199 but the balls, whose boxes are saved and put back with all 6 planes. */
-static int lives_drawn = -1;
+ * one long per row. The icons in place are drawn with the CPU, only when the lives change (each row shifted right by
+ * x & 15 into the two words at x >> 4). v2 item 58: a new icon rises from below the screen, a lost one sinks out
+ * of it (CG_LIFE_DY rows low); it alone moves, with the blitter, over a copy of the 6 planes of its place. Rising,
+ * each step covers the one before; sinking, the rows it leaves are put back from the copy first. Nothing else casts a shadow into rows 191..199 but the balls, whose boxes are saved (after
+ * this) and put back with all 6 planes. */
+static int lives_drawn = -1, lives_dy;    /* the icons on the screen: count, rows the moving one is below its place */
+static int lives_sink;                    /* the moving one is a lost icon (at index lives_drawn) */
+static cg_u8 life_save[6 * 36];           /* under the moving icon: 6 planes x 9 rows x 2 words */
+#define LIFE_SZ ((9 << 6) | 2)
+
+/* the rows of the moving icon now; a sink that just ended is 9 (gone) until that is drawn */
+static int life_rows(void)
+{
+    if (lives_sink && !g.life_move && g.lives == lives_drawn) return 9;
+    return CG_LIFE_DY(g.life_move);
+}
 
 static void draw_lives(void)
 {
-    const cg_u32 *ic = (const cg_u32 *)gd(GD_ICON);
+    const cg_u8 *ic = gd(GD_ICON);
     int n, r, p, x = 191, l = g.lives < 0 ? 0 : g.lives > 5 ? 5 : g.lives;
-    restore(191, 200, 7, 12);
-    clear6(191, 200, 7, 12);
-    BWAIT();
-    for (n = 0; n < l; n++, x -= 17) {
-        int s = x & 15;
-        cg_u8 *row = SCREEN + 191 * 40 + ((x >> 4) << 1);
-        for (r = 0; r < 9; r++, row += 40) {   /* plane p row r = ic[9 p + r]; mask = plane 5, shadow = plane 6 */
-            cg_u32 m = ic[45 + r] >> s, *d = (cg_u32 *)row;
-            const cg_u32 *src = ic + r;
-            for (p = 0; p < 5; p++, d += PLANE / 4, src += 9) *d = (*d & ~m) | ((*src >> s) & m);
-            *d |= ic[54 + r] >> s;
+    int sink = g.life_move < 0 || (lives_sink && !g.life_move && g.lives == lives_drawn);
+    /* rising, or the rise just ended: its last row is still to be drawn */
+    int rise = !sink && l && (g.life_move > 0 || (!g.life_move && lives_dy && g.lives == lives_drawn));
+    int dy = rise || sink ? life_rows() : 0;
+    int changed = g.lives != lives_drawn || (g.life_move < 0 && !lives_sink);
+    int at = sink ? l : l - 1;   /* the moving icon's index */
+    cg_u8 *d, *buf;
+    if (changed && !(rise && g.lives == lives_drawn + 1 && !lives_dy && !lives_sink)) {   /* (one more: the others are there) */
+        int still = rise ? l - 1 : l;   /* the icons in place */
+        restore(191, 200, 7, 12);
+        clear6(191, 200, 7, 12);
+        BWAIT();
+        for (n = 0; n < still; n++, x -= 17) {
+            int s = x & 15;
+            cg_u8 *row = SCREEN + 191 * 40 + ((x >> 4) << 1);
+            for (r = 0; r < 9; r++, row += 40) {   /* plane p row r = ic[9 p + r] (longs); mask = plane 5, shadow 6 */
+                const cg_u32 *src = (const cg_u32 *)ic + r;
+                cg_u32 m = src[45] >> s, *w = (cg_u32 *)row;
+                for (p = 0; p < 5; p++, w += PLANE / 4, src += 9) *w = (*w & ~m) | ((*src >> s) & m);
+                *w |= src[9] >> s;
+            }
         }
     }
+    n = lives_dy;   /* the rows the icon was low in the last step */
     lives_drawn = g.lives;
+    lives_sink = sink && dy < 9;
+    lives_dy = sink && !lives_sink ? 0 : dy;   /* gone: nothing left to move */
+    if (!rise && !sink) return;
+    r = n;
+    for (x = 191, n = 0; n < at; n++) x -= 17;
+    d = SCREEN + 191 * 40 + ((x >> 4) << 1);
+    if (changed) {   /* copy what is under it: D = A */
+        cg_u8 *scr = d;
+        BWAIT();
+        REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
+        REG(BLTAMOD) = 36; REG(BLTDMOD) = 0;
+        for (buf = life_save, p = 0; p < 6; p++, scr += PLANE, buf += 36) {
+            BWAIT();
+            bptr(BLTAPTH, scr); bptr(BLTDPTH, buf);
+            REG(BLTSIZE) = LIFE_SZ;
+        }
+    } else if (sink) {   /* put back the rows it left (CPU: one or two rows) */
+        BWAIT();
+        for (; r < dy; r++) {
+            cg_u32 *w = (cg_u32 *)(d + Y40(r));
+            const cg_u32 *src = (const cg_u32 *)life_save + r;
+            for (p = 0; p < 6; p++, w += PLANE / 4, src += 9) *w = *src;
+        }
+    }
+    if (dy < 9) {   /* 9 - dy rows of the icon over the copy: D = A&B | ~A&C on planes 1..5, D = A | C on 6 */
+        cg_u16 sh = (cg_u16)((x & 15) << 12), sz = (cg_u16)(((9 - dy) << 6) | 2);
+        d += Y40(dy);
+        buf = life_save + (dy << 2);
+        BWAIT();
+        REG(BLTCON0) = (cg_u16)(sh | 0x0fca); REG(BLTCON1) = sh;
+        REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
+        REG(BLTAMOD) = 0; REG(BLTBMOD) = 0; REG(BLTCMOD) = 0; REG(BLTDMOD) = 36;
+        for (p = 0; p < 5; p++, d += PLANE, buf += 36) {
+            BWAIT();
+            bptr(BLTAPTH, ic + 180); bptr(BLTBPTH, ic + 36 * p); bptr(BLTCPTH, buf); bptr(BLTDPTH, d);
+            REG(BLTSIZE) = sz;
+        }
+        BWAIT();
+        REG(BLTCON0) = (cg_u16)(sh | 0x0bfa); REG(BLTCON1) = 0;
+        bptr(BLTAPTH, ic + 216); bptr(BLTCPTH, buf); bptr(BLTDPTH, d);
+        REG(BLTSIZE) = sz;
+    }
 }
 
 /* ---------------------------------------------------------------- the whole screen at a level start */
@@ -785,6 +851,7 @@ static void draw_screen(void)
     draw_bricks(1);
     pad_on = pad2_on = expl_on = 0;
     lives_drawn = -1;
+    lives_sink = 0;
     hole_drawn = -1;
     pause_drawn = 0;
     cont_drawn = -1;
@@ -875,6 +942,8 @@ static void update_display(cg_s32 lines)
         expl_blit(g.exp_k, expl_x0);
         expl_on = 1;
     }
+    /* before the balls: their boxes save the planes, so the icons must be up to date under them */
+    if (g.lives != lives_drawn || (g.life_move < 0 && !lives_sink) || life_rows() != lives_dy) draw_lives();
     SECTION(0xff0, 6);
     if (sprites) {   /* v2: the balls' boxes saved (all before any drawing), their shadows behind the paddles */
         if (ball_box(0, ball0_x(), CG_BALL_Y(&g))) nb = 1;
@@ -904,7 +973,6 @@ static void update_display(cg_s32 lines)
     SECTION(0xf80, 8);
     for (i = 0; i < nb; i++) ball_blit(i);   /* v2: the balls in front of the paddles */
     SECTION(0x888, 9);
-    if (g.lives != lives_drawn) draw_lives();
     draw_hud(lines);
 #ifdef BENCH
     STAMP(10);

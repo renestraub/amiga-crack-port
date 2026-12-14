@@ -41,7 +41,8 @@ enum {
     SPIN_MAX = 12,                              /* paddle speed: 2 angle steps per px/frame, at most 12 (30 deg) */
     PAD_TOL = 2,                                /* paddle hit: px beyond each end that still count */
     STUCK_N = 20,                               /* reflections without a brick change before the ball is nudged */
-    NUDGE_MAX = 4                               /* the nudge: up to 4 angle steps (10 deg), growing every 8 reflections */
+    NUDGE_MAX = 4,                              /* the nudge: up to 4 angle steps (10 deg), growing every 8 reflections */
+    SPARE_MAX = 4                               /* v2 item 57: at most 5 lives = 4 spare ones (life icons) */
 };
 static const cg_s32 SHIPTABLE[8] = {2500, 5000, 10000, 25000, 100000, 250000, 0x7fffffff, 0x7fffffff};
 static const cg_s32 ORG[25] = {0x0f0, 0x2f0, 0x3f0, 0x4f0, 0x5f0, 0x6f0, 0x7f0, 0x8f0, 0x9f0, 0xaf0, 0xbf0, 0xce0, 0xdd0,
@@ -241,6 +242,11 @@ static cg_s32 get_position(const CgGame *g, cg_s32 sc)
     for (d2 = 1; d2 <= 100; d2++) if (!(g->hi[d2 - 1] > sc)) return d2;
     return 0;
 }
+static void add_life(CgGame *g)
+{
+    if (g->lives < SPARE_MAX) { g->lives++; g->life_move = CG_LIFE_F; }
+}
+
 static void update_score(CgGame *g)
 {
     if (g->score != g->pos_score) {   /* place and points depend only on the score (the list does not change) */
@@ -250,7 +256,7 @@ static void update_score(CgGame *g)
         else g->points = g->hi[(g->place == 0 ? 100 : g->place) - 2] - g->score;
     }
     if (g->score >= g->hi_score) g->hi_score = g->score;
-    if (g->score >= SHIPTABLE[g->stc]) { if (!g->demo) g->lives++; g->stc++; }
+    if (g->score >= SHIPTABLE[g->stc]) { if (!g->demo) add_life(g); g->stc++; }
 }
 
 /* ---------------------------------------------------------------- power tower */
@@ -451,7 +457,7 @@ static void catch_bonus(CgGame *g)
     case 15: clear_bonus(g); g->door = 1; cfall(g); set_raw(g, g->raw_x); break;
     case 17: clear_bonus(g); g->twoschl = 1; cfall(g); break;   /* v2 (item 32): always the second paddle */
     case 16: if (g->twoball) return; clear_bonus(g); start_two(g); cfall(g); break;
-    case 10: clear_bonus(g); g->lives++; cfall(g); break;
+    case 10: clear_bonus(g); add_life(g); cfall(g); break;
     case 12: clear_bonus(g); g->hold = 1; cfall(g); break;
     case 13: clear_bonus(g); g->autop = 1; cfall(g); break;
     case 9: clear_bonus(g); g->laser = 1; cfall(g); break;
@@ -789,7 +795,7 @@ static int can_continue(const CgGame *g) { return !g->demo && !g->cheat && g->op
 static void continue_game(CgGame *g)
 {
     g->pressed = 0;
-    g->lives = 2; g->score = 0; g->stc = 0; g->pos_score = -1; g->by_lives = 0;
+    g->lives = 2; g->life_move = 0; g->score = 0; g->stc = 0; g->pos_score = -1; g->by_lives = 0;
     start_restore(g, 1);   /* as after a lost life: the power tower, the field flashes, then the ball waits */
 }
 static void quit_game(CgGame *g)
@@ -815,6 +821,7 @@ static int bricks_left(const CgGame *g)
 void cg_step(CgGame *g)
 {
     cycle(g);
+    if (g->life_move && !(g->game_paused && g->phase == CG_PLAY)) g->life_move += g->life_move > 0 ? -1 : 1;
     update_score(g);
     switch (g->phase) {
     case CG_PLAY:
@@ -854,9 +861,10 @@ void cg_step(CgGame *g)
         if (++g->exp_k >= 18) {
             if (g->cheat && !g->demo) {   /* v2 (René 2026-12-11): cheat keeps at least the 3 lives of the start */
                 if (g->lives < 2) g->lives = 2;
+                g->life_move = 0;
                 start_restore(g, 1);
-            } else if (--g->lives < 0) { g->phase = CG_GAMEOVER; g->go_wait = 25; g->by_lives = 1; }
-            else start_restore(g, 1);
+            } else if (g->life_move = 0, --g->lives < 0) { g->phase = CG_GAMEOVER; g->go_wait = 25; g->by_lives = 1; }
+            else { g->life_move = -CG_LIFE_F; start_restore(g, 1); }
         }
         break;
     case CG_SLIDE:
@@ -965,6 +973,7 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     g->phase = CG_PLAY;
     g->cheat = o->cheat && !o->demo;
     g->lives = o->demo ? 0 : 2;
+    g->life_move = 0;
     g->hi_score = g->hi[0];
     for (i = 0; i < 25; i++) g->pw_col[i] = ORG[i];
     g->pw_d0 = -1;

@@ -350,14 +350,17 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
     {   /* MakeLives: one icon per spare life (max 5); v2: icon 15x7 with a drop shadow 2 down right on the shadow bit
          * in a 32x9 cell (make_game.py lives) at x = 191 - 17 i, y = 191 (original: 16x8 at 192 - 16 i, 192) */
         const cg_u8 *col = r->sec[S_ICON], *mask = col + 288, *shd = col + 576;
-        int n, c;
-        for (n = 0; n < mini(maxi(v->lives, 0), 5); n++)
-            for (rr = 0; rr < 9; rr++)
+        /* from the game state, not the snapshot: the icons move in phases that do not compose (item 58) */
+        int n, c, m = g->life_move, l = mini(maxi(g->lives, 0), 5) + (m < 0);   /* + the sinking one */
+        for (n = 0; n < l; n++) {
+            int dy = n == l - 1 ? CG_LIFE_DY(m) : 0;   /* v2: the newest rises from below, a lost one sinks */
+            for (rr = 0; rr < 9 - dy; rr++)
                 for (c = 0; c < 17; c++) {
-                    int k = rr * 32 + c, j = (191 + rr) * W + 191 - 17 * n + c;
+                    int k = rr * 32 + c, j = (191 + dy + rr) * W + 191 - 17 * n + c;
                     if (mask[k]) r->idx[j] = (cg_u8)((r->idx[j] & 32) | col[k]);
                     else if (shd[k]) r->idx[j] |= 32;
                 }
+        }
     }
     if (v->game_paused && v->phase == CG_PLAY) print_text(r, "GAME PAUSED", 80, 150);
     if (v->phase == CG_CONTINUE) {   /* v2 item 23: the continue prompt with its countdown digit */

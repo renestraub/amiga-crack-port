@@ -526,6 +526,24 @@ Done and closed items, by number.
   `cg_menu_music_volume`, used by `cg_flow.c` and the Amiga `menu.c`), then stops; only towards the game and the demo.
 - Priority: done
 
+### 57. At most 5 lives
+- Area: Difficulty
+- Problem in the original: no limit on the lives (bonus 10, score thresholds); the icon row shows at most 5, so more
+  spare lives are invisible.
+- Done (v2, René 2026-12-14): at most 5 lives = 4 spare ones = 4 life icons (`SPARE_MAX`, `cg_game.c`). At the limit
+  bonus 10 is still caught (it clears the active bonus and scores as usual) but adds nothing; a score threshold passed
+  at the limit is used up. The HTML reference keeps no limit.
+- Priority: done
+
+### 58. Life icons rise in and sink out
+- Area: Graphics
+- Problem in the original: the life icons just appear and vanish.
+- Done (v2, René 2026-12-14): a new icon rises from below the screen edge, 9 pixels in 18 frames; a lost life's icon
+  (the left-most) sinks the same way, after the explosion (`CG_LIFE_F`, `life_move` in `cg_game.c`; drawn by
+  `cg_render.c` and the Amiga `draw_lives`). Frozen while the game is paused. No move with the cheat (no life lost)
+  or at game over (no spare icon left).
+- Priority: done
+
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,
   later on v2.)

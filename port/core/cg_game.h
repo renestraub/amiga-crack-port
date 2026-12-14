@@ -94,6 +94,9 @@ typedef struct {
 #define CG_AIM_OFF 127                      /* cg_aim / CgView.aim_k: no start aim pointer */
 #define CG_BALL_X(g) ((cg_s32)((g)->bx >> 8))   /* whole screen pixels of ball 1 (b2x / b2y the same for ball 2) */
 #define CG_BALL_Y(g) ((cg_s32)((g)->by >> 8))
+#define CG_LIFE_F 18                        /* v2 item 58: frames a life icon takes to rise into / sink from its place */
+/* rows below its place (9 = below the screen) of the moving icon: m = life_move, > 0 rising, < 0 sinking */
+#define CG_LIFE_DY(m) ((m) > 0 ? ((m) + 1) >> 1 : (m) < 0 ? (CG_LIFE_F + (m)) >> 1 : 0)
 #define CG_MAXSND 16
 #define CG_MAXDIRTY 24
 
@@ -180,6 +183,8 @@ typedef struct {
     cg_s16 phase;
     cg_u8 game_paused, cheat, quitting, finished, by_lives, sound_on;
     cg_s16 lives, stc, place;
+    cg_s16 life_move;              /* v2 item 58: frames left of a life icon's move: > 0 the newest rises, < 0 the
+                                    * lost one (at index lives) sinks, 0 none */
     cg_s16 cont_n, cont_f;         /* v2 item 23: the continue countdown digit 9..0, frames left of it */
     cg_s32 score, hi_score, points, pos_score;   /* pos_score: score of place/points (cache) */
     cg_s16 pw_d0;                  /* power/10 that pw_col shows (power_step cache), -1 = recompute */
