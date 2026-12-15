@@ -151,6 +151,7 @@ P.bin('enemy_bin',bytes(eb),'enemy.bin')
 P.bin('bahn',bahn,'Bahn.raw')
 for n in ['BallStein','BallHolz','BallStock','StockZerfall','Harve','Schuss','ScoreSound','SpritePlopp']:   # SoundFX samples used by the ported events (8 bit unsigned WAV, 19705 Hz = period 180)
     P.bin('sound.'+n,open(src(f'sound/{n}.wav'),'rb').read(),f'{n}.wav','sound')
+P.bin('sound.ClockTick',open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../art/clock_tick.wav'),'rb').read(),'ClockTick.wav','sound')   # v2: the warning tick-tock (art/clock_tick.wav, synth_clock.py)
 P.json('frame_data',None,'frame_data.json',raw=open(src('data/frame_data.json')).read())
 P.png('frame_index',open(src('data/frame_index.png'),'rb').read(),'frame_index.png')
 # --- the game screen's graphics for the C renderer (port/core/cg_render.c), one file: "CGFX", version, section count

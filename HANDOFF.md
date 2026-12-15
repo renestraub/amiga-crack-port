@@ -1,13 +1,23 @@
-# Handoff (2026-12-14: enlarge bonus time limit and life bonus merged, #25, #26)
+# Handoff (2026-12-14: lost life ends the falling bonus merged, #28)
 
-Per-PR detail of v2 (#1–#26): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
+Per-PR detail of v2 (#1–#28): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show 7ea2b9f:HANDOFF.md`, up to #17).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** at `08c8174` (#26), local = remote; PRs
-  #1–#26 merged (squash). New work on `feature/<name>` from `v2`, PR back. The merged `feature/*` branches
-  (music-fade, no-reverse-paddle, bonus-large-paddle, life-bonus-keeps-others) can be deleted when René says so.
-- **Door (item 46), PR from `feature/door-gate`:** bonus 15 opens a gate in the right bamboo (next level only, no
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** at `5a12d56` (#28), local = remote; PRs
+  #1–#28 merged (squash). New work on `feature/<name>` from `v2`, PR back. The merged `feature/*` branches
+  (music-fade, no-reverse-paddle, bonus-large-paddle, life-bonus-keeps-others, door-gate, bonus-after-life-lost) can
+  be deleted when René says so. This update of `HANDOFF.md` is not committed.
+- **`feature/time-warning` (uncommitted, no PR yet):** the last 8 s of a timed bonus (item 60 / 46): grandfather-clock
+  tick-tock (new sample `art/clock_tick.wav`, `tools/assets/synth_clock.py`, `CG_SND_CLOCK`, 9th effect slot on all
+  platforms), pause 0.5 s → 0.18 s, pitch +⅓, boom when the time is up, the lit tower boxes blink, other effects
+  ducked (`duck_gain`; Amiga per-channel volume from `gain`, 128 ignored). Test option `TIMER=<s>` (`make
+  desktop-run`, `--timer`, `CgOptions.bonus_s`, desktop only). `make test`, `check-assets` (original.sha256
+  updated), Amiga / desktop / web builds pass; iOS not built; René approved the sound by ear, not yet played in a
+  game on the Amiga.
+- **#28:** a lost life ends the falling bonus (before, the next bonus brick hit within ~2.4 s of play dropped
+  nothing); one line in `cg_game.c`.
+- **#27 (item 46):** bonus 15 opens a gate in the right bamboo (next level only, no
   left door); it stays through other catches, closes on a lost life and on NORMAL / HARD after 60 s (power tower).
   `cg_game.c` `gate_step` / `open_door` / `big_step`, `draw_gate` in `cg_render.c` and Amiga `game.c` (a step ~6..9
   raster lines). `make build` / `make test` pass; not yet played by René. Cheat key L toggles it.

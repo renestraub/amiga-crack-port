@@ -47,7 +47,12 @@ enum {
      * power level that greys the last box (the bottom two boxes share it), reached in BIG_STEPS steps when the time
      * is up. To tune: frames per step (136 = 2.7 s, 22 steps = 60 s) */
     BIG_EMPTY = 23, BIG_STEPS = 22, BIG_BAND_F = 136,
-    BIG_END_F = 25                              /* the empty tower stays this long before it refills */
+    BIG_END_F = 25,                             /* the empty tower stays this long before it refills */
+    /* v2: the last 8 s of a timed bonus tick like a grandfather clock (tick, tock, boom: art/clock_tick.wav, blocks
+     * of WARN_BLOCK bytes, the boom at 2 * WARN_BLOCK, cut after WARN_*_F frames) and the boxes still lit blink off for WARN_OFF_F frames
+     * with each tick. The ticks come faster and a little higher (WARN_AT / WARN_PER), the other effects get quieter
+     * (duck_gain: 5/256 per tick). To tune: the two tables, these numbers */
+    WARN_N = 25, WARN_BLOCK = 2800, WARN_TICK_F = 5, WARN_TOCK_F = 6, WARN_BOOM_F = 45, WARN_OFF_F = 6, WARN_DUCK = 5
 };
 static const cg_s32 SHIPTABLE[8] = {2500, 5000, 10000, 25000, 100000, 250000, 0x7fffffff, 0x7fffffff};
 static const cg_s32 ORG[25] = {0x0f0, 0x2f0, 0x3f0, 0x4f0, 0x5f0, 0x6f0, 0x7f0, 0x8f0, 0x9f0, 0xaf0, 0xbf0, 0xce0, 0xdd0,
@@ -126,8 +131,9 @@ static void sound(CgGame *g, int snd, int frames, int chan, cg_s32 offset, int g
     s->snd = (cg_u8)snd; s->frames = (cg_s16)frames; s->chan = (cg_u8)chan; s->offset = offset;
     s->gain = (cg_s16)gain; s->period = (cg_s16)period; s->looped = (cg_s16)looped;
 }
-static void sfx(CgGame *g, int snd, int frames, int chan) { if (g->sound_on) sound(g, snd, frames, chan, 0, 256, 180, -1); }
-static void sfx_period(CgGame *g, int snd, int frames, int chan, int period) { if (g->sound_on) sound(g, snd, frames, chan, 0, 256, period, -1); }
+static cg_s32 duck_gain(const CgGame *g);   /* v2: the effects get quieter while a timed bonus ticks */
+static void sfx(CgGame *g, int snd, int frames, int chan) { if (g->sound_on) sound(g, snd, frames, chan, 0, duck_gain(g), 180, -1); }
+static void sfx_period(CgGame *g, int snd, int frames, int chan, int period) { if (g->sound_on) sound(g, snd, frames, chan, 0, duck_gain(g), period, -1); }
 static void sound_level_end(CgGame *g)
 {   /* NextLevel: Harve on all 4 channels (ch0/ch3 from byte 2000), one pass, gain 0.5 */
     if (!g->sound_on) return;
@@ -278,29 +284,78 @@ static void tower_show(CgGame *g, cg_s32 d0)
     for (k = 0; k < 25; k++) g->pw_col[k] = k <= d0 ? GREY : ORG[k];
     g->pw_d0 = d0;
 }
+/* the start of a timed bonus: tower steps left and frames of the first one. A shorter test time (bonus_s) starts
+ * partway down the tower, so its end is the same as after 60 s */
+static void timer_start(const CgGame *g, cg_s16 *n, cg_s16 *f)
+{
+    cg_s16 left = (cg_s16)(g->opt.bonus_s * 50), k = 1;
+    if (!left || left >= BIG_STEPS * BIG_BAND_F) { *n = BIG_STEPS; *f = BIG_BAND_F; return; }
+    while (left > BIG_BAND_F) { left -= BIG_BAND_F; k++; }
+    *n = k; *f = left;
+}
 /* bonus 11 (and the E key): grow the paddle, on NORMAL / HARD for a limited time (again = the full time) */
 static void enlarge(CgGame *g)
 {
     g->ext = 1;
-    if (g->opt.difficulty != CG_DIFF_EASY) { g->big_n = BIG_STEPS; g->big_f = BIG_BAND_F; g->big_end = 0; }
+    if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->big_n, &g->big_f); g->big_end = 0; }
 }
 /* bonus 15 (and the L key): open the door, on NORMAL / HARD for the same limited time (again = the full time) */
 static void open_door(CgGame *g)
 {
     g->door = 1;
-    if (g->opt.difficulty != CG_DIFF_EASY) { g->door_n = BIG_STEPS; g->door_f = BIG_BAND_F; g->big_end = 0; }
+    if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->door_n, &g->door_f); g->big_end = 0; }
+}
+/* The ticks by the frames left (8 s = 400 on): the pause shrinks from 25 to 9 frames; the Paula period falls from 180
+ * (the sample as it is) to 133 (a third higher) */
+static const cg_s16 WARN_AT[WARN_N] = {400, 375, 351, 328, 306, 285, 264, 245, 226, 208, 191, 174, 158, 143, 128, 114,
+                                       100, 87, 75, 63, 51, 40, 30, 19, 10};
+static const cg_s16 WARN_PER[WARN_N] = {180, 177, 174, 172, 169, 166, 164, 162, 160, 157, 155, 153, 152, 150, 148, 146,
+                                        145, 143, 142, 140, 139, 138, 137, 135, 134};
+/* frames left of the running timer (the door's ends first, see power_step), -1 = none or more than 3 steps */
+static cg_s32 warn_left(const CgGame *g)
+{
+    cg_s32 n = g->door_n ? g->door_n : g->big_n, f = g->door_n ? g->door_f : g->big_f;
+    if (n < 1 || n > 3) return -1;   /* WARN_AT[0] <= 2 * BIG_BAND_F + 1 */
+    return n == 3 ? 2 * BIG_BAND_F + f : n == 2 ? BIG_BAND_F + f : f;
+}
+/* the last tick that has come (0..WARN_N - 1), -1 = none yet */
+static int warn_idx(cg_s32 left)
+{
+    int k = 0;
+    if (left < 0) return -1;
+    while (k < WARN_N && left <= WARN_AT[k]) k++;
+    return k - 1;
+}
+/* the tick whose first `len` frames the running timer is in, -1 = none */
+static int warn_tick(const CgGame *g, cg_s32 len)
+{
+    cg_s32 left = warn_left(g);
+    int i = warn_idx(left);
+    return i >= 0 && left > WARN_AT[i] - len ? i : -1;
+}
+/* gain of the other effects: 256, then 5 less with every tick (131 = about half at the last one; the Amiga leaves
+ * 128 alone: that is the desktop's mix-down of the level fanfare) */
+static cg_s32 duck_gain(const CgGame *g)
+{
+    int i = warn_idx(warn_left(g));
+    return i < 0 ? 256 : 256 - WARN_DUCK * i;
 }
 static void big_step(CgGame *g)
 {
+    int i, boom = 0;
     if (g->big_end) g->big_end--;
     if (g->big_n && !--g->big_f) {
         g->big_f = BIG_BAND_F;
-        if (--g->big_n == 0) { g->ext = -1; g->big_end = BIG_END_F; }   /* time is up: shrink back to the normal size */
+        if (--g->big_n == 0) { g->ext = -1; g->big_end = BIG_END_F; boom = 1; }   /* time is up: shrink back to the normal size */
     }
     if (g->door_n && !--g->door_f) {
         g->door_f = BIG_BAND_F;
-        if (--g->door_n == 0) { g->door = 0; g->big_end = BIG_END_F; }   /* time is up: the gate closes */
+        if (--g->door_n == 0) { g->door = 0; g->big_end = BIG_END_F; boom = 1; }   /* time is up: the gate closes */
     }
+    i = warn_tick(g, 1);
+    if (i >= 0 && g->sound_on)   /* tick, tock, tick ...: the two halves of the sample, at their own pitch */
+        sound(g, CG_SND_CLOCK, i & 1 ? WARN_TOCK_F : WARN_TICK_F, 3, i & 1 ? WARN_BLOCK : 0, 256, WARN_PER[i], -1);
+    if (boom && g->sound_on) sound(g, CG_SND_CLOCK, WARN_BOOM_F, 3, 2 * WARN_BLOCK, 256, 180, -1);   /* ... BOOM */
 }
 static void power_step(CgGame *g)
 {
@@ -308,6 +363,12 @@ static void power_step(CgGame *g)
     if (g->power_soll < g->power) g->power -= 2;
     else if (g->power_soll > g->power) g->power += 2;
     if (g->power > 240) { die(g); return; }
+    if (warn_tick(g, WARN_OFF_F) >= 0) {   /* v2: the boxes still lit blink off with each tick */
+        int k;
+        for (k = 0; k < 25; k++) g->pw_col[k] = GREY;
+        g->pw_d0 = -1;   /* tower_show redraws it at once */
+        return;
+    }
     /* v2: the door's time (with both running it ends first: an enlargement can only be caught after it), else the
      * enlarge time, else the power */
     tower_show(g, g->door_n ? BIG_EMPTY - g->door_n : g->big_n ? BIG_EMPTY - g->big_n :

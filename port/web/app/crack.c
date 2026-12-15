@@ -12,8 +12,8 @@ static CgFlow flow;     /* about 1.5 MB */
 static CgMixer mixer;
 static int mixer_ok;
 static CgFlowData data;
-static const cg_u8 *wav[8], *music;
-static cg_u32 wav_len[8], music_len;
+static const cg_u8 *wav[CG_SND_COUNT], *music;
+static cg_u32 wav_len[CG_SND_COUNT], music_len;
 static float out_l[4096], out_r[4096];
 static int fw, fh, fx;
 static double lay[3];
@@ -35,7 +35,7 @@ EXPORT("wa_alloc") void *wa_alloc(unsigned long n)
 }
 
 /* file id: 0..6 the stages A..G, 7 Bahn, 8 enemy.bin, 9 gfx.bin, 10 intro1, 11 intro2, 12 menu, 13 hiscore
- * (.bin), 14..21 the effect WAVs (CG_SND_* order), 22 the music file (v2: no coconut game) */
+ * (.bin), 14..22 the effect WAVs (CG_SND_* order), 23 the music file (v2: no coconut game) */
 EXPORT("wa_file") void wa_file(int id, const cg_u8 *p, cg_u32 len)
 {
     if (id >= 0 && id < CG_STAGES) data.stages[id] = p;
@@ -46,8 +46,8 @@ EXPORT("wa_file") void wa_file(int id, const cg_u8 *p, cg_u32 len)
     else if (id == 11) data.intro2 = p;
     else if (id == 12) data.menu = p;
     else if (id == 13) data.hiscore = p;
-    else if (id >= 14 && id < 22) { wav[id - 14] = p; wav_len[id - 14] = len; }
-    else if (id == 22) { music = p; music_len = len; }
+    else if (id >= 14 && id < 14 + CG_SND_COUNT) { wav[id - 14] = p; wav_len[id - 14] = len; }
+    else if (id == 14 + CG_SND_COUNT) { music = p; music_len = len; }
 }
 
 /* stored: 0 or 100 entries of 12 bytes (8 name characters, the score / 10 as a 32-bit little-endian number) */
@@ -55,7 +55,7 @@ EXPORT("wa_init") int wa_init(int start, cg_u32 seed, int stage, int level, int 
 {
     CgOptions o;
     o.stage = (char)stage; o.level = level; o.pic = 1; o.seed = seed; o.cheat = (cg_u8)cheat; o.demo = (cg_u8)(start == CG_START_DEMO);
-    o.difficulty = CG_DIFF_NORMAL;
+    o.difficulty = CG_DIFF_NORMAL; o.bonus_s = 0;
     return cg_flow_init(&flow, &data, &o, start, stored);
 }
 

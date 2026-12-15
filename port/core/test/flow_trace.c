@@ -43,8 +43,8 @@ int main(int argc, char **argv)
     cg_u32 seed = argc > 1 ? (cg_u32)strtoul(argv[1], 0, 10) : 1;
     long frames = argc > 2 ? atol(argv[2]) : 3000, n;
     int start = argc > 3 ? atoi(argv[3]) : 0, down = 0, i;
-    const cg_u8 *wav[8];
-    cg_u32 wav_len[8];
+    const cg_u8 *wav[CG_SND_COUNT];
+    cg_u32 wav_len[CG_SND_COUNT];
     CgFlowData d;
     CgOptions o;
     memset(&d, 0, sizeof d);
@@ -55,7 +55,7 @@ int main(int argc, char **argv)
     memset(&o, 0, sizeof o);
     o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = seed; o.difficulty = CG_DIFF_NORMAL; o.demo = (cg_u8)(start == CG_START_DEMO);
     if (!cg_flow_init(&f, &d, &o, start, 0)) { fprintf(stderr, "the data is not readable\n"); return 1; }
-    for (i = 0; i < 8; i++) { wav[i] = asset_data[A_WAV + i]; wav_len[i] = asset_len[A_WAV + i]; }
+    for (i = 0; i < CG_SND_COUNT; i++) { wav[i] = asset_data[A_WAV + i]; wav_len[i] = asset_len[A_WAV + i]; }
     if (!cg_mixer_init(&m, wav, wav_len, asset_data[A_MUSIC], asset_len[A_MUSIC], 44100.0)) return 1;
     rs = seed;
     cg_flow_set_viewport(&f, 960.0, 600.0);

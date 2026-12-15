@@ -42,6 +42,7 @@ int main(void)
     for (;;) {   /* cheat mode: no game over; a game that ends anyway starts again, always the same (fixed seed) */
         o.stage = 'A'; o.level = 1; o.pic = 1; o.cheat = 1; o.demo = 0;
         o.difficulty = CG_DIFF_HARD;   /* v2: the worst case (enemies, 4 ball sub-steps) */
+        o.bonus_s = 0;
         o.seed = 0x12345678u;
         game_run(&o, hiscores, &score, &hl);
     }
@@ -74,7 +75,7 @@ int main(void)
         case S_DEMO: {
             int demo = next == S_DEMO, r;
             o.stage = mo.stage; o.level = demo ? hi_level : 1; o.pic = 1; o.cheat = (cg_u8)(demo ? 0 : cheat);
-            o.demo = (cg_u8)demo; o.difficulty = mo.difficulty;
+            o.demo = (cg_u8)demo; o.difficulty = mo.difficulty; o.bonus_s = 0;
             o.seed = 0x12345678u ^ ((cg_u32)REG(VHPOSR) << 16) ^ REG(VPOSR) ^ (++games * 0x9e3779b9u);
             for (i = 0; i < 100; i++) hiscores[i] = hilist[i].score;
             r = game_run(&o, hiscores, &score, &hl);

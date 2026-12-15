@@ -29,6 +29,7 @@
 ##   desktop-build build the desktop app -> build/macos or build/linux
 ##   desktop-run   desktop-build, then start it (a running desktop app is closed first)
 ##                   START=intro2|menu|game|demo|hiscore|hiscore-demo   skip the intros
+##                   TIMER=10         test: the timed bonuses (large paddle, door) last 10 s instead of 60 (1..59)
 ##
 ## Web (the C core in WebAssembly, plus the HTML reference pages)
 ##   web-build     build the web version -> build/web (a static site)
@@ -72,6 +73,7 @@ unexport CRACK_ORIGINAL
 endif
 
 START_ARG = $(if $(START),--start $(START))
+TIMER_ARG = $(if $(TIMER),--timer $(TIMER))
 
 help:
 	@sed -n 's/^## \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
@@ -107,7 +109,7 @@ desktop-build:
 	port/scripts/desktop.sh
 
 desktop-run:
-	port/scripts/desktop.sh --run $(START_ARG)
+	port/scripts/desktop.sh --run $(START_ARG) $(TIMER_ARG)
 
 web-build:
 	port/scripts/web.sh --build

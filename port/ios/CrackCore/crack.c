@@ -159,11 +159,11 @@ void crack_string_free(char *s) { free(s); }
 CrackAudio *crack_audio_new(CrackFlow *f, double sample_rate)
 {
     CrackAudio *a;
-    const cg_u8 *wav[8];
-    cg_u32 wav_len[8];
+    const cg_u8 *wav[CG_SND_COUNT];
+    cg_u32 wav_len[CG_SND_COUNT];
     int i;
     if (!f || !(a = calloc(1, sizeof *a))) return 0;
-    for (i = 0; i < 8; i++) { wav[i] = asset_data[A_WAV + i]; wav_len[i] = asset_len[A_WAV + i]; }
+    for (i = 0; i < CG_SND_COUNT; i++) { wav[i] = asset_data[A_WAV + i]; wav_len[i] = asset_len[A_WAV + i]; }
     if (!cg_mixer_init(&a->mixer, wav, wav_len, asset_data[A_MUSIC], asset_len[A_MUSIC], sample_rate < 1.0 ? 1.0 : sample_rate)) {
         free(a);
         return 0;

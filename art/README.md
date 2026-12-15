@@ -81,6 +81,15 @@ original build (`ORIGINAL=1`), but only by v2 code.
 - Read by `tools/assets/make_game.py` (`lives.json`, `gfx.bin` section 10; the Amiga via `make_gamedata.py`);
   drawn by `port/core/cg_render.c` and `port/amiga/game/game.c` (`draw_lives`).
 
+### `clock_tick.wav` — the warning tick-tock (v2)
+- 8 bit unsigned mono WAV, 19705 Hz (Paula period 180), 23600 bytes: the tick (sharp, high wood, 90 ms) at byte 0, the tock
+  (hollower, lower, 110 ms) at byte 2800, each in a block of 2800 bytes with silence after it, then the boom (a
+  clock strike, 0.9 s, 18000 bytes) at byte 5600, played when the time is up. A grandfather clock, for
+  the last 8 s of a timed bonus (large paddle, door; item 60). Made once on 2026-12-15 by `tools/assets/synth_clock.py`
+  (fixed seed); keep the block layout when editing (`WARN_BLOCK`, `WARN_TICK_F`, `WARN_TOCK_F` in `cg_game.c`).
+- Read by `tools/assets/make_game.py` (`game/sound/ClockTick.wav`, the C form; the Amiga sound bank via
+  `make_gamedata.py`, `SMP` in `game.c`); the HTML reference does not use it.
+
 ### `intro2_pic.png` — intro 2's background with the dithered sky (v2)
 - 320 × 230, indexed, colours 0..31: the picture of `Intro2_Gfx` with the sky's colour-29 pixels dithered between **29**
   and **30** (8 × 8 Bayer, baked in once, 2026-12-13, item 55). `make_intro2.py sky_events` sets the two colours per

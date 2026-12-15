@@ -109,8 +109,8 @@ static void audio_cb(void *user, Uint8 *stream, int bytes)
 static void audio_open(void)
 {
     SDL_AudioSpec want, have;
-    const cg_u8 *wav[8];
-    cg_u32 wav_len[8];
+    const cg_u8 *wav[CG_SND_COUNT];
+    cg_u32 wav_len[CG_SND_COUNT];
     int i;
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
         fprintf(stderr, "audio disabled: %s\n", SDL_GetError());
@@ -127,7 +127,7 @@ static void audio_open(void)
         fprintf(stderr, "audio disabled: %s\n", SDL_GetError());
         return;
     }
-    for (i = 0; i < 8; i++) { wav[i] = asset_data[A_WAV + i]; wav_len[i] = asset_len[A_WAV + i]; }
+    for (i = 0; i < CG_SND_COUNT; i++) { wav[i] = asset_data[A_WAV + i]; wav_len[i] = asset_len[A_WAV + i]; }
     if (!cg_mixer_init(&mixer, wav, wav_len, asset_data[A_MUSIC], asset_len[A_MUSIC], have.freq)) {
         fprintf(stderr, "audio disabled: the sound data is not readable\n");
         SDL_CloseAudioDevice(audio_dev);
@@ -377,7 +377,7 @@ static void step(void)
 }
 
 static const char *HELP =
-    "crack [--start intro1|intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..G] [--level 1..32] [--pic 1..8] [--seed N] [--difficulty easy|normal|hard] [--cheat] [--mute] [--resethi] [--version]\n"
+    "crack [--start intro1|intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..G] [--level 1..32] [--pic 1..8] [--seed N] [--difficulty easy|normal|hard] [--cheat] [--timer 1..59] [--mute] [--resethi] [--version]\n"
     "Intros: click (intro 1 also Esc/Space/Enter) skips.\n"
     "Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, click bottom right = name entry test, right/left button on STAGE = next/previous stage, Esc quit;\n"
     "idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n"
@@ -406,6 +406,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--seed")) { o.seed = (cg_u32)strtoul(v, NULL, 10); i++; }
         else if (!strcmp(a, "--difficulty")) { o.difficulty = (cg_u8)(v[0] == 'e' || v[0] == 'E' ? CG_DIFF_EASY : v[0] == 'h' || v[0] == 'H' ? CG_DIFF_HARD : CG_DIFF_NORMAL); i++; }
         else if (!strcmp(a, "--cheat")) o.cheat = 1;
+        else if (!strcmp(a, "--timer")) { o.bonus_s = (cg_u8)(atoi(v) > 0 && atoi(v) < 60 ? atoi(v) : 0); i++; }
         else if (!strcmp(a, "--mute")) mute = 1;
         else if (!strcmp(a, "--resethi")) reset_hi = 1;
         else if (!strcmp(a, "--start")) {

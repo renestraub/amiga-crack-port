@@ -1122,7 +1122,7 @@ static void copper_now(void)
  * the 2-word silence Leer is set as the next loop (as game.s at the level end). The counter (SoundcNT1-4) switches
  * the channel off after `frames` frames. The score sound loops with a changing period until period 0. */
 #define AUD(c, r) (AUD0LCH + 16 * (c) + (r))
-static const cg_u16 SMP[8][2] = {   /* per CG_SND_*: byte offset in GD_SOUND (SoundFX), length in words */
+static const cg_u32 SMP[CG_SND_COUNT][2] = {   /* per CG_SND_*: byte offset in GD_SOUND (SoundFX; ClockTick is past 64 KB), length in words */
     {0, 2382},       /* BallStein */
     {4764, 1166},    /* BallHolz */
     {7096, 2512},    /* BallStock */
@@ -1130,10 +1130,12 @@ static const cg_u16 SMP[8][2] = {   /* per CG_SND_*: byte offset in GD_SOUND (So
     {39016, 13489},  /* Harve */
     {19972, 3992},   /* Schuss */
     {36390, 1313},   /* ScoreSound */
-    {27956, 4217}};  /* SpritePlopp */
+    {27956, 4217},   /* SpritePlopp */
+    {65994, 11800}};  /* ClockTick (v2: tick, tock, boom) */
 static cg_u16 snd_leer[2];                  /* Leer (chip RAM: all of it) */
 static cg_s16 snd_cnt[4];                   /* frames until the channel is switched off; -1 = not counted */
 static cg_u8 snd_loop[4], snd_after[4];     /* the channel loops the score sound; Leer is still to be set */
+static cg_u16 snd_gain[4] = {256, 256, 256, 256};   /* v2: per channel, 256 = full (the others duck while a bonus ticks) */
 static cg_u16 snd_vol = 60;                 /* vol1: all four channels, every frame (Check_key) */
 
 static void snd_off(void)
@@ -1163,7 +1165,7 @@ static void snd_frame(void)
         if (snd_after[c]) { snd_after[c] = 0; bptr(AUD(c, 0), snd_leer); REG(AUD(c, 4)) = 2; }
         if (snd_cnt[c] == 0) { REG(DMACON) = (cg_u16)(1 << c); snd_cnt[c] = -1; }   /* Soundi */
         else if (snd_cnt[c] > 0) snd_cnt[c]--;
-        REG(AUD(c, 8)) = snd_vol;
+        REG(AUD(c, 8)) = (cg_u16)((snd_vol * snd_gain[c]) >> 8);
     }
     n = (int)cg_take_sounds(&g, ev, CG_MAXSND);
     if (!sound_effects) n = 0;   /* v2: EFFECTS OFF in the menu */
@@ -1175,10 +1177,12 @@ static void snd_frame(void)
         if (s->looped >= 0) {   /* ScoreSound (CountIt) */
             if (s->looped == 0) { REG(DMACON) = (cg_u16)(1 << c); snd_loop[c] = 0; }
             else if (snd_loop[c]) REG(AUD(c, 6)) = (cg_u16)s->looped;
-            else { snd_start(c, a, len, s->looped); snd_loop[c] = 1; snd_after[c] = 0; snd_cnt[c] = -1; }
+            else { snd_start(c, a, len, s->looped); snd_gain[c] = 256; snd_loop[c] = 1; snd_after[c] = 0; snd_cnt[c] = -1; }
             continue;
         }
         snd_start(c, a, len, s->period);
+        snd_gain[c] = s->gain == 128 ? 256 : (cg_u16)s->gain;   /* 128 = the desktop's fanfare mix-down: Paula plays it as it is */
+        REG(AUD(c, 8)) = (cg_u16)((snd_vol * snd_gain[c]) >> 8);   /* from the first frame on */
         snd_loop[c] = 0;
         snd_after[c] = 1;
         snd_cnt[c] = s->frames ? s->frames : -1;
@@ -1243,7 +1247,7 @@ void game_profile(void)
     CgOptions o;
     int i;
     for (i = 0; i < GD_COUNT; i++) gdp[i] = GDATA + ((const cg_u32 *)GDATA)[2 * i];
-    o.stage = 'A'; o.level = 1; o.pic = 1; o.cheat = 0; o.demo = 0; o.seed = 0x12345678u; o.difficulty = CG_DIFF_NORMAL;
+    o.stage = 'A'; o.level = 1; o.pic = 1; o.cheat = 0; o.demo = 0; o.seed = 0x12345678u; o.difficulty = CG_DIFF_NORMAL; o.bonus_s = 0;
     game_init(&o, 0);
     for (i = 0; i < PROFILE; i++) {
         *(volatile cg_u32 *)0x100 = (cg_u32)i;   /* frame number for the profiler (cycles per frame) */

@@ -27,10 +27,11 @@ c45b132361da7add9e6c1c47728be7657379c69c604ff04c2aee64c7e45ae3b3  ./game/data/ic
 059483e09a371ff0d4af00c6b1bdbc128bf502312fad2b7d58fc7cac8b3cd128  ./game/img/BackPic1-8_index_v2.png
 84b55821fd38308aabf476af5b8a8a1f4d335a52e4d82a22f97e79e60d328018  ./game/img/frame_index.png
 d113810ddd0bdf3ceece6903489580b3d219dd1ff02ee72098a75a6a24780b8f  ./game/img/frame_index_v2.png
-280b384ed12cd744d09ad90f9b3a88f6ad5374680279cd60941bf8212fc39bcd  ./game/manifest.json
+7461b88fa1791ee2609ea12e1889c085772c0b68d7da10f622d466f96e8ca8d4  ./game/manifest.json
 40f63639df3ba73a1e0f10271a1f4c5b4ff8ca5269b09472df709d678abd289a  ./game/sound/BallHolz.wav
 0bfe964b5bb47c878a27766e3477cec576f9de8dd52efa25501ea3b966b9fd49  ./game/sound/BallStein.wav
 f1cbda91d5c4784284ba5935e13467f0b28f18bf502a772cb184940b133899d6  ./game/sound/BallStock.wav
+ce265e970d2cad6c6fb2971b99729469bf4079770cb1b6fbf9a1860cdca828f7  ./game/sound/ClockTick.wav
 a94651185b9805e58bc1c97b37a02dcf4f3bfd3c01ef70bf87c06dc78bd17522  ./game/sound/Harve.wav
 5d1132fe210938112aa900f42c4fb13f6601131335893152e336501709a51d25  ./game/sound/Schuss.wav
 6a5927269d3f25013b7f8e04c9b7a9ac15aad1a5523d4ac9fb29c5a2ef0fed74  ./game/sound/ScoreSound.wav

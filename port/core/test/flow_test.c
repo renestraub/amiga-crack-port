@@ -235,6 +235,7 @@ static void difficulty_settings(void)
         CHECK(to_play(), "%d: level start not reached", d);
         cg_key(&g, CG_KEY_ENLARGE);
         int empty = -1, shrunk = -1;   /* the last box turns grey, the paddle shrinks */
+        int blinks = 0, off = 0;       /* v2: the warning before the end */
         for (f = 0, launched = 0; launched < 3100 && f < 8000; f++) {
             int k, n = 0, m = 0;
             for (k = 1; k < 25; k++) n += g.pw_col[k] == 0xa9b;   /* grey bands */
@@ -244,16 +245,38 @@ static void difficulty_settings(void)
             cg_step(&g);
             if (g.phase == CG_PLAY && !g.kept) launched++;   /* frames the timer runs */
             for (k = 1; k < 25; k++) m += g.pw_col[k] == 0xa9b;
-            CHECK(n - m <= 1, "%d: the tower jumped from %d to %d grey bands", d, n, m);
+            if (g.big_n && g.pw_col[23] == 0xa9b) { if (!off) blinks++; off = 1; }   /* the lit boxes off */
+            else { if (!off) CHECK(n - m <= 1, "%d: the tower jumped from %d to %d grey bands", d, n, m); off = 0; }
             if (launched == 1500 && d != CG_DIFF_EASY)
                 CHECK(g.size == 0 && g.pw_col[12] == 0xa9b && g.pw_col[14] != 0xa9b, "%d: half time, size %d", d, g.size);
             if (launched == 2970) CHECK(g.size == 0, "%d: ended early", d);
-            if (empty < 0 && g.pw_col[23] == 0xa9b) empty = f;
+            if (empty < 0 && !g.big_n && g.pw_col[23] == 0xa9b) empty = f;
             if (shrunk < 0 && launched > 2000 && g.size != 0) shrunk = f;
         }
         if (d != CG_DIFF_EASY)
             CHECK(empty >= 0 && shrunk >= empty && shrunk <= empty + 3, "%d: empty %d, shrunk %d", d, empty, shrunk);
         CHECK(g.size == (d == CG_DIFF_EASY ? 0 : SIZE[d]), "%d: size %d after 60 s", d, g.size);
+        CHECK(blinks == (d == CG_DIFF_EASY ? 0 : 25), "%d: %d warning blinks", d, blinks);
+        if (d != CG_DIFF_EASY) {   /* the test option: a 10 s timer ends after 500 frames of play */
+            int ticks, tocks, booms;
+            o.bonus_s = 10;
+            game_new(&o);
+            CHECK(to_play(), "%d: level start not reached", d);
+            cg_key(&g, CG_KEY_ENLARGE);
+            for (f = 0, launched = 0, ticks = 0, tocks = 0, booms = 0; f < 3000 && !(launched > 20 && g.size != 0); f++) {
+                CgSound sv[CG_MAXSND];
+                int k, ns = (int)cg_take_sounds(&g, sv, CG_MAXSND);   /* of the step before */
+                for (k = 0; k < ns; k++) if (sv[k].snd == CG_SND_CLOCK) { if (sv[k].offset > 2800) booms++; else if (sv[k].offset) tocks++; else ticks++; }
+                g.fall = 0; g.en_on = 0; g.loch_dir = 0;
+                cg_pointer(&g, (CG_BALL_X(&g) + 3) * CG_FIX);
+                if (g.kept && g.phase == CG_PLAY) { cg_button(&g, 1); cg_button(&g, 0); }
+                cg_step(&g);
+                if (g.phase == CG_PLAY && !g.kept) launched++;
+            }
+            CHECK(launched >= 499 && launched <= 503, "%d: 10 s timer ended after %d frames", d, launched);
+            CHECK(ticks == 13 && tocks == 12 && booms == 1, "%d: %d ticks, %d tocks, %d booms", d, ticks, tocks, booms);
+            o.bonus_s = 0;
+        }
         o.cheat = 0;
         /* enemies: none in 3000 frames on EASY / NORMAL (cheat: no game over); HARD has some (seeded) */
         o.cheat = 1; o.seed = 0x13579bdfu;

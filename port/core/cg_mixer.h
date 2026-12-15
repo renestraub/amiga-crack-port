@@ -27,8 +27,8 @@ typedef struct {   /* one Paula channel of the model */
 } CgPaulaChan;
 
 typedef struct {
-    const cg_u8 *smp[8];       /* the effect samples (8-bit unsigned PCM), in CG_SND_* order */
-    cg_u32 smp_len[8], smp_rate[8];
+    const cg_u8 *smp[CG_SND_COUNT];       /* the effect samples (8-bit unsigned PCM), in CG_SND_* order */
+    cg_u32 smp_len[CG_SND_COUNT], smp_rate[CG_SND_COUNT];
     double out_rate;
     CgVoice v[CG_MIX_VOICES];
     int nv;

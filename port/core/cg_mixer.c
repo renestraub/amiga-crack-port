@@ -106,7 +106,7 @@ int cg_mixer_init(CgMixer *m, const cg_u8 *const *wavs, const cg_u32 *wav_len, c
     unsigned char *p = (unsigned char *)m;
     unsigned int i;
     for (i = 0; i < sizeof(*m); i++) p[i] = 0;
-    for (i = 0; i < 8; i++)
+    for (i = 0; i < CG_SND_COUNT; i++)
         if (!wav(wavs[i], wav_len[i], &m->smp[i], &m->smp_len[i], &m->smp_rate[i])) return 0;
     m->out_rate = out_rate;
     m->music = music; m->music_len = music_len;
@@ -127,7 +127,7 @@ static void push_voice(CgMixer *m, const CgVoice *v)
 
 void cg_mixer_play(CgMixer *m, const CgSound *ev)
 {
-    int i, chan = ev->chan, snd = ev->snd & 7;
+    int i, chan = ev->chan, snd = ev->snd & 15;
     double rate = (double)m->smp_rate[snd];
     CgVoice v;
     if (ev->looped >= 0) {   /* ScoreSound: loops with a changing Paula period (the rate stands for 180) until period 0 */

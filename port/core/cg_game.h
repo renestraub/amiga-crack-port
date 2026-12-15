@@ -49,6 +49,7 @@ typedef struct {
     cg_u32 seed;
     cg_u8 cheat, demo;   /* v2: no coconut game (the original: coconut switch, LGameCnt start) */
     cg_u8 difficulty;    /* v2: CG_DIFF_* (the menu's DIFFICULTY); out of range = NORMAL */
+    cg_u8 bonus_s;       /* v2, for tests: seconds of a timed bonus, 1..59; 0 = the full 60 s */
 } CgOptions;
 
 /* v2 difficulties (René 2026-12-13), set up in cg_init (cg_game.c set_difficulty):
@@ -67,7 +68,9 @@ enum {
 #define CG_CONT_Y 140
 #define CG_CONT2_X 104
 #define CG_CONT2_Y 155
-enum { CG_SND_BRICK, CG_SND_WALL, CG_SND_PADDLE, CG_SND_EXPLOSION, CG_SND_FANFARE, CG_SND_SHOT, CG_SND_SCORE, CG_SND_PLOPP };
+enum { CG_SND_BRICK, CG_SND_WALL, CG_SND_PADDLE, CG_SND_EXPLOSION, CG_SND_FANFARE, CG_SND_SHOT, CG_SND_SCORE, CG_SND_PLOPP,
+       CG_SND_CLOCK,   /* v2: the warning tick (byte 0), tock (2800) and the boom at the end (5600), art/clock_tick.wav */
+       CG_SND_COUNT };
 enum {
     CG_KEY_PAUSE, CG_KEY_LOSELIFE, CG_KEY_ENLARGE, CG_KEY_NORMAL, CG_KEY_RESTART, CG_KEY_SOUND, CG_KEY_DOOR,
     CG_KEY_SIZE0, CG_KEY_SIZE1, CG_KEY_SIZE2, CG_KEY_SIZE3, CG_KEY_SIZE4, CG_KEY_SIZE5,

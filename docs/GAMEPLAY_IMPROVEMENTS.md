@@ -568,6 +568,10 @@ Done and closed items, by number.
   counting and is shown again afterwards, the bands coming back one per frame (no jump; the same at the catch and at a
   level change). Only frames with the ball in play count (not the pause or the start wait).
   Catching bonus 11 again restarts the 60 s.
+- Warning (v2, 2026-12-15): in the last 8 s of this time (and of the door's, item 46) a grandfather clock's tick-tock
+  (`art/clock_tick.wav`, channel 3), the pause shrinking from 0.5 s to 0.18 s (25 ticks) and the pitch rising by a
+  third and a boom (a clock strike, 0.9 s) when the time is up; the other effects get quieter with every tick (gain 256 down to 136; on the Amiga a volume per channel); the
+  boxes still lit blink off (grey) for 6 frames with each tick (`warn_tick`, `WARN_*` in `cg_game.c`).
 - Priority: done
 
 ### 61. The extra life keeps the active bonus

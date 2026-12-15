@@ -63,7 +63,7 @@ def block(e, names):
 # effect WAVs in build/assets/game/sound (the same bytes, unsigned: checked 2026-12-06); the offsets of the samples are
 # also in port/amiga/game/game.c (SMP), so the lengths are checked here.
 SOUNDFX = ['BallStein', 4764, 'BallHolz', 2332, 'BallStock', 5024, 'StockZerfall', 7852, 'Schuss', 7984,
-           'SpritePlopp', 8434, 'ScoreSound', 2626, 'Harve', 26978]
+           'SpritePlopp', 8434, 'ScoreSound', 2626, 'Harve', 26978, 'ClockTick', 23600]
 
 
 def sound_bank():

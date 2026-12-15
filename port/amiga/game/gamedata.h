@@ -14,7 +14,7 @@ enum {
     GD_FLASH,    /* 7 + 7 brick flash frames, same layout */
     GD_PADDLE,   /* 6 sizes x (5 colour planes + mask + shadow) x 8 rows x 3 words */
     GD_FONT,     /* 8 x 10 font from ' ', 10 bytes per character */
-    GD_SOUND,    /* the samples of SoundFX (game.s BallStein.. Harve), 8 bit signed, see SMP in game.c */
+    GD_SOUND,    /* the samples of SoundFX (game.s BallStein.. Harve, v2: + ClockTick), 8 bit signed, see SMP in game.c */
     GD_BAHN,
     GD_ENEMY,
     GD_HISCORE,  /* 100 scores (score / 10) */
