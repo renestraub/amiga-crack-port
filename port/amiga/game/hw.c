@@ -1,6 +1,7 @@
 /* New Amiga version: hardware helpers shared by the screens (see hw.h): blitter wait, raster line, keyboard, mouse
  * buttons, copper and sprite helpers, taking over the machine and handing it back to the OS for disk access. */
 #include "hw.h"
+#include "rawdisk.h"
 
 #ifdef PROFILE   /* port/amiga/test/profile_game.py: 68000 emulator without OS, the data block preloaded */
 #define td_read(b, o, l) 0
@@ -170,11 +171,15 @@ void sys_takeover(void)
     taken = 1;
 }
 
+static int os_cyl = -1;   /* the cylinder trackdisk left the head at after its last transfer (-1: not known) */
+static void raw_leave(void);   /* the own loader (below): stop it, the head back to os_cyl */
+
 /* the OS gets the machine back for a disk transfer: black copper list (also as GfxBase->LOFlist: the graphics
  * vertical blank interrupt reloads the copper from there), the OS's DMA and interrupts, Permit */
 static void sys_release(void)
 {
     if (!taken) return;
+    raw_leave();
     bwait();
     REG(COP1LCH) = (cg_u16)((cg_u32)cop_black >> 16); REG(COP1LCL) = (cg_u16)(cg_u32)cop_black; REG(COPJMP1) = 0;
     if (gfx) *(cg_u16 **)(gfx + 0x32) = cop_black;
@@ -185,6 +190,14 @@ static void sys_release(void)
     permit();
     taken = 0;
     if (music_on) { music_vbl_on(); vbl_on = 1; }
+}
+
+static void os_head(long offset, long length)   /* after a transfer through the OS: the head is at the last track */
+{
+    long a = (offset + length - 1) >> 9;
+    int t = 0;
+    while (a >= 11) { a -= 11; t++; }   /* sector -> track, no division */
+    os_cyl = t >> 1;
 }
 
 static int keep_motor, motor_on;   /* disk_keep: the motor stays on between reads; it is on now */
@@ -210,6 +223,7 @@ int disk_read(void *buf, long offset, long length)
     int err;
     sys_release();
     err = td_read(buf, offset, length);
+    if (!err) os_head(offset, length);
     motor_after();
     sys_takeover();
     return err;
@@ -220,6 +234,7 @@ int disk_write(const void *buf, long offset, long length)
     int err;
     sys_release();
     err = td_write(buf, offset, length);
+    if (!err) os_head(offset, length);
     motor_after();
     sys_takeover();
     return err;
@@ -285,6 +300,7 @@ static int read_packed(cg_u8 *dst, long offset, cg_u32 *usize)
     src = (cg_u8 *)(LOAD_TOP - total);
     if (!err && (dst + lzhead[0] > (cg_u8 *)LOAD_TOP || (cg_u32)(src - dst) < lzhead[2])) err = 98;   /* does not fit */
     if (!err) err = td_read(src, offset, (long)total);
+    if (!err) os_head(offset, (long)total);
     motor_after();
     if (!err) {   /* v2: still under the OS, so a playing music goes on being ticked (sys_release) */
 #ifndef PROFILE
@@ -295,6 +311,88 @@ static int read_packed(cg_u8 *dst, long offset, cg_u32 *usize)
     sys_takeover();
     return err;
 }
+
+/* The own disk loader (rawdisk.c) for the level pictures: the machine stays ours, the picture and the sound go on during
+ * the transfer. bg_start begins a packed file in the background (the first block, then the rest), bg_poll advances it
+ * (once per frame, one sector or one track scan, at most about 3 ms), bg_finish waits for the end and unpacks. The
+ * packed file lies in `buf` (it is not unpacked in place, so the old picture stays usable until bg_finish).
+ * The head stays where the loader left it (raw_cyl); the OS loads need it where trackdisk believes it is (os_cyl): the
+ * first OS transfer (sys_release) stops a running load and moves it back (raw_leave). */
+cg_u16 raw_ok, raw_fail, raw_err;   /* statistics (read by the emulator tests from the map) */
+static int raw_cyl = -2;            /* -2: the head is where trackdisk believes it is; else the loader's cylinder (-1: unknown) */
+static cg_u8 bg_state;              /* BG_IDLE .. BG_FAIL */
+static cg_u8 *bg_buf;
+static long bg_off;
+enum { BG_IDLE, BG_HEAD, BG_BODY, BG_DONE, BG_FAIL };
+#define BG_MAX 21504L               /* the largest packed picture (memmap.h MEM_G_NEXT) */
+
+static void raw_leave(void)
+{
+    if (bg_state == BG_HEAD || bg_state == BG_BODY) { rd_off(); raw_cyl = -1; bg_state = BG_IDLE; }   /* aborted: the head is unknown */
+    if (raw_cyl == -2) return;
+    rd_init(0, raw_cyl);
+    if (os_cyl >= 0) rd_park(os_cyl);
+    rd_off();
+    raw_cyl = -2;
+}
+
+static void bg_end(int err)
+{
+    raw_cyl = err ? -1 : rd_cyl();
+    rd_off();
+    if (err) { raw_fail++; raw_err = (cg_u16)err; bg_state = BG_FAIL; }
+    else { raw_ok++; bg_state = BG_DONE; }
+}
+
+void bg_start(cg_u8 *buf, long offset)
+{
+    int err;
+    if (bg_state == BG_HEAD || bg_state == BG_BODY) raw_leave();
+    bg_buf = buf; bg_off = offset;
+    rd_init(MEM_G_TRACK, raw_cyl == -2 ? os_cyl : raw_cyl);
+    err = rd_start(buf, offset, 512);
+    if (err) bg_end(err); else bg_state = BG_HEAD;
+}
+
+int bg_poll(void)   /* 1 = running, 0 = nothing running (finished, failed or not started) */
+{
+    int r;
+    if (bg_state != BG_HEAD && bg_state != BG_BODY) return 0;
+    r = rd_poll();
+    if (r == RD_BUSY) return 1;
+    if (r) { bg_end(r); return 0; }
+    if (bg_state == BG_HEAD) {
+        const cg_u32 *h = (const cg_u32 *)bg_buf;
+        cg_u32 total = (12 + h[1] + 511) & ~511u;
+        if (total > BG_MAX || h[0] > 5 * 26 * 194) { bg_end(98); return 0; }   /* does not fit */
+        if (total > 512) {
+            r = rd_start(bg_buf + 512, bg_off + 512, (long)(total - 512));
+            if (r) { bg_end(r); return 0; }
+            bg_state = BG_BODY;
+            return 1;
+        }
+    }
+    bg_end(0);
+    return 0;
+}
+
+/* wait for the end of the load and unpack it to dst; 0 or an error (the caller may use load_packed) */
+int bg_finish(cg_u8 *dst)
+{
+    int err = 1;
+    while (bg_poll()) ;
+    if (bg_state == BG_DONE) {
+        const cg_u32 *h = (const cg_u32 *)bg_buf;
+#ifndef PROFILE
+        lz_unpack(bg_buf + 12, dst, dst + h[0]);
+#endif
+        err = 0;
+    }
+    bg_state = BG_IDLE;
+    return err;
+}
+
+void bg_abort(void) { raw_leave(); bg_state = BG_IDLE; }
 
 int load_packed(cg_u8 *dst, long offset)
 {

@@ -1,0 +1,38 @@
+/* Own floppy loader for the bare-metal Amiga version: reads the ADF layout (880 KB, 2 x 80 tracks x 11 sectors of 512
+ * bytes, no file system) straight from the drive with disk DMA, without the OS (no trackdisk.device, no interrupts).
+ * The caller owns the machine (interrupts and OS DMA off; the loader sets only the disk bits of ADKCON and DSKEN).
+ *
+ * Asynchronous: rd_start() begins a read, rd_poll() advances it (call it from the frame loop, or just in a loop; a call
+ * never takes longer than about 3 ms: one sector decode or the scan of a track). The drive timing is done with CIA-B
+ * timer B (one-shot, 1.4 us ticks), so the loader needs no vertical blank and no interrupt. rd_read() is the blocking
+ * form (like trackdisk's CMD_READ: offset and length multiples of 512).
+ *
+ * Read only: the hall of fame is saved with the OS (hw.c disk_write). Port of the usual trackloader scheme: whole track
+ * into a 12.8 KB chip RAM buffer from the first sync mark ($4489), sectors found by their header, checksums checked,
+ * 3 retries per track (the second one recalibrates the head to track 0).
+ * Design and limits: docs/C_CORE.md (Amiga version, own disk loader). */
+#ifndef RAWDISK_H
+#define RAWDISK_H
+
+#define RD_BUF_SIZE 12800L   /* the track buffer: 0x1900 words of raw MFM, chip RAM, even address */
+
+#define RD_BUSY (-1)         /* rd_poll: not finished */
+#define RD_OK 0
+#define RD_E_BUSY 1          /* rd_start while a read runs, or bad arguments (offset / length not a multiple of 512, beyond the disk) */
+#define RD_E_NODISK 2        /* no track 0 sensed after 90 steps (no disk / no drive) */
+#define RD_E_SYNC 3          /* no data from the disk (no sync mark within the timeout) */
+#define RD_E_DATA 4          /* a sector missing or a checksum wrong after the retries; rd_info() tells which track */
+
+void rd_init(void *trackbuf, int cyl);             /* the buffer, and the cylinder the head is at (-1: unknown, the first read
+                                                      calibrates); the motor is started by the first read */
+void rd_park(int cyl);                             /* blocking: the head to cylinder cyl (after a read, motor on or off); use it to leave
+                                                      the head where the OS's trackdisk believes it is */
+int rd_start(void *dst, long offset, long length); /* dst even address; 0 or RD_E_BUSY */
+int rd_poll(void);                                 /* RD_BUSY, RD_OK or an error */
+int rd_read(void *dst, long offset, long length);  /* start + poll until done */
+void rd_off(void);                                 /* the motor off (also when a read failed) */
+int rd_busy(void);
+int rd_cyl(void);                                  /* the cylinder the head is at (-1: not known) */
+long rd_info(void);                                /* of the last error: track * 256 + retries used; also statistics: see rawdisk.c */
+
+#endif

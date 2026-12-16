@@ -210,11 +210,27 @@ static void update_colours(void)
 #define STAGEBUF MEM_G_STAGE            /* the chosen stage file (6144 bytes), below PICBUF */
 static const cg_u8 *pic(void) { return PICBUF; }
 
+static int bg_pic;   /* the picture number loading in the background (bg_start) or loaded, 0 = none */
+
+static void bg_begin(int n)
+{
+    static const long pic_disk[] = PIC_DISK;
+    bg_start(MEM_G_NEXT, pic_disk[(n - 1) & 7]);
+    bg_pic = n;
+}
+
+/* the picture of g.pic_no into PICBUF: the next level's picture was started in the background while the power tower
+ * counts down (game_run); else (game start) it is loaded now. Waits for the end of the load; the OS loads it if the own
+ * loader fails */
 static void load_pic(void)
 {
     static const long pic_disk[] = PIC_DISK;
-    if (load_packed(PICBUF, pic_disk[(g.pic_no - 1) & 7])) halt(0xf00);
-    set_copper(cop[cop_front]);   /* the disk access showed the black copper list */
+    if (bg_pic != g.pic_no) bg_begin(g.pic_no);
+    bg_pic = 0;
+    if (bg_finish(PICBUF)) {
+        if (load_packed(PICBUF, pic_disk[(g.pic_no - 1) & 7])) halt(0xf00);
+        set_copper(cop[cop_front]);   /* the OS access showed the black copper list */
+    }
 }
 
 /* Blitter cost (CLAUDE.md "Amiga frame budget"): the setup costs the 68000 more than most of these small blits take.
@@ -1221,6 +1237,7 @@ static void reset_display(void)
 {
     int i;
     scr_level = scr_pic = scr_stage = -1;
+    bg_abort(); bg_pic = 0;
     for (i = 0; i < 8; i++) pal_keys[0][i] = pal_keys[1][i] = -1;
 }
 
@@ -1410,6 +1427,8 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         if (!g.demo) force_two();
 #endif
         snd_frame();
+        if (g.phase == CG_PDOWN && !bg_pic) bg_begin((g.pic_no & 7) + 1);   /* the next level's picture (cg_game.c apply_level_change) */
+        if (bg_pic) bg_poll();
         res = cg_result(&g, score, &finished, hi_level);
         if (res != CG_END_NONE) break;
         update_copper();   /* v2: colours + sprites of this step into the back list, shown from the next frame on */

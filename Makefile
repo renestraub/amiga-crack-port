@@ -47,6 +47,8 @@
 ##                   FASTDISK=0       real drive timing (amiga-run; default: vAmiga's turbo drive, loads ~3x faster)
 ##                   TWOBALL=1        test disk: a second ball whenever one flies -> crack_twoball.adf
 ##                   BALL3=1          with TWOBALL=1: a dummy third ball (drawn only)
+##   amiga-loadtest  test of the own disk loader (rawdisk.c) in vAmiga at real drive speed -> build/amiga/loadtest.adf
+##                 (SPEED=1|2|4|8|-1, FRAMES=3000, KICK=<rom>)
 ##   amiga-bench   frame bench: the BENCH disk in the vAmiga core (vbench), report of the drawing time per frame
 ##                 (needs Kickstarts/kick13.rom; vAmiga core built into .buildtools/ once) -> build/work/bench/
 ##                   BASE=<git ref>|<file.adf>   also run a base version, report side by side (e.g. BASE=v2)
@@ -62,7 +64,7 @@
 ##                                                         ios-run installs and launches it (1 = first paired one)
 ##   ios-project   generate port/ios/Crack.xcodeproj (then: open port/ios/Crack.xcodeproj)
 .PHONY: help setup check-tools build test check-assets converted clean desktop-build desktop-run web-build web-run \
-	amiga-build amiga-run amiga-bench ios-build ios-run ios-project
+	amiga-build amiga-run amiga-bench amiga-loadtest ios-build ios-run ios-project
 
 # ORIGINAL=1: the scripts see CRACK_ORIGINAL=1. The assets are made by the scripts themselves (web.sh --assets in the
 # desktop, iOS, Amiga and test builds), so no target needs another one first.
@@ -123,6 +125,9 @@ amiga-build:
 amiga-run:
 	KICK="$(KICK)" ADF="$(ADF)" FASTDISK="$(FASTDISK)" TWOBALL="$(TWOBALL)" BALL3="$(BALL3)" \
 		port/scripts/amiga_run.sh
+
+amiga-loadtest:
+	KICK="$(KICK)" SPEED="$(SPEED)" FRAMES="$(FRAMES)" port/scripts/amiga_loadtest.sh
 
 amiga-bench:
 	FRAMES="$(FRAMES)" BALL3="$(BALL3)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh

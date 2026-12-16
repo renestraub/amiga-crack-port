@@ -107,6 +107,13 @@ void sys_takeover(void);                /* the machine is ours: no interrupts, n
 int disk_read(void *buf, long offset, long length);
 int disk_write(const void *buf, long offset, long length);
 int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n);
+/* the own disk loader (rawdisk.c, hw.c): a packed file in the background, the machine stays ours. bg_start (packed file
+ * into buf, MEM_G_NEXT), bg_poll once per frame (1 = running), bg_finish waits and unpacks to dst (0 = ok; else use
+ * load_packed), bg_abort stops it. An OS transfer stops a running load by itself. */
+void bg_start(cg_u8 *buf, long offset);
+int bg_poll(void);
+int bg_finish(cg_u8 *dst);
+void bg_abort(void);
 int load_packed(cg_u8 *dst, long offset);   /* a packed file without table (the music) */
 /* disk_keep(1): the reads that follow leave the drive motor on (trackdisk.device switches it on for a read and waits
  * for the spin-up, but never switches it off by itself); disk_keep(0): the motor off (TD_MOTOR) */

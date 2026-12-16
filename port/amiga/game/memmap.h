@@ -68,6 +68,8 @@
 #define GDATA ((cg_u8 *)0x30000)        /* map game game.bin: the game block (with the samples) */
 #define MEM_G_STAGE ((cg_u8 *)0x6c400)  /* map game 6144: the chosen stage file (STAGEBUF) */
 #define MEM_G_PIC ((cg_u8 *)0x6e000)    /* map game 5*26*194: the current background picture (PICBUF) */
+#define MEM_G_TRACK ((cg_u8 *)0x54000)  /* map game 12800: track buffer of the own disk loader (rawdisk.c; level pictures) */
+#define MEM_G_NEXT ((cg_u8 *)0x58000)   /* map game 21504: the next level's packed picture, loaded in the background (bg_start) */
 /* load game game.pk -> GDATA keep */
 /* load game stage*.pk -> MEM_G_STAGE keep GDATA */
 /* load game pic*.pk -> MEM_G_PIC keep GDATA MEM_G_STAGE */

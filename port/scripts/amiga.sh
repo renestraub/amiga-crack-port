@@ -72,7 +72,7 @@ cc68 port/core/cg_intro1.c
 cc68 port/core/cg_intro2.c
 cc68 port/core/cg_hiscore.c
 objs=()
-for f in main hw game menu hiscore intro1 intro2; do
+for f in main hw game menu hiscore intro1 intro2 rawdisk; do
     cc68 "port/amiga/game/$f.c"
     objs+=("$W/$f.o")
 done

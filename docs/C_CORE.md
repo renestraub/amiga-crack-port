@@ -533,6 +533,39 @@ René (intros 2026-12-04).
   HELP (hidden credits); name entry with `CodeTabelle` of game.s (raw key code -> character, Backspace writes ',').
   Attract: any key or button, or 750 frames.
 
+## Own disk loader (`port/amiga/game/rawdisk.c`, 2026-12-15; in the game only for the level pictures since 2026-12-16)
+Idea: no OS for disk access, so the screen and the music can go on while a block loads (today `hw.c` hands the machine
+to the OS for every transfer: black picture, `td_read` = blocking `DoIO`). `rawdisk.c` reads the ADF layout straight
+from the drive: CIA-B for motor / step / side, one disk DMA per track (12.8 KB buffer, WORDSYNC `$4489`), the CPU
+decodes the MFM sectors and checks both checksums, 3 retries (the second recalibrates). Asynchronous: `rd_start`,
+`rd_poll` (a call takes about 3 ms at most), delays with CIA-B timer B, no interrupt. Read only (the hall of fame is
+still saved through the OS).
+- Test: `make amiga-loadtest` (`port/scripts/amiga_loadtest.sh`): disk `build/amiga/loadtest.adf` (pattern from
+  `$10000` to the end), program `port/amiga/test/loadtest.c`, runner `vload` (`port/tools/amiga/bench/vload.cpp`, in the
+  pinned vAmiga core) with real drive speed and the emulator's DSKSYNC helpers off (`DC_AUTO_DSKSYNC`, `DC_LOCK_DSKSYNC`).
+  It reads 1 sector, 1 track, 100 KB, the end of the disk (seek over 70 cylinders) and back, and 60 KB with a frame
+  loop running (the loader polls in the free part of each frame); also the same 100 KB through the OS for comparison.
+- Result 2026-12-15 (real drive speed, also turbo): all reads correct. 100 KB: 290 frames (5.8 s, motor already on)
+  against 294 frames through trackdisk (motor start included): the same speed class, about 18 KB/s. With the frame loop
+  running (loader gets lines 120..300 of each frame) 60 KB take 201 frames.
+- Not verified: real drives (timing margins: spin-up 500 ms + /RDY, 4 ms per step, 20 ms settle). Ideas for speed:
+  second track buffer (next DMA at once, decode during it), assembler decoder.
+- In the game (2026-12-16): the level pictures. At a level change (`CG_PDOWN`, the power tower counting down, 15..115 frames,
+  then 16 frames `CG_LFADE`) `game_run` starts the next picture in the background (`hw.c bg_start`: the packed file into
+  `MEM_G_NEXT` $58000, 21 KB; track buffer `MEM_G_TRACK` $54000, 12.8 KB) and advances it once per frame in the logic
+  phase (`bg_poll`, at most about 3 ms, one sector decode or track scan). The old picture stays in `PICBUF` (the bricks
+  are still redrawn from it) until `draw_screen` calls `load_pic` -> `bg_finish`: it waits for the rest of the load (if
+  the countdown was shorter than the load: about 1.2 s + spin-up for 20 KB) and unpacks into `PICBUF`. At game start
+  (no background load running) `load_pic` starts the load itself and waits. If the loader fails the OS loads it as
+  before. Head: the loader leaves it where it ends (`raw_cyl`, motor off); the first OS transfer (`sys_release` ->
+  `raw_leave`) stops a running load and moves the head to the cylinder trackdisk believes it is at (`os_cyl`), so the OS
+  loads that follow still work. Counters `raw_ok`, `raw_fail`, `raw_err` (BSS, see the map). Checked in vAmiga with
+  `vplay` (`port/tools/amiga/bench/vplay.cpp`: scripted clicks / keys at frames, pictures, memory words): game start and
+  level changes (cheat C, X) show the right pictures, `raw_ok` 4 / `raw_fail` 0 over two games with the menu loads
+  (OS) between; `make amiga-bench` unchanged. Code + data end at $2392E (limit $24000). Not checked: how many frames
+  the level change takes now compared with before (the black screen of the OS-less blocking load).
+- vAmiga note: an Xcode update can remove the SDK the cached CMake configuration points to; `vamiga.sh` configures again.
+
 ## Amiga game screen (`port/amiga/game/game.c`, 2026-12-02)
 Runs at 50 Hz on vAmiga, confirmed by René.
 - Start (`game_run`): the game block is loaded, the screen built while the display is off, then bitplanes, copper

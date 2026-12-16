@@ -48,10 +48,13 @@ fi
 # --- the core and vbench (port/tools/amiga/bench/CMakeLists.txt adds the core as a subproject)
 jobs=$( (sysctl -n hw.ncpu || nproc) 2>/dev/null || echo 4)
 log=$v/build.log
+# an Xcode update can remove the SDK the cached configuration points to: configure again then
+sysroot=$(sed -n 's/^CMAKE_OSX_SYSROOT:PATH=//p' "$v/build/CMakeCache.txt" 2>/dev/null || true)
+[[ -z $sysroot || -d $sysroot ]] || rm -f "$v/build/CMakeCache.txt"
 if [[ ! -f $v/build/CMakeCache.txt ]]; then
     echo "building the vAmiga core (once, a few minutes; log: $log) ..." >&2
     "$CMAKE" -S port/tools/amiga/bench -B "$v/build" -DCMAKE_BUILD_TYPE=Release -DVAMIGA_SRC="$PWD/$v/src" >"$log" 2>&1 \
         || { echo "error: CMake configure failed, see $log" >&2; exit 1; }
 fi
-"$CMAKE" --build "$v/build" --target vbench -j"$jobs" >>"$log" 2>&1 || { echo "error: build failed, see $log" >&2; exit 1; }
-echo "$v/build/vbench"
+"$CMAKE" --build "$v/build" --target vbench vload vplay -j"$jobs" >>"$log" 2>&1 || { echo "error: build failed, see $log" >&2; exit 1; }
+echo "$v/build/vbench"   # the last line; vload (amiga_loadtest.sh) lies next to it
