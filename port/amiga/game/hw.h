@@ -2,7 +2,7 @@
  * (hw.c). The program runs without the OS; for disk access it hands the machine back for the time of the transfer.
  *
  * Memory (512 KB chip RAM; the bootblock reserves $11000..$7C000):
- *   $12000          code and data (port/amiga/link.ld; must end below $24000, where the screens' memory starts)
+ *   $11000          code and data (port/amiga/link.ld; must end below $24000, where the screens' memory starts)
  *   $24000          game: screen (6 planes x 8000), block at $30000 (GDATA), stage and picture: game.c
  *                   intro 2, menu, hall of fame: the original music file with its songs (MUSIC),
  *                   their blocks above it

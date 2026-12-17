@@ -27,9 +27,9 @@ reference.
   unknown: 0; `-DCG_BIG_ENDIAN=0/1` overrides it).
 - `build/assets/game/bin/enemy.bin`: the enemy data for C (big-endian words, written by `make_game.py`).
 - `port/amiga/`: Amiga side. `boot/boot.s` = bootblock (like the original: `AllocAbs` $11000-$7C000, loads the
-  program from block 2 to $12000 with trackdisk, jumps to it with a1 = IORequest, a6 = ExecBase); `start.s` =
+  program from block 2 to $11000 with trackdisk, jumps to it with a1 = IORequest, a6 = ExecBase); `start.s` =
   program start (keeps a1/a6, clears the BSS from `__bss`, calls `main`); `link.ld` = linker script (code + data
-  from $12000, BSS at $78000); `runtime.s` = `__divs` (vbcc's 32-bit division; there is no `__divu`, so no `/` or
+  from $11000, BSS at $78000); `runtime.s` = `__divs` (vbcc's 32-bit division; there is no `__divu`, so no `/` or
   `%` on unsigned values), the OS calls `td_read`, `td_write`, `td_motor_off`, `forbid`, `permit`, `gfx_open`,
   `music_level4` (the level 4 interrupt handler of the C music player) and `lz_unpack` (the unpacker, 68000 asm); `test/colours.c` = boot test
   (colour bars, left click = green screen). `game/`: `main.c` = start and screen flow, `hw.h` / `hw.c` = registers,
@@ -254,7 +254,7 @@ René (intros 2026-12-04).
   `port/scripts/amiga.sh` checks it with `port/tools/amiga/check_memmap.py` (no overlaps within a phase, the regions a
   load keeps clear of its read area below `LOAD_TOP`, code below $24000) and writes the map with the free gaps to
   `build/work/amiga*/memmap.txt`. The list below is the history; memmap.h is current.
-- Memory (inside the $11000..$7C000 the bootblock reserves): code + data $12000..about $1F500 (limit $24000, where
+- Memory (inside the $11000..$7C000 the bootblock reserves): code + data $11000..$2292E (since 2026-12-16 from $11000, was $12000; 5.8 KB free below the limit $24000, where
   the screens' memory starts; until 2026-12-04 $20000, the fixed address of the music player); BSS $78000..about $7A700 (`link.ld`, limit $7BF00: the time measurement lies above). Screen buffers and copper
   lists lie at fixed addresses per screen:
   - game: screen (6 planes x 8000) $24000, block $30000..$4D6B4 (GDATA, with the samples), the chosen stage file
@@ -264,18 +264,18 @@ René (intros 2026-12-04).
   - menu: music player $24000..$3F800 (its relocation table after it while it is patched), block $40000 (its
     picture is the screen), copper list $4D000;
   - hall of fame: music player $24000..$3F800, block $3FC00..$5E2F0, screen $5E400 (5 planes x 200 rows x 60
-    bytes), text page $6D000..$76218 (22 x 1700 bytes), copper list $76300..$76620 (until 2026-12-05 at $76200, inside
+    bytes; since 2026-12-16 40 bytes at $5EC00), text page $6D000..$76218 (22 x 1700 bytes; now $69000), copper list $76300..$76620 (until 2026-12-05 at $76200, inside
     the text page: harmless while only the name row was rewritten, a broken picture once the shared module rebuilt the
     whole page after the name entry); the list itself is in the core's state (BSS) since then;
-  - intro 1: block $2A000, two pages $53000 (5 x 64 x 232 each), copper list $77400, star sprite $77620;
+  - intro 1: block $2A000, two pages $53000 (5 x 44 x 207 each, only what is shown; until 2026-12-16 5 x 64 x 232), copper list $77400, star sprite $77620;
   - intro 2: music player $24000..$3F800, copper list $3F800, vine sprite $3FA80, block $3FC80..$59550, scroller
-    buffer $5E800, two pages $5F000..$77A00;
+    buffer $5E800, two pages $5F000..$73370 (5 x 40 x 207 each; until 2026-12-16 $77A00);
   - coconut game (inside the game: it overwrites the game's screen, block, picture and stage; the game reads its
     block, the stage and the picture again afterwards): two pages $24000 / $31500 (5 x 10880 each), block
     $3EA00..$6D798.
-  Disk (`disk.txt`, generated): program from $400 up to $12400 (as much as it may take in memory, $12000..$24000;
-  until 2026-12-05 up to $F000, which the program outgrew), the hall of fame list $12400, the packed blocks from
-  $13000 (game, menu, hall of fame, intro 1, intro 2, coconut game, music, the 7 stage files, the 8 pictures); used up
+  Disk (`disk.txt`, generated): program from $400 up to $13400 (as much as it may take in memory, $11000..$24000;
+  until 2026-12-05 up to $F000, which the program outgrew), the hall of fame list $13400, the packed blocks from
+  $14000 (game, menu, hall of fame, intro 1, intro 2, coconut game, music, the 7 stage files, the 8 pictures); used up
   to $9D600 of $DC000. A list saved on an older ADF (at $F000) is not taken over.
 - Copper lists are built at run time; `COP_END(p, list, n)` stops with a magenta screen if one is longer than its
   space (the hall of fame list once overwrote Herby's animation pointers).
@@ -293,11 +293,73 @@ René (intros 2026-12-04).
   1051), 0 overruns, average 119, at most 294 lines (19 lines = 6 % to spare in the worst frame). The 1903-line spike
   is gone (it came with the overruns, not from the song B init alone). Kept for later checks: 24 bytes at $7BF00.
 
+### Screens and memory per phase (2026-12-16; current: `port/amiga/game/memmap.h`, `build/work/amiga/memmap.txt`)
+Bytes = width / 8 x height x planes. "Shown" = what the display fetches / the window shows (DIW, DDF, the copper
+switch to the copyright line at line 263). Every bitmap is in chip RAM, 5 planes (32 colours) except the game (6
+planes, Extra Half Brite).
+
+| Phase | Bitmap | Width x height (px) | Planes | Bytes | Shown |
+|---|---|---|---|---|---|
+| Intro 1 | page, two (double buffer) | 352 x 207 | 5 | 45,540 each, 91,080 | 343 x 207 (DIW $71..$1C8; 22 words fetched) |
+| Intro 2 | page, two (double buffer) | 320 x 207 | 5 | 41,400 each, 82,800 | 320 x 207 (DIW $81..$1C1; 20 words fetched) |
+| Menu | picture of the block (also the screen after the opening) | 320 x 200 | 5 | 40,000 | 320 x 200 |
+| Menu | staging buffer `MEM_M_SHOW` (shown while the menu opens) | 320 x 200 | 5 | 40,000 | 320 x 200 |
+| Menu | clean copy `MEM_M_CLEAN` (values drawn again from it) | 320 x 200 | 5 | 40,000 | not shown |
+| Hall of fame | screen | 320 x 200 | 5 | 40,000 | 320 x 200 |
+| Hall of fame | text page (source of the list window) | 176 x 1700 | 1 | 37,400 | window 176 x 160 at (144, 13) |
+| Game | screen (one buffer) | 320 x 200 | 6 | 48,000 | 320 x 200 |
+| Game | background picture `PICBUF` (5 x 26 x 194 bytes) | 208 x 194 | 5 | 25,220 | the playfield window |
+| Intro 1 / 2 | copyright strip (hires, from line 263) | 800 x 20 / 640 x 20 | 1 | 2,000 / 1,600 | lines 264..277 |
+| Intro 2 | scroller buffer | 160 x 20 | 5 | 2,000 | through the oval mask |
+
+Until 2026-12-16 the pages and screens had margins for bobs (intro 1 page 512 x 232 = 148,480 bytes for two; intro 2
+384 x 210 = 100,800; hall of fame 480 x 200 = 60,000; menu picture 320 x 256 = 51,200). The bobs are clipped at word
+borders instead (`i1_draw_bob`, `i2_draw_bob`, `hi_bob_blit`: words left of the screen skipped, the blit started at
+word -1 with BLTAFWM = low s bits; the barrel shifter carries the last word of a row into the next row, so BLTALWM
+always masks it: 0 for the shift word, 0xffff << s where a bob is cut at the right), the menu picture is cut to the 200 rows shown.
+
+Memory of a phase (of the $11000..$7C000 the bootblock reserves = 438,272 bytes; code + data 72 KB and BSS 14 KB are in
+every phase; the packed loads read below $78000 and are not counted):
+
+| Phase | Used | Free | Largest free piece |
+|---|---|---|---|
+| Intro 1 | 344,142 (78.5 %) | 94,130 | $693C8..$77400 (57 KB) |
+| Intro 2 | 390,150 (89.0 %) | 48,122 | $59728..$5E800 (20 KB) |
+| Menu | 325,510 (74.3 %) | 112,762 | $64C40..$78000 (78 KB) |
+| Hall of fame | 405,534 (92.5 %) | 32,738 | $72218..$76B00 (18 KB) |
+| Game | 344,874 (78.7 %) | 93,398 | $5D400..$6C400 (61 KB) |
+
+The layout of each phase (one character = 8 KB; the current one is drawn into `build/work/amiga/memmap.txt` with the
+exact addresses):
+
+```
+Each character = 8 KB, $11000 (start of the memory the bootblock reserves) .. $7C000. Current build.
+                 $20000  $30000  $40000  $50000  $60000  $70000
+intro1  |CCCCCCCCC···DDDDDDDDDDDDDDDDDDDDDPPPPPPPPPPPP······bbb|  78.5 % used, 92 KB free
+intro2  |CCCCCCCCCMMMMMMMMMMMMMMDDDDDDDDDDDDDD·rPPPPPPPPPPP·bbb|  89.0 % used, 47 KB free
+menu    |CCCCCCCCCMMMMMMMMMMMMMMDDDDDDDKKKKKK·SSSSS·········bbb|  74.3 % used, 110 KB free
+hiscore |CCCCCCCCCMMMMMMMMMMMMMMDDDDDDDDDDDDDDDDSSSSSTTTTT·cbbb|  92.5 % used, 32 KB free
+game    |CCCCCCCCCSSSSSSGGGGGGGGGGGGGGGGGGttNNNN······LBBBB·bbb|  78.7 % used, 91 KB free
+
+C code + data (72 KB)   b BSS + timing (14 KB)   M music player + song (110 KB)   D data block of the phase
+P pages, double buffered (intros)   r intro 2 scroller   c copper list   s sprite
+S screen (menu: the staging buffer, shown while the menu opens)   K menu clean copy   T hall of fame text page
+G game block (with the 87.5 KB of samples)   t disk track buffer   N next level's picture   L stage   B level picture
+· free
+```
+
+The tightest phase is the hall of fame (music 110 KB + block 123 KB + screen 40 KB + text page 37 KB), then intro 2
+(music 110 KB + block 103 KB + pages 87 KB). The game keeps 87.5 KB of its 141 KB block for the sound samples.
+
 ### Intro 1 (`intro1.c`, logic since 2026-12-05 in `port/core/cg_intro1.c`)
 - Display as the copper list on the shipped ADF (the 1995 source has DIW $3881..$16c1 / DDFSTOP $dc, which cuts the
-  big L of the picture at the right): page of 512 x 230 (64-byte rows), 5 planes, DIW $3871..$16c8, DDF $30..$df,
-  modulo 20, the bitplane pointers 20 bytes into the rows. A bob at x >= 352 runs off the row and enters at the left
-  of the next one: that is how Herby pushes the logo in from the left. From line 263 a hires 1-plane bitmap with
+  big L of the picture at the right): 5 planes, DIW $3871..$16c8, DDF $30..$df (22 words, lines 56..262 = 207 rows). The
+  original showed a page of 512 x 230 (64-byte rows, modulo 20, pointers 20 bytes in): a bob at x >= 352 ran off the
+  row into the hidden 20 bytes of the next one and entered at the left: that is how Herby pushes the logo in from the
+  left. Here (2026-12-16) the page is 44 x 207 per plane and the bobs are clipped at word borders (screen x = x - 512,
+  one row lower; words left of the screen are not drawn, the blit starts at word -1 with BLTAFWM = low s bits so the
+  carry reaches word 0; a bob entirely outside is skipped): pictures identical, the page 28,700 bytes smaller (both
+  pages 57,400), drawing per frame 253 -> 178 lines on average (vplay, TIMING[0]). From line 263 a hires 1-plane bitmap with
   the copyright line ("(c) 1988 by LINEL Switzerland", the disk version), colour 1 changing per line. The star is
   sprite 0.
 - Double-buffered (the original restores saved backgrounds in a copper interrupt): each page restores its last bob
@@ -309,8 +371,12 @@ René (intros 2026-12-04).
   or Return: end the animation or the wait.
 
 ### Intro 2 (`intro2.c`, logic since 2026-12-05 in `port/core/cg_intro2.c`)
-- Display as the original: pages of 48-byte rows (384 px) shown from byte 8 with modulo 8 (DIW $3881..$14c1, DDF
-  $38..$d0); copper: COLOR00 $222 from line $38, the sky gradient in COLOR29, COLOR31 $950 from line $76, from line
+- Display as the original (DIW $3881..$14c1, DDF $38..$d0, lines 56..262 = 207 rows of 320 px). The original's pages had
+  48-byte rows shown from byte 8 with modulo 8: a bob at x >= 320 ran into the hidden margin and entered at the left of
+  the next row (x >= 704: two rows down). Since 2026-12-16 the pages are 40 x 207 per plane (what is shown) and the bobs are
+  clipped at word borders as in intro 1 (`i2_draw_bob`; a bob cut at the right ends in word 19 with BLTALWM = 0xffff << s,
+  because the blitter's barrel shifter carries the last word's bits into the next row's first word); both pages
+  100,800 -> 82,800 bytes, drawing 118 -> 113 lines on average; copper: COLOR00 $222 from line $38, the sky gradient in COLOR29, COLOR31 $950 from line $76, from line
   263 the hires copyright line ("(c) 1988-95 by René Straub").
 - Phases boot / reveal / main / fade. Three Herbies (64 x 72 cookie-cut bobs, the fourth from counter 800), the
   stone writing (rows copied into the picture and into each page), the vine (sprite 4), the scroller from counter
@@ -504,7 +570,7 @@ René (intros 2026-12-04).
   coconuts: straight to the next level.
 
 ### Menu (`menu.c`, logic since 2026-12-05 in `port/core/cg_menu.c`)
-- 320 x 256, 5 planes, the picture of the block shown directly; the copper bars of `copper.json` with value slots
+- 320 x 256, 5 planes (v2: 320 x 200, 5 x 8000 bytes; the stored picture is cut to 200 rows since 2026-12-16), the picture of the block shown directly; the copper bars of `copper.json` with value slots
   for the labelled registers (selected item, joystick / mouse, coconut on / off). Stage letter = sprite 4 (font glyph
   doubled in x and y, colour 27).
 - Mouse as in game.s: the vertical mouse counter selects the item (8 zones of 32 counts from the start position,
@@ -524,9 +590,12 @@ René (intros 2026-12-04).
   of the music): every entry runs through DoHiScore -> ShowScore, which starts song B at its end (all modes:
   browse, attract, new score); HiscoreInt ticks the player; FMenu2 lowers the master volume by 2 per frame
   (64 frames, the screen stays), then the cleanup. The port does the same (not in the name entry test build).
-- Screen rows of 60 bytes: 64 px invisible margin left and 96 px right, so Herby (64 x 72 bob, cookie cut over
-  5 planes, shift x & 15, the shifted-out bits dropped with BLTALWM as in hiscore.rs) walks in and jumps out without
-  clipping. The list: text page (font bytes, Write_Text); the 176 x 160 window shows planes 3 + 4 := mask ? text :
+- Screen rows of 40 bytes (until 2026-12-16 60: 64 px invisible margin left and 96 px right, so Herby walked in and
+  jumped out without clipping). Herby (64 x 72 bob, cookie cut over 5 planes, shift x & 15, the shifted-out bits
+  dropped with BLTALWM as in hiscore.rs) is clipped at word borders: x runs from 0 (left of the screen) to 388 (right of
+  it); words left of the screen are skipped and the blit starts at word -1 (BLTAFWM = low s bits, so the carry reaches
+  word 0; word -1 is written back unchanged); cut at the right the last word is 19 (BLTALWM drops what would go into
+  word 20); entirely outside: not drawn. The screen shrank from 60,000 to 40,000 bytes. The list: text page (font bytes, Write_Text); the 176 x 160 window shows planes 3 + 4 := mask ? text :
   picture (blitter cookie cut, CopyToPic). Drawn only where something changes: the window when the list scrolls,
   the rows under the bob, the sign (PrintName, CPU), the new list row (the sign copied into planes 3 + 4), the eye.
 - Input: vertical mouse counter scrolls (1 count = 3 rows, as MouseHandler); keys Esc, cursor up / down, H or
@@ -698,9 +767,9 @@ Technical:
       and the game to $12000); our program starts at $12000, the intro 1 block lies at $2A000. The stack is the
       one the OS gave the boot code (start.s sets none); the AllocAbs of the range only succeeds when no part is
       allocated, so it lies outside (the $11F00 of the emulator tests is their own). $100..$126 are used by the
-      emulator test builds only (HITEST, CCNTEST, PROFILE), $7C000 by the hall of fame test only. If code space
-      gets short again: start the program at $11000 (+4 KB: LOADADR, link.ld, the cut in amiga.sh, the test
-      harnesses), tables into the data blocks, code loaded per screen, 16-bit variables. Since the C music player
+      emulator test builds only (HITEST, CCNTEST, PROFILE), $7C000 by the hall of fame test only. Done 2026-12-16: the program
+      starts at $11000 (+4 KB: LOADADR, link.ld, the cut in amiga.sh, the test harnesses, the hall of fame list and
+      the blocks 4 KB further up the disk). If code space gets short again: tables into the data blocks, code loaded per screen, 16-bit variables. Since the C music player
       (2026-12-05) code + data end at $2099C: 13.9 KB free below $24000.
 
 ## Size and speed of the core (68000, vbcc -O=1)

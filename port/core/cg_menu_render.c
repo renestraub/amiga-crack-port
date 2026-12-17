@@ -4,7 +4,7 @@
  * (colour 13, rightcol) kept; all texts (cg_menu.h) are drawn from the menu font (section 4): labels, values, the item
  * under the pointer in white (as the original's copper highlight).
  * Data: build/assets/menu/bin/menu.bin (make_menu.py). Output: 320 x 200 pixels 0x00RRGGBB
- * (CG_MENU_H: the top 200 rows of the 256-row picture, v2). */
+ * (CG_MENU_H: the picture has 200 rows, v2). */
 #include "cg_menu_render.h"
 
 static cg_u32 rd32(const cg_u8 *p) { return (cg_u32)p[0] << 24 | (cg_u32)p[1] << 16 | (cg_u32)p[2] << 8 | p[3]; }

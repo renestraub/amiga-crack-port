@@ -24,6 +24,7 @@ ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../art')
 # through the middle of each step of the original's colour-13 gradient; per row the 3 heaviest 12-bit corners of that
 # colour's simplex go into colours 13, 27, 28 (copper events, only where a value changes). The background pixels of
 # art/menu_stone.png are dithered among the three (8 x 8 Bayer, baked in, art/README.md).
+MENU_H = 200   # rows of the v2 menu picture (keep in step with CG_MENU_H in port/core/cg_menu.h)
 GRAD_COLS = (13, 27, 28)
 GRAD_ROWS = 168   # below: the ground (the original sets colour 13 back to the palette there)
 def gradient_events():
@@ -63,8 +64,9 @@ def gradient_events():
     return sorted(out, key=lambda e: e['line'])   # stable: the original events first within a line
 def stone():
     img = Image.open(f'{ART}/menu_stone.png')
-    assert img.mode == 'P' and img.size == (320, 256), f'art/menu_stone.png: must be an indexed PNG of 320 x 256 (is {img.mode} {img.size})'
-    a = np.array(img)
+    assert img.mode == 'P' and img.size in ((320, MENU_H), (320, 256)), \
+        f'art/menu_stone.png: must be an indexed PNG of 320 x {MENU_H} (or 320 x 256, the rows below {MENU_H} are cut; is {img.mode} {img.size})'
+    a = np.array(img)[:MENU_H]
     bad = sorted(set(np.unique(a)) - set(range(26)) - set(GRAD_COLS))
     assert not bad, f'art/menu_stone.png: colours {bad}; 0..25, 27, 28 only (26, 29..31 are set by the menu)'
     return a.astype(np.uint8)
@@ -111,7 +113,7 @@ STONE = stone()
 MFONT = menu_font()
 P._w('bin', 'pic.bin', STONE.tobytes())     # for the Amiga menu block (port/tools/amiga/make_gamedata.py)
 P._w('bin', 'menufont.bin', MFONT)
-# for the C core's menu renderer (port/core/cg_menu_render.c), not in the manifest: 0 picture 320x256 colour indices,
+# for the C core's menu renderer (port/core/cg_menu_render.c), not in the manifest: 0 picture 320 x 200 colour indices (v2; the HTML pages' menu_index.png stays 320 x 256),
 # 1 palette 32 words, 2 copper events: count, then line (signed), register, colour, label (the list below, 255 = none)
 # as words, 3 font (big-endian words), 4 the menu font (above); v2: 0 = art/menu_stone.png (the HTML pages keep the
 # original picture), its copper events with the softened gradient (gradient_events)

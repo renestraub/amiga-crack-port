@@ -1,14 +1,14 @@
-# Handoff (2026-12-14: lost life ends the falling bonus merged, #28)
+# Handoff (2026-12-15: timed-bonus warning merged, #29)
 
-Per-PR detail of v2 (#1–#28): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
+Per-PR detail of v2 (#1–#29): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show 7ea2b9f:HANDOFF.md`, up to #17).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** at `5a12d56` (#28), local = remote; PRs
-  #1–#28 merged (squash). New work on `feature/<name>` from `v2`, PR back. The merged `feature/*` branches
-  (music-fade, no-reverse-paddle, bonus-large-paddle, life-bonus-keeps-others, door-gate, bonus-after-life-lost) can
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** at `be74ee4` (#29), local = remote; PRs
+  #1–#29 merged (squash). New work on `feature/<name>` from `v2`, PR back. The merged `feature/*` branches
+  (music-fade, no-reverse-paddle, bonus-large-paddle, life-bonus-keeps-others, door-gate, bonus-after-life-lost, time-warning) can
   be deleted when René says so. This update of `HANDOFF.md` is not committed.
-- **`feature/time-warning` (uncommitted, no PR yet):** the last 8 s of a timed bonus (item 60 / 46): grandfather-clock
+- **#29 (`feature/time-warning`):** the last 8 s of a timed bonus (item 60 / 46): grandfather-clock
   tick-tock (new sample `art/clock_tick.wav`, `tools/assets/synth_clock.py`, `CG_SND_CLOCK`, 9th effect slot on all
   platforms), pause 0.5 s → 0.18 s, pitch +⅓, boom when the time is up, the lit tower boxes blink, other effects
   ducked (`duck_gain`; Amiga per-channel volume from `gain`, 128 ignored). Test option `TIMER=<s>` (`make
@@ -29,6 +29,7 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   the normal build. No bench run (no drawing change); iOS / web not built. #25 / #26 not watched by Claude in a game.
 - **#21–#24:** at most 5 lives, life icons rise / sink (`CG_LIFE_F`, `life_move`; Amiga `game.c draw_lives`); bonus 17
   always gives the second paddle (cheat key P); menu music fade; only stages A–G.
+- **Hall of fame (2026-12-16, uncommitted on `feature/memory-layout`):** cheat key H (after C) sets the score for place 99 and Esc then goes to the name entry (Herby still walks in). `HIDEMO=1 port/scripts/amiga.sh` = disk straight into the name entry.
 - `stash@{0}` = outdated (superseded by #21); René can `git stash drop` it.
 
 ## Key technical findings (verified, do not re-investigate)
@@ -55,9 +56,9 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
 - **Power tower bands (measured on `art/game_frame.png`):** 23 boxes on screen for `pw_col[1..24]`: boxes 1..21 =
   `pw_col[2..22]`, boxes 22 and 23 both `pw_col[23]`; indices 1 and 24 colour no box. So level 23 = the tower looks
   empty (`BIG_EMPTY`).
-- **Amiga memory:** code + data `$12000..$2257A` (6.6 KB free below `$24000`); BSS `$78000..$7B660` (2.2 KB free
-  below `$7BF00`). Menu: block `$40000..$4DB54`, copper `$4E000`, empty-picture copy `$4E800..$5B000`, opening
-  screen `MEM_M_SHOW` `$5B000..$64C40`. Hall of fame: screen `$5EC00`, text page `$6D800`, copper `$76B00` (1300
+- **Amiga memory:** code + data `$11000..$229D6` (since 2026-12-16 from `$11000`; 5.6 KB free below `$24000`; the disk
+  program area is `$400..$13400`); BSS `$78000..$7B730` (2.0 KB free below `$7BF00`). Menu (picture cut to 320 x 200 on 2026-12-16): block `$40000..$4B118`, copper `$4E000`, empty-picture copy `$4E800..$58440`, staging
+  buffer `MEM_M_SHOW` `$5B000..$64C40`. Intro 1 (bobs clipped at word borders, 2026-12-16): pages `$53000..$693C8` (2 x 5 x 44 x 207), 57 KB free after them. Intro 2 (same, 2026-12-16): pages `$5F000..$73370` (2 x 5 x 40 x 207), 19 KB free after them. Hall of fame (Herby clipped at word borders, 2026-12-16): screen `$5EC00` (5 x 40 x 200), text page `$69000`, copper `$76B00` (1300
   words, 335 colour events). Game: 124 KB free at `$4D360..$6C400`. Map: `port/amiga/game/memmap.h`,
   `check_memmap.py`.
 - **#20 copper budgets (estimates, `COP_END` halts on overflow):** menu ~460 of `MCOP_N` 520 words, intro 2 ~280 of

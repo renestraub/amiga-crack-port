@@ -76,7 +76,8 @@ enum {
     CG_KEY_SIZE0, CG_KEY_SIZE1, CG_KEY_SIZE2, CG_KEY_SIZE3, CG_KEY_SIZE4, CG_KEY_SIZE5,
     CG_KEY_CHEAT, CG_KEY_NEXTLEVEL, CG_KEY_PREVLEVEL, CG_KEY_QUIT, CG_KEY_ENEMY,
     CG_KEY_MAGNET,  /* v2 test key (cheat mode): the hold (magnet) bonus 12 on */
-    CG_KEY_SECOND   /* v2 test key (cheat mode): the second paddle (bonus 17) on / off */
+    CG_KEY_SECOND,  /* v2 test key (cheat mode): the second paddle (bonus 17) on / off */
+    CG_KEY_HISCORE  /* v2 test key (cheat mode): the score makes place 99 of the hall of fame; the end goes there */
 };
 enum { CG_END_NONE, CG_END_QUIT, CG_END_OVER, CG_END_DEMO };
 
@@ -195,7 +196,7 @@ typedef struct {
     CgEnemy en;
     /* state */
     cg_s16 phase;
-    cg_u8 game_paused, cheat, quitting, finished, by_lives, sound_on;
+    cg_u8 game_paused, cheat, quitting, finished, by_lives, sound_on, score_cheat;   /* score_cheat: CG_KEY_HISCORE used */
     cg_s16 lives, stc, place;
     cg_s16 life_move;              /* v2 item 58: frames left of a life icon's move: > 0 the newest rises, < 0 the
                                     * lost one (at index lives) sinks, 0 none */

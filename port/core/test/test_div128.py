@@ -11,7 +11,7 @@ import machine68k as m
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 T, W = f'{ROOT}/.buildtools/amiga', f'{ROOT}/build/work/div128'
 SRC = f'{ROOT}/port/core/test/div128_test.c'
-LOAD, STACK, RET = 0x12000, 0x11F00, 0x11F80
+LOAD, STACK, RET = 0x11000, 0x10F00, 0x10F80
 
 
 def run(cmd):

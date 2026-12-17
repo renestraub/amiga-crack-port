@@ -1,10 +1,13 @@
 /* New Amiga version: intro 1, the Linel logo (intro1.S). The state and rules are the C core's (port/core/cg_intro1.c,
  * shared with the desktop, iOS and web apps); this file draws them.
  *
- * Display as the copper list on the shipped disk: a page of 512 x 230 (64-byte rows), 5 planes, shown through DIW
- * $3871..$16c8 with DDF $30..$df and modulo 20 (the 1995 source has $3881..$16c1 / $dc, which cuts the big L of the
- * picture at the right); the bitplane pointers sit 20 bytes into the rows, so a bob at x >= 352 runs off
- * the end of a row and enters at the left edge of the next one: that is how Herby pushes the logo in from the left.
+ * Display as the copper list on the shipped disk: DIW $3871..$16c8, DDF $30..$df (22 words = 352 px; the 1995 source has
+ * $3881..$16c1 / $dc, which cuts the big L of the picture at the right), lines 56..262 = 207 rows of 5 planes. The
+ * original showed a page of 512 x 230 (64-byte rows) through modulo 20, bitplane pointers 20 bytes into the rows: a bob
+ * at x >= 352 ran off the end of a row into the hidden 20 bytes of the next one, one row lower, and came in at the left
+ * edge: that is how Herby pushes the logo in from the left. Here the page is only what is shown (22 words x 207 rows)
+ * and the bobs are clipped at word borders instead (i1_draw_bob: bob x - 512 = its x on the screen, one row lower;
+ * words left of the screen are not drawn, a bob entirely outside is not drawn at all).
  * From line 263 a hires 1-plane bitmap shows the copyright line (Text() at Move(421, 10)), colour 1 changing per
  * line. The sparkle star is sprite 0. Herby (96 x 72) and the logo (176 x 50) are blitter bobs (cookie cut, one word
  * more for the shift); double-buffered here (the original restored saved backgrounds in a copper interrupt).
@@ -13,9 +16,13 @@
 #include "gamedata.h"
 #include "cg_intro1.h"
 
-#define PW 64                       /* page row */
-#define PROWS 232                   /* 230 + 2 spare rows for the wrapped bobs */
+#define PWORDS 22                   /* words per page row: what the display fetches (DDF $30..$df) */
+#define PW (2 * PWORDS)             /* page row in bytes */
+#define PROWS 207                   /* rows shown: lines 56..262 (the copper switches to the copyright line at 263) */
 #define PPL (PW * PROWS)            /* page plane */
+#define SW 64                       /* a row of the picture in the block (512 px); the display starts 20 bytes in */
+#define SOFF 20
+#define SROWS 230                   /* rows of the picture in the block */
 #define PAGE0 MEM_I1_PAGES          /* two pages after the block (memmap.h) */
 #define PAGE1 (MEM_I1_PAGES + 5 * PPL)
 #define WORK 285                    /* after the copyright line (DIW ends at line 278) */
@@ -43,38 +50,59 @@ static struct { int on, x, y; } drawn[2][2];      /* per page: herby, logo as dr
 typedef struct { int nw, bw, r0, h, fh; } Blit;
 static const Blit BLIT[2] = {{6, 5, 9, 53, 72}, {11, 10, 4, 42, 50}};
 
-static cg_u32 i1_bob_off(int x, int y) { return (cg_u32)(y * PW + 20 + ((x >> 4) << 1)); }   /* page+20: x 0 */
+static int row44(int y) { return (y << 5) + (y << 3) + (y << 2); }   /* y * PW without a multiplication */
+
+/* A bob of the original's x (352 at the start, only to the right: Herby to 563, the logo to 616) wrapped into the next
+ * row, so on the screen it is at x - 512 (word x >> 4 - 32, shift x & 15) and one row lower. First visible word a, and
+ * one past the last one. e <= a: nothing to draw. No clipping at the right: the bobs end at word 16 of 22 (a cut bob
+ * would need a hidden word at the end of the row, as intro 2 has: the barrel shifter carries the last word's bits over
+ * into the next row's first word). */
+static int i1_words(const Blit *b, int x, int *a)
+{
+    int w0 = (x >> 4) - 32;
+    *a = w0 < 0 ? 0 : w0;
+    return w0 + b->bw;
+}
 
 /* cookie cut of a bob (5 planes + mask of b->nw words x b->fh rows) at x, y into page pg: b->bw words of rows
- * r0.. (A/B modulo skips the rest of the sheet row, BLTALWM = 0 for the shift word), the destination runs on
- * linearly (wrap to the next row) */
+ * r0.. (A/B modulo skips the rest of the sheet row, BLTALWM = 0 for the shift word). Left of the screen: the words
+ * that are off are skipped, and the blit starts at word -1 (the last word of the row above) with BLTAFWM = low s bits:
+ * that word only passes its bits on into word 0 (s = the shift) and is written back as it was (A = 0: D = C). */
 static void i1_draw_bob(cg_u8 *pg, const cg_u8 *src, const Blit *b, int x, int y)
 {
-    int p, s = x & 15, pb = b->nw * 2 * b->fh, m = 2 * (b->nw - b->bw);
-    cg_u8 *d = pg + i1_bob_off(x, y + b->r0);
-    src += b->r0 * 2 * b->nw;
+    int p, s = x & 15, pb = b->nw * 2 * b->fh, a, e = i1_words(b, x, &a), w0 = (x >> 4) - 32, w = b->bw, k = 0;
+    cg_u16 fwm = 0xffff;
+    cg_u8 *d;
+    if (e <= a) return;                                  /* entirely outside */
+    if (w0 < 0) { k = -1 - w0; w -= k; w0 = -1; fwm = (cg_u16)((1 << s) - 1); }
+    d = pg + row44(y + b->r0 + 1) + 2 * w0;
+    src += b->r0 * 2 * b->nw + 2 * k;
     for (p = 0; p < 5; p++, d += PPL) {
         bwait();
         REG(BLTCON0) = (cg_u16)((s << 12) | 0x0fca); REG(BLTCON1) = (cg_u16)(s << 12);
-        REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0;
-        REG(BLTAMOD) = (cg_u16)m; REG(BLTBMOD) = (cg_u16)m;
-        REG(BLTCMOD) = (cg_u16)(PW - 2 * b->bw); REG(BLTDMOD) = (cg_u16)(PW - 2 * b->bw);
+        REG(BLTAFWM) = fwm; REG(BLTALWM) = 0;
+        REG(BLTAMOD) = (cg_u16)(2 * (b->nw - w)); REG(BLTBMOD) = (cg_u16)(2 * (b->nw - w));
+        REG(BLTCMOD) = (cg_u16)(PW - 2 * w); REG(BLTDMOD) = (cg_u16)(PW - 2 * w);
         bptr(BLTAPTH, src + 5 * pb); bptr(BLTBPTH, src + p * pb); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
-        REG(BLTSIZE) = (cg_u16)((b->h << 6) | b->bw);
+        REG(BLTSIZE) = (cg_u16)((b->h << 6) | w);
     }
 }
 
-/* the page under a bob back from the original picture (same linear offsets; the 2 spare rows stay as they are) */
+/* the page under a bob back from the original picture (its visible words only; word 0 = byte SOFF of the picture's row) */
 static void i1_restore_bob(cg_u8 *pg, const Blit *b, int x, int y)
 {
-    int p;
-    cg_u32 o = i1_bob_off(x, y + b->r0);
-    for (p = 0; p < 5; p++) {
+    int p, a, e = i1_words(b, x, &a), n = e - a, row = y + b->r0 + 1;
+    cg_u32 o, so;
+    const cg_u8 *sp;
+    if (n <= 0) return;
+    o = (cg_u32)(row44(row) + 2 * a); so = (cg_u32)((row << 6) + SOFF + 2 * a);
+    sp = d1[I1_PAGE] + so; pg += o;
+    for (p = 0; p < 5; p++, sp += SW * SROWS, pg += PPL) {
         bwait();
         REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
-        REG(BLTAMOD) = (cg_u16)(PW - 2 * b->bw); REG(BLTDMOD) = (cg_u16)(PW - 2 * b->bw);
-        bptr(BLTAPTH, d1[I1_PAGE] + p * (PW * 230) + o); bptr(BLTDPTH, pg + p * PPL + o);
-        REG(BLTSIZE) = (cg_u16)((b->h << 6) | b->bw);
+        REG(BLTAMOD) = (cg_u16)(SW - 2 * n); REG(BLTDMOD) = (cg_u16)(PW - 2 * n);
+        bptr(BLTAPTH, sp); bptr(BLTDPTH, pg);
+        REG(BLTSIZE) = (cg_u16)((b->h << 6) | n);
     }
 }
 
@@ -102,13 +130,14 @@ static void i1_build_copper(void)
     }
     p = cmove(p, DIWSTRT, 0x3871); p = cmove(p, DIWSTOP, 0x16c8); p = cmove(p, BPLCON2, 0x24);
     p = cmove(p, DDFSTRT, 0x30); p = cmove(p, DDFSTOP, 0xdf); p = cmove(p, BPLCON1, 0);
-    p = cmove(p, BPL1MOD, 20); p = cmove(p, BPL2MOD, 20);
+    p = cmove(p, BPL1MOD, 0); p = cmove(p, BPL2MOD, 0);
     for (i = 0; i < 32; i++) { col_slot[i] = p + 1; p = cmove(p, COLOR00 + 2 * i, 0); }
     for (i = 0; i < 5; i++) { bpl_slot[i] = p + 1; p = cmove(p, BPL1PTH + 4 * i, 0); p = cmove(p, BPL1PTH + 4 * i + 2, 0); }
     p = cmove(p, BPLCON0, 0x5200);
     p[0] = 0xffdf; p[1] = 0xfffe; p += 2;            /* past line 255 */
     p[0] = 0x0721; p[1] = 0xfffe; p += 2;            /* line 263: hires, 1 plane, the copyright line */
     p = cmove(p, COLOR00, 0); p = cmove(p, COLOR01, 0); p = cmove(p, BPLCON0, 0x9200);
+    p = cmove(p, BPL1MOD, 20); p = cmove(p, BPL2MOD, 20);   /* the copyright bitmap: 100-byte rows, 80 fetched */
     p[0] = 0x0821; p[1] = 0xfffe; p += 2;
     p = cmove(p, BPL1PTH, (cg_u16)((cg_u32)d1[I1_TEXT] >> 16)); p = cmove(p, BPL1PTH + 2, (cg_u16)(cg_u32)d1[I1_TEXT]);
     p = cmove(p, DDFSTRT, 0x3c); p = cmove(p, DDFSTOP, 0xd4);
@@ -132,7 +161,7 @@ static void i1_show(void)   /* palette, copyright colours, the page drawn last, 
     for (i = 0; i < 32; i++) *col_slot[i] = s.pal[i];
     for (i = 0; i < 8; i++) *grad_slot[i] = i1_dim(GRAD[i], s.faded);
     for (i = 0; i < 5; i++) {
-        a = (cg_u32)(page[back] + i * PPL + 20);
+        a = (cg_u32)(page[back] + i * PPL);
         bpl_slot[i][0] = (cg_u16)(a >> 16); bpl_slot[i][2] = (cg_u16)a;
     }
 }
@@ -154,14 +183,13 @@ void intro1_run(void)
     music_gone();
     if (load_block(DATA, INTRO1_DISK, d1, I1_COUNT)) halt(0xf00);
     page[0] = PAGE0; page[1] = PAGE1;
-    for (k = 0; k < 2; k++) {   /* both pages: the picture (the 2 spare rows cleared) */
+    for (k = 0; k < 2; k++) {   /* both pages: the picture (the 22 words and 207 rows shown) */
         for (i = 0; i < 5; i++) {
             bwait();
             REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
-            REG(BLTAMOD) = 0; REG(BLTDMOD) = 0;
-            bptr(BLTAPTH, d1[I1_PAGE] + i * (PW * 230)); bptr(BLTDPTH, page[k] + i * PPL);
-            REG(BLTSIZE) = (cg_u16)((230 << 6) | (PW / 2));
-            blit_clear(page[k] + i * PPL + 230 * PW, 2, PW / 2, 0);
+            REG(BLTAMOD) = SW - PW; REG(BLTDMOD) = 0;
+            bptr(BLTAPTH, d1[I1_PAGE] + i * (SW * SROWS) + SOFF); bptr(BLTDPTH, page[k] + i * PPL);
+            REG(BLTSIZE) = (cg_u16)((PROWS << 6) | PWORDS);
         }
         drawn[k][0].on = drawn[k][1].on = 0;
     }

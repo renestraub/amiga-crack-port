@@ -1,11 +1,13 @@
 /* New Amiga version: intro 2, Herby Stone carves the logo (intro2.S).
  *
- * Display as the original: pages of 48-byte rows (384 px), shown from byte 8 with modulo 8 (DIW $3881..$14c1,
- * DDF $38..$d0), so a bob at x >= 320 runs into the hidden margin and enters at the left edge of the next row.
+ * Display as the original: DIW $3881..$14c1, DDF $38..$d0 (20 words = 320 px, lines 56..262 = 207 rows). The original's
+ * pages had 48-byte rows (384 px), shown from byte 8 with modulo 8: a bob at x >= 320 ran into the hidden margin of
+ * the row and entered at the left edge of the next one (x >= 704: two rows down). Here (2026-12-16) the pages are only
+ * what is shown (40 x 207 per plane) and the bobs are clipped at word borders (i2_draw_bob).
  * Double-buffered. Copper: COLOR00 $222 from line $38 (v2: $000, René 2026-12-12: black background and fade), the sky gradient in COLOR29 / 30 (v2: dithered), COLOR31 $950 from line $76
  * (scroller letters), from line 263 a hires 1-plane bitmap with the copyright line (colour 1 per line).
  * Herbies: 64 x 72 blitter bobs (cookie cut, 4 words, the shifted-out bits dropped as in intro2.rs), clipped at
- * page row 209 (the lores picture ends at row 207). The vine is sprite 4 (3 px, colours 25-27). The scroller runs
+ * the last shown row (the lores picture ends at row 207). The vine is sprite 4 (3 px, colours 25-27). The scroller runs
  * from counter 900 in a 160 x 20 buffer, shown through the oval mask with the original's shift of 15.
  * Music: the C player: song A from counter 466, song B from 1051, ticked at 50 Hz.
  * The state and rules are the C core's (port/core/cg_intro2.c, shared with the desktop, iOS and web apps); this file draws them
@@ -15,8 +17,9 @@
 #include "gamedata.h"
 #include "cg_intro2.h"
 
-#define PW 48                       /* page row */
-#define PROWS 210                   /* rows 0..209 (bobs are clipped there) */
+#define PWORDS 20                   /* words per page row: what the display fetches (DDF $38..$d0) */
+#define PW (2 * PWORDS)             /* page row in bytes */
+#define PROWS 207                   /* rows shown: lines 56..262 (the copper switches to the copyright line at 263) */
 #define PPL (PW * PROWS)
 #define BG_W 40                     /* the picture in the block: 40-byte rows, 230 rows */
 #define BG_PL (BG_W * 230)
@@ -49,16 +52,17 @@ static int stone_rows[36], nstone, page_stone[2];   /* stone rows in the picture
 static int scroll_on[2];
 static int cleaned;                               /* bobs and scroller removed for the fade */
 
-/* blitter copy of words c0..c1 (page columns 4..23 = the visible ones), rows r0..r1-1, from the picture */
+/* blitter copy of words c0..c1 (page words, 0..19), rows r0..r1-1, from the picture */
 static void i2_restore_seg(cg_u8 *pg, int r0, int r1, int c0, int c1)
 {
     int p, nw;
-    if (c0 < 4) c0 = 4;
+    if (c0 < 0) c0 = 0;
+    if (c1 > PWORDS - 1) c1 = PWORDS - 1;
     if (r1 > 230) r1 = 230;
     if (r1 > PROWS) r1 = PROWS;
     nw = c1 - c0 + 1;
     if (nw <= 0 || r1 <= r0) return;
-    {   const cg_u8 *s = d2[I2_BG] + r0 * BG_W + 2 * (c0 - 4);
+    {   const cg_u8 *s = d2[I2_BG] + r0 * BG_W + 2 * c0;
         cg_u8 *d = pg + r0 * PW + 2 * c0;
         cg_u16 size = (cg_u16)(((r1 - r0) << 6) | nw);
         bwait();
@@ -72,54 +76,62 @@ static void i2_restore_seg(cg_u8 *pg, int r0, int r1, int c0, int c1)
     }
 }
 
-/* where a bob lies: page row r and word column c (0..23) of its first word (page + 8 + y * 48 + (x >> 4) * 2, the
- * row running on into the next), and the rows it covers (clipped at row 209) */
-static void i2_bob_pos(int x, int y, int *r, int *c)
-{
-    int w = 4 + (x >> 4);
-    *r = y;
-    while (w >= 24) { w -= 24; (*r)++; }
-    *c = w;
-}
-static int i2_bob_rows(int r, int n) { int h = PROWS - 1 - r; return h > n ? n : h; }
-
 /* Herby's frames are stored as their used box only (make_gamedata.py trimmed_sheet): 25 x 84 KB -> 48 KB */
 typedef struct { cg_u16 c0, nw, r0, nr; cg_u32 off; } BobBox;   /* first word, words, first row, rows; data offset */
 #define BOXES ((const BobBox *)d2[I2_BOBS])
 #define BOBDATA (d2[I2_BOBS] + 25 * sizeof(BobBox))
 
-/* the box of frame img at (x, y): page row r, word column c of its first word, h rows (clipped) */
-static int i2_box_pos(const BobBox *bx, int x, int y, int *r, int *c)
+/* Where a box lies. The original's page had 24 words per row, 4 of them hidden on the left, and a bob's words ran on
+ * into the next row: the word column was 4 + (x >> 4) minus 24 for each row it had run over (x >= 320 always, so at
+ * least once; x >= 704 twice), on row y one lower for each. So its first word is screen word cw = that column - 4
+ * (-4..19), on page row r. Words left of the screen (cw < 0) and from word 20 on (the hidden margin of the next row
+ * in the original) are not visible. Returns the rows visible (clipped at PROWS), a = the first visible word, e = one
+ * past the last one (the box + the word of the shift: nw + 1 words); e <= a: nothing to draw. */
+static int i2_box_pos(const BobBox *bx, int x, int y, int *r, int *cw, int *a, int *e)
 {
-    i2_bob_pos(x + 16 * bx->c0, y + bx->r0, r, c);
-    return i2_bob_rows(*r, bx->nr);
+    int w = 4 + ((x + 16 * bx->c0) >> 4), h;
+    *r = y + bx->r0;
+    while (w >= 24) { w -= 24; (*r)++; }
+    *cw = w - 4;
+    *a = *cw < 0 ? 0 : *cw;
+    *e = *cw + bx->nw + 1;
+    if (*e > PWORDS) *e = PWORDS;
+    h = PROWS - *r;
+    return h > bx->nr ? bx->nr : h;
 }
 
 static void i2_restore_bob(cg_u8 *pg, int x, int y, int img)   /* the box + the word of the shift */
 {
     const BobBox *bx = &BOXES[img];
-    int r, c, h = i2_box_pos(bx, x, y, &r, &c), e = c + bx->nw;
-    if (h <= 0) return;
-    if (e <= 23) i2_restore_seg(pg, r, r + h, c, e);
-    else { i2_restore_seg(pg, r, r + h, c, 23); i2_restore_seg(pg, r + 1, r + 1 + h, 0, e - 24); }
+    int r, cw, a, e, h = i2_box_pos(bx, x, y, &r, &cw, &a, &e);
+    if (h <= 0 || e <= a) return;
+    i2_restore_seg(pg, r, r + h, a, e - 1);
 }
 
 /* cookie cut of the box, one word wider for the shift: A / B modulo -2 (the extra word reads the next row's first
  * word), BLTALWM 0 (the mask of that word cleared); the frames end 16 px before the frame width (checked by the
- * generator), so nothing is shifted beyond 64 px, as with the full frames */
+ * generator), so nothing is shifted beyond 64 px, as with the full frames. Clipped: words left of the screen are
+ * skipped and the blit starts at word -1 (the last word of the row above) with BLTAFWM = the low s bits: that word only
+ * passes its bits on into word 0 (s = the shift) and is written back as it was (A = 0: D = C). The barrel shifter
+ * carries the bits of a row's last word over into the next row's first word, so BLTALWM always masks them: 0 for the
+ * shift word; cut at the right (the last word is word 19), 0xffff << s drops only the bits that would go on into word 20. */
 static void i2_draw_bob(cg_u8 *pg, int x, int y, int img)
 {
     const BobBox *bx = &BOXES[img];
-    int p, s = x & 15, r, c, h = i2_box_pos(bx, x, y, &r, &c), nw = bx->nw, pl = 2 * nw * bx->nr;
-    if (h <= 0) return;
-    {   cg_u8 *d = pg + r * PW + 2 * c;
-        const cg_u8 *fb = BOBDATA + bx->off, *mk = fb + 5 * pl;   /* the mask after the 5 planes */
-        cg_u16 size = (cg_u16)((h << 6) | (nw + 1));
+    int p, s = x & 15, r, cw, a, e, h = i2_box_pos(bx, x, y, &r, &cw, &a, &e), nw = bx->nw, pl = 2 * nw * bx->nr;
+    int w = nw + 1, k = 0, w0 = cw;
+    cg_u16 fwm = 0xffff, lwm = 0;
+    if (h <= 0 || e <= a) return;
+    if (e < cw + w) { w = e - cw; lwm = (cg_u16)((0xffff << s) & 0xffff); }   /* cut at the right: e = PWORDS */
+    if (cw < 0) { k = -1 - cw; w -= k; w0 = -1; fwm = (cg_u16)((1 << s) - 1); }
+    {   cg_u8 *d = pg + r * PW + 2 * w0;
+        const cg_u8 *fb = BOBDATA + bx->off + 2 * k, *mk = fb + 5 * pl;   /* the mask after the 5 planes */
+        cg_u16 size = (cg_u16)((h << 6) | w);
         bwait();
         REG(BLTCON0) = (cg_u16)((s << 12) | 0x0fca); REG(BLTCON1) = (cg_u16)(s << 12);
-        REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0;
-        REG(BLTAMOD) = 0xfffe; REG(BLTBMOD) = 0xfffe;
-        REG(BLTCMOD) = (cg_u16)(PW - 2 * (nw + 1)); REG(BLTDMOD) = (cg_u16)(PW - 2 * (nw + 1));
+        REG(BLTAFWM) = fwm; REG(BLTALWM) = lwm;
+        REG(BLTAMOD) = (cg_u16)(2 * (nw - w)); REG(BLTBMOD) = (cg_u16)(2 * (nw - w));
+        REG(BLTCMOD) = (cg_u16)(PW - 2 * w); REG(BLTDMOD) = (cg_u16)(PW - 2 * w);
         for (p = 0; p < 5; p++, fb += pl, d += PPL) {
             if (p) bwait();
             bptr(BLTAPTH, mk); bptr(BLTBPTH, fb); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
@@ -139,9 +151,9 @@ static void i2_copy5(const cg_u8 *s, int sstride, cg_u8 *d, int dstride, int n)
 }
 
 /* one picture row (r) from the picture into a page: visible bytes 8..47 */
-static void i2_copy_row(cg_u8 *pg, int r) { i2_copy5(d2[I2_BG] + r * BG_W, BG_PL, pg + r * PW + 8, PPL, 20); }
+static void i2_copy_row(cg_u8 *pg, int r) { i2_copy5(d2[I2_BG] + r * BG_W, BG_PL, pg + r * PW, PPL, 20); }
 
-static void i2_clear_row(cg_u8 *pg, int r) { blit_clear(pg + r * PW + 8, 5, 20, PPL - 40); }
+static void i2_clear_row(cg_u8 *pg, int r) { blit_clear(pg + r * PW, 5, 20, PPL - 40); }
 
 /* stone row a (CopyListe) into the picture: x 80..223 = bytes 10..27 */
 static void i2_stone_to_bg(int a)
@@ -151,7 +163,7 @@ static void i2_stone_to_bg(int a)
 
 static void i2_stone_to_page(cg_u8 *pg, int a)
 {
-    i2_copy5(d2[I2_BG] + (123 + a) * BG_W + 10, BG_PL, pg + (123 + a) * PW + 18, PPL, 9);
+    i2_copy5(d2[I2_BG] + (123 + a) * BG_W + 10, BG_PL, pg + (123 + a) * PW + 10, PPL, 9);
 }
 
 /* CopyScroll: the scroller buffer through the mask into rows 62..81 at x 95 (A mask, B text, both shifted by 15;
@@ -159,7 +171,7 @@ static void i2_stone_to_page(cg_u8 *pg, int a)
 static void i2_draw_scroll(cg_u8 *pg)
 {
     int p;
-    cg_u8 *d = pg + 62 * PW + 8 + 10, *b = sbuf;
+    cg_u8 *d = pg + 62 * PW + 10, *b = sbuf;
     bwait();
     REG(BLTCON0) = 0xffca; REG(BLTCON1) = 0xf000;
     REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0x8000;
@@ -177,7 +189,7 @@ static void i2_draw_page(void)
     int k;
     for (k = 0; k < 3; k++) if (drawn[back][k].on) { i2_restore_bob(pg, drawn[back][k].x, drawn[back][k].y, drawn[back][k].img); drawn[back][k].on = 0; }
     if (scroll_on[back]) {   /* the scroller window back to the picture (the bobs may have moved out of it) */
-        i2_restore_seg(pg, 62, 82, 9, 17);
+        i2_restore_seg(pg, 62, 82, 5, 13);
         scroll_on[back] = 0;
     }
     bwait();
@@ -226,7 +238,7 @@ static void i2_clean(void)
     int i, k;
     for (k = 0; k < 2; k++) {
         for (i = 0; i < 3; i++) if (drawn[k][i].on) { i2_restore_bob(page[k], drawn[k][i].x, drawn[k][i].y, drawn[k][i].img); drawn[k][i].on = 0; }
-        if (scroll_on[k]) { i2_restore_seg(page[k], 62, 82, 9, 17); scroll_on[k] = 0; }
+        if (scroll_on[k]) { i2_restore_seg(page[k], 62, 82, 5, 13); scroll_on[k] = 0; }
     }
 }
 
@@ -274,7 +286,7 @@ static void i2_build_copper(void)
     }
     for (i = 0; i < 5; i++) { bpl_slot[i] = p + 1; p = cmove(p, BPL1PTH + 4 * i, 0); p = cmove(p, BPL1PTH + 4 * i + 2, 0); }
     p = cmove(p, DIWSTRT, 0x3881); p = cmove(p, DIWSTOP, 0x14c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
-    p = cmove(p, BPLCON2, 0x24); p = cmove(p, BPLCON1, 0); p = cmove(p, BPL1MOD, 8); p = cmove(p, BPL2MOD, 8);
+    p = cmove(p, BPLCON2, 0x24); p = cmove(p, BPLCON1, 0); p = cmove(p, BPL1MOD, 0); p = cmove(p, BPL2MOD, 0);
     for (i = 0; i < 32; i++) { col_slot[i] = p + 1; p = cmove(p, COLOR00 + 2 * i, 0); }
     p = cmove(p, BPLCON0, 0x5200);
     /* the waits of copperl (intro2.S): COLOR00 from line $38, the scroller's colour from line $76, between them the
@@ -326,7 +338,7 @@ static void i2_show(void)
         }
         for (i = 0; i < 9; i++) *grad_slot[i] = s.phase == CG_I2_BOOT ? 0 : GRAD[i];
     }
-    a = (cg_u32)(page[back] + 8);
+    a = (cg_u32)page[back];
     for (i = 0; i < 5; i++, a += PPL) { bpl_slot[i][0] = (cg_u16)(a >> 16); bpl_slot[i][2] = (cg_u16)a; }
     /* the vine (Liane): VSTART 40, HSTART d0 / 2 (bit 0 into H0), VSTOP min(y + 59, 160); rows $2800 / $3000 */
     if (s.vine_on && !black && (s.phase == CG_I2_MAIN || s.phase == CG_I2_FADE)) {

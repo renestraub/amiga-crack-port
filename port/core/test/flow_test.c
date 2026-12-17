@@ -77,6 +77,16 @@ static void game_end_results(void)
     game_new(&o);
     r = run_until_end(quit, 1, &score, &fin, &hl);
     CHECK(r == CG_END_QUIT, "end %d", r);
+    /* v2 test key H in cheat mode: the score makes a place of the hall of fame, the end (Esc) goes there */
+    {   KeyAt hi[2] = {{10, CG_KEY_HISCORE}, {40, CG_KEY_QUIT}};
+        game_new(&o);
+        r = run_until_end(hi, 2, &score, &fin, &hl);
+        CHECK(r == CG_END_OVER && cg_hiscore_qualifies(default_list, score), "H: end %d score %d", r, (int)score);
+        o.cheat = 0;   /* not in normal mode: the key does nothing */
+        game_new(&o);
+        r = run_until_end(hi, 2, &score, &fin, &hl);
+        CHECK(r == CG_END_OVER && score == 0, "H without cheat: end %d score %d", r, (int)score);
+    }
 }
 
 static void demo_mode_ends(void)
@@ -490,7 +500,10 @@ static void hiscore_name_entry_saves_and_cheat(void)
     CHECK(hs.result == CG_HR_NOENTRY, "result %d", hs.result);
     /* 50000 makes the list: walk in, type AMIGA 88 (cheat), Enter, list, Esc */
     cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, 2, 50000, 1);
-    cg_hiscore_step(&hs);
+    for (i = 0; i < 45; i++) cg_hiscore_step(&hs);
+    CHECK(hs.b.x == 0 && !cg_hiscore_entering_name(&hs), "Herby waits for the opening: x %d", hs.b.x);   /* v2: the walk starts when the screen is complete */
+    for (i = 0; i < 20; i++) cg_hiscore_step(&hs);
+    CHECK(hs.b.x > 0 && hs.b.x < 40, "Herby walks in from the left edge: x %d", hs.b.x);
     cg_hiscore_mouse_down(&hs, 1);   /* Herby walks in: a click does not close */
     for (i = 0; !cg_hiscore_entering_name(&hs) && i < 2000; i++) cg_hiscore_step(&hs);
     cg_hiscore_mouse_down(&hs, 1);   /* nor while the name is typed */
@@ -834,7 +847,7 @@ static void new_high_score_is_saved(void)
     steps(20);
     key(CG_FK_ESCAPE, 0);
     run_until(CG_FS_HISCORE, 300);
-    steps(260);   /* Herby walks in */
+    steps(300);   /* the opening (50 frames), then Herby walks in (243) */
     type_name("RENE");
     saved = cg_flow_take_saved(&f);
     CHECK(saved && !memcmp(saved[0].name, "RENE....", 8), "saved %.8s", saved ? saved[0].name : "(none)");
@@ -868,7 +881,7 @@ static void menu_test_area_opens_the_name_entry(void)
     cg_flow_pointer(&f, x, y);
     click(CG_PB_LEFT);
     run_until(CG_FS_HISCORE, 300);
-    steps(260);
+    steps(300);   /* the opening (50 frames), then Herby walks in (243) */
     type_name("TEST");
     saved = cg_flow_take_saved(&f);
     if (saved) for (i = 0; i < 100; i++) n += !memcmp(saved[i].name, "TEST....", 8);

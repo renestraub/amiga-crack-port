@@ -11,7 +11,7 @@ import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 W, T = f'{ROOT}/build/work/amiga/introtest', f'{ROOT}/.buildtools/amiga'
-LOAD, STACK, RET = 0x12000, 0x11F00, 0x11F80
+LOAD, STACK, RET = 0x11000, 0x10F00, 0x10F80
 I1, MUSIC, I2 = 0x2A000, 0x24000, 0x3FC80
 P1 = ['fade', 'main', 'presents', 'delay', 'wait', 'fadeout', 'done']
 P2 = ['boot', 'reveal', 'main', 'fade', 'done']
@@ -29,7 +29,7 @@ def build():
         run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
         objs.append(o)
     for src in ['port/amiga/game/main.c', 'port/amiga/game/hw.c', 'port/amiga/game/game.c', 'port/amiga/game/menu.c',
-                'port/amiga/game/hiscore.c', 'port/amiga/game/intro1.c', 'port/amiga/game/intro2.c',
+                'port/amiga/game/hiscore.c', 'port/amiga/game/intro1.c', 'port/amiga/game/intro2.c', 'port/amiga/game/rawdisk.c',
                 'port/core/cg_game.c', 'port/core/cg_music.c', 'port/core/cg_menu.c', 'port/core/cg_intro1.c', 'port/core/cg_intro2.c', 'port/core/cg_hiscore.c']:
         base = f'{W}/{os.path.basename(src)[:-2]}'
         run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-DPROFILE=1', '-DINTROTEST',

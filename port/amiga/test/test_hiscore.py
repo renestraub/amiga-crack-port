@@ -10,7 +10,7 @@ import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 W, T = f'{ROOT}/build/work/amiga/hitest', f'{ROOT}/.buildtools/amiga'
-LOAD, DATA, LIST, STACK, RET = 0x12000, 0x3FC00, 0x7C000, 0x11F00, 0x11F80   # DATA = HDATA (hiscore.c)
+LOAD, DATA, LIST, STACK, RET = 0x11000, 0x3FC00, 0x7C000, 0x10F00, 0x10F80   # DATA = HDATA (hiscore.c)
 PHASES = ['walk', 'name', 'wait', 'jump', 'list']
 
 
@@ -25,7 +25,7 @@ def build(frames):
         o = f'{W}/{os.path.basename(src)[:-2]}.o'
         run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
         objs.append(o)
-    for src in ['main', 'hw', 'game', 'menu', 'hiscore', 'intro1', 'intro2']:
+    for src in ['main', 'hw', 'game', 'menu', 'hiscore', 'intro1', 'intro2', 'rawdisk']:
         base = f'{W}/{src}'
         run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-DPROFILE=1', f'-DHITEST={frames}',
              '-Iport/core', '-Iport/amiga/game', '-Ibuild/work/amiga', f'port/amiga/game/{src}.c', f'-o={base}.s'])

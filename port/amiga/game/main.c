@@ -1,6 +1,6 @@
 /* New Amiga version, prototype (branch c-core): start and screen flow (like port/core/cg_flow.c of the other platforms).
  *
- * The bootblock loads this program to $12000. It reads the hall of fame list from disk (LoadHiScore), takes over the
+ * The bootblock loads this program to $11000. It reads the hall of fame list from disk (LoadHiScore), takes over the
  * machine and runs the screens: intro 1 -> intro 2 -> menu -> game (or demo) -> hall of fame (only when the score
  * makes the list) -> menu.
  * An idle menu shows the demo and the hall of fame in turns. Each screen loads its data block from disk when it
@@ -31,6 +31,12 @@ int main(void)
     return 0;
 #elif defined(PROFILE)
     game_profile();
+    return 0;
+#elif defined(HIDEMO)   /* HIDEMO=1 port/scripts/amiga.sh: straight into the name entry for place 99, again and again */
+    int ch = 0;
+    sys_init();
+    if (disk_read(hilist, HILIST_DISK, HILIST_BYTES)) halt(0xf00);
+    for (;;) hiscore_run(HI_NEW, hilist[98].score * 10, hilist, &ch);
     return 0;
 #elif defined(BENCH)   /* the test bench (make amiga-bench): straight into the game, the paddle steered by game.c */
     CgOptions o;

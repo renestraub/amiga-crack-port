@@ -977,8 +977,11 @@ void cg_step(CgGame *g)
                 if (g->lives < 2) g->lives = 2;
                 g->life_move = 0;
                 start_restore(g, 1);
-            } else if (g->life_move = 0, --g->lives < 0) { g->phase = CG_GAMEOVER; g->go_wait = 25; g->by_lives = 1; }
-            else { g->life_move = -CG_LIFE_F; start_restore(g, 1); }
+            } else {
+                g->life_move = 0;
+                if (--g->lives < 0) { g->phase = CG_GAMEOVER; g->go_wait = 25; g->by_lives = 1; }
+                else { g->life_move = -CG_LIFE_F; start_restore(g, 1); }
+            }
         }
         break;
     case CG_SLIDE:
@@ -1141,6 +1144,15 @@ void cg_key(CgGame *g, int k)
             else { clear_bonus(g); g->twoschl = 1; }
         }
         break;
+    case CG_KEY_HISCORE:   /* v2 (René 2026-12-16, a test case): the score is at least one above place 99 of the hall of fame
+                            * (the last one that counts: place 100 makes no entry); the end of this game (Esc) then goes to the
+                            * name entry, also in cheat mode */
+        if (g->cheat && !g->demo && g->phase == CG_PLAY && !g->game_paused) {
+            if (g->score <= g->hi[98]) g->score = g->hi[98] + 1;
+            g->score_cheat = 1;
+            update_score(g);
+        }
+        break;
     default:
         if (k >= CG_KEY_SIZE0 && k <= CG_KEY_SIZE5) { g->size = k - CG_KEY_SIZE0; g->ext = 0; g->big_n = 0; g->big_end = 0; set_raw(g, g->raw_x); }
         break;
@@ -1153,7 +1165,7 @@ int cg_result(const CgGame *g, cg_s32 *score, int *finished, cg_s32 *hi_level)
     *hi_level = g->by_lives ? g->level_no : 0;
     if (g->phase != CG_BLACK) return CG_END_NONE;
     if (g->demo) return CG_END_DEMO;
-    if (g->cheat) return CG_END_QUIT;
+    if (g->cheat && !g->score_cheat) return CG_END_QUIT;
     return CG_END_OVER;
 }
 #if CG_VIEW

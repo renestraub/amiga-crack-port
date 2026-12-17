@@ -50,7 +50,7 @@ enum {           /* intro 2 block */
 };
 
 enum {           /* menu block */
-    MD_PIC,      /* 5 planes x 10240: the menu picture (320 x 256; v2: the empty stone), shown directly */
+    MD_PIC,      /* 5 planes x 8000: the menu picture (320 x 200; v2: the empty stone), shown directly */
     MD_PAL,      /* 32 colours */
     MD_COPPER,   /* count, then (line, register, colour, label) words; line < 0: the initial block; label 255 = none
                   * (0..5 much..much5, 6 stagecol, 7 mouse, 8 Joystick, 9 CCNon, 10 CCNoff, 11 rightcol) */

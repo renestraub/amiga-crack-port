@@ -76,9 +76,9 @@ c80fc89dd1b878f638769bbe1744aab212dfda5619b64a815e6a654ae662892c  ./intro2/manif
 b17de086ab7c15abc96cabeadc1ff80aa083afce92ac88f5aa263da10374e4ec  ./intro2/sound/music_songA.mp3
 e32c14093cc95cbfdfb1cac11df13f43301a252731919eca819d7949ca3e72fc  ./intro2/sound/music_songB.mp3
 e0f9f81d4ac3daa633706aca4e41fbe6f49bb99f59bc015f3f9e6c81516eae8a  ./menu/bin/copper.bin
-95d9b053171e726074081b93a441e3776514530d16b8248260b21ac4d197800a  ./menu/bin/menu.bin
+49e57d3e0a0ae7416461de572f4418a20f1aa893e99789e212465461bafb5acf  ./menu/bin/menu.bin
 2193676698f79d4b43bf826eeaa8a0edc9a3bb09f4ca0eca724bfb75683729d8  ./menu/bin/menufont.bin
-6da4d0b517812c3629a406b7bb72248a64885c8d668414918f976232f6a0a18d  ./menu/bin/pic.bin
+cfc3b126dfb1dc0ea7f5fd01e53ac6f10af14dfa028b65864f40f6023e6e6780  ./menu/bin/pic.bin
 4e04b58815e79b0d4ef0ef7681ca74fefc1dbf8ac0b6491880d1851ad8795095  ./menu/data/copper.json
 8c7327d40264481d726e3b376189dde701f456fafda3350ca928343bfe9c267c  ./menu/data/palette.json
 bcf365c7aa7755df8de01d98416e9fbfada16066c9e0fad9e5a838a8d9b9db26  ./menu/img/menu_index.png

@@ -1224,6 +1224,7 @@ static void game_key(int k)
     case 0x27: cg_key(&g, CG_KEY_ENEMY); break;       /* K */
     case 0x37: cg_key(&g, CG_KEY_MAGNET); break;      /* M: v2, cheat mode: the hold bonus */
     case 0x19: cg_key(&g, CG_KEY_SECOND); break;      /* P: v2, cheat mode: the second paddle on / off */
+    case 0x25: cg_key(&g, CG_KEY_HISCORE); break;     /* H: v2, cheat mode: the score makes a place in the hall of fame */
     case 0x21: cg_key(&g, CG_KEY_SOUND); break;       /* S */
     case 0x13: cg_key(&g, CG_KEY_RESTART); break;     /* R */
     case 0x14: show_time = !show_time; break;         /* T: time measurement (not in the original) */

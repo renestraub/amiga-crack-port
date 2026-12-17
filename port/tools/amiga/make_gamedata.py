@@ -154,8 +154,8 @@ def game_block():
 def menu_block():
     M = f'{ASSETS}/menu'
     # v2 menu: the empty stone picture (art/menu_stone.png via make_menu.py; the HTML pages keep img/menu_index.png)
-    pic = np.frombuffer(open(f'{M}/bin/pic.bin', 'rb').read(), np.uint8).reshape(256, 320)
-    e = {'pic': planes(pic, 5),                                                                    # 5 x 10240
+    pic = np.frombuffer(open(f'{M}/bin/pic.bin', 'rb').read(), np.uint8).reshape(200, 320)
+    e = {'pic': planes(pic, 5),                                                                    # 5 x 8000
          'pal': words(json.load(open(f'{M}/data/palette.json')))}
     e['copper'] = open(f'{M}/bin/copper.bin', 'rb').read()   # v2: with the softened gradient (make_menu.py)
     e['font'] = open(f'{M}/bin/menufont.bin', 'rb').read()   # v2: the menu font (make_menu.py, cg_menu_font_init)
@@ -314,8 +314,8 @@ def main():
     for k, d in enumerate(pic_files()):
         files.append((f'pic{k}', d))
         open(f'{o.out_dir}/pic{k}.bin', 'wb').write(d)   # unpacked, for the emulator tests
-    # the program from $400 up to $12400: as much as it may take in memory ($12000..$24000, amiga.sh checks it)
-    off, lay, hdr = 0x13000, [f'{o.out_dir}/hilist.bin@0x12400'], ['#define HILIST_DISK 0x12400',
+    # the program from $400 up to $13400: as much as it may take in memory ($11000..$24000, amiga.sh checks it)
+    off, lay, hdr = 0x14000, [f'{o.out_dir}/hilist.bin@0x13400'], ['#define HILIST_DISK 0x13400',
                                                                    f'#define MUSIC_ADDR {MUSIC_ADDR:#x}   /* the music file */',
                                                                    f'#define MUSIC_BASE {MUSIC_BASE:#x}   /* its pointers are for this address */',
                                                                    f'#define MUSIC_LEN {len(dict(files)["music"])}   /* its length */']

@@ -6,14 +6,14 @@ from fixed blocks into reserved memory (AllocAbs) and jumps to it.
 
     make_adf.py --program build/work/amiga/colours.bin --out build/amiga/colours.adf
 
-The program is a raw binary linked for LOADADR (vlink -brawbin1 -Ttext 0x12000). Plain Python; needs vasm
+The program is a raw binary linked for LOADADR (vlink -brawbin1 -Ttext 0x11000). Plain Python; needs vasm
 (.buildtools/amiga/vasmm68k_mot or --vasm)."""
 import argparse, os, struct, subprocess, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 DISK_SIZE = 80 * 2 * 11 * 512            # DD floppy: 80 cylinders, 2 heads, 11 sectors of 512 bytes
 MEMLO, MEMSIZE = 0x11000, 0x6B000        # reserved like the original: $11000 .. $7C000 (512 KB chip RAM)
-LOADADR = 0x12000                        # the original game code also starts at $12000
+LOADADR = MEMLO                          # the program starts at the first reserved byte (link.ld; since 2026-12-16, was $12000)
 OFFSET = 2 * 512                         # program from block 2, right after the bootblock
 
 
@@ -50,7 +50,7 @@ def bootblock(vasm, loadsize, version=''):
 
 def main():
     a = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    a.add_argument('--program', required=True, help='raw binary, linked for $12000')
+    a.add_argument('--program', required=True, help='raw binary, linked for $11000')
     a.add_argument('--out', required=True, help='ADF to write')
     a.add_argument('--vasm', default=f'{ROOT}/.buildtools/amiga/vasmm68k_mot')
     a.add_argument('--version', default='', help='build version for the $VER string in the bootblock')

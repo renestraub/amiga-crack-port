@@ -19,8 +19,8 @@
 #define MEMMAP_H
 
 /* ---------------------------------------------------------------- every phase */
-#define MEM_LOW 0x11000                 /* map all 4096: unused (the original's intro 1 loaded here) */
-#define MEM_CODE 0x12000                /* map all code: code + data (link.ld; the size from the link) */
+#define MEM_LOW 0x11000                 /* the first byte the bootblock reserves (AllocAbs) */
+#define MEM_CODE 0x11000                /* map all code: code + data (link.ld; the size from the link; until 2026-12-16 $12000) */
 #define MEM_CODE_TOP 0x24000            /* the screens' memory starts here: code + data must end below */
 #define MEM_BSS 0x78000                 /* map all bss: the BSS (link.ld; the size from the link) */
 #define LOAD_TOP 0x78000                /* packed loads are read below this (the BSS lies above) */
@@ -33,7 +33,7 @@
 
 /* ---------------------------------------------------------------- intro 1 */
 #define DATA ((cg_u8 *)0x2a000)         /* map intro1 intro1.bin: the intro 1 block */
-#define MEM_I1_PAGES ((cg_u8 *)0x53000) /* map intro1 2*5*64*232: two pages (5 planes x 64 x 232) */
+#define MEM_I1_PAGES ((cg_u8 *)0x53000) /* map intro1 2*5*44*207: two pages (5 planes x 44 x 207, what is shown) */
 #define MEM_I1_COP ((cg_u16 *)0x77400)  /* map intro1 2*260: copper list (COP1_N words) */
 #define MEM_I1_STAR ((cg_u16 *)0x77620) /* map intro1 2*54: star sprite (2 + 2 x 25 + 2 words) */
 /* load intro1 intro1.pk -> DATA keep */
@@ -43,22 +43,22 @@
 #define MEM_I2_VINE ((cg_u16 *)0x3fa80) /* map intro2 2*244: vine sprite (2 + 2 x 120 + 2 words) */
 #define MEM_I2_DATA ((cg_u8 *)0x3fc80)  /* map intro2 intro2.bin: the intro 2 block */
 #define MEM_I2_SCROLL ((cg_u8 *)0x5e800)/* map intro2 5*20*20: scroller (160 x 20, 5 planes of 20-byte rows) */
-#define MEM_I2_PAGES ((cg_u8 *)0x5f000) /* map intro2 2*5*48*210: two pages (5 planes x 48 x 210) */
+#define MEM_I2_PAGES ((cg_u8 *)0x5f000) /* map intro2 2*5*40*207: two pages (5 planes x 40 x 207, what is shown) */
 /* load intro2 music.pk -> MUSIC keep */
 /* load intro2 intro2.pk -> MEM_I2_DATA keep MUSIC */
 
 /* ---------------------------------------------------------------- menu */
 #define MEM_M_DATA ((cg_u8 *)0x40000)   /* map menu menu.bin: the menu block (its picture is the screen) */
 #define MEM_M_COP ((cg_u16 *)0x4e000)   /* map menu 2*520: copper list (MCOP_N words; v2 after the larger block) */
-#define MEM_M_CLEAN ((cg_u8 *)0x4e800)  /* map menu 5*10240: the empty picture (menu.c: values drawn again from it) */
-#define MEM_M_SHOW ((cg_u8 *)0x5b000)   /* map menu 5*8000: v2, the screen of the opening (menu.c), 200 rows */
+#define MEM_M_CLEAN ((cg_u8 *)0x4e800)  /* map menu 5*8000: the empty picture (menu.c: values drawn again from it) */
+#define MEM_M_SHOW ((cg_u8 *)0x5b000)   /* map menu 5*8000: v2, the staging buffer shown during the opening (menu.c), 200 rows */
 /* load menu music.pk -> MUSIC keep */
 /* load menu menu.pk -> MEM_M_DATA keep MUSIC */
 
 /* ---------------------------------------------------------------- hall of fame */
 #define MEM_H_DATA ((cg_u8 *)0x3fc00)   /* map hiscore hisc.bin: the hall of fame block */
-#define MEM_H_SCREEN ((cg_u8 *)0x5ec00) /* map hiscore 5*12000: screen (5 planes x 200 rows x 60 bytes; v2 after the sky and water) */
-#define MEM_H_TEXT ((cg_u8 *)0x6d800)   /* map hiscore 22*1700: text page (22 bytes x 1700 rows) */
+#define MEM_H_SCREEN ((cg_u8 *)0x5ec00) /* map hiscore 5*8000: screen (5 planes x 200 rows x 40 bytes; v2 after the sky and water) */
+#define MEM_H_TEXT ((cg_u8 *)0x69000)   /* map hiscore 22*1700: text page (22 bytes x 1700 rows) */
 #define MEM_H_COP ((cg_u16 *)0x76b00)   /* map hiscore 2*1300: copper list (HCOP_N words) */
 /* load hiscore music.pk -> MUSIC keep */
 /* load hiscore hisc.pk -> MEM_H_DATA keep MUSIC */

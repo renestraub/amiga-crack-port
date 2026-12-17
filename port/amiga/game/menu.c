@@ -1,7 +1,7 @@
 /* New Amiga version: the main menu (Menu of game.s; the state and rules are the C core's, port/core/cg_menu.c, shared
  * with the desktop, iOS and web apps); this file feeds the input and draws.
- * v2 menu (René 2026-12-12): the empty stone picture of the menu block, 5 planes, shown directly (the top 200 of its
- * 256 rows); all texts (cg_menu.h: START, HISCORE, STAGE:, DIFFICULTY:, MUSIC:, EFFECTS: and the values) drawn into it
+ * v2 menu (René 2026-12-12): the empty stone picture of the menu block, 5 planes, shown directly (320 x 200,
+ * the rows below the 200 shown were cut); all texts (cg_menu.h: START, HISCORE, STAGE:, DIFFICULTY:, MUSIC:, EFFECTS: and the values) drawn into it
  * by the CPU from the menu font (MD_FONT; shadows first, then letters, as cg_menu_render.c): the labels in colour 26,
  * the values in colour 29. A value that changes is drawn again on its box restored from a copy of the empty picture
  * (MEM_M_CLEAN). The copper sets colours 26 / 29 per item line: white on the item under the pointer (as the
@@ -13,14 +13,14 @@
  * input: demo and hall of fame in turns (MenuCnt, FromMenu). Leaving: DelScrLine wipe (4 lines per frame).
  * Music as on the shipped disk (the 1995 source has it commented out): LoadSound, song B, the player ticked every
  * frame (also during the wipe), cleanup at the end; v2: MUSIC switches it at once, and it fades out with the wipe
- * into the game or the demo (cg_menu_music_volume). v2 opening: the screen MEM_M_SHOW
- * starts black, the rows the core shows (cg_menu_shown) are copied in from the picture, then the copper shows the
+ * into the game or the demo (cg_menu_music_volume). v2 opening: the staging buffer MEM_M_SHOW
+ * (shown while the menu opens) starts black, the rows the core shows (cg_menu_shown) are copied in from the picture, then the copper shows the
  * picture itself (value changes meanwhile appear at the switch).
  * Memory: the player $24000..$3F800, the menu block MEM_M_DATA, its copper list MEM_M_COP, the copy MEM_M_CLEAN. */
 #include "hw.h"
 #include "gamedata.h"
 
-#define MPLANE 10240
+#define MPLANE 8000              /* the picture's plane: 320 x 200 (v2; the original's 256 rows were cut, 2026-12-16) */
 #define MWORK 245                /* first line after the display window ($2c + CG_MENU_H 200; the original 256) */
 #define IDLE_FRAMES 4800
 #define MAXG 16                  /* glyphs per text */
@@ -31,7 +31,7 @@ static CgMenuFont ft;
 #define MDATA MEM_M_DATA
 #define mcop MEM_M_COP
 #define clean MEM_M_CLEAN
-#define SHOW MEM_M_SHOW          /* v2: the opening's screen (black, the rows copied in as they appear) */
+#define SHOW MEM_M_SHOW          /* v2: the staging buffer (shown during the opening: black, the rows copied in as they appear) */
 #define SPLANE 8000
 static cg_u16 *bpl_words;        /* the copper's bitplane pointer values (menu_copper) */
 static cg_u16 *lab_col[CG_MENU_ITEMS], *val_col[CG_MENU_ITEMS];   /* the copper's COLOR26 / COLOR29 values per item */
@@ -128,7 +128,7 @@ static void menu_clear_row(cg_u8 *pic, int stride, int y)
     }
 }
 
-static void menu_show_row(const cg_u8 *pic, int y)   /* v2, the opening: row y of the picture onto its screen */
+static void menu_show_row(const cg_u8 *pic, int y)   /* v2, the opening: row y of the picture into the staging buffer */
 {
     int p, i;
     for (p = 0; p < 5; p++) {
@@ -227,7 +227,7 @@ int menu_run(MenuOpt *o, int *idle)
             for (; wiped < m.wipe; wiped++)
                 for (y = 2 * wiped; y < 2 * wiped + 2; y++) {   /* rows as cg_menu_wiped (CG_MENU_H rows) */
                     menu_clear_row(pic, MPLANE, 2 * y); menu_clear_row(pic, MPLANE, CG_MENU_H - 1 - 2 * y);
-                    if (opened < CG_MENU_H / 4) {   /* left during the opening: its screen is still shown */
+                    if (opened < CG_MENU_H / 4) {   /* left during the opening: the staging buffer is still shown */
                         menu_clear_row(SHOW, SPLANE, 2 * y); menu_clear_row(SHOW, SPLANE, CG_MENU_H - 1 - 2 * y);
                     }
                 }

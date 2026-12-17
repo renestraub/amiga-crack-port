@@ -12,7 +12,8 @@ original build (`ORIGINAL=1`), but only by v2 code.
 ## Files
 
 ### `menu_stone.png` — the main menu picture without its entries (v2 menu)
-- 320 × 256 pixels, the menu picture (`custom/gfx/MenuGfx.png`) with all entries removed: EDITOR, ONE PLAYER, TWO
+- 320 × 200 pixels (cut from 320 × 256 on 2026-12-16: the rows below 200 are never shown; `make_menu.py` still accepts
+  the 256-row form), the menu picture (`custom/gfx/MenuGfx.png`) with all entries removed: EDITOR, ONE PLAYER, TWO
   PLAYER, BATTLE MODE, STAGE, CONTROL:, PLAYER ONE: / TWO:, MOUSE, MOUSE, JOYSTICK, each with its shadow. The stone
   slab, the title, "by LINEL", the Herbies and the ground are unchanged; same palette as the menu picture.
 - Made once on 2026-12-12: the text pixels (colours 26..29, and 1 / 6 inside the MOUSE / CONTROL / PLAYER boxes) grown

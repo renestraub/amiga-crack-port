@@ -2,8 +2,9 @@
  * (port/core/cg_hiscore.c, shared with the desktop, iOS and web apps, also the list and the text page builder); this file maps the
  * keys and draws.
  *
- * Screen 320 x 200, 5 planes, with an invisible margin of 64 px left and 96 px right (60-byte rows), so Herby (a
- * 64 x 72 bob) can walk in from the left and jump out to the right without clipping. The list is a text page of
+ * Screen 320 x 200, 5 planes (40-byte rows). The original had an invisible margin of 64 px left and 96 px right (60-byte
+ * rows) so Herby (a 64 x 72 bob) could walk in from the left and jump out to the right without clipping; since
+ * 2026-12-16 the bob is clipped at word borders instead (hi_bob_blit). The list is a text page of
  * 22 x 1700 bytes (font bytes, Write_Text); the 176 x 160 window at (144, 13) shows planes 3 + 4 := mask ? text :
  * picture (CopyToPic, a blitter cookie cut). Only what changes is drawn: the window when the list scrolls, the rows
  * under the bob, the sign (PrintName), the new list row (the sign copied into it), Herby's eye.
@@ -25,10 +26,10 @@
 
 #define TW 22                      /* text page: 22 bytes (176 px) x 1700 rows */
 #define TH 1700
-#define HS 60                      /* screen row: 64 px margin + 320 + 96 px margin */
-#define HPL 12000                  /* screen plane */
+#define HS 40                      /* screen row */
+#define HPL 8000                   /* screen plane */
 #define HDATA MEM_H_DATA           /* the block, above the music player (memmap.h) */
-#define HSCR MEM_H_SCREEN          /* after the block, 5 x 12000 */
+#define HSCR MEM_H_SCREEN          /* after the block, 5 x 8000 */
 #define TEXT MEM_H_TEXT            /* 22 x 1700 bytes */
 #define HWORK 245
 
@@ -82,7 +83,7 @@ static void print_name(void)   /* PrintName: the core's sign, 8 font cells into 
 }
 
 /* ---------------------------------------------------------------- display (compose of hiscore.rs, incremental) */
-#define SCR(p, y, byte) (HSCR + (p) * HPL + (y) * HS + 8 + (byte))   /* byte of the visible 320 px */
+#define SCR(p, y, byte) (HSCR + (p) * HPL + (y) * HS + (byte))   /* byte of a row of the screen */
 
 static void hi_restore_rect(int y0, int y1, int w0, int w1)   /* planes 0..4 from the picture, visible words w0..w1 */
 {
@@ -130,20 +131,32 @@ static void hi_overlay(void)
     }
 }
 
-/* Herby: frame f at x (the right reference of the 64 px frame: drawn from x - 64), y; cookie cut over 5 planes,
- * 4 words, shift x & 15; the bits shifted out on the right are dropped (BLTALWM), as in hiscore.rs */
+/* Herby: frame f at x (the right reference of the 64 px frame: drawn from x - 64; the original's page had a margin of
+ * 64 px left and 96 px right, x was its pixel), y; cookie cut over 5 planes, 4 words, shift x & 15; the bits shifted
+ * out on the right are dropped (BLTALWM), as in hiscore.rs. x runs from 0 (all four words left of the screen) to 388
+ * (all right of it). Clipped: the first word sw = (x >> 4) - 4 (-4..); words left of the screen are skipped and the blit
+ * starts at word -1 (the last word of the row above) with BLTAFWM = the low s bits: that word only passes its bits on
+ * into word 0 (s = the shift) and is written back as it was (A = 0: D = C). Cut at the right (sw + 3 > 19): the last
+ * word is word 19, BLTALWM drops the bits that would go on into word 20. A bob entirely outside is not drawn. */
 static void hi_bob_blit(int x, int y, int f)
 {
     const cg_u8 *fb = bobs + f * 3456;
-    int p, s = x & 15;
+    int p, s = x & 15, sw = (x >> 4) - 4, last = sw + 3, w0 = sw, k = 0, w;
+    cg_u16 fwm = 0xffff;
+    if (last > 19) last = 19;
+    if (last < 0 || sw > 19) return;
+    if (sw < 0) { k = -1 - sw; w0 = -1; fwm = (cg_u16)((1 << s) - 1); }
+    w = last - w0 + 1;
     for (p = 0; p < 5; p++) {
+        cg_u8 *d = SCR(p, y, 2 * w0);
         bwait();
         REG(BLTCON0) = (cg_u16)((s << 12) | 0x0fca); REG(BLTCON1) = (cg_u16)(s << 12);
-        REG(BLTAFWM) = 0xffff; REG(BLTALWM) = (cg_u16)((0xffff << s) & 0xffff);
-        REG(BLTAMOD) = 0; REG(BLTBMOD) = 0; REG(BLTCMOD) = HS - 8; REG(BLTDMOD) = HS - 8;
-        bptr(BLTAPTH, fb + 2880); bptr(BLTBPTH, fb + p * 576);
-        bptr(BLTCPTH, HSCR + p * HPL + y * HS + (x >> 4) * 2); bptr(BLTDPTH, HSCR + p * HPL + y * HS + (x >> 4) * 2);
-        REG(BLTSIZE) = (72 << 6) | 4;
+        REG(BLTAFWM) = fwm; REG(BLTALWM) = (cg_u16)((0xffff << s) & 0xffff);
+        REG(BLTAMOD) = (cg_u16)(2 * (4 - w)); REG(BLTBMOD) = (cg_u16)(2 * (4 - w));
+        REG(BLTCMOD) = (cg_u16)(HS - 2 * w); REG(BLTDMOD) = (cg_u16)(HS - 2 * w);
+        bptr(BLTAPTH, fb + 2880 + 2 * k); bptr(BLTBPTH, fb + p * 576 + 2 * k);
+        bptr(BLTCPTH, d); bptr(BLTDPTH, d);
+        REG(BLTSIZE) = (cg_u16)((72 << 6) | w);
     }
 }
 
@@ -208,9 +221,9 @@ static void hi_copper(void)
     int i, last = -1;
     p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
     p = cmove(p, BPLCON0, 0x5200); p = cmove(p, BPLCON1, 0); p = cmove(p, BPLCON2, 0x24);
-    p = cmove(p, BPL1MOD, HS - 40); p = cmove(p, BPL2MOD, HS - 40);
+    p = cmove(p, BPL1MOD, 0); p = cmove(p, BPL2MOD, 0);
     for (i = 0; i < 5; i++) {
-        cg_u32 a = (cg_u32)(HSCR + i * HPL + 8);
+        cg_u32 a = (cg_u32)(HSCR + i * HPL);
         p = cmove(p, BPL1PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, BPL1PTH + 4 * i + 2, (cg_u16)a);
     }
     for (i = 0; i < 8; i++) {

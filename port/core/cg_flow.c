@@ -448,6 +448,7 @@ static void game_key(CgFlow *f, int k, int ch, int down, int repeat)
         case 'y': case 'z': key = CG_KEY_PREVLEVEL; break;
         case 'm': key = CG_KEY_MAGNET; break;   /* v2, cheat mode: the hold bonus */
         case 'p': key = CG_KEY_SECOND; break;   /* v2, cheat mode: the second paddle on / off */
+        case 'h': key = CG_KEY_HISCORE; break;  /* v2, cheat mode: the score makes a place in the hall of fame */
         default:
             if (ch >= '0' && ch <= '5') key = CG_KEY_SIZE0 + (ch - '0');
             else return;

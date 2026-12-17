@@ -316,7 +316,7 @@ void cg_hiscore_step(CgHiscore *h)
     }
     if (h->appear < CG_HI_WIPE_FRAMES) h->appear++;   /* v2: the opening, 4 rows per frame */
     h->frame++;
-    if (h->active) new_tick(h);
+    if (h->active && h->appear >= CG_HI_WIPE_FRAMES) new_tick(h);   /* v2: Herby walks in once the screen is complete */
     if (h->eye2 > 0) h->eye2--;   /* Herby blinks: a new blink when Rnd = 0 */
     else if (h->blink) { h->rnd = h->rnd * 1664525u + 1013904223u; if ((h->rnd >> 24) == 0) h->eye2 = 5; }
     if (h->mode == CG_HI_ATTRACT && h->frame >= CG_HI_ATTRACT_FRAMES) close_list(h, 1);
