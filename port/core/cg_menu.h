@@ -10,14 +10,17 @@
  * or directly (cg_menu_select: the Amiga's mouse counter zones); the left button / Enter chooses: START and HISCORE end
  * the menu, DIFFICULTY / MUSIC / EFFECTS change their value (the right button / key left: DIFFICULTY backwards); on
  * STAGE the buttons held count the letter down / up (left / right, faster while held), the keys left / right step it.
- * After 4800 frames without input: demo or hall of fame (MenuCnt). Leaving: the DelScrLine wipe (50 frames), then
- * the result. v2: opening: the picture appears in the wipe's pattern from black (50 frames, cg_menu_shown; as the hall
- * of fame), the menu works meanwhile. */
+ * After 4800 frames without input: demo or hall of fame (MenuCnt). Leaving: the original's DelScrLine wipe (50 frames),
+ * then the result. v2 (René 2026-12-18): no wipe, no opening of rows: the whole picture fades in from black (16 frames)
+ * and out to black when leaving (16 frames, the music's fade; cg_fade_comp with cg_menu_fade_up / _down, which every target
+ * applies to the colours, so no second screen buffer is needed); the menu works meanwhile. */
 #ifndef CG_MENU_H_INCLUDED
 #define CG_MENU_H_INCLUDED
 #include "cg_game.h"
 
 #define CG_MENU_W 320
+#define CG_MENU_FADE_IN 16       /* v2: frames of the fade in (every colour component rises by 1 per frame) */
+#define CG_MENU_FADE_OUT 16      /* v2: frames of the fade out (every component falls by 1 per frame; the music fades with it) */
 #define CG_MENU_H 200            /* v2: the picture's top 200 of 256 rows (only ground below; better ratio on iOS) */
 #define CG_MENU_IDLE 4800        /* MenuCnt limit: 96 s */
 #define CG_MENU_HITEST_X 288     /* name entry test area (bottom right corner): x >= 288, y >= 184 */
@@ -57,8 +60,8 @@ typedef struct CgMenu {
     CgMenuOpt opt;               /* the settings shown (stage, difficulty, music, effects) */
     cg_s16 mouse_pos, sel_pos;   /* the shown item; the one under the pointer */
     cg_u8 ended, wipe_done, lmb, rmb, stage_active, toggle_lock;
-    cg_s16 wipe;                 /* DelScrLine frame, -1 = no wipe */
-    cg_s16 appear;               /* v2: the opening's frame, 0..CG_MENU_H / 4 (= all shown; stops when the wipe starts) */
+    cg_s16 wipe;                 /* v2: the fade out's frame (the original's DelScrLine), -1 = not leaving */
+    cg_s16 appear;               /* v2: the fade in's frame, 0..CG_MENU_FADE_IN (stops when the fade out starts) */
     cg_s16 stage_timer, verz;
     cg_s32 menu_cnt;
     cg_u8 has_result, choice, idle;   /* the result, taken when the menu ends */
@@ -73,13 +76,14 @@ void cg_menu_down(CgMenu *m, int button, int x, int y);   /* x < 0: no position 
 void cg_menu_up(CgMenu *m, int button);
 void cg_menu_key(CgMenu *m, int key);
 void cg_menu_set_stage(CgMenu *m, char letter);        /* touch front end: the stage letter directly */
-/* 1 once the wipe has ended: the choice and the settings */
+/* 1 once the fade out has ended: the choice and the settings */
 int cg_menu_result(const CgMenu *m, int *choice, CgMenuOpt *settings, int *idle);
-int cg_menu_wiped(const CgMenu *m, int y);              /* row y is cleared by the wipe */
 /* v2: the music's master volume during the wipe into the game or the demo (128 = full, 0 at its end), else -1
  * (no fade: no wipe, or into the hall of fame, where the music plays on) */
 int cg_menu_music_volume(const CgMenu *m);
-int cg_menu_shown(const CgMenu *m, int y);              /* v2: row y is shown by the opening */
+/* v2: the fade of the picture's 4-bit colour components (cg_fade_comp of cg_game.h: min(c, up), then minus down) */
+int cg_menu_fade_up(const CgMenu *m);     /* the fade in's frame */
+int cg_menu_fade_down(const CgMenu *m);   /* the fade out's frame, 0 before it */
 
 /* ---------------------------------------------------------------- the menu font (art/menu_font.png, make_menu.py) */
 #define CG_MENU_FONT_MAXPAIRS 64

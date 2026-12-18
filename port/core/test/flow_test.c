@@ -45,7 +45,8 @@ static CgOptions opts(void)   /* the defaults of the former Rust Options */
 
 /* ---------------------------------------------------------------- the game */
 static CgGame g;
-static void game_new(const CgOptions *o) { cg_init(&g, &ga, o); }
+/* a new game, past the fade in it starts with (16 frames) */
+static void game_new(const CgOptions *o) { int i; cg_init(&g, &ga, o); for (i = 0; i < 16; i++) cg_step(&g); }
 
 typedef struct { int f, key; } KeyAt;
 static int run_until_end(const KeyAt *keys, int nkeys, cg_s32 *score, int *finished, cg_s32 *hi_level)
@@ -57,6 +58,24 @@ static int run_until_end(const KeyAt *keys, int nkeys, cg_s32 *score, int *finis
         if ((r = cg_result(&g, score, finished, hi_level)) != CG_END_NONE) return r;
     }
     return -1;
+}
+
+/* v2 (René 2026-12-18): a game starts with the fade in of a level change (CG_HELL, 16 frames), then plays at once */
+static void game_starts_with_a_fade_in(void)
+{
+    CgOptions o = opts();
+    int i;
+    cg_init(&g, &ga, &o);
+    CHECK(g.phase == CG_HELL && g.fade_n == 16, "starts black: phase %d fade %d", g.phase, g.fade_n);
+    for (i = 0; i < 15; i++) cg_step(&g);
+    CHECK(g.phase == CG_HELL && g.fade_n == 1, "fading in: phase %d fade %d", g.phase, g.fade_n);
+    cg_step(&g);
+    CHECK(g.phase == CG_PLAY && g.fade_n == 0, "then the play: phase %d fade %d", g.phase, g.fade_n);
+    o.cheat = 1;
+    game_new(&o);   /* past the start: a level change fades in as before and ends in the tower's restore, not in the play */
+    cg_key(&g, CG_KEY_NEXTLEVEL);
+    for (i = 0; i < 2000 && g.phase != CG_HELL; i++) cg_step(&g);
+    CHECK(g.phase == CG_HELL && !g.hell_play, "level change: fade in without the start flag");
 }
 
 static void game_end_results(void)
@@ -417,25 +436,39 @@ static void level_changes_without_coconut_game(void)
 }
 
 /* ---------------------------------------------------------------- menu, hall of fame, intro 1 */
-/* v2: the menu opens as the hall of fame: from black, the wipe's rows, 50 frames; leaving stops it */
-static void menu_opens_in_the_wipe_pattern(void)
+/* v2 (René 2026-12-18): the menu fades in from black (CG_MENU_FADE_IN frames) and out when leaving (CG_MENU_FADE_OUT) */
+static void menu_fades_in_and_out(void)
 {
     static CgMenu m;
     CgMenuOpt o;
-    int i, y, n = 0;
+    int i, v, last;
     memset(&o, 0, sizeof o);
     o.stage = 'A'; o.music = 1; o.effects = 1; o.idle_next = CG_M_DEMO; o.idle_frames = CG_MENU_IDLE;
     cg_menu_init(&m, &o);
-    for (y = 0; y < CG_MENU_H; y++) n += cg_menu_shown(&m, y);
-    CHECK(n == 0, "starts black (%d rows)", n);
-    for (i = 0; i < CG_MENU_H / 4; i++) cg_menu_step(&m);
-    for (y = 0, n = 0; y < CG_MENU_H; y++) n += cg_menu_shown(&m, y);
-    CHECK(n == CG_MENU_H, "all rows after %d frames (%d)", CG_MENU_H / 4, n);
+    CHECK(cg_fade_comp(15, cg_menu_fade_up(&m), cg_menu_fade_down(&m)) == 0, "starts black");
+    for (i = 0, last = 0; i < CG_MENU_FADE_IN; i++) {
+        cg_menu_step(&m);
+        v = cg_fade_comp(15, cg_menu_fade_up(&m), cg_menu_fade_down(&m));
+        CHECK(v == (i + 1 < 15 ? i + 1 : 15) && v >= last, "fade in frame %d: the brightest component %d after %d", i, v, last);
+        last = v;
+    }
+    CHECK(last == 15, "full brightness after %d frames (%d)", CG_MENU_FADE_IN, last);
+    cg_menu_step(&m);
+    CHECK(cg_fade_comp(15, cg_menu_fade_up(&m), cg_menu_fade_down(&m)) == 15, "stays full");
+    cg_menu_key(&m, CG_MK_ENTER);
+    for (i = 0, last = 15; i < CG_MENU_FADE_OUT; i++) {
+        cg_menu_step(&m);
+        v = cg_fade_comp(15, cg_menu_fade_up(&m), cg_menu_fade_down(&m));
+        CHECK(v <= last && v >= 0, "fade out frame %d: %d after %d", i, v, last);
+        last = v;
+    }
+    CHECK(last == 0 && m.wipe_done, "black at the end (%d)", last);
     cg_menu_init(&m, &o);
     for (i = 0; i < 10; i++) cg_menu_step(&m);
-    cg_menu_key(&m, CG_MK_HISC);   /* left during the opening: it stops */
-    for (i = 0; i < 10; i++) cg_menu_step(&m);
-    CHECK(m.appear == 10, "the opening stops when the wipe starts (%d)", m.appear);
+    last = cg_fade_comp(15, cg_menu_fade_up(&m), cg_menu_fade_down(&m));
+    cg_menu_key(&m, CG_MK_HISC);   /* left during the fade in: it stops, the fade out goes on from there */
+    for (i = 0; i < 10; i++) { cg_menu_step(&m); v = cg_fade_comp(15, cg_menu_fade_up(&m), cg_menu_fade_down(&m)); CHECK(v <= last, "leaving at %d: %d", last, v); last = v; }
+    CHECK(m.appear == 10, "the fade in stops when the fade out starts (%d)", m.appear);
 }
 
 static void menu_h_opens_hall_of_fame(void)
@@ -449,7 +482,7 @@ static void menu_h_opens_hall_of_fame(void)
     cg_menu_step(&m);
     cg_menu_key(&m, CG_MK_HISC);
     while (!cg_menu_result(&m, &choice, &s, &idle) && n < 1000) { cg_menu_step(&m); n++; }
-    CHECK(n == CG_MENU_H / 4, "DelScrLine wipe: %d frames", n);   /* v2: 50 (the original's 256 rows: 64) */
+    CHECK(n == CG_MENU_FADE_OUT, "fade out: %d frames", n);   /* v2: 50 (the original's DelScrLine wipe: 64) */
     CHECK(choice == CG_M_HISC && !idle, "choice %d idle %d", choice, idle);
 }
 
@@ -465,7 +498,7 @@ static void menu_music_fades_with_the_wipe(void)
     cg_menu_step(&m);
     CHECK(cg_menu_music_volume(&m) == -1, "no fade before the wipe");
     cg_menu_key(&m, CG_MK_ENTER);   /* START */
-    for (i = 0; i < CG_MENU_H / 4; i++) {
+    for (i = 0; i < CG_MENU_FADE_OUT; i++) {
         cg_menu_step(&m);
         v = cg_menu_music_volume(&m);
         CHECK(v >= 0 && v < last + (v == 0), "frame %d: volume %d after %d", i, v, last);
@@ -500,9 +533,9 @@ static void hiscore_name_entry_saves_and_cheat(void)
     CHECK(hs.result == CG_HR_NOENTRY, "result %d", hs.result);
     /* 50000 makes the list: walk in, type AMIGA 88 (cheat), Enter, list, Esc */
     cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, 2, 50000, 1);
-    for (i = 0; i < 45; i++) cg_hiscore_step(&hs);
+    for (i = 0; i < CG_HI_FADE_IN - 1; i++) cg_hiscore_step(&hs);
     CHECK(hs.b.x == 0 && !cg_hiscore_entering_name(&hs), "Herby waits for the opening: x %d", hs.b.x);   /* v2: the walk starts when the screen is complete */
-    for (i = 0; i < 20; i++) cg_hiscore_step(&hs);
+    for (i = 0; i < 15; i++) cg_hiscore_step(&hs);
     CHECK(hs.b.x > 0 && hs.b.x < 40, "Herby walks in from the left edge: x %d", hs.b.x);
     cg_hiscore_mouse_down(&hs, 1);   /* Herby walks in: a click does not close */
     for (i = 0; !cg_hiscore_entering_name(&hs) && i < 2000; i++) cg_hiscore_step(&hs);
@@ -524,15 +557,20 @@ static void hiscore_name_entry_saves_and_cheat(void)
  * the wipe; mouse movement does not scroll it; browse mode never scrolls by itself */
 static void hall_of_fame_attract_scrolls_then_wipes(void)
 {
-    int i, prev = 0, ok = 1, rows = 0, y;
+    int i, prev = 0, ok = 1, rows = 0;
     cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, CG_HI_ATTRACT, 0, 1);
-    for (y = 0; y < 200; y++) rows += cg_hiscore_wiped(hs.appear, y);
-    CHECK(hs.appear == 0 && rows == 0, "the opening starts black (%d rows shown)", rows);
-    for (i = 0; i < CG_HI_WIPE_FRAMES; i++) cg_hiscore_step(&hs);
-    for (y = 0, rows = 0; y < 200; y++) rows += cg_hiscore_wiped(hs.appear, y);
-    CHECK(rows == 200, "the opening: all rows after %d frames (%d)", CG_HI_WIPE_FRAMES, rows);
+    CHECK(hs.appear == 0 && cg_fade_comp(15, hs.appear, hs.wipe) == 0, "the opening starts black (%d)", cg_fade_comp(15, hs.appear, hs.wipe));
+    for (i = 0, rows = 0; i < CG_HI_FADE_IN; i++) {
+        int v;
+        cg_hiscore_step(&hs);
+        v = cg_fade_comp(15, hs.appear, hs.wipe);
+        CHECK(v == (i + 1 < 15 ? i + 1 : 15) && v >= rows, "fade in frame %d: the brightest component %d after %d", i, v, rows);
+        CHECK(cg_fade_comp(4, hs.appear, hs.wipe) == (i + 1 < 4 ? i + 1 : 4), "a component of 4 reaches 4 and stays");
+        rows = v;
+    }
+    CHECK(rows == 15, "the opening: full brightness after %d frames (%d)", CG_HI_FADE_IN, rows);
     rows = 0;
-    for (i = CG_HI_WIPE_FRAMES; i < CG_HI_AUTO_TOP; i++) cg_hiscore_step(&hs);
+    for (i = CG_HI_FADE_IN; i < CG_HI_AUTO_TOP; i++) cg_hiscore_step(&hs);
     CHECK(cg_hiscore_scroll_rows(&hs) == 0, "top pause: %d", cg_hiscore_scroll_rows(&hs));
     cg_hiscore_scroll(&hs, 50);   /* the mouse: ignored */
     for (i = 0; hs.result == CG_HR_NONE && i < 2000; i++) {
@@ -546,12 +584,11 @@ static void hall_of_fame_attract_scrolls_then_wipes(void)
     CHECK(prev == CG_HI_AUTO_END && hs.result == CG_HR_TIMEOUT, "end %d result %d", prev, hs.result);
     CHECK((int)hs.frame == CG_HI_ATTRACT_FRAMES, "closed at frame %d", (int)hs.frame);
     CHECK(1246 - prev >= 0 && 1256 - prev <= 160, "entry 99 in the window (rows %d..%d)", 1246 - prev, 1256 - prev);
-    CHECK(hs.wipe == 0 && !cg_hiscore_wiped(hs.wipe, 0), "the wipe starts");
+    CHECK(hs.wipe == 0 && cg_fade_comp(15, hs.appear, hs.wipe) == 15, "the fade out starts at full brightness");
     for (i = 0; !hs.wipe_done && i < 200; i++) cg_hiscore_step(&hs);
-    CHECK(i == CG_HI_WIPE_FRAMES, "wipe: %d frames", i);
-    for (y = 0; y < 200; y++) rows += cg_hiscore_wiped(hs.wipe, y);
-    CHECK(rows == 200, "wiped rows %d", rows);
-    CHECK(cg_hiscore_scroll_rows(&hs) == CG_HI_AUTO_END, "the list stands still during the wipe");
+    CHECK(i == CG_HI_FADE_OUT, "fade out: %d frames", i);
+    CHECK(cg_fade_comp(15, hs.appear, hs.wipe) == 0, "black at the end (%d)", cg_fade_comp(15, hs.appear, hs.wipe));
+    CHECK(cg_hiscore_scroll_rows(&hs) == CG_HI_AUTO_END, "the list stands still during the fade out");
     /* browse: no automatic scrolling */
     cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, CG_HI_BROWSE, 0, 1);
     for (i = 0; i < 2000; i++) cg_hiscore_step(&hs);
@@ -718,6 +755,33 @@ static int take_music(void)
 }
 static void frame_dims(int *w, int *h, int *xd) { cg_flow_frame(&f, w, h, xd); }
 
+/* v2 (René 2026-12-18): intro 2 fades in (reveal phase) and out (fade phase) instead of the rows */
+static void intro2_fades_in_and_out(void)
+{
+    static CgIntro2 s;
+    static const cg_u8 anim[2] = {0, 0};
+    int i, v, last = 0;
+    cg_intro2_init(&s, anim, anim, anim);
+    CHECK(cg_fade_comp(15, cg_intro2_fade_up(&s), cg_intro2_fade_down(&s)) == 0, "boot: black");
+    while (s.phase == CG_I2_BOOT) cg_intro2_step(&s);
+    for (i = 0; s.phase == CG_I2_REVEAL && i < 100; i++) {
+        v = cg_fade_comp(15, cg_intro2_fade_up(&s), cg_intro2_fade_down(&s));
+        CHECK(v == (i < 15 ? i : 15) && v >= last, "fade in frame %d: %d after %d", i, v, last);
+        last = v;
+        cg_intro2_step(&s);
+    }
+    CHECK(i == CG_I2_FADE_IN && s.phase == CG_I2_MAIN && cg_fade_comp(15, cg_intro2_fade_up(&s), cg_intro2_fade_down(&s)) == 15, "full brightness after %d frames", i);
+    cg_intro2_click(&s);
+    CHECK(s.phase == CG_I2_FADE && cg_fade_comp(15, cg_intro2_fade_up(&s), cg_intro2_fade_down(&s)) == 15, "the fade out starts at full brightness");
+    for (i = 0, last = 15; s.phase == CG_I2_FADE && i < 100; i++) {
+        cg_intro2_step(&s);
+        v = cg_fade_comp(15, cg_intro2_fade_up(&s), cg_intro2_fade_down(&s));
+        CHECK(v <= last, "fade out frame %d: %d after %d", i, v, last);
+        last = v;
+    }
+    CHECK(i == CG_I2_FADE_OUT && s.phase == CG_I2_DONE && last == 0, "black at the end (%d frames, %d)", i, last);
+}
+
 static void intros_to_menu_with_music(void)
 {
     CgOptions o = opts();
@@ -772,7 +836,7 @@ static void menu_h_hall_of_fame_and_back(void)
     cg_flow_step(&f);
     CHECK(!cg_flow_hiscore_scrolls(&f), "closing: no capture");
     for (k = 0; k < 200 && cg_flow_screen(&f) == CG_FS_HISCORE; k++) cg_flow_step(&f);
-    CHECK(k == CG_HI_WIPE_FRAMES - 1, "v2: the wipe (1 step above), then loading (%d frames)", k);
+    CHECK(k == CG_HI_FADE_OUT - 1, "v2: the wipe (1 step above), then loading (%d frames)", k);
     run_until(CG_FS_MENU, 100);
     n = take_music();
     CHECK(n == 0, "v2: the music plays on into the menu (%d events)", n);
@@ -780,7 +844,7 @@ static void menu_h_hall_of_fame_and_back(void)
     key(CG_FK_ENTER, 0);
     run_until(CG_FS_GAME, 200);
     n = take_music();
-    CHECK(n == CG_MENU_H / 4 + 1 && mus[0].ev == CG_FM_VOLUME && mus[n - 2].ev == CG_FM_VOLUME && mus[n - 2].vol == 0.0f &&
+    CHECK(n == CG_MENU_FADE_OUT + 1 && mus[0].ev == CG_FM_VOLUME && mus[n - 2].ev == CG_FM_VOLUME && mus[n - 2].vol == 0.0f &&
           mus[n - 1].ev == CG_FM_STOP, "into the game: faded out, then stopped (%d events)", n);
 }
 
@@ -792,7 +856,7 @@ static void start_in_the_idle_hall_of_fame(void)
     CHECK(cg_flow_screen(&f) == CG_FS_HISCORE && f.hi.mode == CG_HI_ATTRACT, "screen %d mode %d", cg_flow_screen(&f),
           f.hi.mode);
     CHECK(!cg_flow_hiscore_scrolls(&f), "no capture");
-    run_until(CG_FS_MENU, CG_HI_ATTRACT_FRAMES + CG_HI_WIPE_FRAMES + 40 + 5);
+    run_until(CG_FS_MENU, CG_HI_ATTRACT_FRAMES + CG_HI_FADE_OUT + 40 + 5);
 }
 
 static void esc_in_the_menu_quits(void)
@@ -987,7 +1051,9 @@ int main(void)
     setup();
     T(game_end_results);
     T(menu_h_opens_hall_of_fame);
-    T(menu_opens_in_the_wipe_pattern);
+    T(menu_fades_in_and_out);
+    T(game_starts_with_a_fade_in);
+    T(intro2_fades_in_and_out);
     T(menu_music_fades_with_the_wipe);
     T(hiscore_name_entry_saves_and_cheat);
     T(demo_mode_ends);

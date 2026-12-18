@@ -33,22 +33,6 @@
   "registers": "29-31",
   "note": "laser shot (sprite 6)"
  },
- "bomb.png": {
-  "labels": [
-   "fspr3"
-  ],
-  "rows": [
-   11
-  ],
-  "control_words": true,
-  "colours": [
-   "$310",
-   "$850",
-   "$640"
-  ],
-  "registers": "21-23",
-  "note": "bomb of the Battle mode (sprite 3; not ported)"
- },
  "bonus.png": {
   "labels": [
    "fspr1",
@@ -248,39 +232,5 @@
   ],
   "registers": "21-23",
   "note": "sp4, not used by the game; source colours"
- },
- "enemy_rotate.png": {
-  "labels": [
-   "Rotate1",
-   "Rotate2",
-   "Rotate3",
-   "Rotate4",
-   "Rotate5",
-   "Rotate6",
-   "Rotate7",
-   "Rotate8",
-   "Rotate9",
-   "Rotate10"
-  ],
-  "rows": [
-   16,
-   16,
-   16,
-   16,
-   16,
-   16,
-   16,
-   16,
-   16,
-   16
-  ],
-  "control_words": false,
-  "colours": [
-   "$A00",
-   "$F00",
-   "$640"
-  ],
-  "registers": "21-23",
-  "note": "Sp5, Battle mode only (not ported); source colours"
  }
 }

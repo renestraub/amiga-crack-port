@@ -11,7 +11,8 @@
  * from counter 900 in a 160 x 20 buffer, shown through the oval mask with the original's shift of 15.
  * Music: the C player: song A from counter 466, song B from 1051, ticked at 50 Hz.
  * The state and rules are the C core's (port/core/cg_intro2.c, shared with the desktop, iOS and web apps); this file draws them
- * from the events of each step (reveal / fade rows, stone rows, scroller) into its double-buffered pages.
+ * from the events of each step (stone rows, scroller) into its double-buffered pages. v2 (2026-12-18): no reveal / clear
+ * of rows; the whole picture is in the pages from the start and the copper's colours fade it in and out (cg_intro2_fade_up / _down).
  * Left mouse button: fade out (as in the original main loop). */
 #include "hw.h"
 #include "gamedata.h"
@@ -21,8 +22,8 @@
 #define PW (2 * PWORDS)             /* page row in bytes */
 #define PROWS 207                   /* rows shown: lines 56..262 (the copper switches to the copyright line at 263) */
 #define PPL (PW * PROWS)
-#define BG_W 40                     /* the picture in the block: 40-byte rows, 230 rows */
-#define BG_PL (BG_W * 230)
+#define BG_W 40                     /* the picture in the block: 40-byte rows, the 207 rows shown (PROWS) */
+#define BG_PL (BG_W * PROWS)
 #define I2DATA MEM_I2_DATA          /* the block (memmap.h) */
 #define PAGE0 MEM_I2_PAGES          /* two pages */
 #define PAGE1 (MEM_I2_PAGES + 5 * PPL)
@@ -58,7 +59,6 @@ static void i2_restore_seg(cg_u8 *pg, int r0, int r1, int c0, int c1)
     int p, nw;
     if (c0 < 0) c0 = 0;
     if (c1 > PWORDS - 1) c1 = PWORDS - 1;
-    if (r1 > 230) r1 = 230;
     if (r1 > PROWS) r1 = PROWS;
     nw = c1 - c0 + 1;
     if (nw <= 0 || r1 <= r0) return;
@@ -153,8 +153,6 @@ static void i2_copy5(const cg_u8 *s, int sstride, cg_u8 *d, int dstride, int n)
 /* one picture row (r) from the picture into a page: visible bytes 8..47 */
 static void i2_copy_row(cg_u8 *pg, int r) { i2_copy5(d2[I2_BG] + r * BG_W, BG_PL, pg + r * PW, PPL, 20); }
 
-static void i2_clear_row(cg_u8 *pg, int r) { blit_clear(pg + r * PW, 5, 20, PPL - 40); }
-
 /* stone row a (CopyListe) into the picture: x 80..223 = bytes 10..27 */
 static void i2_stone_to_bg(int a)
 {
@@ -248,11 +246,6 @@ static void i2_step(void)
     cg_s16 ev[CG_I2_MAXMUSIC][2];
     int i, n;
     cg_intro2_step(&s);
-    if (s.reveal_k >= 0)   /* CopyToScr: two interlaced rows per iteration, two iterations per frame, into both pages */
-        for (i = 2 * s.reveal_k; i <= 2 * s.reveal_k + 1 && i < 104; i++) {
-            i2_copy_row(page[0], 1 + 2 * i); i2_copy_row(page[1], 1 + 2 * i);
-            i2_copy_row(page[0], 206 - 2 * i); i2_copy_row(page[1], 206 - 2 * i);
-        }
     if (s.stone_row >= 0) {   /* a stone row (CopyListe) into the picture, then into both pages */
         i2_stone_to_bg(s.stone_row);
         if (nstone < 36) stone_rows[nstone++] = s.stone_row;
@@ -261,11 +254,6 @@ static void i2_step(void)
     if (s.scrolled) i2_scroll();
     if (s.letter) i2_letter(s.letter);
     if (s.phase == CG_I2_FADE && !cleaned) { cleaned = 1; i2_clean(); }
-    if (s.clear_k >= 0)
-        for (i = 2 * s.clear_k; i <= 2 * s.clear_k + 1 && i < 104; i++) {
-            i2_clear_row(page[0], 1 + 2 * i); i2_clear_row(page[1], 1 + 2 * i);
-            i2_clear_row(page[0], 206 - 2 * i); i2_clear_row(page[1], 206 - 2 * i);
-        }
     n = cg_intro2_take_music(&s, ev, CG_I2_MAXMUSIC);   /* intro2.S: tick from Counter > 465, song B from Counter > 1050 */
     for (i = 0; i < n; i++) {
         if (ev[i][0] == CG_I2_PLAY) { if (ev[i][1]) music_song(1); else ticking = 1; }
@@ -318,25 +306,31 @@ static void i2_build_copper(void)
     COP_END(p, cop2, COP2_N);
 }
 
-static int col_state, vine_end;   /* colours in the copper list (-1 = none yet); the vine's end row (-1 = none) */
+static int col_state, vine_end;   /* the fade step of the colours in the copper list (-1 = none yet); the vine's end row (-1 = none) */
+
+/* v2: the fade in / out (cg_fade_comp): the copper's colours are their values with each 4-bit component c changed to
+ * max(min(c, up) - down, 0), rising / falling by 1 per frame; fmap is one table per step, so no work per component */
+static cg_u16 fmap[16];
+static cg_u16 fadec(cg_u16 c) { return (cg_u16)((fmap[(c >> 8) & 15] << 8) | (fmap[(c >> 4) & 15] << 4) | fmap[c & 15]); }
 
 static void i2_show(void)
 {
     const cg_u16 *pal = (const cg_u16 *)d2[I2_PAL];
-    int i, black = s.phase == CG_I2_BOOT || s.phase == CG_I2_DONE, st = black | (s.phase == CG_I2_BOOT) << 1;
+    int i, black = s.phase == CG_I2_BOOT || s.phase == CG_I2_DONE, lvl = (cg_intro2_fade_up(&s) << 6) + cg_intro2_fade_down(&s);
     cg_u32 a;
-    if (st != col_state) {   /* the colours change only with the phase */
-        col_state = st;
-        for (i = 0; i < 32; i++) *col_slot[i] = black ? 0 : pal[i];
+    if (lvl != col_state) {   /* the colours change only with the fade step */
+        col_state = lvl;
+        for (i = 0; i < 16; i++) fmap[i] = (cg_u16)cg_fade_comp(i, cg_intro2_fade_up(&s), cg_intro2_fade_down(&s));
+        for (i = 0; i < 32; i++) *col_slot[i] = fadec(pal[i]);
         *c0_slot = 0;   /* v2: always black (the original $222 from line $38) */
-        *c31_slot = black ? 0 : 0x950;
+        *c31_slot = fadec(0x950);
         {   const cg_u16 *sky = (const cg_u16 *)d2[I2_SKY];
             for (i = 0; i < sky[0]; i++) {   /* the two moves: value words 2 apart */
-                sky_slot[i][0] = black ? 0 : sky[2 + 3 * i];
-                sky_slot[i][2] = black ? 0 : sky[3 + 3 * i];
+                sky_slot[i][0] = fadec(sky[2 + 3 * i]);
+                sky_slot[i][2] = fadec(sky[3 + 3 * i]);
             }
         }
-        for (i = 0; i < 9; i++) *grad_slot[i] = s.phase == CG_I2_BOOT ? 0 : GRAD[i];
+        for (i = 0; i < 9; i++) *grad_slot[i] = fadec(GRAD[i]);
     }
     a = (cg_u32)page[back];
     for (i = 0; i < 5; i++, a += PPL) { bpl_slot[i][0] = (cg_u16)(a >> 16); bpl_slot[i][2] = (cg_u16)a; }
@@ -369,6 +363,7 @@ void intro2_run(void)
         }
         for (i = 0; i < 3; i++) drawn[k][i].on = 0;
         page_stone[k] = 0; scroll_on[k] = 0;
+        for (i = 0; i < PROWS; i++) i2_copy_row(page[k], i);   /* v2: the whole picture at once (it fades in) */
     }
     for (i = 0; i < 120; i++) { spr_vine[2 + 2 * i] = 0x2800; spr_vine[3 + 2 * i] = 0x3000; }
     vine_end = -1; col_state = -1;

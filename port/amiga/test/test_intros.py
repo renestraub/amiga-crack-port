@@ -12,7 +12,7 @@ import machine68k as m
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 W, T = f'{ROOT}/build/work/amiga/introtest', f'{ROOT}/.buildtools/amiga'
 LOAD, STACK, RET = 0x11000, 0x10F00, 0x10F80
-I1, MUSIC, I2 = 0x2A000, 0x24000, 0x3FC80
+I1, MUSIC, I2 = 0x24000, 0x24000, 0x3FC80
 P1 = ['fade', 'main', 'presents', 'delay', 'wait', 'fadeout', 'done']
 P2 = ['boot', 'reveal', 'main', 'fade', 'done']
 

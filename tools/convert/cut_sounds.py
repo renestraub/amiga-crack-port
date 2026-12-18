@@ -2,7 +2,8 @@
 """The sound effects as WAV files in converted/sound (step 4 of the plan in docs/TODO.md), cut from the sample bank
 amiga/data/Sound/SoundFX: the game loads that file to BallStein, so the samples are the ds.b buffers of game.s from
 BallStein on, in their order and sizes (BallStein, BallHolz, BallStock, StockZerfall, Schuss, SpritePlopp,
-ScoreSound, Harve, NussFangen = 67584 bytes = the file).
+ScoreSound, Harve, NussFangen = 67584 bytes = the file). NussFangen (the coconut game's catch sound) is not
+written: the coconut game is gone from v2 and nothing reads it.
 
     converted/sound/<name>.wav   8 bit mono; the Amiga's signed samples as WAV's unsigned bytes (+128); sample rate =
                                  the PAL clock 3546895 Hz / the Paula period the game plays the sample at: 180, Harve
@@ -18,6 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 OUT = f'{ROOT}/converted/sound'
 PAL = 3546895
 PERIOD = {'Harve': 170}   # all others 180
+SKIP = {'NussFangen'}     # coconut game only; the last sample of the bank
 
 
 def samples():
@@ -37,19 +39,23 @@ def write():
     os.makedirs(OUT, exist_ok=True)
     bank, off = load('Sound/SoundFX'), 0
     for name, n in samples():
+        if name in SKIP:
+            off += n; continue
         with wave.open(f'{OUT}/{name}.wav', 'wb') as w:
             w.setnchannels(1); w.setsampwidth(1); w.setframerate(round(PAL / PERIOD.get(name, 180)))
             w.writeframes(bytes(b ^ 0x80 for b in bank[off:off + n]))
         off += n
-    print(f'converted/sound: {len(samples())} WAVs')
+    print(f'converted/sound: {len(samples()) - len(SKIP)} WAVs')
 
 
 def check():
-    back = b''
+    back, skipped = b'', 0
     for name, n in samples():
+        if name in SKIP:
+            skipped += n; continue
         with wave.open(f'{OUT}/{name}.wav') as w:
             back += bytes(b ^ 0x80 for b in w.readframes(w.getnframes()))
-    ok = back == load('Sound/SoundFX')
+    ok = back == load('Sound/SoundFX')[:len(back)] and len(back) + skipped == len(load('Sound/SoundFX'))
     print('the WAVs give back the sample bank' if ok else 'the WAVs DIFFER from the sample bank')
     return ok
 

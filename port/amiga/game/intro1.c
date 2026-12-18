@@ -20,9 +20,6 @@
 #define PW (2 * PWORDS)             /* page row in bytes */
 #define PROWS 207                   /* rows shown: lines 56..262 (the copper switches to the copyright line at 263) */
 #define PPL (PW * PROWS)            /* page plane */
-#define SW 64                       /* a row of the picture in the block (512 px); the display starts 20 bytes in */
-#define SOFF 20
-#define SROWS 230                   /* rows of the picture in the block */
 #define PAGE0 MEM_I1_PAGES          /* two pages after the block (memmap.h) */
 #define PAGE1 (MEM_I1_PAGES + 5 * PPL)
 #define WORK 285                    /* after the copyright line (DIW ends at line 278) */
@@ -44,11 +41,13 @@ static cg_u8 *page[2];
 static int back;                                  /* the page drawn this frame (shown from the next one) */
 static struct { int on, x, y; } drawn[2][2];      /* per page: herby, logo as drawn there */
 
-/* blitted part of a bob: sheet row nw words; bw words per row (the used columns + one for the shift), rows r0..r0+h-1.
- * Only the used area (make_gamedata.py checks it): Herby columns 2..58, rows 9..61; the logo columns 1..134, rows
- * 4..45. The full frames (7 x 72 + 12 x 50 words) did not fit one frame next to the 5-plane display. */
-typedef struct { int nw, bw, r0, h, fh; } Blit;
-static const Blit BLIT[2] = {{6, 5, 9, 53, 72}, {11, 10, 4, 42, 50}};
+/* blitted part of a bob: bw words per row (the used columns + one for the shift), h rows, drawn from row r0 of the
+ * bob's frame. Only that box is in the block (make_gamedata.py checks the used area: Herby columns 2..58, rows 9..61;
+ * the logo columns 1..134, rows 4..45): a sheet row is bw words, a frame h rows. The full frames (7 x 72 + 12 x 50
+ * words) did not fit one frame next to the 5-plane display. */
+typedef struct { int bw, r0, h; } Blit;
+static const Blit BLIT[2] = {{5, 9, 53}, {10, 4, 42}};
+#define HERBY_FRAME (6 * 2 * 5 * 53)   /* bytes of a Herby frame in the block */
 
 static int row44(int y) { return (y << 5) + (y << 3) + (y << 2); }   /* y * PW without a multiplication */
 
@@ -64,43 +63,43 @@ static int i1_words(const Blit *b, int x, int *a)
     return w0 + b->bw;
 }
 
-/* cookie cut of a bob (5 planes + mask of b->nw words x b->fh rows) at x, y into page pg: b->bw words of rows
- * r0.. (A/B modulo skips the rest of the sheet row, BLTALWM = 0 for the shift word). Left of the screen: the words
+/* cookie cut of a bob (5 planes + mask of b->bw words x b->h rows) at x, y into page pg: b->bw words of rows
+ * r0.. (A/B modulo skips the words cut off on the left, BLTALWM = 0 for the shift word). Left of the screen: the words
  * that are off are skipped, and the blit starts at word -1 (the last word of the row above) with BLTAFWM = low s bits:
  * that word only passes its bits on into word 0 (s = the shift) and is written back as it was (A = 0: D = C). */
 static void i1_draw_bob(cg_u8 *pg, const cg_u8 *src, const Blit *b, int x, int y)
 {
-    int p, s = x & 15, pb = b->nw * 2 * b->fh, a, e = i1_words(b, x, &a), w0 = (x >> 4) - 32, w = b->bw, k = 0;
+    int p, s = x & 15, pb = b->bw * 2 * b->h, a, e = i1_words(b, x, &a), w0 = (x >> 4) - 32, w = b->bw, k = 0;
     cg_u16 fwm = 0xffff;
     cg_u8 *d;
     if (e <= a) return;                                  /* entirely outside */
     if (w0 < 0) { k = -1 - w0; w -= k; w0 = -1; fwm = (cg_u16)((1 << s) - 1); }
     d = pg + row44(y + b->r0 + 1) + 2 * w0;
-    src += b->r0 * 2 * b->nw + 2 * k;
+    src += 2 * k;
     for (p = 0; p < 5; p++, d += PPL) {
         bwait();
         REG(BLTCON0) = (cg_u16)((s << 12) | 0x0fca); REG(BLTCON1) = (cg_u16)(s << 12);
         REG(BLTAFWM) = fwm; REG(BLTALWM) = 0;
-        REG(BLTAMOD) = (cg_u16)(2 * (b->nw - w)); REG(BLTBMOD) = (cg_u16)(2 * (b->nw - w));
+        REG(BLTAMOD) = (cg_u16)(2 * (b->bw - w)); REG(BLTBMOD) = (cg_u16)(2 * (b->bw - w));
         REG(BLTCMOD) = (cg_u16)(PW - 2 * w); REG(BLTDMOD) = (cg_u16)(PW - 2 * w);
         bptr(BLTAPTH, src + 5 * pb); bptr(BLTBPTH, src + p * pb); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
         REG(BLTSIZE) = (cg_u16)((b->h << 6) | w);
     }
 }
 
-/* the page under a bob back from the original picture (its visible words only; word 0 = byte SOFF of the picture's row) */
+/* the page under a bob back from the original picture (its visible words only; the picture in the block is page-shaped) */
 static void i1_restore_bob(cg_u8 *pg, const Blit *b, int x, int y)
 {
     int p, a, e = i1_words(b, x, &a), n = e - a, row = y + b->r0 + 1;
     cg_u32 o, so;
     const cg_u8 *sp;
     if (n <= 0) return;
-    o = (cg_u32)(row44(row) + 2 * a); so = (cg_u32)((row << 6) + SOFF + 2 * a);
+    o = (cg_u32)(row44(row) + 2 * a); so = (cg_u32)(row44(row) + 2 * a);
     sp = d1[I1_PAGE] + so; pg += o;
-    for (p = 0; p < 5; p++, sp += SW * SROWS, pg += PPL) {
+    for (p = 0; p < 5; p++, sp += PPL, pg += PPL) {
         bwait();
         REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
-        REG(BLTAMOD) = (cg_u16)(SW - 2 * n); REG(BLTDMOD) = (cg_u16)(PW - 2 * n);
+        REG(BLTAMOD) = (cg_u16)(PW - 2 * n); REG(BLTDMOD) = (cg_u16)(PW - 2 * n);
         bptr(BLTAPTH, sp); bptr(BLTDPTH, pg);
         REG(BLTSIZE) = (cg_u16)((b->h << 6) | n);
     }
@@ -114,7 +113,7 @@ static void i1_draw_page(void)
         if (drawn[back][k].on) i1_restore_bob(pg, &BLIT[k], drawn[back][k].x, drawn[back][k].y);
     drawn[back][0].on = drawn[back][1].on = 0;
     if (s.phase == CG_I1_FADE) return;   /* the bobs appear with the main phase and stay (frozen) afterwards */
-    i1_draw_bob(pg, d1[I1_HERBY] + s.herby.img * 5184, &BLIT[0], s.herby.x, s.herby.y);
+    i1_draw_bob(pg, d1[I1_HERBY] + s.herby.img * HERBY_FRAME, &BLIT[0], s.herby.x, s.herby.y);
     drawn[back][0].on = 1; drawn[back][0].x = s.herby.x; drawn[back][0].y = s.herby.y;
     i1_draw_bob(pg, d1[I1_LOGO], &BLIT[1], s.logo.x, s.logo.y);
     drawn[back][1].on = 1; drawn[back][1].x = s.logo.x; drawn[back][1].y = s.logo.y;
@@ -187,8 +186,8 @@ void intro1_run(void)
         for (i = 0; i < 5; i++) {
             bwait();
             REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
-            REG(BLTAMOD) = SW - PW; REG(BLTDMOD) = 0;
-            bptr(BLTAPTH, d1[I1_PAGE] + i * (SW * SROWS) + SOFF); bptr(BLTDPTH, page[k] + i * PPL);
+            REG(BLTAMOD) = 0; REG(BLTDMOD) = 0;
+            bptr(BLTAPTH, d1[I1_PAGE] + i * PPL); bptr(BLTDPTH, page[k] + i * PPL);
             REG(BLTSIZE) = (cg_u16)((PROWS << 6) | PWORDS);
         }
         drawn[k][0].on = drawn[k][1].on = 0;

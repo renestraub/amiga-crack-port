@@ -128,6 +128,17 @@ static void start_fade(CgIntro2 *s)
     s->phase = CG_I2_FADE; s->pf = 0;
 }
 
+int cg_intro2_fade_up(const CgIntro2 *s)
+{   /* the fade in's frame (black before and after the picture's phases) */
+    switch (s->phase) {
+    case CG_I2_REVEAL: return s->pf;
+    case CG_I2_MAIN: case CG_I2_FADE: return 16;
+    default: return 0;
+    }
+}
+
+int cg_intro2_fade_down(const CgIntro2 *s) { return s->phase == CG_I2_FADE ? s->pf : 0; }
+
 void cg_intro2_click(CgIntro2 *s)
 {
     if (s->phase == CG_I2_MAIN) start_fade(s);
@@ -162,24 +173,22 @@ static void step_main(CgIntro2 *s)
 
 void cg_intro2_step(CgIntro2 *s)
 {
-    s->reveal_k = -1; s->clear_k = -1; s->stone_row = -1; s->scrolled = 0; s->letter = 0;
+    s->stone_row = -1; s->scrolled = 0; s->letter = 0;
     switch (s->phase) {
     case CG_I2_BOOT:
         if (++s->pf >= 40) { s->phase = CG_I2_REVEAL; s->pf = 0; }
         break;
-    case CG_I2_REVEAL:   /* CopyToScr: two interlaced rows per iteration, two iterations per frame */
-        s->reveal_k = s->pf;
-        if (++s->pf >= 52) { s->phase = CG_I2_MAIN; s->pf = 0; }
+    case CG_I2_REVEAL:   /* the original: CopyToScr, two interlaced rows per iteration, two iterations per frame; v2: fade in */
+        if (++s->pf >= CG_I2_FADE_IN) { s->phase = CG_I2_MAIN; s->pf = 0; }
         break;
     case CG_I2_MAIN:
         step_main(s);
         break;
     case CG_I2_FADE: {
-        int v = 128 - 2 * s->pf;
-        s->clear_k = s->pf;
+        int v = 128 - (s->pf << 3);   /* 0 after 16 frames */
         if (v < 0) v = 0;
         music(s, CG_I2_VOLUME, v * v);   /* / 16384: (v / 128) squared */
-        if (++s->pf >= 52) { s->phase = CG_I2_DONE; music(s, CG_I2_STOP, 0); }
+        if (++s->pf >= CG_I2_FADE_OUT) { s->phase = CG_I2_DONE; music(s, CG_I2_STOP, 0); }
         break;
     }
     }

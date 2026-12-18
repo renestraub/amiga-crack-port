@@ -720,8 +720,11 @@ static int expl_on, expl_x0;
 
 static void expl_blit(int k, int x0)
 {
-    const cg_u8 *e = gd(GD_EXPL) + k * 576;   /* 5 colour planes + mask, 96 bytes each */
-    bob_blit(e, e + 480, 0, 16, x0, EXPL_Y, 0);
+    const cg_u16 *t = GDW(GD_EXPL) + k * 3;   /* first row, rows, data offset; the frames are stored as their used rows only */
+    int nr = t[1];
+    const cg_u8 *e = gd(GD_EXPL) + 108 + t[2];   /* after the table (18 x 6 bytes): 5 colour planes + mask of nr rows x 6 bytes */
+    if (!nr) return;   /* the last frames are empty */
+    bob_blit(e, e + (nr << 5) - (nr << 1), 0, nr, x0, EXPL_Y + t[0], 0);   /* the mask after 5 planes: 30 nr bytes */
 }
 
 /* the enemy hole in the top border (DrawLoch): frame k, 48 x 7 at x 96, y 0, planes 1-5 (stays on the screen) */
@@ -1259,7 +1262,7 @@ static void game_init(const CgOptions *o, const cg_s32 *hiscores)
     update_display(0);
 }
 
-#ifdef PROFILE   /* port/amiga/test/profile_game.py: PROFILE frames, the paddle under the ball, launch at frame 10 */
+#ifdef PROFILE   /* port/amiga/test/profile_game.py: PROFILE frames, the paddle under the ball, launch at frame 26 (after the start fade in) */
 void game_profile(void)
 {
     CgOptions o;
@@ -1278,7 +1281,7 @@ void game_profile(void)
 #else
         cg_pointer(&g, (CG_BALL_X(&g) + 4) * CG_FIX);
 #endif
-        cg_button(&g, i >= 10 && i < 12);
+        cg_button(&g, i >= 26 && i < 28);
         cg_step(&g);
         snd_frame();
         *(volatile cg_u32 *)0x104 = (cg_u32)g.phase;
@@ -1301,7 +1304,7 @@ static void game_load(int stage)
 #ifdef BENCH
 /* the test bench (make amiga-bench): the paddle steered as the catch script of the headless test
  * (port/core/test/headless.c): under the ball with a changing offset, under a falling bonus while the ball is high or
- * the bonus is about to be caught; a click at frame 10 and every 300 frames (launch, release a held ball) */
+ * the bonus is about to be caught; a click at frame 26 (after the start fade in) and every 300 frames (launch, release a held ball) */
 static void bench_input(cg_s32 f)
 {
     static const int TAB2[6] = {19, 18, 17, 16, 15, 15}, OFF[5] = {0, 4, -4, 8, -8};
@@ -1309,8 +1312,8 @@ static void bench_input(cg_s32 f)
     if (g.fall && g.fh > 0 && (CG_BALL_Y(&g) < 107 || (g.fv > 190 && CG_BALL_Y(&g) < 152))) t = 2 * (g.fh - 74) - TAB2[g.size];
     else t = CG_BALL_X(&g) - 42 + OFF[(f / 250) % 5];
     cg_pointer(&g, (t + 46) * CG_FIX);
-    if (f == 10 || (f >= 300 && f % 300 == 0)) cg_button(&g, 1);
-    if (f == 12 || (f >= 302 && f % 300 == 2)) cg_button(&g, 0);
+    if (f == 26 || (f >= 300 && f % 300 == 0)) cg_button(&g, 1);
+    if (f == 28 || (f >= 302 && f % 300 == 2)) cg_button(&g, 0);
 }
 #endif
 

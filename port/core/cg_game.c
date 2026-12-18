@@ -211,7 +211,7 @@ static void finish_level_change(CgGame *g)
     start_ready(g);
     g->pad_x = g->mous_x;
     g->phase = CG_HELL;
-    g->fade_n = 16;
+    g->fade_n = 16; g->hell_play = 0;
 }
 static void apply_level_change(CgGame *g)
 {
@@ -244,7 +244,9 @@ static void restart(CgGame *g)
     g->door = 0; g->door_k = 0; g->door_n = 0;
     load_level(g);
     start_ready(g);
-    g->phase = CG_PLAY; g->fade_n = 0; g->game_paused = 0; g->size = g->pad_base; g->ext = 0; g->big_n = 0; g->big_end = 0;
+    /* v2 (René 2026-12-18): a game starts with the fade in of a level change (CG_HELL, 16 frames; then straight into the
+     * play: the tower and the field are fresh) */
+    g->phase = CG_HELL; g->fade_n = 16; g->hell_play = 1; g->game_paused = 0; g->size = g->pad_base; g->ext = 0; g->big_n = 0; g->big_end = 0;
     g->hi_score = g->hi[0];
     compose(g);
 }
@@ -1026,9 +1028,13 @@ void cg_step(CgGame *g)
         break;
     case CG_HELL:
         g->pad_x = g->mous_x;
-        if (g->kept && !g->demo) ready_step(g);
+        if (g->kept && !g->demo && !g->hell_play) ready_step(g);   /* (v2: not during the game's start) */
         compose(g);
-        if (--g->fade_n <= 0) { g->fade_n = 0; start_restore(g, 0); }
+        if (--g->fade_n <= 0) {
+            g->fade_n = 0;
+            if (g->hell_play) { g->hell_play = 0; g->phase = CG_PLAY; g->pad_x = g->mous_x; }   /* v2: the game's start */
+            else start_restore(g, 0);
+        }
         break;
     case CG_GAMEOVER:
         compose(g);
@@ -1086,7 +1092,7 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     g->bx = 44 * CG_FIX; g->by = BALL_REST * CG_FIX; ball_dir(g, &g->bvx, &g->bvy, LAUNCH_K, 1); g->kept = 1;
     g->demo = o->demo; g->fdir = 1;
     g->hole_frame = -1; g->old_shap = -1;
-    g->phase = CG_PLAY;
+    g->phase = CG_HELL; g->fade_n = 16; g->hell_play = 1;   /* v2: the fade in of a level change first (see restart) */
     g->cheat = o->cheat && !o->demo;
     g->lives = o->demo ? 0 : 2;
     g->life_move = 0;
@@ -1195,4 +1201,19 @@ cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max)
     for (i = 0; i < n; i++) out[i] = g->snd[i];
     g->nsnd = 0;
     return n;
+}
+
+/* v2: the fade of one 4-bit colour component (see cg_game.h) */
+int cg_fade_comp(int c, int up, int down)
+{
+    if (c > up) c = up;
+    if (down > 0) c = c > down ? c - down : 0;
+    return c;
+}
+
+cg_u32 cg_fade_rgb(cg_u32 rgb, int up, int down)
+{
+    cg_u32 r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;   /* c / 17 as (c * 241) >> 12: exact for the multiples of 17 */
+    return (cg_u32)(cg_fade_comp((int)((r * 241) >> 12), up, down) * 17) << 16 | (cg_u32)(cg_fade_comp((int)((g * 241) >> 12), up, down) * 17) << 8 |
+           (cg_u32)(cg_fade_comp((int)((b * 241) >> 12), up, down) * 17);
 }

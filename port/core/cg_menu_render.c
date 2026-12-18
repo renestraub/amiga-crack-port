@@ -4,7 +4,7 @@
  * (colour 13, rightcol) kept; all texts (cg_menu.h) are drawn from the menu font (section 4): labels, values, the item
  * under the pointer in white (as the original's copper highlight).
  * Data: build/assets/menu/bin/menu.bin (make_menu.py). Output: 320 x 200 pixels 0x00RRGGBB
- * (CG_MENU_H: the picture has 200 rows, v2). */
+ * (CG_MENU_H: the picture has 200 rows, v2), faded in / out (cg_menu_fade_up / _down). */
 #include "cg_menu_render.h"
 
 static cg_u32 rd32(const cg_u8 *p) { return (cg_u32)p[0] << 24 | (cg_u32)p[1] << 16 | (cg_u32)p[2] << 8 | p[3]; }
@@ -20,7 +20,7 @@ int cg_menu_render_check(const cg_u8 *bin, cg_u32 len)
 #define MAXGLYPHS 24
 
 /* a text from pen position x, letters' top row y: all shadows (black), then all letters (colour) */
-static void text(const CgMenu *m, const CgMenuFont *ft, cg_u32 *out, int x, int y, const char *t, cg_u32 colour)
+static void text(const CgMenuFont *ft, cg_u32 *out, int x, int y, const char *t, cg_u32 colour)
 {
     int chr[MAXGLYPHS], cx[MAXGLYPHS], n = cg_menu_font_layout(ft, t, x, chr, cx, MAXGLYPHS), pass, i, r, b;
     for (pass = 0; pass < 2; pass++)
@@ -28,7 +28,7 @@ static void text(const CgMenu *m, const CgMenuFont *ft, cg_u32 *out, int x, int 
             for (r = 0; r < ft->cell_h; r++) {
                 int row = y - ft->oy + r;
                 cg_u32 bits;
-                if (row < 0 || row >= CG_MENU_H || cg_menu_wiped(m, row) || !cg_menu_shown(m, row)) continue;
+                if (row < 0 || row >= CG_MENU_H) continue;
                 bits = pass ? cg_menu_font_letter(ft, chr[i], r) : cg_menu_font_shadow(ft, chr[i], r);
                 for (b = 0; bits; b++, bits <<= 1) {
                     int px = cx[i] + b;
@@ -42,7 +42,7 @@ void cg_menu_render(const CgMenu *m, const cg_u8 *bin, cg_u32 *out)
     const cg_u8 *pic = bin + rd32(bin + 8), *pal = bin + rd32(bin + 12), *cop = bin + rd32(bin + 16);
     CgMenuFont ft;
     cg_s32 st[32];
-    int i, n = rdu16(cop), k = 0, y, x;
+    int i, n = rdu16(cop), k = 0, y, x, up, down;
     for (i = 0; i < 32; i++) st[i] = rdu16(pal + 2 * i);
     while (k < n && (cg_s16)rdu16(cop + 2 + 8 * k) < 0) k++;   /* the initial block: only the labelled text registers */
     for (y = 0; y < CG_MENU_H; y++) {
@@ -55,14 +55,16 @@ void cg_menu_render(const CgMenu *m, const cg_u8 *bin, cg_u32 *out)
             st[rdu16(e + 2) & 31] = label == 11 ? rdu16(pal + 2 * 13) : rdu16(e + 4);   /* rightcol: colour 13 */
         }
         for (i = 0; i < 32; i++) p[i] = rgb(st[i]);
-        if (cg_menu_wiped(m, y) || !cg_menu_shown(m, y)) for (x = 0; x < CG_MENU_W; x++) out[y * CG_MENU_W + x] = p[0];
-        else for (x = 0; x < CG_MENU_W; x++) out[y * CG_MENU_W + x] = p[pic[y * CG_MENU_W + x] & 31];
+        for (x = 0; x < CG_MENU_W; x++) out[y * CG_MENU_W + x] = p[pic[y * CG_MENU_W + x] & 31];
     }
     if (!cg_menu_font_init(&ft, bin + rd32(bin + 24), 0x10000)) return;
     for (i = 0; i < CG_MENU_ITEMS; i++) {
         int hover = i == m->mouse_pos, yy = cg_menu_item_y(i);
         const char *v = cg_menu_value(m, i);
-        text(m, &ft, out, CG_MENU_LABEL_X, yy, cg_menu_label(i), rgb(hover ? ft.col_hover : ft.col_label));
-        if (v) text(m, &ft, out, CG_MENU_VALUE_X, yy, v, rgb(hover ? ft.col_hover : ft.col_value));
+        text(&ft, out, CG_MENU_LABEL_X, yy, cg_menu_label(i), rgb(hover ? ft.col_hover : ft.col_label));
+        if (v) text(&ft, out, CG_MENU_VALUE_X, yy, v, rgb(hover ? ft.col_hover : ft.col_value));
     }
+    up = cg_menu_fade_up(m); down = cg_menu_fade_down(m);   /* v2: the fade in / out of the colour components */
+    if (up < 15 || down > 0)
+        for (i = 0; i < CG_MENU_W * CG_MENU_H; i++) out[i] = cg_fade_rgb(out[i], up, down);
 }

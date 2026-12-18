@@ -263,11 +263,11 @@ Done and closed items, by number.
   (1664 frames, about 33 s; the original: 750 at the top); the mouse does not scroll it, any key or button still ends
   it. Browse mode (HISCORE in the menu) and the name entry never scroll by themselves. A left click (iOS: a tap, not
   the one that stops a flick) closes the list as Esc does (not while Herby walks in or the name is typed). Browse closes by itself after 60 s without
-  input (`CG_HI_BROWSE_IDLE`; keys, scrolling and buttons start the 60 s again), then the menu. Every close starts the menu's
-  DelScrLine wipe (50 frames, 4 rows per frame, `cg_hiscore_wiped`; Amiga `hiscore.c`: the CPU clears the rows); the
-  opening shows the screen in the same pattern from black (`appear`; Amiga: the rows blitted from the picture and the
-  list, `hi_show_row`), the logic runs meanwhile. The main menu opens the same way (`cg_menu_shown`; Amiga `menu.c`:
-  a black screen `MEM_M_SHOW` gets the rows from the picture, then the copper shows the picture itself). The
+  input (`CG_HI_BROWSE_IDLE`; keys, scrolling and buttons start the 60 s again), then the menu. Every close fades the screen to black
+  (16 frames, `cg_fade_comp`: every 4-bit colour component falls by 1 per frame; until 2026-12-18 the menu's DelScrLine wipe, 4 rows per frame) and the opening fades it in
+  from black (`appear`, 16 frames, every component rises by 1 per frame until it is its value; the logic runs meanwhile; Amiga `hiscore.c`: the copper's colours scaled from
+  `MEM_H_COPB`, the whole picture drawn at once). The main menu and intro 2 fade the same way (16 frames in and out: every 4-bit colour component rises / falls by 1 per frame, `cg_fade_comp`, so the
+  dithered gradients keep their dither longer than a proportional scaling would). The
   HTML reference keeps the original. Headless `--attract`;
   test `hall_of_fame_attract_scrolls_then_wipes`. Desktop: the mouse is captured (SDL relative mode) while the list
   scrolls by hand (`cg_flow_hiscore_scrolls`: browse, the list after a name entry), up / down without the window's edge.

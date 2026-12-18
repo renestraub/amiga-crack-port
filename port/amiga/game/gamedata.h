@@ -20,23 +20,23 @@ enum {
     GD_HISCORE,  /* 100 scores (score / 10) */
     GD_BONUS,    /* 11 frames x 13 rows x 2 words (falling bonus sprite) */
     GD_ICON,     /* life icon (v2): 5 planes, mask, shadow, each 9 rows x 2 words (32x9) */
-    GD_EXPL,     /* 18 explosion frames x (5 colour planes + mask) x 16 rows x 3 words */
+    GD_EXPL,     /* 18 explosion frames, each its used rows only (table of 18 x (first row, rows, data offset) words, then 5 colour planes + mask x rows x 3 words) */
     GD_HOLE,     /* 11 enemy hole frames x 5 planes x 7 rows x 3 words */
     GD_PADMAG,   /* v2: 6 magnet paddles (blue / red ends) x 5 colour planes x 8 rows x 3 words */
     GD_COUNT
 };
 
 enum {           /* intro 1 block */
-    I1_PAGE,     /* 5 planes x 64 x 230: the page with the L (512 x 230) */
-    I1_HERBY,    /* 16 frames x (5 planes + mask) x 72 rows x 6 words */
-    I1_LOGO,     /* (5 planes + mask) x 50 rows x 11 words */
+    I1_PAGE,     /* 5 planes x 44 x 207: the page as shown (bytes 20..63 of the 512 x 230 picture's rows, rows 0..206) */
+    I1_HERBY,    /* 16 frames x (5 planes + mask) x 53 rows (9..61) x 5 words */
+    I1_LOGO,     /* (5 planes + mask) x 42 rows (4..45) x 10 words */
     I1_TEXT,     /* 100 x 20 bytes: hires bitmap of the copyright line */
     I1_TABLES,   /* o1 (15 x 8 colours), c5 (10 x 3), stars (n, n x (frame, x, y)), stern (8 x 25 words) */
     I1_COUNT
 };
 
 enum {           /* intro 2 block */
-    I2_BG,       /* 5 planes x 40 x 230: the background */
+    I2_BG,       /* 5 planes x 40 x 207: the background (the rows shown) */
     I2_STONE,    /* 5 planes x 18 x 36: the CRACK stone writing */
     I2_BOBS,     /* 25 x (first word, words, first row, rows; offset), then per frame 5 planes + mask of its box */
     I2_TEXT,     /* 80 x 20 bytes: hires bitmap of the copyright line */
@@ -64,7 +64,7 @@ enum {           /* hall of fame block */
     HD_EVENTS,   /* count, then (line, register, value) words */
     HD_MASK,     /* 22 bytes x 160 rows: the list window */
     HD_FONT,
-    HD_BOBS,     /* Herby: 23 frames x (5 planes + mask) x 72 rows x 4 words */
+    HD_BOBS,     /* Herby: 23 frames as their used box (table of 23 x (first word, words, first row, rows, offset), then 5 planes + mask each) */
     HD_ANIM,     /* n, AnimSeq1 (n words); n, AnimSeq2; n, AnimSeq3; n, AnimCoord1 (n x 3 words); n, AnimCoord3 */
     HD_COUNT
 };

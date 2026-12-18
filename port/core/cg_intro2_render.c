@@ -12,29 +12,16 @@ static cg_u32 rd32(const cg_u8 *p) { return (cg_u32)p[0] << 24 | (cg_u32)p[1] <<
 const cg_u8 *cg_intro2_section(const cg_u8 *bin, int i) { return bin + rd32(bin + 8 + 4 * i); }
 static cg_u32 c12(int r, int g, int b) { return (cg_u32)(r * 17) << 16 | (cg_u32)(g * 17) << 8 | (cg_u32)(b * 17); }
 
-/* the picture as built up to now: revealed rows, the stone rows, the rows the fade has cleared */
+/* the picture as built up to now: the stone rows (the fade in / out dims the whole frame at the end) */
 static void build_base(const CgIntro2 *s, const cg_u8 *bin, cg_u8 *idx)
 {
     const cg_u8 *bg = cg_intro2_section(bin, 5), *stone = cg_intro2_section(bin, 6);
     int i, k, x;
-    if (s->phase == CG_I2_REVEAL) {
-        for (i = 0; i < W * VR; i++) idx[i] = 0;
-        for (i = 0; i < 2 * s->pf && i < 104; i++) {
-            int r1 = 1 + 2 * i, r2 = 206 - 2 * i;
-            for (x = 0; x < W; x++) { idx[r1 * W + x] = bg[r1 * W + x]; idx[r2 * W + x] = bg[r2 * W + x]; }
-        }
-        return;
-    }
     for (i = 0; i < W * VR; i++) idx[i] = bg[i];
     for (k = 0; k < s->stone_n; k++) {
         int a = cg_intro2_stone_order(k);
         for (x = 0; x < 144; x++) idx[(123 + a) * W + 80 + x] = stone[a * 144 + x];
     }
-    if (s->phase == CG_I2_FADE)
-        for (i = 0; i < 2 * s->pf && i < 104; i++) {
-            int r1 = 1 + 2 * i, r2 = 206 - 2 * i;
-            for (x = 0; x < W; x++) { idx[r1 * W + x] = 0; idx[r2 * W + x] = 0; }
-        }
 }
 
 static void draw_bob(cg_u8 *out, const cg_u8 *bobs, int bx, int by, int img)
@@ -59,7 +46,7 @@ void cg_intro2_render(const CgIntro2 *s, const cg_u8 *bin, CgIntro2Render *rr, c
     cg_u32 sky29 = 0, sky30 = 0;
     const cg_u8 *pal = cg_intro2_section(bin, 4), *mask = cg_intro2_section(bin, 3);
     cg_u32 base_pal[32];
-    int i, r, x, black = s->phase == CG_I2_BOOT || s->phase == CG_I2_DONE;
+    int i, r, x, up, down, black = s->phase == CG_I2_BOOT || s->phase == CG_I2_DONE;
     for (i = 0; i < 32; i++) base_pal[i] = (cg_u32)pal[3 * i] << 16 | (cg_u32)pal[3 * i + 1] << 8 | pal[3 * i + 2];
     if (!black) {
         build_base(s, bin, rr->idx);
@@ -103,4 +90,7 @@ void cg_intro2_render(const CgIntro2 *s, const cg_u8 *bin, CgIntro2Render *rr, c
             }
     }
     if (s->phase != CG_I2_BOOT) cg_topaz_draw(out, CG_I2_FB_W, CG_I2_H, 420, VR + 3, TEXT, GRAD);   /* Move(420, 10) */
+    up = cg_intro2_fade_up(s); down = cg_intro2_fade_down(s);   /* v2: the fade in / out of the colour components */
+    if (up < 15 || down > 0)
+        for (i = 0; i < CG_I2_FB_W * CG_I2_H; i++) out[i] = cg_fade_rgb(out[i], up, down);
 }

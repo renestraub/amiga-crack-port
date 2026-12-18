@@ -10,13 +10,14 @@
  * left / right button choose (DIFFICULTY: right = back; on STAGE they count the letter down / up, faster while held).
  * Keys: Space = hall of fame (original), cursor up / down, cursor left / right = the value, Return = choose, N = name
  * entry test with the lowest score that makes the list (not in the original). After 4800 frames (96 s) without
- * input: demo and hall of fame in turns (MenuCnt, FromMenu). Leaving: DelScrLine wipe (4 lines per frame).
+ * input: demo and hall of fame in turns (MenuCnt, FromMenu). Leaving: the original's DelScrLine wipe (4 lines per
+ * frame); v2 (2026-12-18): no wipe and no opening, the picture fades in from black and out when leaving (cg_menu_fade_up / _down:
+ * the copper's colours scaled from MEM_M_COPB, the copy at full brightness; no second screen buffer).
  * Music as on the shipped disk (the 1995 source has it commented out): LoadSound, song B, the player ticked every
- * frame (also during the wipe), cleanup at the end; v2: MUSIC switches it at once, and it fades out with the wipe
- * into the game or the demo (cg_menu_music_volume). v2 opening: the staging buffer MEM_M_SHOW
- * (shown while the menu opens) starts black, the rows the core shows (cg_menu_shown) are copied in from the picture, then the copper shows the
- * picture itself (value changes meanwhile appear at the switch).
- * Memory: the player $24000..$3F800, the menu block MEM_M_DATA, its copper list MEM_M_COP, the copy MEM_M_CLEAN. */
+ * frame (also during the fade out), cleanup at the end; v2: MUSIC switches it at once, and it fades out with the
+ * picture into the game or the demo (cg_menu_music_volume).
+ * Memory: the player $24000..$3F800, the menu block MEM_M_DATA, its copper list MEM_M_COP and the copy of it
+ * MEM_M_COPB, the picture copy MEM_M_CLEAN. */
 #include "hw.h"
 #include "gamedata.h"
 
@@ -31,9 +32,7 @@ static CgMenuFont ft;
 #define MDATA MEM_M_DATA
 #define mcop MEM_M_COP
 #define clean MEM_M_CLEAN
-#define SHOW MEM_M_SHOW          /* v2: the staging buffer (shown during the opening: black, the rows copied in as they appear) */
-#define SPLANE 8000
-static cg_u16 *bpl_words;        /* the copper's bitplane pointer values (menu_copper) */
+#define mcopb MEM_M_COPB
 static cg_u16 *lab_col[CG_MENU_ITEMS], *val_col[CG_MENU_ITEMS];   /* the copper's COLOR26 / COLOR29 values per item */
 
 static int row40(int y) { return (y << 5) + (y << 3); }   /* y * 40 without a multiplication */
@@ -48,7 +47,6 @@ static void menu_copper(cg_u8 *pic)
     p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
     p = cmove(p, BPLCON0, 0x5200); p = cmove(p, BPLCON1, 0); p = cmove(p, BPLCON2, 0x24);
     p = cmove(p, BPL1MOD, 0); p = cmove(p, BPL2MOD, 0);
-    bpl_words = p + 1;
     for (i = 0; i < 5; i++) {
         cg_u32 a = (cg_u32)(pic + i * MPLANE);
         p = cmove(p, BPL1PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, BPL1PTH + 4 * i + 2, (cg_u16)a);
@@ -119,33 +117,24 @@ static void clear_value(cg_u8 *pic, int item)
     }
 }
 
-static void menu_clear_row(cg_u8 *pic, int stride, int y)
+/* v2: the fade in / out (cg_fade_comp). The copper list is built at full brightness and copied to MEM_M_COPB; every colour
+ * move (COLOR00..COLOR31) of the live list is its copy's value with each 4-bit component c changed to
+ * max(min(c, up) - down, 0): rising / falling by 1 per frame (fmap: one table per step, so no work per component). The
+ * item under the pointer changes its colour moves in both lists (set_col). */
+static cg_u16 fmap[16];
+static cg_u16 fadec(cg_u16 c) { return (cg_u16)((fmap[(c >> 8) & 15] << 8) | (fmap[(c >> 4) & 15] << 4) | fmap[c & 15]); }
+
+static void fade_set(int up, int down)
 {
-    int p, i;
-    for (p = 0; p < 5; p++) {
-        cg_u32 *d = (cg_u32 *)(pic + p * stride + row40(y));
-        for (i = 0; i < 10; i++) d[i] = 0;
-    }
+    cg_u16 *d = mcop;
+    const cg_u16 *s = mcopb;
+    int n;
+    for (n = 0; n < 16; n++) fmap[n] = (cg_u16)cg_fade_comp(n, up, down);
+    for (n = MCOP_N / 2; n; n--, d += 2, s += 2)
+        if (s[0] >= COLOR00 && s[0] <= COLOR00 + 62) d[1] = fadec(s[1]);
 }
 
-static void menu_show_row(const cg_u8 *pic, int y)   /* v2, the opening: row y of the picture into the staging buffer */
-{
-    int p, i;
-    for (p = 0; p < 5; p++) {
-        const cg_u32 *s = (const cg_u32 *)(pic + p * MPLANE + row40(y));
-        cg_u32 *d = (cg_u32 *)(SHOW + p * SPLANE + row40(y));
-        for (i = 0; i < 10; i++) d[i] = s[i];
-    }
-}
-
-static void menu_planes(cg_u8 *base, int stride)   /* the copper's bitplane pointers (at line MWORK: below the picture) */
-{
-    int i;
-    for (i = 0; i < 5; i++) {
-        cg_u32 a = (cg_u32)(base + i * stride);
-        bpl_words[4 * i] = (cg_u16)(a >> 16); bpl_words[4 * i + 2] = (cg_u16)a;
-    }
-}
+static void set_col(cg_u16 *slot, cg_u16 c) { *slot = fadec(c); mcopb[slot - mcop] = c; }
 
 static CgMenu m;
 
@@ -153,7 +142,7 @@ int menu_run(MenuOpt *o, int *idle)
 {
     cg_u8 *pic;
     cg_u16 suber, oldm;
-    int lmb, rmb, i, wiped = 0, opened = 0, choice;
+    int lmb, rmb, i, choice, lvl, flvl;
     const char *shown[CG_MENU_ITEMS];
     CgMenuOpt mo, res;
     disk_keep(1);
@@ -168,13 +157,14 @@ int menu_run(MenuOpt *o, int *idle)
     mo.idle_next = (cg_u8)(o->idle_demo ? CG_M_DEMO : CG_M_HISC); mo.idle_frames = IDLE_FRAMES;
     cg_menu_init(&m, &mo);
     menu_copper(pic);
+    {   cg_u32 *a = (cg_u32 *)mcop, *b = (cg_u32 *)mcopb;   /* the copy at full brightness */
+        for (i = 0; i < MCOP_N / 2; i++) b[i] = a[i]; }
     for (i = 0; i < CG_MENU_ITEMS; i++) {
         draw_text(pic, CG_MENU_LABEL_X, cg_menu_item_y(i), cg_menu_label(i), CG_MENU_LABEL_COL);
         shown[i] = cg_menu_value(&m, i);
         if (shown[i]) draw_text(pic, CG_MENU_VALUE_X, cg_menu_item_y(i), shown[i], CG_MENU_VALUE_COL);
     }
-    blit_clear(SHOW, 1000, 20, 0);   /* v2: the opening starts black (5 x 200 rows) */
-    menu_planes(SHOW, SPLANE);
+    flvl = 0; fade_set(0, 0);   /* v2: it fades in from black */
     oldm = REG(JOY0DAT);
     suber = (cg_u16)(oldm - 64);   /* the start position is zone 0 */
     lmb = mouse_left(); rmb = mouse_right();   /* a button still held from the last screen does not count */
@@ -213,31 +203,18 @@ int menu_run(MenuOpt *o, int *idle)
         if (!m.ended && m.opt.music != music_playing()) {   /* MUSIC switched */
             if (m.opt.music) music_start(1); else music_stop();
         }
-        /* display */
-        if (opened < CG_MENU_H / 4) {   /* v2, the opening: the rows as cg_menu_shown, then the picture itself */
-            int y;
-            if (!opened) bwait();
-            for (; opened < m.appear; opened++)
-                for (y = 2 * opened; y < 2 * opened + 2; y++) { menu_show_row(pic, 2 * y); menu_show_row(pic, CG_MENU_H - 1 - 2 * y); }
-            if (opened >= CG_MENU_H / 4) menu_planes(pic, MPLANE);
-        }
-        if (m.wipe >= 0) {   /* DelScrLine: the rows the wipe has cleared since the last frame */
-            int y, vol = cg_menu_music_volume(&m);   /* v2: the music fades out with the wipe */
+        lvl = (cg_menu_fade_up(&m) << 6) + cg_menu_fade_down(&m);   /* v2: the fade in / out */
+        if (lvl != flvl) { fade_set(cg_menu_fade_up(&m), cg_menu_fade_down(&m)); flvl = lvl; }
+        if (m.wipe >= 0) {   /* leaving: the picture and the music fade out */
+            int vol = cg_menu_music_volume(&m);   /* v2: the music fades out with the picture */
             if (vol >= 0) music_volume(vol);
-            for (; wiped < m.wipe; wiped++)
-                for (y = 2 * wiped; y < 2 * wiped + 2; y++) {   /* rows as cg_menu_wiped (CG_MENU_H rows) */
-                    menu_clear_row(pic, MPLANE, 2 * y); menu_clear_row(pic, MPLANE, CG_MENU_H - 1 - 2 * y);
-                    if (opened < CG_MENU_H / 4) {   /* left during the opening: the staging buffer is still shown */
-                        menu_clear_row(SHOW, SPLANE, 2 * y); menu_clear_row(SHOW, SPLANE, CG_MENU_H - 1 - 2 * y);
-                    }
-                }
             if (m.wipe_done) break;
             continue;
         }
         for (i = 0; i < CG_MENU_ITEMS; i++) {
             const char *v = cg_menu_value(&m, i);
-            *lab_col[i] = i == m.mouse_pos ? ft.col_hover : ft.col_label;
-            *val_col[i] = i == m.mouse_pos ? ft.col_hover : ft.col_value;
+            set_col(lab_col[i], i == m.mouse_pos ? ft.col_hover : ft.col_label);
+            set_col(val_col[i], i == m.mouse_pos ? ft.col_hover : ft.col_value);
             if (v != shown[i]) { clear_value(pic, i); draw_text(pic, CG_MENU_VALUE_X, cg_menu_item_y(i), v, CG_MENU_VALUE_COL); shown[i] = v; }
         }
     }

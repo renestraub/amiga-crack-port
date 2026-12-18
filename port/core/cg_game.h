@@ -203,7 +203,7 @@ typedef struct {
     cg_s16 cont_n, cont_f;         /* v2 item 23: the continue countdown digit 9..0, frames left of it */
     cg_s32 score, hi_score, points, pos_score;   /* pos_score: score of place/points (cache) */
     cg_s16 pw_d0;                  /* power/10 that pw_col shows (power_step cache), -1 = recompute */
-    cg_s16 power, power_soll, pw_col[25], rp_k, rp_next, fade_n, exp_k, exp_x, go_wait, black_wait;
+    cg_s16 power, power_soll, pw_col[25], rp_k, rp_next, fade_n, hell_play, exp_k, exp_x, go_wait, black_wait;
     cg_u32 seed, frame;
     cg_s32 hi[100];
     /* sound events since the last cg_take_sounds */
@@ -225,6 +225,13 @@ void cg_pointer(CgGame *g, cg_s32 gx);            /* absolute pointer, game pixe
 void cg_pointer_rel(CgGame *g, cg_s32 dx);        /* relative paddle movement, game pixels x CG_FIX */
 void cg_button(CgGame *g, int down);
 void cg_key(CgGame *g, int key);
+/* v2 (2026-12-18): the screen fades (hall of fame, menu, intro 2) work on the 4-bit colour components as the Amiga's colour
+ * registers: in, every component rises by 1 per frame until it is its value (up = the frame: min(c, up)); out, every
+ * component falls by 1 per frame to 0 (down = the frame: max(c - down, 0)); both when leaving during the fade in. This
+ * keeps the dithered colours (one step apart) apart for most of the fade out. cg_fade_rgb: the same on a 0x00RRGGBB
+ * colour whose components are multiples of 17 (a 12-bit colour as the software renderers have it). */
+int cg_fade_comp(int c, int up, int down);
+cg_u32 cg_fade_rgb(cg_u32 rgb, int up, int down);
 int cg_result(const CgGame *g, cg_s32 *score, int *finished, cg_s32 *hi_level);   /* CG_END_* */
 cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max);
 /* v2 start aim pointer: CG_AIM_DOTS dots of 2 x 2 pixels; dot i's top-left = (centre x + dx[i] - 1, centre y - dy[i] - 1)

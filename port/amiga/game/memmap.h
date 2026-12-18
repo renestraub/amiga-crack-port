@@ -32,8 +32,8 @@
 #define MUSIC ((cg_u8 *)MUSIC_ADDR)     /* map intro2,menu,hiscore music.bin: the music file (MUSIC_ADDR = $24000) */
 
 /* ---------------------------------------------------------------- intro 1 */
-#define DATA ((cg_u8 *)0x2a000)         /* map intro1 intro1.bin: the intro 1 block */
-#define MEM_I1_PAGES ((cg_u8 *)0x53000) /* map intro1 2*5*44*207: two pages (5 planes x 44 x 207, what is shown) */
+#define DATA ((cg_u8 *)0x24000)         /* map intro1 intro1.bin: the intro 1 block */
+#define MEM_I1_PAGES ((cg_u8 *)0x3e000) /* map intro1 2*5*44*207: two pages (5 planes x 44 x 207, what is shown) */
 #define MEM_I1_COP ((cg_u16 *)0x77400)  /* map intro1 2*260: copper list (COP1_N words) */
 #define MEM_I1_STAR ((cg_u16 *)0x77620) /* map intro1 2*54: star sprite (2 + 2 x 25 + 2 words) */
 /* load intro1 intro1.pk -> DATA keep */
@@ -42,23 +42,24 @@
 #define MEM_I2_COP ((cg_u16 *)0x3f800)  /* map intro2 2*300: copper list (COP2_N words), after the music */
 #define MEM_I2_VINE ((cg_u16 *)0x3fa80) /* map intro2 2*244: vine sprite (2 + 2 x 120 + 2 words) */
 #define MEM_I2_DATA ((cg_u8 *)0x3fc80)  /* map intro2 intro2.bin: the intro 2 block */
-#define MEM_I2_SCROLL ((cg_u8 *)0x5e800)/* map intro2 5*20*20: scroller (160 x 20, 5 planes of 20-byte rows) */
-#define MEM_I2_PAGES ((cg_u8 *)0x5f000) /* map intro2 2*5*40*207: two pages (5 planes x 40 x 207, what is shown) */
+#define MEM_I2_SCROLL ((cg_u8 *)0x58800)/* map intro2 5*20*20: scroller (160 x 20, 5 planes of 20-byte rows) */
+#define MEM_I2_PAGES ((cg_u8 *)0x59000) /* map intro2 2*5*40*207: two pages (5 planes x 40 x 207, what is shown) */
 /* load intro2 music.pk -> MUSIC keep */
 /* load intro2 intro2.pk -> MEM_I2_DATA keep MUSIC */
 
 /* ---------------------------------------------------------------- menu */
 #define MEM_M_DATA ((cg_u8 *)0x40000)   /* map menu menu.bin: the menu block (its picture is the screen) */
 #define MEM_M_COP ((cg_u16 *)0x4e000)   /* map menu 2*520: copper list (MCOP_N words; v2 after the larger block) */
-#define MEM_M_CLEAN ((cg_u8 *)0x4e800)  /* map menu 5*8000: the empty picture (menu.c: values drawn again from it) */
-#define MEM_M_SHOW ((cg_u8 *)0x5b000)   /* map menu 5*8000: v2, the staging buffer shown during the opening (menu.c), 200 rows */
+#define MEM_M_COPB ((cg_u16 *)0x4e800)  /* map menu 2*520: v2, the copper list at full brightness (menu.c: the fade in / out scales its colours from it) */
+#define MEM_M_CLEAN ((cg_u8 *)0x4f000)  /* map menu 5*8000: the empty picture (menu.c: values drawn again from it) */
 /* load menu music.pk -> MUSIC keep */
 /* load menu menu.pk -> MEM_M_DATA keep MUSIC */
 
 /* ---------------------------------------------------------------- hall of fame */
 #define MEM_H_DATA ((cg_u8 *)0x3fc00)   /* map hiscore hisc.bin: the hall of fame block */
-#define MEM_H_SCREEN ((cg_u8 *)0x5ec00) /* map hiscore 5*8000: screen (5 planes x 200 rows x 40 bytes; v2 after the sky and water) */
-#define MEM_H_TEXT ((cg_u8 *)0x69000)   /* map hiscore 22*1700: text page (22 bytes x 1700 rows) */
+#define MEM_H_SCREEN ((cg_u8 *)0x56800) /* map hiscore 5*8000: screen (5 planes x 200 rows x 40 bytes; v2 after the sky and water) */
+#define MEM_H_TEXT ((cg_u8 *)0x60800)   /* map hiscore 22*1700: text page (22 bytes x 1700 rows) */
+#define MEM_H_COPB ((cg_u16 *)0x6a000)  /* map hiscore 2*1300: v2, the copper list at full brightness (hiscore.c: the fade in / out scales its colours from it) */
 #define MEM_H_COP ((cg_u16 *)0x76b00)   /* map hiscore 2*1300: copper list (HCOP_N words) */
 /* load hiscore music.pk -> MUSIC keep */
 /* load hiscore hisc.pk -> MEM_H_DATA keep MUSIC */
@@ -68,8 +69,8 @@
 #define GDATA ((cg_u8 *)0x30000)        /* map game game.bin: the game block (with the samples) */
 #define MEM_G_STAGE ((cg_u8 *)0x6c400)  /* map game 6144: the chosen stage file (STAGEBUF) */
 #define MEM_G_PIC ((cg_u8 *)0x6e000)    /* map game 5*26*194: the current background picture (PICBUF) */
-#define MEM_G_TRACK ((cg_u8 *)0x54000)  /* map game 12800: track buffer of the own disk loader (rawdisk.c; level pictures) */
-#define MEM_G_NEXT ((cg_u8 *)0x58000)   /* map game 21504: the next level's packed picture, loaded in the background (bg_start) */
+#define MEM_G_TRACK ((cg_u8 *)0x52000)  /* map game 12800: track buffer of the own disk loader (rawdisk.c; level pictures) */
+#define MEM_G_NEXT ((cg_u8 *)0x56000)   /* map game 21504: the next level's packed picture, loaded in the background (bg_start) */
 /* load game game.pk -> GDATA keep */
 /* load game stage*.pk -> MEM_G_STAGE keep GDATA */
 /* load game pic*.pk -> MEM_G_PIC keep GDATA MEM_G_STAGE */

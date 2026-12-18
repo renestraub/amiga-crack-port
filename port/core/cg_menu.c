@@ -156,14 +156,13 @@ void cg_menu_set_stage(CgMenu *m, char letter)
 }
 
 static void step_wipe(CgMenu *m)
-{   /* DelScrLine: 128 iterations, each clears one even line from the top and one odd line from the bottom; one WaitTOF
-     * per 2 iterations (the rows: cg_menu_wiped). v2: over the CG_MENU_H rows shown (100 iterations, 50 frames) */
-    if (++m->wipe >= CG_MENU_H / 4) m->wipe_done = 1;
+{   /* the original: the DelScrLine wipe (128 iterations, 2 per frame); v2: the fade out, CG_MENU_FADE_OUT frames */
+    if (++m->wipe >= CG_MENU_FADE_OUT) m->wipe_done = 1;
 }
 
 void cg_menu_step(CgMenu *m)
 {
-    if (m->wipe < 0 && m->appear < CG_MENU_H / 4) m->appear++;   /* v2: the opening, 4 rows per frame */
+    if (m->wipe < 0 && m->appear < CG_MENU_FADE_IN) m->appear++;   /* v2: the fade in */
     if (!m->ended && m->wipe < 0 && m->opt.idle_frames > 0 && ++m->menu_cnt >= m->opt.idle_frames) {
         report(m, m->opt.idle_next, 1);
         return;
@@ -193,24 +192,15 @@ int cg_menu_result(const CgMenu *m, int *choice, CgMenuOpt *s, int *idle)
     return 1;
 }
 
-int cg_menu_shown(const CgMenu *m, int y)
-{   /* the wipe's rows, in the same order: after frame f rows 2i and CG_MENU_H - 1 - 2i for i < 2f */
-    int n = 2 * m->appear;
-    return (y & 1) ? (CG_MENU_H - 1 - y) / 2 < n : y / 2 < n;
-}
+int cg_menu_fade_up(const CgMenu *m) { return m->appear; }
+int cg_menu_fade_down(const CgMenu *m) { return m->wipe < 0 ? 0 : m->wipe; }
 
 int cg_menu_music_volume(const CgMenu *m)
-{   /* 50 wipe frames: 41 / 16 per frame, 128 at the end */
+{   /* 16 fade out frames: 8 per frame, 0 at the end */
     int v;
     if (m->wipe < 0 || m->choice == CG_M_HISC || m->choice == CG_M_HITEST) return -1;
-    v = 128 - ((m->wipe * 41) >> 4);
+    v = 128 - (m->wipe << 3);
     return v > 0 ? v : 0;
-}
-
-int cg_menu_wiped(const CgMenu *m, int y)
-{   /* frame f cleared i = 2f, 2f+1: rows 2i (from the top) and CG_MENU_H - 1 - 2i (from the bottom) */
-    int n = m->wipe < 0 ? 0 : 2 * m->wipe;   /* iterations done */
-    return (y & 1) ? (CG_MENU_H - 1 - y) / 2 < n : y / 2 < n;
 }
 
 /* ---------------------------------------------------------------- the menu font */

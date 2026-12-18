@@ -183,7 +183,7 @@ in the high scores and was removed.
 | `converted/sound/music_songA.mp3`, `music_songB.mp3` (music, HTML pages) | `amiga/data/Sound/Music` | `encode_music.py`, only when the music changes (`converted/sound/music.sha256`; every encoding gives another file): `render_music.py` runs the original player in a 68000 emulator (machine68k), ffmpeg encodes. The WAVs in between go to `build/work/audio` |
 | `converted/bin/Music.bin` (music, desktop / iOS / web app / Amiga: the C player) | `amiga/data/Sound/Music` (the player + songs, recovered from the disk) | `copy_data.py`, unchanged |
 
-`NussFangen.wav` is converted but not used yet.
+`NussFangen` (the coconut game's catch sound, the last sample of `SoundFX`) is not converted any more: the coconut game is gone from v2.
 
 ### `build/assets/`: the files of the apps
 Made from `converted/` (and `custom/`) by every build, one generator per component. Not in git (until 2026-12-09 they

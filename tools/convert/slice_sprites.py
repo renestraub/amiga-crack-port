@@ -4,13 +4,13 @@ one sheet per sprite set, the frames side by side (16 px each), every pixel = th
 words, DATA A and DATA B: colour = A bit + 2 * B bit), 0 = transparent (tRNS), PLTE = the three colours the game
 gives the sprite (slot 0 shown as magenta where transparency is not supported).
 
-    converted/sprites/<set>.png     balls, shot, bomb, bonus (falling bonus, 11 frames), enemy_<type>
+    converted/sprites/<set>.png     balls, shot, bonus (falling bonus, 11 frames), enemy_<type>
     converted/sprites/sprites.json  per sheet: the source labels in frame order, rows per frame, colour registers
 
 Enemy colours: colour 23 is fixed ($640), 21 / 22 are set per type by DoLoch; the shipped game's values for the five
 types it uses (sp1 leaf, sp2 CRACK, sp3 spear, sp6 man, sp8 ball; tools/assets/make_game.py SHIPPED_ENEMY_COLOURS),
-the 1995 source's for sp4 (GKUGEL) and Sp5 (Rotate, Battle mode only), which the game does not use in the one player
-game. The shot / bonus colours 29-31: $1BE is copper-cycled per line in the game; the PNG shows the base values.
+the 1995 source's for sp4 (GKUGEL), which the game does not use. The Battle mode's Sp5 (Rotate) and bomb (fspr3) are
+not sliced: the mode is gone. The shot / bonus colours 29-31: $1BE is copper-cycled per line in the game; the PNG shows the base values.
 
     .buildtools/venv/bin/python -I tools/convert/slice_sprites.py           write converted/sprites
     .buildtools/venv/bin/python -I tools/convert/slice_sprites.py --check   the PNGs give back the sprite words"""
@@ -45,7 +45,6 @@ enemy = lambda c1, c2: (c1, c2, 0x640)                        # colours 21-23 (s
 SETS = {
     'balls': (['sprite1', 'sprite2'], True, BALL, '17-19', 'ball, second ball (sprites 0 / 1)'),
     'shot': (['shoot1'], True, BONUS, '29-31', 'laser shot (sprite 6)'),
-    'bomb': (['fspr3'], True, enemy(0x310, 0x850), '21-23', 'bomb of the Battle mode (sprite 3; not ported)'),
     'bonus': (['fspr1'] + [f'fs{k}' for k in range(2, 12)], True, BONUS, '29-31', 'falling bonus, 11 frames (sprite 7)'),
     'enemy_leaf': ([f'Blatt{k}' for k in range(1, 7)], False, enemy(0xa75, 0xca8), '21-23', 'sp1, shipped colours'),
     'enemy_crack': ([f'CRACK{k}' for k in range(1, 30)], False, enemy(0xaaa, 0x666), '21-23', 'sp2, shipped colours'),
@@ -53,7 +52,6 @@ SETS = {
     'enemy_man': (['MAN1', 'MAN2'], False, enemy(0x555, 0xa75), '21-23', 'sp6, shipped colours'),
     'enemy_ball': (['Kugel'], False, enemy(0xaaa, 0x666), '21-23', 'sp8, shipped colours'),
     'enemy_gkugel': (['GKUGEL1'], False, enemy(0xfca, 0xc97), '21-23', 'sp4, not used by the game; source colours'),
-    'enemy_rotate': ([f'Rotate{k}' for k in range(1, 11)], False, enemy(0xa00, 0xf00), '21-23', 'Sp5, Battle mode only (not ported); source colours'),
 }
 
 

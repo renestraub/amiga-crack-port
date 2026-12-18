@@ -135,7 +135,7 @@ machine68k (68000 emulator, `.buildtools/venv`) for the emulator test below.
   mouse counter zones (Amiga, `cg_menu_select`, the original); the hall of fame takes logical keys (the Amiga maps
   its raw codes through `CodeTabelle`) and whole mouse counts (the Rust wrapper accumulates mouse / drag / wheel
   distances); the coconut game takes the mouse movement (only its sign per frame counts) and button edges.
-- What a platform with its own pages needs from a step: intro 2 reports the reveal / fade row pair, the stone row, the
+- What a platform with its own pages needs from a step: intro 2 reports the stone row, the
   scroll and the letter, the music requests (`cg_intro2_take_music`); the hall of fame counts text page changes
   (`text_gen`, the blank row) and builds the page for both platforms (`cg_hiscore_build_text`); the coconut game keeps
   the picture of the last step (`cur`, as the Amiga's double buffering needed it). Snapshots only the software
@@ -254,22 +254,22 @@ René (intros 2026-12-04).
   `port/scripts/amiga.sh` checks it with `port/tools/amiga/check_memmap.py` (no overlaps within a phase, the regions a
   load keeps clear of its read area below `LOAD_TOP`, code below $24000) and writes the map with the free gaps to
   `build/work/amiga*/memmap.txt`. The list below is the history; memmap.h is current.
-- Memory (inside the $11000..$7C000 the bootblock reserves): code + data $11000..$2292E (since 2026-12-16 from $11000, was $12000; 5.8 KB free below the limit $24000, where
-  the screens' memory starts; until 2026-12-04 $20000, the fixed address of the music player); BSS $78000..about $7A700 (`link.ld`, limit $7BF00: the time measurement lies above). Screen buffers and copper
+- Memory (inside the $11000..$7C000 the bootblock reserves): code + data $11000..$229B6 (since 2026-12-16 from $11000, was $12000; 5.8 KB free below the limit $24000, where
+  the screens' memory starts; until 2026-12-04 $20000, the fixed address of the music player); BSS $78000..$7B788 (`link.ld`, limit $7BF00: the time measurement lies above). Screen buffers and copper
   lists lie at fixed addresses per screen:
-  - game: screen (6 planes x 8000) $24000, block $30000..$4D6B4 (GDATA, with the samples), the chosen stage file
+  - game: screen (6 planes x 8000) $24000, block $30000..$51610 (GDATA, with the samples; 137 KB since the explosion frames were boxed, 2026-12-18), disk track buffer $52000, next picture $56000, the chosen stage file
     $6C400 (STAGEBUF, `amiga.sh` checks that the block ends below), the current picture $6E000..$74284 (PICBUF);
     a packed file is read just below $78000 before it is unpacked, so nothing that must survive a load lies there
     (the bonus screen band $76000 is built after the loads);
   - menu: music player $24000..$3F800 (its relocation table after it while it is patched), block $40000 (its
-    picture is the screen), copper list $4D000;
+    picture is the screen), copper list $4E000 and its full-brightness copy $4E800 (the fade, 2026-12-18), the empty-picture copy $4F000 (the staging buffer is gone);
   - hall of fame: music player $24000..$3F800, block $3FC00..$5E2F0, screen $5E400 (5 planes x 200 rows x 60
-    bytes; since 2026-12-16 40 bytes at $5EC00), text page $6D000..$76218 (22 x 1700 bytes; now $69000), copper list $76300..$76620 (until 2026-12-05 at $76200, inside
+    bytes; since 2026-12-16 40 bytes; now $56800 after the block $3FC00..$560F8, 2026-12-18), text page $6D000..$76218 (22 x 1700 bytes; now $60800), copper list $76B00 (the full-brightness copy $6A000, the fade; until 2026-12-05 at $76200, inside
     the text page: harmless while only the name row was rewritten, a broken picture once the shared module rebuilt the
     whole page after the name entry); the list itself is in the core's state (BSS) since then;
-  - intro 1: block $2A000, two pages $53000 (5 x 44 x 207 each, only what is shown; until 2026-12-16 5 x 64 x 232), copper list $77400, star sprite $77620;
-  - intro 2: music player $24000..$3F800, copper list $3F800, vine sprite $3FA80, block $3FC80..$59550, scroller
-    buffer $5E800, two pages $5F000..$73370 (5 x 40 x 207 each; until 2026-12-16 $77A00);
+  - intro 1: block $24000 (until 2026-12-18 $2A000; 104 KB since the trim, was 166 KB), two pages $3E000 (until 2026-12-18 $53000; 5 x 44 x 207 each, only what is shown; until 2026-12-16 5 x 64 x 232), copper list $77400, star sprite $77620;
+  - intro 2: music player $24000..$3F800, copper list $3F800, vine sprite $3FA80, block $3FC80..$58530, scroller
+    buffer $58800, two pages $59000..$6D370 (5 x 40 x 207 each; since 2026-12-18, was $5E800 / $5F000, the block 100.5 KB with the background cut to its 207 rows; until 2026-12-16 $77A00);
   - coconut game (inside the game: it overwrites the game's screen, block, picture and stage; the game reads its
     block, the stage and the picture again afterwards): two pages $24000 / $31500 (5 x 10880 each), block
     $3EA00..$6D798.
@@ -302,8 +302,7 @@ planes, Extra Half Brite).
 |---|---|---|---|---|---|
 | Intro 1 | page, two (double buffer) | 352 x 207 | 5 | 45,540 each, 91,080 | 343 x 207 (DIW $71..$1C8; 22 words fetched) |
 | Intro 2 | page, two (double buffer) | 320 x 207 | 5 | 41,400 each, 82,800 | 320 x 207 (DIW $81..$1C1; 20 words fetched) |
-| Menu | picture of the block (also the screen after the opening) | 320 x 200 | 5 | 40,000 | 320 x 200 |
-| Menu | staging buffer `MEM_M_SHOW` (shown while the menu opens) | 320 x 200 | 5 | 40,000 | 320 x 200 |
+| Menu | picture of the block (the screen; fades in from black and out) | 320 x 200 | 5 | 40,000 | 320 x 200 |
 | Menu | clean copy `MEM_M_CLEAN` (values drawn again from it) | 320 x 200 | 5 | 40,000 | not shown |
 | Hall of fame | screen | 320 x 200 | 5 | 40,000 | 320 x 200 |
 | Hall of fame | text page (source of the list window) | 176 x 1700 | 1 | 37,400 | window 176 x 160 at (144, 13) |
@@ -323,11 +322,11 @@ every phase; the packed loads read below $78000 and are not counted):
 
 | Phase | Used | Free | Largest free piece |
 |---|---|---|---|
-| Intro 1 | 344,142 (78.5 %) | 94,130 | $693C8..$77400 (57 KB) |
-| Intro 2 | 390,150 (89.0 %) | 48,122 | $59728..$5E800 (20 KB) |
-| Menu | 325,510 (74.3 %) | 112,762 | $64C40..$78000 (78 KB) |
-| Hall of fame | 405,534 (92.5 %) | 32,738 | $72218..$76B00 (18 KB) |
-| Game | 344,874 (78.7 %) | 93,398 | $5D400..$6C400 (61 KB) |
+| Intro 1 | 281,946 (64.3 %) | 156,326 | $543C8..$77400 (140 KB) |
+| Intro 2 | 385,126 (87.9 %) | 53,146 | $6D370..$78000 (43 KB) |
+| Menu | 286,014 (65.3 %) | 152,258 | $58C40..$78000 (125 KB) |
+| Hall of fame | 372,582 (85.0 %) | 65,690 | $6AA28..$76B00 (48 KB) |
+| Game | 336,746 (76.8 %) | 101,526 | $5B400..$6C400 (68 KB) |
 
 The layout of each phase (one character = 8 KB; the current one is drawn into `build/work/amiga/memmap.txt` with the
 exact addresses):
@@ -335,21 +334,22 @@ exact addresses):
 ```
 Each character = 8 KB, $11000 (start of the memory the bootblock reserves) .. $7C000. Current build.
                  $20000  $30000  $40000  $50000  $60000  $70000
-intro1  |CCCCCCCCC···DDDDDDDDDDDDDDDDDDDDDPPPPPPPPPPPP······bbb|  78.5 % used, 92 KB free
-intro2  |CCCCCCCCCMMMMMMMMMMMMMMDDDDDDDDDDDDDD·rPPPPPPPPPPP·bbb|  89.0 % used, 47 KB free
-menu    |CCCCCCCCCMMMMMMMMMMMMMMDDDDDDDKKKKKK·SSSSS·········bbb|  74.3 % used, 110 KB free
-hiscore |CCCCCCCCCMMMMMMMMMMMMMMDDDDDDDDDDDDDDDDSSSSSTTTTT·cbbb|  92.5 % used, 32 KB free
-game    |CCCCCCCCCSSSSSSGGGGGGGGGGGGGGGGGGttNNNN······LBBBB·bbb|  78.7 % used, 91 KB free
+intro1  |CCCCCCCCCDDDDDDDDDDDDDPPPPPPpppppp·················bbb|  64.3 % used, 153 KB free
+intro2  |CCCCCCCCCMMMMMMMMMMMMMMDDDDDDDDDDDDDPPPPPpppppp····bbb|  87.9 % used, 52 KB free
+menu    |CCCCCCCCCMMMMMMMMMMMMMMPPPPPDD·KKKKK···············bbb|  65.3 % used, 149 KB free
+hiscore |CCCCCCCCCMMMMMMMMMMMMMMDDDDDDDDDDDDPPPPPTTTTT······bbb|  85.0 % used, 64 KB free
+game    |CCCCCCCCCPPPPPPGGGGGGGGGGGGGGGGGttNNNN·······LBBBB·bbb|  76.8 % used, 99 KB free
 
 C code + data (72 KB)   b BSS + timing (14 KB)   M music player + song (110 KB)   D data block of the phase
-P pages, double buffered (intros)   r intro 2 scroller   c copper list   s sprite
-S screen (menu: the staging buffer, shown while the menu opens)   K menu clean copy   T hall of fame text page
-G game block (with the 87.5 KB of samples)   t disk track buffer   N next level's picture   L stage   B level picture
-· free
+P main screen (the picture shown; intros: the first of the two pages, which one is shown changes every frame;
+menu: the picture at the start of the block)   p double buffer (the second intro page)   r intro 2 scroller   K menu clean copy   T hall of fame text page
+G game block (with the 87.5 KB of samples)   t disk track buffer   N next level's picture   L stage
+B level picture   · free   (copper lists and sprites are under 3 KB each: not drawn; the game has one display
+buffer, only its two copper lists are double)
 ```
 
-The tightest phase is the hall of fame (music 110 KB + block 123 KB + screen 40 KB + text page 37 KB), then intro 2
-(music 110 KB + block 103 KB + pages 87 KB). The game keeps 87.5 KB of its 141 KB block for the sound samples.
+The tightest phase is intro 2 (music 110 KB + block 98 KB + pages 81 KB), then the hall of fame (music 110 KB + block
+89 KB + screen 40 KB + text page 37 KB; the block was 123 KB until the Herby frames were trimmed, 2026-12-18). The game keeps 87.5 KB of its 134 KB block for the sound samples (the explosion frames are stored as their used rows only since 2026-12-18: 10.4 -> 2.4 KB).
 
 ### Intro 1 (`intro1.c`, logic since 2026-12-05 in `port/core/cg_intro1.c`)
 - Display as the copper list on the shipped ADF (the 1995 source has DIW $3881..$16c1 / DDFSTOP $dc, which cuts the
@@ -366,7 +366,9 @@ The tightest phase is the hall of fame (music 110 KB + block 123 KB + screen 40 
   areas from the picture, then Herby and the logo (cookie cut). Only the used part of the frames is blitted:
   Herby columns 2..58, rows 9..61 (5 words x 53 rows instead of 7 x 72), the logo columns 1..134, rows 4..45
   (10 x 42 instead of 12 x 50); `make_gamedata.py` checks this. The full frames did not fit one frame next to the
-  5-plane display.
+  5-plane display. Since 2026-12-18 the block holds only that box: Herby 16 frames x 6 planes x 53 rows x 10 bytes
+  (50,880 instead of 82,944), the logo 5,040 instead of 6,600, the picture as shown (5 x 44 x 207 = 45,540 instead of
+  5 x 64 x 230 = 73,600): block 165,940 -> 104,256 bytes, `intro1.pk` 16,150 -> 15,792 (`box_sheet` in `make_gamedata.py`).
 - Phases and deviations as the other ports (shorter wait after PRESENTS, fade to black). Left button, Esc, Space
   or Return: end the animation or the wait.
 
@@ -378,7 +380,7 @@ The tightest phase is the hall of fame (music 110 KB + block 123 KB + screen 40 
   because the blitter's barrel shifter carries the last word's bits into the next row's first word); both pages
   100,800 -> 82,800 bytes, drawing 118 -> 113 lines on average; copper: COLOR00 $222 from line $38, the sky gradient in COLOR29, COLOR31 $950 from line $76, from line
   263 the hires copyright line ("(c) 1988-95 by René Straub").
-- Phases boot / reveal / main / fade. Three Herbies (64 x 72 cookie-cut bobs, the fourth from counter 800), the
+- Phases boot / reveal / main / fade (v2, 2026-12-18: reveal = the picture fades in over 16 frames, fade = it fades out over 16: every 4-bit colour component rises / falls by 1 per frame, `cg_fade_comp`; the original's interlaced row reveal and row clearing are gone: the whole picture is in both pages from the start, `cg_intro2_fade_up` / `_down` give the step and `i2_show` changes the copper's colours by it; the desktop, iOS and web renderers fade the frame the same way). Three Herbies (64 x 72 cookie-cut bobs, the fourth from counter 800), the
   stone writing (rows copied into the picture and into each page), the vine (sprite 4), the scroller from counter
   900 in a 160 x 20 buffer through the oval mask. Fade at counter 10420 or on a left click.
 - Memory (about 310 KB of the 352 KB screen area): music 110 KB, block 105 KB (background 45 KB, Herby 49.5 KB,
@@ -394,8 +396,8 @@ The tightest phase is the hall of fame (music 110 KB + block 123 KB + screen 40 
   what it drew last, every Herby on his own (one surrounding box would often be larger: the Herbies walk apart).
 - Speed (the scroller stuttered): the scroll is the original's blitter scroll (per plane A = buffer + 2 shifted by
   13 -> D = buffer, 3 px left; the bits carried into row 0 are hidden by the mask), only the new letter is
-  written by the CPU. A stone row, a reveal row and a fade row are one blit each for all 5 planes (the planes as
-  the blit's rows, the plane stride as modulo). The copper colours are written only when the phase changes, the
+  written by the CPU. A stone row is one blit for all 5 planes (the planes as
+  the blit's rows, the plane stride as modulo). The copper colours are written only when the brightness changes, the
   vine sprite rows once (only its end marker moves), and the blit loops set the constant registers once per bob.
   CPU time per frame in the 68000 emulator profile: 72,000 -> 25,500 cycles on average (music about 5,000).
 - At the fade the scroller window (rows 62..81, words 9..17 = x 80..223) is restored from the picture in both
@@ -576,7 +578,7 @@ The tightest phase is the hall of fame (music 110 KB + block 123 KB + screen 40 
 - Mouse as in game.s: the vertical mouse counter selects the item (8 zones of 32 counts from the start position,
   zone 7 = 6); left / right button choose (edges; a button held from the last screen does not count); on STAGE they
   count the letter down / up, faster while held (`updown`). Keys: Space hall of fame, cursor up / down, Return,
-  N name entry test. Leaving: DelScrLine wipe, 4 lines per frame.
+  N name entry test. v2 (2026-12-18): the picture fades in from black (16 frames) and out when leaving (16 frames, the music fades with it) instead of the opening of rows and the DelScrLine wipe (4 lines per frame): `cg_menu_fade_up` / `_down` give the step (every 4-bit colour component rises / falls by 1 per frame, `cg_fade_comp` in `cg_game.c`: min(c, up), then minus down; this keeps the dithered colours apart), `fade_set` changes every colour move of the live copper list from `MEM_M_COPB` (the list at full brightness), no staging buffer; the desktop, iOS and web renderers fade the output the same way.
 - Music (2026-12-04, confirmed on vAmiga) as on the shipped disk; the 1995 source has it commented out (`;; jsr
   $20008` in Menu, `; jsr $2000c` in MenuInt). The shipped Game_code: clear the volumes, LoadSound (reads Music
   unless it is there, checksum), song B (`jsr $20008`), the player ticked in a vertical blank interrupt, cleanup
@@ -621,7 +623,7 @@ still saved through the OS).
   second track buffer (next DMA at once, decode during it), assembler decoder.
 - In the game (2026-12-16): the level pictures. At a level change (`CG_PDOWN`, the power tower counting down, 15..115 frames,
   then 16 frames `CG_LFADE`) `game_run` starts the next picture in the background (`hw.c bg_start`: the packed file into
-  `MEM_G_NEXT` $58000, 21 KB; track buffer `MEM_G_TRACK` $54000, 12.8 KB) and advances it once per frame in the logic
+  `MEM_G_NEXT` $56000, 21 KB; track buffer `MEM_G_TRACK` $52000, 12.8 KB) and advances it once per frame in the logic
   phase (`bg_poll`, at most about 3 ms, one sector decode or track scan). The old picture stays in `PICBUF` (the bricks
   are still redrawn from it) until `draw_screen` calls `load_pic` -> `bg_finish`: it waits for the rest of the load (if
   the countdown was shorter than the load: about 1.2 s + spin-up for 20 KB) and unpacks into `PICBUF`. At game start
@@ -764,7 +766,7 @@ Technical:
       free, mostly $59550..$5E800), the music player relocated to $24000 and the code limit raised to $24000 (code +
       data end at $1F4FC: 19 KB free). $11000..$12000 (checked 2026-12-05): unused, 4 KB.
       The bootblock reserves $11000..$7C000 like the original, whose bootblock loaded intro 1 to $11000 (intro 2
-      and the game to $12000); our program starts at $12000, the intro 1 block lies at $2A000. The stack is the
+      and the game to $12000); our program starts at $12000, the intro 1 block lies at $24000. The stack is the
       one the OS gave the boot code (start.s sets none); the AllocAbs of the range only succeeds when no part is
       allocated, so it lies outside (the $11F00 of the emulator tests is their own). $100..$126 are used by the
       emulator test builds only (HITEST, CCNTEST, PROFILE), $7C000 by the hall of fame test only. Done 2026-12-16: the program

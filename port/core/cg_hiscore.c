@@ -97,12 +97,6 @@ int cg_hiscore_scroll_rows(const CgHiscore *h)
     return r < m ? r : m;
 }
 
-int cg_hiscore_wiped(int wipe, int y)
-{   /* as cg_menu_wiped: frame f cleared iterations 2f, 2f+1, i.e. rows 2i from the top and 199 - 2i from the bottom */
-    int n = wipe < 0 ? 0 : 2 * wipe;
-    return (y & 1) ? (199 - y) / 2 < n : y / 2 < n;
-}
-
 static void move_list(CgHiscore *h, int d)
 {
     int v = h->img_x + d;
@@ -263,7 +257,7 @@ static void name_key(CgHiscore *h, int key, int ch)
 }
 
 static void close_list(CgHiscore *h, int timeout)
-{   /* v2: the DelScrLine wipe of the menu starts (the result is set at once: the music fades meanwhile) */
+{   /* v2: the fade out starts (the result is set at once: the music fades meanwhile) */
     if (h->result == CG_HR_NONE) {
         h->closed = 1; h->result = (cg_s16)(timeout ? CG_HR_TIMEOUT : CG_HR_CLOSED);
         h->wipe = 0;
@@ -309,14 +303,14 @@ int cg_hiscore_entering_name(const CgHiscore *h) { return h->active && h->nphase
 
 void cg_hiscore_step(CgHiscore *h)
 {
-    if (h->wipe >= 0) {   /* v2: closing: only the wipe goes on (4 rows per frame) */
-        if (!h->wipe_done && ++h->wipe >= CG_HI_WIPE_FRAMES) h->wipe_done = 1;
+    if (h->wipe >= 0) {   /* v2: closing: only the fade out goes on */
+        if (!h->wipe_done && ++h->wipe >= CG_HI_FADE_OUT) h->wipe_done = 1;
         compose(h);
         return;
     }
-    if (h->appear < CG_HI_WIPE_FRAMES) h->appear++;   /* v2: the opening, 4 rows per frame */
+    if (h->appear < CG_HI_FADE_IN) h->appear++;   /* v2: the fade in */
     h->frame++;
-    if (h->active && h->appear >= CG_HI_WIPE_FRAMES) new_tick(h);   /* v2: Herby walks in once the screen is complete */
+    if (h->active && h->appear >= CG_HI_FADE_IN) new_tick(h);   /* v2: Herby walks in once the screen is complete */
     if (h->eye2 > 0) h->eye2--;   /* Herby blinks: a new blink when Rnd = 0 */
     else if (h->blink) { h->rnd = h->rnd * 1664525u + 1013904223u; if ((h->rnd >> 24) == 0) h->eye2 = 5; }
     if (h->mode == CG_HI_ATTRACT && h->frame >= CG_HI_ATTRACT_FRAMES) close_list(h, 1);

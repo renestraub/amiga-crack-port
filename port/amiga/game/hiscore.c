@@ -14,9 +14,10 @@
  * sign, he jumps away, the list stays).
  * Music as on the shipped disk (René commented it out in the source later, tired of it): song B of the intro 2
  * player from the end of ShowScore (all modes), ticked every frame (HiscoreInt); at the end (FMenu2) the master
- * volume fell by 2 per frame to 0, then the cleanup. v2: the menu's DelScrLine wipe clears the screen instead (4 rows
- * per frame, the CPU, as menu.c; opening: the same pattern shows the screen, hi_show_row) and the music plays on into
- * the menu (also from the menu into the hall of fame;
+ * volume fell by 2 per frame to 0, then the cleanup. v2: the screen fades out instead (2026-12-18: the copper's colours
+ * changed from MEM_H_COPB, the list at full brightness: every 4-bit component rises / falls by 1 per frame, as a classic
+ * Amiga fade, which keeps the dithered colours apart; the opening fades in the same way, the whole picture is drawn
+ * at once) and the music plays on into the menu (also from the menu into the hall of fame;
  * hw.c keeps it going while the next screen loads).
  * Memory (memmap.h): the player $24000..$3F800, the block $3FC00 (HDATA), the screen, the text page, the copper
  * list (up to $76620). */
@@ -39,6 +40,7 @@ static const cg_u8 *font, *mask, *bobs;
 static cg_u8 *t = TEXT;
 #define HCOP_N 1300                /* 67 setup moves, 335 colour events (v2: sky, water), up to 200 waits, end: ~1210 words */
 #define hcop MEM_H_COP             /* after the text page */
+#define hcopb MEM_H_COPB           /* v2: the list at full brightness */
 
 /* CodeTabelle of game.s: raw key code -> character; $FF = delete, $FD = end, 0 = none */
 static const cg_u8 CODES[0x4b] = {
@@ -132,36 +134,43 @@ static void hi_overlay(void)
 }
 
 /* Herby: frame f at x (the right reference of the 64 px frame: drawn from x - 64; the original's page had a margin of
- * 64 px left and 96 px right, x was its pixel), y; cookie cut over 5 planes, 4 words, shift x & 15; the bits shifted
- * out on the right are dropped (BLTALWM), as in hiscore.rs. x runs from 0 (all four words left of the screen) to 388
- * (all right of it). Clipped: the first word sw = (x >> 4) - 4 (-4..); words left of the screen are skipped and the blit
- * starts at word -1 (the last word of the row above) with BLTAFWM = the low s bits: that word only passes its bits on
- * into word 0 (s = the shift) and is written back as it was (A = 0: D = C). Cut at the right (sw + 3 > 19): the last
- * word is word 19, BLTALWM drops the bits that would go on into word 20. A bob entirely outside is not drawn. */
+ * 64 px left and 96 px right, x was its pixel), y; cookie cut over 5 planes, shift x & 15. x runs from 0 (all four words
+ * left of the screen) to 388 (all right of it). The frames are stored as their used box only (make_gamedata.py
+ * trimmed_planar; as intro 2): the box is drawn one word wider for the shift (A / B modulo -2, BLTALWM 0: the bits that
+ * spill over land in that word; the frames end 16 px before their width, so nothing is shifted beyond 64 px as with the
+ * full frames). Clipped: the first word cw = (x >> 4) - 4 + the box's first word; words left of the screen are skipped
+ * and the blit starts at word -1 (the last word of the row above) with BLTAFWM = the low s bits: that word only passes
+ * its bits on into word 0 (s = the shift) and is written back as it was (A = 0: D = C). Cut at the right (the last word
+ * is word 19): BLTALWM = 0xffff << s drops the bits that would go on into word 20. A bob entirely outside is not drawn. */
+typedef struct { cg_u16 c0, nw, r0, nr; cg_u32 off; } BobBox;   /* first word, words, first row, rows; data offset */
+#define BOXES ((const BobBox *)bobs)
+#define BOBDATA (bobs + 23 * sizeof(BobBox))
+
 static void hi_bob_blit(int x, int y, int f)
 {
-    const cg_u8 *fb = bobs + f * 3456;
-    int p, s = x & 15, sw = (x >> 4) - 4, last = sw + 3, w0 = sw, k = 0, w;
-    cg_u16 fwm = 0xffff;
-    if (last > 19) last = 19;
-    if (last < 0 || sw > 19) return;
-    if (sw < 0) { k = -1 - sw; w0 = -1; fwm = (cg_u16)((1 << s) - 1); }
-    w = last - w0 + 1;
-    for (p = 0; p < 5; p++) {
-        cg_u8 *d = SCR(p, y, 2 * w0);
+    const BobBox *bx = &BOXES[f];
+    int p, s = x & 15, cw = (x >> 4) - 4 + bx->c0, nw = bx->nw, pl = 2 * nw * bx->nr, w = nw + 1, e = cw + w, a = cw < 0 ? 0 : cw;
+    int w0 = cw, k = 0;
+    cg_u16 fwm = 0xffff, lwm = 0;
+    const cg_u8 *fb = BOBDATA + bx->off, *mk;
+    if (e > 20) { e = 20; w = e - cw; lwm = (cg_u16)((0xffff << s) & 0xffff); }
+    if (e <= a) return;
+    if (cw < 0) { k = -1 - cw; w -= k; w0 = -1; fwm = (cg_u16)((1 << s) - 1); }
+    fb += 2 * k; mk = fb + 5 * pl;
+    for (p = 0; p < 5; p++, fb += pl) {
+        cg_u8 *d = SCR(p, y + bx->r0, 2 * w0);
         bwait();
         REG(BLTCON0) = (cg_u16)((s << 12) | 0x0fca); REG(BLTCON1) = (cg_u16)(s << 12);
-        REG(BLTAFWM) = fwm; REG(BLTALWM) = (cg_u16)((0xffff << s) & 0xffff);
-        REG(BLTAMOD) = (cg_u16)(2 * (4 - w)); REG(BLTBMOD) = (cg_u16)(2 * (4 - w));
+        REG(BLTAFWM) = fwm; REG(BLTALWM) = lwm;
+        REG(BLTAMOD) = (cg_u16)(2 * (nw - w)); REG(BLTBMOD) = (cg_u16)(2 * (nw - w));
         REG(BLTCMOD) = (cg_u16)(HS - 2 * w); REG(BLTDMOD) = (cg_u16)(HS - 2 * w);
-        bptr(BLTAPTH, fb + 2880 + 2 * k); bptr(BLTBPTH, fb + p * 576 + 2 * k);
+        bptr(BLTAPTH, mk); bptr(BLTBPTH, fb);
         bptr(BLTCPTH, d); bptr(BLTDPTH, d);
-        REG(BLTSIZE) = (cg_u16)((72 << 6) | w);
+        REG(BLTSIZE) = (cg_u16)((bx->nr << 6) | w);
     }
 }
 
 static int drawn_sr, bob_on, bob_x, bob_y, eye_on, overlay_on;
-static int shown;                  /* v2: the opening's frames drawn (0..CG_HI_WIPE_FRAMES) */
 
 static void hi_display(void)
 {
@@ -199,19 +208,21 @@ static void hi_display(void)
     }
 }
 
-static void hi_show_row(int y, int sr)   /* v2, the opening: row y of the picture, the list window over it */
-{
-    hi_restore_rect(y, y + 1, 0, 19);
-    window_rows(y, y + 1, sr);
-}
+/* v2: the fade in / out (cg_fade_comp, cg_game.h). The copper list is built at full brightness and copied to MEM_H_COPB; every
+ * colour move (COLOR00..COLOR31) of the live list is its copy's value with each 4-bit component c changed to
+ * max(min(c, appear) - wipe, 0): rising by 1 per frame until it is its value, falling by 1 per frame (fmap: one table
+ * per step, so no work per component). Called first in the frame: the copper reads the list from the top as the frame starts. */
+static cg_u16 fmap[16];
+static cg_u16 fadec(cg_u16 c) { return (cg_u16)((fmap[(c >> 8) & 15] << 8) | (fmap[(c >> 4) & 15] << 4) | fmap[c & 15]); }
 
-static void hi_clear_row(int y)   /* v2, the closing wipe: the visible 320 px of row y, 5 planes */
+static void hi_fade_set(int appear, int wipe)
 {
-    int p, i;
-    for (p = 0; p < 5; p++) {
-        cg_u32 *d = (cg_u32 *)SCR(p, y, 0);
-        for (i = 0; i < 10; i++) d[i] = 0;
-    }
+    cg_u16 *d = hcop;
+    const cg_u16 *s = hcopb;
+    int n;
+    for (n = 0; n < 16; n++) fmap[n] = (cg_u16)cg_fade_comp(n, appear, wipe);
+    for (n = HCOP_N / 2; n; n--, d += 2, s += 2)
+        if (s[0] >= COLOR00 && s[0] <= COLOR00 + 62) d[1] = fadec(s[1]);
 }
 
 static void hi_copper(void)
@@ -240,7 +251,7 @@ static void hi_copper(void)
 
 int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
 {
-    int i, k, p, lmb, rmb;
+    int i, k, p, lmb, rmb, flvl, lvl;
     cg_u16 oldy;
     disk_keep(1);
 #ifndef HITEST   /* (the emulator test has no music player) */
@@ -257,9 +268,12 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     print_name();   /* into the picture before it is shown */
     name_dirty = 0;
     cg_hiscore_build_text(&h, font, t); t_gen = h.text_gen;
-    for (p = 0; p < 5; p++) blit_clear(HSCR + p * HPL, 200, HS / 2, 0);   /* v2: black; the opening shows it row by row */
-    shown = 0;
+    hi_restore_rect(0, 200, 0, 19);   /* v2: the whole picture and the list window at once; the colours fade it in */
+    window_rows(13, 173, cg_hiscore_scroll_rows(&h)); drawn_sr = cg_hiscore_scroll_rows(&h);
     hi_copper();
+    {   cg_u32 *a = (cg_u32 *)hcop, *b = (cg_u32 *)hcopb;   /* the copy at full brightness */
+        for (i = 0; i < HCOP_N / 2; i++) b[i] = a[i]; }
+    hi_fade_set(0, 0); flvl = 0;
     wait_line(HWORK);
     set_copper(hcop);
 #ifndef HITEST
@@ -271,6 +285,8 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
         int l, r, dy;
         cg_u16 y;
         wait_line(HWORK);
+        lvl = (h.appear << 6) + (h.wipe < 0 ? 0 : h.wipe);   /* v2: the fade in / out (the colours first: the copper starts at the top) */
+        if (lvl != flvl) { hi_fade_set(h.appear, h.wipe); flvl = lvl; }
 #ifndef HITEST
         music_tick();
 #endif
@@ -284,12 +300,7 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
         else if (r && !rmb) cg_hiscore_mouse_down(&h, 0);   /* attract: ends it */
         lmb = l; rmb = r;
         cg_hiscore_step(&h);
-        if (shown < CG_HI_WIPE_FRAMES) {   /* v2: the opening, the rows as cg_hiscore_wiped(appear, y) */
-            int y, sr = cg_hiscore_scroll_rows(&h);
-            for (; shown < h.appear; shown++)
-                for (y = 2 * shown; y < 2 * shown + 2; y++) { hi_show_row(2 * y, sr); hi_show_row(199 - 2 * y, sr); }
-            if (shown >= CG_HI_WIPE_FRAMES) drawn_sr = -1;   /* then the whole window once (a scroll meanwhile) */
-        } else hi_display();
+        hi_display();
 #ifdef HITEST   /* emulator test (port/amiga/test/test_hiscore.py): state per frame, HITEST frames */
         *(volatile cg_u32 *)0x100 = h.frame; *(volatile cg_u32 *)0x104 = (cg_u32)h.nphase; *(volatile cg_u32 *)0x108 = (cg_u32)h.b.x;
         *(volatile cg_u32 *)0x10c = (cg_u32)h.b.df; *(volatile cg_u32 *)0x110 = (cg_u32)h.active;
@@ -297,15 +308,15 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
 #endif
     }
 #ifndef HITEST
-    {   int wiped = 0, y;   /* v2: the menu's wipe instead of FadeSound; the music plays on into the menu */
-        bwait();
-        while (!h.wipe_done && h.wipe >= 0) {
-            wait_line(HWORK);
-            music_tick();
-            cg_hiscore_step(&h);   /* the wipe (the core stands still otherwise) */
-            for (; wiped < h.wipe; wiped++)   /* the rows as cg_hiscore_wiped */
-                for (y = 2 * wiped; y < 2 * wiped + 2; y++) { hi_clear_row(2 * y); hi_clear_row(199 - 2 * y); }
-        } }
+    bwait();   /* v2: the fade out instead of FadeSound; the music plays on into the menu */
+    while (!h.wipe_done && h.wipe >= 0) {
+        wait_line(HWORK);
+        lvl = (h.appear << 6) + (h.wipe < 0 ? 0 : h.wipe);
+        if (lvl != flvl) { hi_fade_set(h.appear, h.wipe); flvl = lvl; }
+        music_tick();
+        cg_hiscore_step(&h);   /* the fade out (the core stands still otherwise) */
+    }
+    hi_fade_set(0, CG_HI_FADE_OUT);
 #endif
     for (i = 0; i < 100; i++) list[i] = h.defaults[i];   /* saveHi */
     *cheat_out = h.cheat;

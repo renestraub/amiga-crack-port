@@ -143,9 +143,18 @@ def game_block():
     ic = json.load(open(f'{A}/data/lives.json'))   # v2: 32x9 cell with a drop shadow (make_game.py)
     e['icon'] = (cell_planes(ic['col'], 32, 9, 5) + cell_planes(ic['mask'], 32, 9, 1) +
                  cell_planes(ic['shadow'], 32, 9, 1))   # 7 x 9 rows x 2 words
-    # explosion (Explosion): 18 frames of 48 x 16: 5 colour planes + mask, 16 rows x 3 words each
-    e['expl'] = b''.join(cell_planes(f['col'], 48, 16, 5) + cell_planes(f['mask'], 48, 16, 1)
-                         for f in json.load(open(f'{A}/data/explosion.json')))
+    # explosion (Explosion): 18 frames of 48 x 16, each only its used rows (the mask's first to last row, all 3 words):
+    # a table of 18 x (first row, rows, data offset) words, then per frame 5 colour planes + mask of rows x 3 words (an
+    # empty frame has 0 rows)
+    ex, tab, data = json.load(open(f'{A}/data/explosion.json')), b'', b''
+    for f in ex:
+        m = np.array(f['mask'], dtype=np.uint8).reshape(16, 48)
+        rows = np.where(m.any(1))[0]
+        r0, nr = (int(rows.min()), int(rows.max() - rows.min() + 1)) if len(rows) else (0, 0)
+        tab += words([r0, nr, len(data)])
+        data += cell_planes(np.array(f['col'], dtype=np.uint8).reshape(16, 48)[r0:r0 + nr].flatten().tolist(), 48, nr, 5) if nr else b''
+        data += cell_planes(m[r0:r0 + nr].flatten().tolist(), 48, nr, 1) if nr else b''
+    e['expl'] = tab + data
     # enemy hole (DrawLoch): 11 frames of 48 x 7, 5 planes x 7 rows x 3 words
     e['hole'] = b''.join(cell_planes(h, 48, 7, 5) for h in json.load(open(f'{A}/data/enemy.json'))['hole'])
     return e
@@ -180,7 +189,7 @@ def hisc_block():
          'events': cs[3],
          'mask': cs[4],
          'font': bytes(d['font']),
-         'bobs': open(f'{H}/bin/HiBobs_0-22.bin', 'rb').read()}
+         'bobs': trimmed_planar(open(f'{H}/bin/HiBobs_0-22.bin', 'rb').read(), 23, 8, 72)}
     anim = b''
     for k in ('seq1', 'seq2', 'seq3'):
         anim += words([len(an[k])] + an[k])
@@ -233,6 +242,24 @@ def trimmed_sheet(path, fw, nf):
     return tab + data
 
 
+def trimmed_planar(raw, nf, wbytes, rows):
+    """like trimmed_sheet for frames that are already planar: per frame 5 planes, then the mask (6 x rows x wbytes bytes,
+    the mask last), each frame only as its used box (table and data as trimmed_sheet)"""
+    fs = 6 * rows * wbytes
+    assert len(raw) == nf * fs, (len(raw), nf, fs)
+    tab, data = b'', b''
+    for f in range(nf):
+        pl = np.frombuffer(raw[f * fs:(f + 1) * fs], np.uint8).reshape(6, rows, wbytes)
+        m = np.unpackbits(pl[5], axis=1) > 0
+        cols, rws = np.where(m.any(0))[0], np.where(m.any(1))[0]
+        assert cols.max() <= 8 * wbytes - 16, (f, cols.max())   # the shift (up to 15) stays inside the frame width
+        c0, c1, r0, r1 = cols.min() // 16, cols.max() // 16, rws.min(), rws.max()
+        box = pl[:, r0:r1 + 1, 2 * c0:2 * (c1 + 1)]
+        tab += struct.pack('>HHHHI', c0, c1 - c0 + 1, r0, r1 - r0 + 1, len(data))
+        data += box.tobytes()
+    return tab + data
+
+
 def used_area(path, fw, nf, cols, rows):
     """intro1.c blits only part of the bob frames (BLIT): every frame's mask must lie in columns < cols, rows rows"""
     m = np.array(Image.open(path).convert('RGBA'))[:, :, 3] > 127
@@ -242,14 +269,26 @@ def used_area(path, fw, nf, cols, rows):
         assert c.max() < cols and r.min() >= rows[0] and r.max() <= rows[1], (path, f, c.max(), r.min(), r.max())
 
 
+def box_sheet(path, fw, nf, words, r0, h):
+    """like sheet, but each frame only as the fixed box intro1.c blits: the first `words` words, rows r0..r0+h-1"""
+    im = np.array(Image.open(path).convert('RGBA'))
+    out = b''
+    for f in range(nf):
+        fr = im[r0:r0 + h, f * fw:f * fw + 16 * words]
+        out += planes(fr[:, :, 0], 5) + planes((fr[:, :, 3] > 127).astype(np.uint8), 1)
+    return out
+
+
 def intro1_block():
     I = f'{ASSETS}/intro1'
     used_area(f'{I}/img/herby_sheet.png', 96, 16, 64, (9, 61))   # BLIT[0]: 4 words + shift, rows 9..61
     used_area(f'{I}/img/logo.png', 176, 1, 144, (4, 45))         # BLIT[1]: 9 words + shift, rows 4..45
     t = json.load(open(f'{I}/data/tables.json'))
-    e = {'page': planes(np.array(Image.open(f'{I}/img/page.png').convert('RGB'))[:, :, 0], 5),      # 5 x 64 x 230
-         'herby': sheet(f'{I}/img/herby_sheet.png', 96, 16),                                      # 16 x 6 x 72 x 12
-         'logo': sheet(f'{I}/img/logo.png', 176, 1),                                              # 6 x 50 x 22
+    # the page as shown: byte 20..63 of the 64-byte rows (the display starts 20 bytes in), rows 0..206
+    pg = np.array(Image.open(f'{I}/img/page.png').convert('RGB'))[:207, 160:512, 0]
+    e = {'page': planes(pg, 5),                                                                   # 5 x 44 x 207
+         'herby': box_sheet(f'{I}/img/herby_sheet.png', 96, 16, 5, 9, 53),                        # 16 x 6 x 53 x 10
+         'logo': box_sheet(f'{I}/img/logo.png', 176, 1, 10, 4, 42),                               # 6 x 42 x 20
          # Text() at Move(421, 10): glyph rows 4..11 (disk version text, as the HTML / Rust ports)
          'text': topaz_bitmap('\u00a9 1988 by LINEL Switzerland', 100, 421, 4)}
     tb = b''.join(words(r) for r in t['o1']) + b''.join(words(r) for r in t['c5'])
@@ -263,7 +302,7 @@ def intro1_block():
 def intro2_block():
     I = f'{ASSETS}/intro2'
     t = json.load(open(f'{I}/data/tables.json'))
-    e = {'bg': planes(np.frombuffer(open(f'{I}/bin/bg.bin', 'rb').read(), np.uint8).reshape(230, 320), 5),  # 5 x 40 x 230
+    e = {'bg': planes(np.frombuffer(open(f'{I}/bin/bg.bin', 'rb').read(), np.uint8).reshape(230, 320)[:207], 5),  # 5 x 40 x 207 (the rows shown)
          'stone': planes(np.array(Image.open(f'{I}/img/stone.png').convert('RGB'))[:, :, 0], 5),   # 5 x 18 x 36
          'bobs': trimmed_sheet(f'{I}/img/herby_sheet.png', 64, 25),
          'text': topaz_bitmap('   \u00a9 1988-95 by Ren\u00e9 Straub', 80, 420, 3),           # Move(420, 10)
