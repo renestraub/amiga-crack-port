@@ -27,7 +27,7 @@ hpic=Image.open(src('data/hi_index.png')); hpic=hpic.convert('RGB').tobytes()[0:
 # 2026-12-13); the list window's mask keeps only the pixels that are still black (the names do not show on the stone)
 _ap=Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../art/hiscore_pic.png'))
 assert _ap.mode=='P' and _ap.size==(320,200), 'art/hiscore_pic.png: an indexed PNG of 320 x 200'
-hpic=bytes(_ap.getdata())
+hpic=_ap.tobytes()  # mode P: one palette index per byte (getdata() is deprecated)
 assert max(hpic)<32, 'art/hiscore_pic.png: colours 0..31 only'
 hmask=bytearray(hd['mask'])
 for wy in range(160):
