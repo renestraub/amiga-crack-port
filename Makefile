@@ -1,14 +1,14 @@
 # Crack - build entry points. The real work is in port/scripts/ (the GitHub workflow calls the same commands).
-# `make` or `make help` prints the lines marked ## below; keep them up to date with the targets.
+# `make help` prints the lines marked ## below; keep them up to date with the targets. `make` alone = `make build`.
 # Scheme: every app has <app>-build (build only) and <app>-run (build, then start); the options are the same for both.
 ## Usage: make <target> [OPTION=value ...]
 ##
 ## General
-##   help          this list (default target)
+##   help          this list
 ##   setup         one-time tool setup (Xcode check, Python venv, SDL2, wasi-sdk, Amiga tools, XcodeGen,
 ##                 iOS simulator; outside CI also the vAmiga core for amiga-bench)
 ##   check-tools   report which required tools are present or missing (installs nothing)
-##   build         build all apps without running them: web, desktop, Amiga disk, iOS simulator app
+##   build         (default target, plain `make`) build all apps without running them: web, desktop, Amiga disk, iOS simulator app
 ##                 (the iOS part on macOS only)
 ##   test          the C core's host tests (screens, flow, the iOS app's C interface)
 ##   check-assets  make all assets from scratch; fail if the original version differs from
@@ -63,6 +63,7 @@
 ##                                                         (needs port/ios/Local.xcconfig) -> build/ios/device;
 ##                                                         ios-run installs and launches it (1 = first paired one)
 ##   ios-project   generate port/ios/Crack.xcodeproj (then: open port/ios/Crack.xcodeproj)
+.DEFAULT_GOAL := build
 .PHONY: help setup check-tools build test check-assets converted clean desktop-build desktop-run web-build web-run \
 	amiga-build amiga-run amiga-bench amiga-loadtest ios-build ios-run ios-project
 
