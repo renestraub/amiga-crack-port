@@ -289,8 +289,8 @@ def intro1_block():
     e = {'page': planes(pg, 5),                                                                   # 5 x 44 x 207
          'herby': box_sheet(f'{I}/img/herby_sheet.png', 96, 16, 5, 9, 53),                        # 16 x 6 x 53 x 10
          'logo': box_sheet(f'{I}/img/logo.png', 176, 1, 10, 4, 42),                               # 6 x 42 x 20
-         # Text() at Move(421, 10): glyph rows 4..11 (disk version text, as the HTML / Rust ports)
-         'text': topaz_bitmap('\u00a9 1988 by LINEL Switzerland', 100, 421, 4)}
+         # Text() at Move(421, 10): glyph rows 4..11 (v2: the text of intro 2)
+         'text': topaz_bitmap('   \u00a9 1988-95 by Ren\u00e9 Straub', 100, 421, 4)}
     tb = b''.join(words(r) for r in t['o1']) + b''.join(words(r) for r in t['c5'])
     tb += words([len(t['stars'])]) + b''.join(words(r) for r in t['stars'])
     tb += b''.join(words(r) for r in t['stern'])                                                 # 8 x 25 words

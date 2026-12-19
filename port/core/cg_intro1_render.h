@@ -12,7 +12,7 @@
 typedef struct { cg_u8 buf[512 * 232]; } CgIntro1Render;   /* the page with the bobs (scratch) */
 
 const cg_u8 *cg_intro1_tables(const cg_u8 *bin);   /* section 0: for cg_intro1_init */
-/* text: 0 = disk version "(c) 1988 by LINEL Switzerland", 1 = 1995 source "(c) 1988-95 by Rene Straub" */
+/* text: 0 = v2: the text of intro 2 (the disk version had "(c) 1988 by LINEL Switzerland"), 1 = 1995 source "(c) 1988-95 by Rene Straub" */
 void cg_intro1_render(const CgIntro1 *s, const cg_u8 *bin, int text, CgIntro1Render *r, cg_u32 *out);
 
 #endif

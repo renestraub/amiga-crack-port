@@ -5,7 +5,7 @@
 #define PX 154   /* frame (0, 0) = page pixel (154, -30) */
 #define PY 30
 static const cg_u32 GRAD[8] = {0xddddee, 0xccccee, 0xaaaaee, 0x9999ee, 0x8888ee, 0x6666ee, 0x4444ee, 0x2222ee};
-static const char *const TEXTS[2] = {"\xa9 1988 by LINEL Switzerland", "\xa9 1988-95 by Ren\xe9 Straub"};
+static const char *const TEXTS[2] = {"   \xa9 1988-95 by Ren\xe9 Straub", "\xa9 1988-95 by Ren\xe9 Straub"};
 
 static cg_u32 rd32(const cg_u8 *p) { return (cg_u32)p[0] << 24 | (cg_u32)p[1] << 16 | (cg_u32)p[2] << 8 | p[3]; }
 static const cg_u8 *sec(const cg_u8 *bin, int i) { return bin + rd32(bin + 8 + 4 * i); }
