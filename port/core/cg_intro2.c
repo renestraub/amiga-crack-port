@@ -49,8 +49,10 @@ static void swing_bob(CgI2Bob *b)
         b->more = 1; b->pause = HANG_MORE;   /* the last entry of the hang at the screen edge: stay a while longer */
         return;
     }
-    if (e >= n - 1) e = n - 1, f = 0;
-    else b->slow += 3;
+    if (e >= n - 1) {
+        e = n - 1;
+        f = 0;
+    } else b->slow += 3;
     x = rdw(b->mv, 3 * e + 1); y = rdw(b->mv, 3 * e + 2);
     if (f) { x += ((rdw(b->mv, 3 * e + 4) - x) * f) >> 2; y += ((rdw(b->mv, 3 * e + 5) - y) * f) >> 2; }
     if (x == 378 || x == 374) x++;   /* these two x trigger the vine / picture rules of step_main (never hit by the original path) */
