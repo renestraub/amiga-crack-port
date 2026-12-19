@@ -236,7 +236,8 @@ static void next_screen(CgFlow *f, int n, int mode, cg_s32 score)
         break;
     case N_MENU:   /* the menu plays song B (the shipped disk; the 1995 source has it commented out) from its start */
         f->menu_music = f->menu_opt.music;   /* v2: MUSIC OFF in the menu: no music after intro 2 */
-        if (f->menu_music && !f->music_on) music(f, CG_FM_PLAY, 1, 0.0f);   /* v2: from the hall of fame it plays on */
+        if (f->menu_music && !f->music_on) music(f, CG_FM_PLAY, 1, 0.0f);   /* v2: from the hall of fame / intro 2 it plays on */
+        else if (!f->menu_music && f->music_on) music(f, CG_FM_STOP, 0, 0.0f);
         cg_menu_init(&f->menu, &f->menu_opt);
         set_screen(f, S_MENU);
         break;

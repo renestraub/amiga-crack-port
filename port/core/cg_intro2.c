@@ -316,10 +316,11 @@ void cg_intro2_step(CgIntro2 *s)
         step_main(s);
         break;
     case CG_I2_FADE: {
-        int v = 128 - (s->pf << 3);   /* 0 after 16 frames */
-        if (v < 0) v = 0;
-        music(s, CG_I2_VOLUME, v * v);   /* / 16384: (v / 128) squared */
-        if (++s->pf >= CG_I2_FADE_OUT) { s->phase = CG_I2_DONE; music(s, CG_I2_STOP, 0); }
+        /* v2: song B (from counter 1051) plays on into the menu, no volume fade; an earlier end stops song A */
+        if (++s->pf >= CG_I2_FADE_OUT) {
+            s->phase = CG_I2_DONE;
+            if (s->counter < 1051) music(s, CG_I2_STOP, 0);
+        }
         break;
     }
     }

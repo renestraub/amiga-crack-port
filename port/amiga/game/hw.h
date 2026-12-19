@@ -136,6 +136,7 @@ extern CmPlayer music_player;
 void music_vbl_irq(void);                 /* music_irq.s: the level 3 handler that ticks the music (vector $6C) */
 void music_tick_irq(void);                /* hw.c: what it calls */
 void music_level4(void);                 /* runtime.s: the level 4 interrupt handler (vector $70) */
+void music_continue_irq(void);  /* a hand-ticked music goes on under the interrupt (intro 2 -> menu) */
 void music_start_irq(int song);  /* music_start, then ticked by a vertical blank interrupt of our own: goes on during loads and set-up (menu, hall of fame; intro 2 ticks by hand from its counter) */
 void music_load(cg_u8 *track);   /* track: a 12.8 KB buffer for the own loader */
 void music_preload(void);        /* intro 1: read the music file in the background (own loader), music_load then only unpacks it */

@@ -46,6 +46,7 @@ static const cg_u16 GRAD[9] = {0xeee, 0xdde, 0xcce, 0xbbe, 0xaae, 0x99e, 0x77e, 
 /* the state and rules: the C core */
 static CgIntro2 s;
 static int ticking;   /* the music runs (from counter 466) */
+static int song_b;    /* song B has started (counter 1051): it plays on into the menu */
 
 /* ---------------------------------------------------------------- drawing */
 static cg_u8 *page[2];
@@ -398,7 +399,7 @@ static void i2_step(void)
     if (s.phase == CG_I2_FADE && !cleaned) { cleaned = 1; i2_clean(); }
     n = cg_intro2_take_music(&s, ev, CG_I2_MAXMUSIC);   /* intro2.S: tick from Counter > 465, song B from Counter > 1050 */
     for (i = 0; i < n; i++) {
-        if (ev[i][0] == CG_I2_PLAY) { if (ev[i][1]) music_song(1); else ticking = 1; }
+        if (ev[i][0] == CG_I2_PLAY) { if (ev[i][1]) { music_song(1); song_b = 1; } else ticking = 1; }
         else if (ev[i][0] == CG_I2_VOLUME) music_volume(ev[i][1] >> 7);   /* master volume, $80 = full */
     }
     if (ticking) { music_tick(); i2_hammer_keep(); }
@@ -547,7 +548,7 @@ void intro2_run(void)
     for (i = 0; i < 5 * 400; i++) sbuf[i] = 0;
     for (i = 0; i < 400; i++) sbuf[i] = 0xff;   /* InitSource: plane 0 all ones */
     cg_intro2_init(&s, d2[I2_ANIM], d2[I2_SCROLL], d2[I2_FONT]);
-    back = 0; ticking = 0;
+    back = 0; ticking = 0; song_b = 0;
     music_start(0);   /* song A, ticked from counter 466; sets the audio interrupt (level 4, $70) */
     i2_build_copper();
     i2_show();
@@ -579,6 +580,11 @@ void intro2_run(void)
     }
     i2_show();
     wait_line(WORK);
-    REG(DMACON) = 0x0007;   /* a hammer sample still playing (a click during the hammering) */
-    music_stop();
+    if (song_b) {   /* v2: song B plays on into the menu (its interrupt ticks it through the loads) */
+        for (i = 0; i < 3; i++) if (hammer_cnt[i] > 0) REG(DMACON) = (cg_u16)(1 << i);   /* a hammer still playing */
+        music_continue_irq();
+    } else {
+        REG(DMACON) = 0x0007;   /* a hammer sample still playing (a click during the hammering) */
+        music_stop();
+    }
 }

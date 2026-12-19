@@ -244,6 +244,11 @@ static void vbl_irq_off(void)
     music_auto_on = 0;
 }
 
+void music_continue_irq(void)   /* a music ticked by hand (intro 2) goes on, ticked by the interrupt (menu: it plays on) */
+{
+    if (music_on && !music_auto_on) vbl_irq_on();
+}
+
 void music_start_irq(int song)   /* music_start, then ticked by the interrupt (menu, hall of fame) */
 {
     music_start(song);
