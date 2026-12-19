@@ -783,19 +783,23 @@ static void draw_pause(int on)
     pause_drawn = 1;
 }
 
-/* v2 item 23: the continue prompt "CONTINUE n" / "CLICK" (cg_game.h CG_CONT_*, x 80..167, y 140..166), drawn again
- * when its digit changes (once a second); n < 0 = taken away */
+/* v2 item 23: the continue prompt "CONTINUE n" / "CLICK" (cg_game.h CG_CONT_*, x 80..167, y 140..166). Drawn whole when
+ * it appears, then only the digit when it changes (once a second): the whole text with its shadow costs more than the
+ * drawing budget (15 characters x 10 rows x 5 planes on the CPU), the frame overran and the picture flickered. n < 0 =
+ * taken away */
 static int cont_drawn = -1;
 
 static void draw_continue(int n)
 {
     static char s[] = "CONTINUE 9";
-    restore(CG_CONT_Y, CG_CONT2_Y + 11, 5, 10); clear6(CG_CONT_Y, CG_CONT2_Y + 11, 5, 10);
+    if (n < 0 || cont_drawn < 0) { restore(CG_CONT_Y, CG_CONT2_Y + 11, 5, 10); clear6(CG_CONT_Y, CG_CONT2_Y + 11, 5, 10); }
+    else { restore(CG_CONT_Y, CG_CONT_Y + 11, 9, 10); clear6(CG_CONT_Y, CG_CONT_Y + 11, 9, 10); }   /* the digit: byte 19 + its shadow */
+    if (n >= 0) {
+        s[9] = (char)('0' + n);
+        if (cont_drawn < 0) { draw_text(s, CG_CONT_Y, CG_CONT_X >> 3); draw_text("CLICK", CG_CONT2_Y, CG_CONT2_X >> 3); }
+        else draw_text(s + 9, CG_CONT_Y, (CG_CONT_X >> 3) + 9);
+    }
     cont_drawn = n;
-    if (n < 0) return;
-    s[9] = (char)('0' + n);
-    draw_text(s, CG_CONT_Y, CG_CONT_X >> 3);
-    draw_text("CLICK", CG_CONT2_Y, CG_CONT2_X >> 3);
 }
 
 /* life icons (MakeLives): min(lives, 5); v2: icon 15x7 with a drop shadow 2 down right on plane 6, at x 191 - 17 n,
