@@ -33,7 +33,7 @@
   <button id="restart">Restart</button>
   <label>Copyright text
     <select id="txt">
-      <option value="0">© 1988 by LINEL Switzerland (disk version)</option>
+      <option value="0">© 1988-95 by René Straub (as intro 2, v2)</option>
       <option value="1">© 1988-95 by René Straub (1995 source)</option>
     </select>
   </label>
@@ -223,7 +223,7 @@ function drawText(){
 document.getElementById('txt').onchange = drawText;
 
 // ---------- render ----------
-const TEXTS = ['© 1988 by LINEL Switzerland', '© 1988-95 by René Straub'];
+const TEXTS = ['   © 1988-95 by René Straub', '© 1988-95 by René Straub'];
 function render(){
   pageBuf.set(page.idx);
   // Bobs are drawn in the main phase and stay on screen afterwards (final frame is frozen).
