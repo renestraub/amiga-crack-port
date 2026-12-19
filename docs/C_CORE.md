@@ -257,8 +257,8 @@ René (intros 2026-12-04).
     the text page: harmless while only the name row was rewritten, a broken picture once the shared module rebuilt the
     whole page after the name entry); the list itself is in the core's state (BSS) since then;
   - intro 1: block $24000 (until 2026-12-18 $2A000; 104 KB since the trim, was 166 KB), two pages $3E000 (until 2026-12-18 $53000; 5 x 44 x 207 each, only what is shown; until 2026-12-16 5 x 64 x 232), copper list $77400, star sprite $77620;
-  - intro 2: music player $24000..$3F800, copper list $3F800, vine sprite $3FA80, block $3FC80..$58530, scroller
-    buffer $58800, two pages $59000..$6D370 (5 x 40 x 207 each; since 2026-12-18, was $5E800 / $5F000, the block 100.5 KB with the background cut to its 207 rows; until 2026-12-16 $77A00);
+  - intro 2: music player $24000..$3F800, copper list $3F800, vine sprite $3FA80, block $3FC80..$58B78 (2026-12-19: + 1600 bytes of
+    BallStein for the hammering), scroller buffer $58E00, two pages $59600..$6D970, chip sprite list $6E000 (400 bytes) (5 x 40 x 207 each; since 2026-12-18, was $5E800 / $5F000, the block 100.5 KB with the background cut to its 207 rows; until 2026-12-16 $77A00);
   - coconut game (inside the game: it overwrites the game's screen, block, picture and stage; the game reads its
     block, the stage and the picture again afterwards): two pages $24000 / $31500 (5 x 10880 each), block
     $3EA00..$6D798.
@@ -440,8 +440,15 @@ The tightest phase is intro 2 (music 110 KB + block 98 KB + pages 81 KB), then t
   its fade-out), a debug trap for unknown pattern commands (an endless loop counting the word at $180).
 - Song use: intro 2 song A from counter 466 (it would end after 649 ticks), song B from counter 1051; menu and hall
   of fame song B. Samples: 8.7 KB song A only, 72.8 KB song B only, 23.5 KB both (including the longest, $3BAE,
-  19.7 KB, played by instr_B06 / instr_B46 with a 2 s fade-in and looped almost whole: rather a sustained sound
-  than the Tarzan yell; not confirmed by ear).
+  19.7 KB, played by instr_B06 / instr_B46 with a 2 s fade-in and looped almost whole: a sustained sound, not the
+  Tarzan yell).
+- The Tarzan yell (René 2026-12-19: "most likely"): sample `$2F34` (3194 bytes, 0.16 s, then it loops its last part
+  `$2F80`), played by `instr_A60` / `instr_A3C` (A3C = A60 with a rising volume envelope) in the opening phrase of song
+  A (intro 2 from counter 466; patterns `pat_0D94` / `pat_0DF4`, channels A0 and A1): D#3 (period 180, 19705 Hz), then
+  C#3 (period 202, 17559 Hz), then D#3 again; `instr_A92` (sample `$19B4`, 5504 bytes) plays at the same pitches in
+  between, so it may be part of the yell. The yell is the one sample played at different pitches; intro 2 has no
+  other sound source (`intro2.S` only calls the player). Found by reading the pattern data, confirmed by ear only
+  from the WAV dumps of the samples.
 - Instruments (2026-12-05): the generator runs every instrument routine in the 68000 emulator on a channel as
   chan_init left it and writes a comment from the fields it sets (sample, then silence or loop, tied, volume level,
   envelope with its volume range and length, pitch shimmer) and from the patterns (songs and channels, uses,

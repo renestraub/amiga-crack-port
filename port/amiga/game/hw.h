@@ -43,6 +43,7 @@
 #define BLTBMOD 0x062
 #define BLTAMOD 0x064
 #define BLTDMOD 0x066
+#define BLTADAT 0x074
 #define COP1LCH 0x080
 #define COP1LCL 0x082
 #define COPJMP1 0x088

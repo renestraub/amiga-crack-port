@@ -12,16 +12,42 @@ static cg_u32 rd32(const cg_u8 *p) { return (cg_u32)p[0] << 24 | (cg_u32)p[1] <<
 const cg_u8 *cg_intro2_section(const cg_u8 *bin, int i) { return bin + rd32(bin + 8 + 4 * i); }
 static cg_u32 c12(int r, int g, int b) { return (cg_u32)(r * 17) << 16 | (cg_u32)(g * 17) << 8 | (cg_u32)(b * 17); }
 
-/* the picture as built up to now: the stone rows (the fade in / out dims the whole frame at the end) */
+/* the picture as built up to now: the logo's tiles (the fade in / out dims the whole frame at the end) */
 static void build_base(const CgIntro2 *s, const cg_u8 *bin, cg_u8 *idx)
 {
     const cg_u8 *bg = cg_intro2_section(bin, 5), *stone = cg_intro2_section(bin, 6);
-    int i, k, x;
+    int i, t, x, y;
     for (i = 0; i < W * VR; i++) idx[i] = bg[i];
-    for (k = 0; k < s->stone_n; k++) {
-        int a = cg_intro2_stone_order(k);
-        for (x = 0; x < 144; x++) idx[(123 + a) * W + 80 + x] = stone[a * 144 + x];
+    for (t = 0; t < CG_I2_TILES; t++) {
+        if (!s->tile_t[t]) continue;
+        for (y = 0; y < 9; y++) {
+            int a = (t & 3) * 9 + y;
+            if (a == 0 || a == 35) continue;   /* the original never draws rows 0 and 35 of the stone picture (CopyListe) */
+            for (x = 0; x < 16; x++) {
+                int sx = (t >> 2) * 16 + x;
+                idx[(123 + a) * W + 80 + sx] = stone[a * 144 + sx];
+            }
+        }
     }
+}
+
+/* the chips and sparks of the strikes, in front of the Herbies */
+static void draw_chips(const CgIntro2 *s, cg_u8 *idx)
+{
+    int i, x, y;
+    for (i = 0; i < s->nchip; i++) {
+        int cx = s->chip[i].x >> 4, cy = s->chip[i].y >> 4;
+        for (y = 0; y < s->chip[i].h; y++)
+            for (x = 0; x < s->chip[i].w; x++)
+                if (cx + x >= 0 && cx + x < W && cy + y >= 0 && cy + y < VR) idx[(cy + y) * W + cx + x] = s->chip[i].col;
+    }
+}
+
+/* v2: the two vertical bamboo posts that cross the rail (lashed with the grey X) stand in front of the Herbies: the
+ * bobs do not draw over their pixels (columns 62..67 and 227..232, rows 164..173 of the picture) */
+static int in_post(int row, int col)
+{
+    return row >= 164 && row <= 173 && ((col >= 62 && col <= 67) || (col >= 227 && col <= 232));
 }
 
 static void draw_bob(cg_u8 *out, const cg_u8 *bobs, int bx, int by, int img)
@@ -35,7 +61,7 @@ static void draw_bob(cg_u8 *out, const cg_u8 *bobs, int bx, int by, int img)
             long abs = (b0 + r * 48L) * 8 + p + sh, row, col;
             if (!(v & 0x80) || abs < 0) continue;
             row = abs / 384; col = abs % 384;
-            if (col < W && row < VR) out[row * W + col] = v & 31;
+            if (col < W && row < VR && !in_post((int)row, (int)col)) out[row * W + col] = v & 31;
         }
 }
 
@@ -52,6 +78,7 @@ void cg_intro2_render(const CgIntro2 *s, const cg_u8 *bin, CgIntro2Render *rr, c
         build_base(s, bin, rr->idx);
         if (s->phase == CG_I2_MAIN) {
             for (i = 0; i < s->nsnap; i++) draw_bob(rr->idx, cg_intro2_section(bin, 7), s->snap[i].x, s->snap[i].y, s->snap[i].img);
+            draw_chips(s, rr->idx);
             if (s->counter >= 900)   /* CopyScroll: mask and text both shifted right by 15 px */
                 for (r = 0; r < 20; r++)
                     for (x = 0; x < 129; x++)

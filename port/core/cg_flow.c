@@ -89,6 +89,13 @@ static void take_intro2_music(CgFlow *f)
         else music(f, CG_FM_STOP, 0, 0.0f);
     }
 }
+static void take_intro2_sounds(CgFlow *f)
+{   /* v2: the Herbies' hammering (EFFECTS OFF: none) */
+    CgSound s[CG_I2_MAXSND];
+    int n = cg_intro2_take_sounds(&f->i2, s, CG_I2_MAXSND), i;
+    if (!f->menu_opt.effects) return;
+    for (i = 0; i < n && f->nsnd < CG_FLOW_MAXSND; i++) f->snd[f->nsnd++] = s[i];
+}
 int cg_flow_take_sounds(CgFlow *f, CgSound *out, int max)
 {
     int n = f->nsnd < max ? f->nsnd : max, i;
@@ -299,6 +306,7 @@ void cg_flow_step(CgFlow *f)
     case S_INTRO2:
         cg_intro2_step(&f->i2);
         take_intro2_music(f);
+        take_intro2_sounds(f);
         if (f->i2.phase == CG_I2_DONE) load(f, N_MENU, 0, 0);
         break;
     case S_MENU: {

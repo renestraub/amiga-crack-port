@@ -44,7 +44,7 @@ int main(int argc, char **argv)
     v.set(Opt::AGNUS_REVISION, (i64)AgnusRevision::OCS);
     v.set(Opt::MEM_CHIP_RAM, (i64)512);
     v.set(Opt::MON_PALETTE, (i64)Palette::RGB);
-    v.set(Opt::AMIGA_WARP_MODE, (i64)Warp::ALWAYS);
+    v.set(Opt::AMIGA_WARP_MODE, (i64)(std::getenv("VPLAY_REALTIME") ? Warp::NEVER : Warp::ALWAYS));   // VPLAY_REALTIME=1: the picture is made every frame (snapshots of consecutive frames), at 50 frames a second
     v.set(Opt::DC_SPEED, (i64)1);
     v.set(Opt::DC_AUTO_DSKSYNC, (i64)0);
     v.set(Opt::DC_LOCK_DSKSYNC, (i64)0);

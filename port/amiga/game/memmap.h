@@ -45,8 +45,9 @@
 #define MEM_I2_COP ((cg_u16 *)0x3f800)  /* map intro2 2*300: copper list (COP2_N words), after the music */
 #define MEM_I2_VINE ((cg_u16 *)0x3fa80) /* map intro2 2*244: vine sprite (2 + 2 x 120 + 2 words) */
 #define MEM_I2_DATA ((cg_u8 *)0x3fc80)  /* map intro2 intro2.bin: the intro 2 block */
-#define MEM_I2_SCROLL ((cg_u8 *)0x58800)/* map intro2 5*20*20: scroller (160 x 20, 5 planes of 20-byte rows) */
-#define MEM_I2_PAGES ((cg_u8 *)0x59000) /* map intro2 2*5*40*207: two pages (5 planes x 40 x 207, what is shown) */
+#define MEM_I2_SCROLL ((cg_u8 *)0x58e00)/* map intro2 5*20*20: scroller (160 x 20, 5 planes of 20-byte rows) */
+#define MEM_I2_PAGES ((cg_u8 *)0x59600) /* map intro2 2*5*40*207: two pages (5 planes x 40 x 207, what is shown) */
+#define MEM_I2_CHIP ((cg_u16 *)0x6e000) /* map intro2 2*200: v2: sprite 5 (colours 25-27 like the vine): the chips and sparks, CHIP_WORDS words */
 /* load intro2 music.pk -> MUSIC keep */
 /* load intro2 intro2.pk -> MEM_I2_DATA keep MUSIC */
 

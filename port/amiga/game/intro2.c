@@ -7,7 +7,8 @@
  * Double-buffered. Copper: COLOR00 $222 from line $38 (v2: $000, René 2026-12-12: black background and fade), the sky gradient in COLOR29 / 30 (v2: dithered), COLOR31 $950 from line $76
  * (scroller letters), from line 263 a hires 1-plane bitmap with the copyright line (colour 1 per line).
  * Herbies: 64 x 72 blitter bobs (cookie cut, 4 words, the shifted-out bits dropped as in intro2.rs), clipped at
- * the last shown row (the lores picture ends at row 207). The vine is sprite 4 (3 px, colours 25-27). The scroller runs
+ * the last shown row (the lores picture ends at row 207). The vine is sprite 4 (3 px, colours 25-27); v2: sprite 5 shows the
+ * chips of the hammer strikes (i2_chip_sprite). The scroller runs
  * from counter 900 in a 160 x 20 buffer, shown through the oval mask with the original's shift of 15.
  * Music: the C player: song A from counter 466, song B from 1051, ticked at 50 Hz.
  * The state and rules are the C core's (port/core/cg_intro2.c, shared with the desktop, iOS and web apps); this file draws them
@@ -36,9 +37,10 @@ static const cg_u8 *d2[I2_COUNT];
 #define cop2 MEM_I2_COP            /* after the music */
 static cg_u16 *col_slot[32], *grad_slot[9], *bpl_slot[5], *c0_slot, *sky_slot[SKY_MAX], *c31_slot;
 #define spr_vine MEM_I2_VINE           /* 2 + 2 x 120 + 2 words */
+#define spr_chip MEM_I2_CHIP           /* v2: sprite 5: the chips and sparks (CHIP_WORDS words) */
+#define CHIP_WORDS 200
+#define CHIP_SHOW 7                    /* chips shown at most (sorting and building them costs lines every frame) */
 #define sbuf MEM_I2_SCROLL          /* scroller: 160 x 20, 5 planes of 20-byte rows, after the block */
-static const cg_u8 S_ORDER[36] = {1, 34, 2, 33, 4, 31, 6, 29, 8, 27, 10, 25, 12, 23, 14, 21, 16, 19, 18, 17, 20, 15, 22,
-                                  13, 24, 11, 26, 9, 28, 7, 30, 5, 32, 3, 34, 1};
 static const cg_u16 GRAD[9] = {0xeee, 0xdde, 0xcce, 0xbbe, 0xaae, 0x99e, 0x77e, 0x55e, 0x33e};   /* lines 267..275 */
 
 /* the state and rules: the C core */
@@ -48,8 +50,10 @@ static int ticking;   /* the music runs (from counter 466) */
 /* ---------------------------------------------------------------- drawing */
 static cg_u8 *page[2];
 static int back;
-static struct { int on, x, y, img; } drawn[2][3];
-static int stone_rows[36], nstone, page_stone[2];   /* stone rows in the picture, and how many each page has */
+typedef struct { int on, x, y, img; } DrawnBob;
+static DrawnBob drawn[2][3];
+static cg_u8 tile_dirty[2];                      /* v2: tiles revealed that this page does not have yet */
+static cg_u8 ptile[2][CG_I2_TILES];                /* v2: per page and tile: 0 not shown, 1 flashing, 2 as in the picture */
 static int scroll_on[2];
 static int cleaned;                               /* bobs and scroller removed for the fade */
 
@@ -153,16 +157,33 @@ static void i2_copy5(const cg_u8 *s, int sstride, cg_u8 *d, int dstride, int n)
 /* one picture row (r) from the picture into a page: visible bytes 8..47 */
 static void i2_copy_row(cg_u8 *pg, int r) { i2_copy5(d2[I2_BG] + r * BG_W, BG_PL, pg + r * PW, PPL, 20); }
 
-/* stone row a (CopyListe) into the picture: x 80..223 = bytes 10..27 */
-static void i2_stone_to_bg(int a)
+/* v2: the logo's tile t (column t >> 2, row t & 3: 16 x 9 px = one word wide, 9 rows, 5 planes) by the CPU: a blit per
+ * plane costs more (setup + wait) than the 45 words. The tile's box starts at row 123 + 9 * (t & 3), byte 10 + 2 * (t >> 2)
+ * (Y40: PW = BG_W = 40); the pages and the picture have the same row (20 words) and plane (PPL / 2 words) strides. */
+static int i2_tile_off(int t) { int r = 123 + 9 * (t & 3); return (r << 5) + (r << 3) + 10 + 2 * (t >> 2); }
+
+/* the tile by the blitter: per plane one blit of 9 rows (the CPU needs about 8 lines for the 45 words, three times per tile) */
+static void i2_tile_copy(const cg_u8 *s, int sstride, int splane, cg_u8 *d, int dstride, int dplane, int t)
 {
-    i2_copy5(d2[I2_STONE] + a * 18, 18 * 36, (cg_u8 *)d2[I2_BG] + (123 + a) * BG_W + 10, BG_PL, 9);
+    int p, h = 9;
+    if ((t & 3) == 0) { s += sstride; d += dstride; h = 8; }   /* rows 1..34 of the stone only (the original never draws 0 and 35) */
+    else if ((t & 3) == 3) h = 8;
+    bwait();
+    REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
+    REG(BLTAMOD) = (cg_u16)(sstride - 2); REG(BLTDMOD) = (cg_u16)(dstride - 2);
+    for (p = 5; p > 0; p--, s += splane, d += dplane) {
+        bptr(BLTAPTH, s); bptr(BLTDPTH, d);
+        REG(BLTSIZE) = (cg_u16)((h << 6) | 1);
+        bwait();
+    }
 }
 
-static void i2_stone_to_page(cg_u8 *pg, int a)
+static void i2_tile_to_bg(int t)   /* from the stone picture (5 planes x 18 bytes x 36 rows) into the picture */
 {
-    i2_copy5(d2[I2_BG] + (123 + a) * BG_W + 10, BG_PL, pg + (123 + a) * PW + 10, PPL, 9);
+    i2_tile_copy(d2[I2_STONE] + 18 * 9 * (t & 3) + 2 * (t >> 2), 18, 18 * 36, (cg_u8 *)d2[I2_BG] + i2_tile_off(t), BG_W, BG_PL, t);
 }
+
+static void i2_tile_to_page(cg_u8 *pg, int t) { i2_tile_copy(d2[I2_BG] + i2_tile_off(t), BG_W, BG_PL, pg + i2_tile_off(t), PW, PPL, t); }
 
 /* CopyScroll: the scroller buffer through the mask into rows 62..81 at x 95 (A mask, B text, both shifted by 15;
  * 9 words from x 80; BLTALWM $8000 keeps mask bit 128 only, as the 129 columns of intro2.rs) */
@@ -181,22 +202,114 @@ static void i2_draw_scroll(cg_u8 *pg)
     }
 }
 
+/* v2: the two bamboo posts that cross the rail stand in front of the Herbies (as in_post in cg_intro2_render.c:
+ * columns 62..67 and 227..232, rows 164..173): their pixels come back from the picture after the bobs. A cookie cut
+ * with the constant mask in BLTADAT (A not read), the columns by BLTAFWM / BLTALWM; w words from word c0 */
+static void i2_post(cg_u8 *pg, int c0, int w, cg_u16 fwm, cg_u16 lwm)
+{
+    const cg_u8 *s = d2[I2_BG] + 164 * BG_W + 2 * c0;
+    cg_u8 *d = pg + 164 * PW + 2 * c0;
+    int p;
+    bwait();
+    REG(BLTCON0) = 0x07ca; REG(BLTCON1) = 0; REG(BLTAFWM) = fwm; REG(BLTALWM) = lwm; REG(BLTADAT) = 0xffff;
+    REG(BLTBMOD) = (cg_u16)(BG_W - 2 * w); REG(BLTCMOD) = (cg_u16)(PW - 2 * w); REG(BLTDMOD) = (cg_u16)(PW - 2 * w);
+    for (p = 0; p < 5; p++, s += BG_PL, d += PPL) {
+        if (p) bwait();
+        bptr(BLTBPTH, s); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
+        REG(BLTSIZE) = (cg_u16)((10 << 6) | w);
+    }
+}
+
+/* tile k into this page: once, when it is revealed (the picture has it from the step on) */
+static int i2_tile_op(const cg_s16 *tt, const cg_u8 *pt) { return *tt && *pt != 2; }
+
+/* does tile k's box (word 5 + (k >> 2), rows 123 + 9 * (k & 3) .. +8) touch Herbie's drawn box? */
+static int i2_tile_hits(int k, int r, int a, int e, int h)
+{
+    int tr = 123 + 9 * (k & 3), tw = 5 + (k >> 2);
+    return tw >= a && tw < e && r < tr + 9 && tr < r + h;
+}
+
 static void i2_draw_page(void)
 {
     cg_u8 *pg = page[back];
-    int k;
-    for (k = 0; k < 3; k++) if (drawn[back][k].on) { i2_restore_bob(pg, drawn[back][k].x, drawn[back][k].y, drawn[back][k].img); drawn[back][k].on = 0; }
+    DrawnBob *db = drawn[back];
+    const CgI2Snap *sn = s.snap;
+    int k, keep[3], redo[3], mainok = s.phase == CG_I2_MAIN && s.counter < 900;
+    /* (pointers instead of indexes everywhere: an index into an array of structures is a 32-bit multiplication, a
+     * library call of about 200 cycles on the 68000) */
+    /* v2: a Herbie that is drawn in this page as it is now stays (it changes only every 4th frame); when a tile is put
+     * into its box it is only drawn again (over the tile, no restore needed); not when the scroller runs */
+    for (k = 0; k < 3; k++, db++, sn++) {
+        redo[k] = 0;
+        keep[k] = mainok && k < s.nsnap && db->on && db->x == sn->x && db->y == sn->y && db->img == sn->img;
+    }
+    if (mainok) {   /* the boxes: drawn (old) and to draw (new) of each Herbie */
+        int orr[3], oa[3], oe[3], oh[3], nr[3], na[3], ne[3], nh[3], i, j, again = 1, cw;
+        db = drawn[back]; sn = s.snap;
+        for (j = 0; j < 3; j++, db++, sn++) {
+            oh[j] = nh[j] = 0;
+            if (db->on) { oh[j] = i2_box_pos(&BOXES[db->img], db->x, db->y, &orr[j], &cw, &oa[j], &oe[j]); if (oe[j] <= oa[j]) oh[j] = 0; }
+            if (j < s.nsnap && sn->img >= 0) { nh[j] = i2_box_pos(&BOXES[sn->img], sn->x, sn->y, &nr[j], &cw, &na[j], &ne[j]); if (ne[j] <= na[j]) nh[j] = 0; }
+        }
+        if (tile_dirty[back]) {   /* a Herbie that stays and has a new tile in its box is drawn again over it (no restore) */
+            const cg_s16 *tt = s.tile_t;
+            const cg_u8 *pt = ptile[back];
+            for (k = 0; k < CG_I2_TILES; k++, tt++, pt++) {
+                if (!i2_tile_op(tt, pt)) continue;
+                for (j = 0; j < 3; j++)
+                    if (keep[j] && oh[j] > 0 && i2_tile_hits(k, orr[j], oa[j], oe[j], oh[j])) redo[j] = 1;
+            }
+        }
+        /* the boxes of the Herbies overlap: a Herbie that is restored wipes the pixels of a neighbour in the overlap, and one
+         * that is drawn lies over the neighbours it was drawn before. So a Herbie that stays is drawn again when a neighbour
+         * is restored or drawn over it (one with a higher number, drawn later, over). Else the picture shows holes (flicker). */
+        while (again) {
+            again = 0;
+            for (i = 0; i < 3; i++) {
+                if (keep[i] && !redo[i]) continue;
+                for (j = 0; j < 3; j++) {
+                    int hit = 0;
+                    if (j == i || !keep[j] || redo[j] || oh[j] <= 0) continue;
+                    if (!keep[i]) {
+                        if (oh[i] > 0 && oa[i] < oe[j] && oa[j] < oe[i] && orr[i] < orr[j] + oh[j] && orr[j] < orr[i] + oh[i]) hit = 1;
+                        if (nh[i] > 0 && na[i] < oe[j] && oa[j] < ne[i] && nr[i] < orr[j] + oh[j] && orr[j] < nr[i] + nh[i]) hit = 1;
+                    } else if (j > i && oa[i] < oe[j] && oa[j] < oe[i] && orr[i] < orr[j] + oh[j] && orr[j] < orr[i] + oh[i]) hit = 1;
+                    if (hit) { redo[j] = 1; again = 1; }
+                }
+            }
+        }
+    }
+    db = drawn[back];
+    for (k = 0; k < 3; k++, db++) if (db->on && !keep[k] && !redo[k]) { i2_restore_bob(pg, db->x, db->y, db->img); db->on = 0; }
     if (scroll_on[back]) {   /* the scroller window back to the picture (the bobs may have moved out of it) */
         i2_restore_seg(pg, 62, 82, 5, 13);
         scroll_on[back] = 0;
     }
     bwait();
-    while (page_stone[back] < nstone) i2_stone_to_page(pg, stone_rows[page_stone[back]++]);
+    if (tile_dirty[back]) {
+        const cg_s16 *tt = s.tile_t;
+        cg_u8 *pt = ptile[back];
+        for (k = 0; k < CG_I2_TILES; k++, tt++, pt++)   /* the new tiles: in both pages at once (consecutive frames), else the picture flickers */
+            if (i2_tile_op(tt, pt)) { i2_tile_to_page(pg, k); *pt = 2; }
+        tile_dirty[back] = 0;
+    }
     if (s.phase != CG_I2_MAIN) return;
-    for (k = 0; k < s.nsnap; k++) {
-        if (s.snap[k].img < 0) continue;
-        i2_draw_bob(pg, s.snap[k].x, s.snap[k].y, s.snap[k].img);
-        drawn[back][k].on = 1; drawn[back][k].x = s.snap[k].x; drawn[back][k].y = s.snap[k].y; drawn[back][k].img = s.snap[k].img;
+    {   int postl = 0, postr = 0;   /* v2: the posts again only where a Herbie was drawn over them (rows 164..173, words 3..4 and 14) */
+        db = drawn[back]; sn = s.snap;
+        for (k = 0; k < s.nsnap; k++, db++, sn++) {
+            int r, cw, a, e, h;
+            if (sn->img < 0 || (keep[k] && !redo[k])) continue;
+            i2_draw_bob(pg, sn->x, sn->y, sn->img);
+            db->on = 1; db->x = sn->x; db->y = sn->y; db->img = sn->img;
+            h = i2_box_pos(&BOXES[sn->img], sn->x, sn->y, &r, &cw, &a, &e);
+            if (h > 0 && r < 174 && r + h > 164) {
+                if (a <= 4 && e > 3) postl = 1;
+                if (a <= 14 && e > 14) postr = 1;
+            }
+        }
+        if (postl) i2_post(pg, 3, 2, 0x0003, 0xf000);   /* left post: cols 62, 63 | 64..67 */
+        if (postr) i2_post(pg, 14, 1, 0x1f80, 0x1f80);  /* right post: cols 227..232 */
     }
     if (s.counter >= 900) { i2_draw_scroll(pg); scroll_on[back] = 1; }
 }
@@ -240,17 +353,46 @@ static void i2_clean(void)
     }
 }
 
+/* v2: the Herbies' hammering (before the music starts at counter 466): BallStein's first 1600 bytes on Paula channels
+ * 0..2, one per Herbie, the channel switched off after the event's frames (the sample would loop) */
+#define HAMMER_WORDS 800
+#define HAMMER_VOL 60
+static cg_s8 hammer_cnt[3];
+static cg_u16 hammer_per[3];
+
+/* From counter 466 the music ticks too and writes all four channels every tick (volume, period, DMA on). The first
+ * notes are on channel 3 (from tick 9), channels 0..2 only play silence for the first 45 ticks (checked with the C
+ * player), so a hammer on them goes on if its volume and period are written again after each tick. */
+static void i2_hammer_keep(void)
+{
+    int c;
+    for (c = 0; c < 3; c++)
+        if (hammer_cnt[c] > 0) { REG(AUD0LCH + 16 * c + 6) = hammer_per[c]; REG(AUD0LCH + 16 * c + 8) = HAMMER_VOL; }
+}
+
+static void i2_hammer(const CgSound *e)
+{
+    int c = e->chan % 3, r = AUD0LCH + 16 * c;
+    REG(DMACON) = (cg_u16)(1 << c);
+    REG(ADKCON) = 0x00ff;   /* no modulation */
+    bptr(r, d2[I2_HAMMER]);
+    REG(r + 4) = HAMMER_WORDS; REG(r + 6) = (cg_u16)e->period; REG(r + 8) = HAMMER_VOL;
+    REG(DMACON) = (cg_u16)(0x8000 | 1 << c);
+    hammer_cnt[c] = (cg_s8)e->frames; hammer_per[c] = (cg_u16)e->period;
+}
+
 /* one 50 Hz frame: the core's step, then its events into the pages and the music */
 static void i2_step(void)
 {
     cg_s16 ev[CG_I2_MAXMUSIC][2];
+    CgSound hs[CG_I2_MAXSND];
     int i, n;
+    for (i = 0; i < 3; i++) if (hammer_cnt[i] > 0 && --hammer_cnt[i] == 0) REG(DMACON) = (cg_u16)(1 << i);
     cg_intro2_step(&s);
-    if (s.stone_row >= 0) {   /* a stone row (CopyListe) into the picture, then into both pages */
-        i2_stone_to_bg(s.stone_row);
-        if (nstone < 36) stone_rows[nstone++] = s.stone_row;
-        else { stone_rows[35] = s.stone_row; page_stone[0] = page_stone[1] = 35; }
-    }
+    n = cg_intro2_take_sounds(&s, hs, CG_I2_MAXSND);
+    if (sound_effects) for (i = 0; i < n; i++) i2_hammer(&hs[i]);
+    for (i = 0; i < s.ntile_new; i++) i2_tile_to_bg(s.tile_new[i]);   /* the new tiles into the picture (the pages: i2_draw_page) */
+    if (s.ntile_new) tile_dirty[0] = tile_dirty[1] = 1;
     if (s.scrolled) i2_scroll();
     if (s.letter) i2_letter(s.letter);
     if (s.phase == CG_I2_FADE && !cleaned) { cleaned = 1; i2_clean(); }
@@ -259,7 +401,7 @@ static void i2_step(void)
         if (ev[i][0] == CG_I2_PLAY) { if (ev[i][1]) music_song(1); else ticking = 1; }
         else if (ev[i][0] == CG_I2_VOLUME) music_volume(ev[i][1] >> 7);   /* master volume, $80 = full */
     }
-    if (ticking) music_tick();
+    if (ticking) { music_tick(); i2_hammer_keep(); }
 }
 
 static void i2_build_copper(void)
@@ -269,7 +411,7 @@ static void i2_build_copper(void)
     int i, n = sky[0], line31 = 0;
     if (n > SKY_MAX) halt(0xf0f);
     for (i = 0; i < 8; i++) {
-        cg_u32 a = (cg_u32)(i == 4 ? spr_vine : spr_null);
+        cg_u32 a = (cg_u32)(i == 4 ? spr_vine : i == 5 ? spr_chip : spr_null);
         p = cmove(p, SPR0PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)a);
     }
     for (i = 0; i < 5; i++) { bpl_slot[i] = p + 1; p = cmove(p, BPL1PTH + 4 * i, 0); p = cmove(p, BPL1PTH + 4 * i + 2, 0); }
@@ -313,6 +455,40 @@ static int col_state, vine_end;   /* the fade step of the colours in the copper 
 static cg_u16 fmap[16];
 static cg_u16 fadec(cg_u16 c) { return (cg_u16)((fmap[(c >> 8) & 15] << 8) | (fmap[(c >> 4) & 15] << 4) | fmap[c & 15]); }
 
+/* v2: the chips and sparks are sprite 5 (it shares the colours 25..27 with the vine, sprite 4: value 3 = $bbb light grey,
+ * 1 = $777): no page drawing at all (a chip drawn into the 5 planes cost about 14 lines, the frame has no room for it).
+ * One sprite shows objects one below the other, none beside another: sorted by line, a chip that starts above the end of
+ * the one before is left out (the chips of a strike fly apart in the first frames). Line = 56 + row; HSTART = column + 127
+ * (the vine: HSTART d0 = vine_col + 129 shows its first pixel in column vine_col + 2). */
+static void i2_chip_sprite(void)
+{
+    const CgI2Chip *o[CG_I2_MAXCHIP], *c = s.chip;
+    cg_u16 *p = spr_chip;
+    int n = 0, i, j, last = 0, skip = s.nchip - CHIP_SHOW;   /* the newest CHIP_SHOW chips */
+    if (s.phase == CG_I2_MAIN)
+        for (i = s.nchip; i > 0; i--, c++) {
+            int cx = c->x >> 4, cy = c->y >> 4;
+            if (skip > 0) { skip--; continue; }
+            if (cx < 0 || cx + c->w > 320 || cy < 0 || cy + c->h > PROWS) continue;
+            for (j = n; j > 0 && (o[j - 1]->y >> 4) > cy; j--) o[j] = o[j - 1];   /* insertion by line */
+            o[j] = c; n++;
+        }
+    for (i = 0; i < n; i++) {
+        int cx, vs, ve, hs, h, mask, a, b, r;
+        c = o[i];
+        cx = c->x >> 4; vs = 56 + (c->y >> 4); h = c->h; ve = vs + h; hs = cx + 127;
+        if (vs < last || p + 2 + 2 * h + 2 > spr_chip + CHIP_WORDS) continue;
+        mask = (0xffff << (16 - c->w)) & 0xffff;
+        a = mask; b = c->col == 25 ? 0 : mask;   /* value 1 ($777) or 3 ($bbb) */
+        p[0] = (cg_u16)(((vs & 255) << 8) | ((hs >> 1) & 255));
+        p[1] = (cg_u16)(((ve & 255) << 8) | (((vs >> 8) & 1) << 2) | (((ve >> 8) & 1) << 1) | (hs & 1));
+        p += 2;
+        for (r = h; r > 0; r--) { *p++ = (cg_u16)a; *p++ = (cg_u16)b; }
+        last = ve;
+    }
+    p[0] = 0; p[1] = 0;
+}
+
 static void i2_show(void)
 {
     const cg_u16 *pal = (const cg_u16 *)d2[I2_PAL];
@@ -347,6 +523,7 @@ static void i2_show(void)
             vine_end = i;
         }
     } else { spr_vine[0] = 0; spr_vine[1] = 0; }
+    i2_chip_sprite();
 }
 
 void intro2_run(void)
@@ -360,15 +537,17 @@ void intro2_run(void)
             blit_clear(page[k] + i * PPL, PROWS, PW / 2, 0);
         }
         for (i = 0; i < 3; i++) drawn[k][i].on = 0;
-        page_stone[k] = 0; scroll_on[k] = 0;
+        for (i = 0; i < CG_I2_TILES; i++) ptile[k][i] = 0;
+        scroll_on[k] = 0; tile_dirty[k] = 0;
         for (i = 0; i < PROWS; i++) i2_copy_row(page[k], i);   /* v2: the whole picture at once (it fades in) */
     }
     for (i = 0; i < 120; i++) { spr_vine[2 + 2 * i] = 0x2800; spr_vine[3 + 2 * i] = 0x3000; }
     vine_end = -1; col_state = -1;
+    spr_chip[0] = spr_chip[1] = 0;
     for (i = 0; i < 5 * 400; i++) sbuf[i] = 0;
     for (i = 0; i < 400; i++) sbuf[i] = 0xff;   /* InitSource: plane 0 all ones */
     cg_intro2_init(&s, d2[I2_ANIM], d2[I2_SCROLL], d2[I2_FONT]);
-    nstone = 0; back = 0; ticking = 0;
+    back = 0; ticking = 0;
     music_start(0);   /* song A, ticked from counter 466; sets the audio interrupt (level 4, $70) */
     i2_build_copper();
     i2_show();
@@ -400,5 +579,6 @@ void intro2_run(void)
     }
     i2_show();
     wait_line(WORK);
+    REG(DMACON) = 0x0007;   /* a hammer sample still playing (a click during the hammering) */
     music_stop();
 }

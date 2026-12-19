@@ -1,11 +1,14 @@
 /* Intro 2: see cg_intro2.h. Same functions and order as the former Rust intro2.rs. */
 #include "cg_intro2.h"
 
-static const cg_u8 S_ORDER[36] = {1, 34, 2, 33, 4, 31, 6, 29, 8, 27, 10, 25, 12, 23, 14, 21, 16, 19, 18, 17, 20, 15, 22,
-                                  13, 24, 11, 26, 9, 28, 7, 30, 5, 32, 3, 34, 1};
+/* v2: the order the tiles of a Herbie are chipped out in (a fixed shuffle), and how many tiles each of its strikes
+ * reveals (12 tiles over its 7 / 6 / 7 strikes before it walks away; the rest at once when it does) */
+static const cg_u8 TILE_ORDER[3][12] = {{34, 26, 35, 31, 25, 27, 30, 24, 32, 29, 28, 33},
+                                        {20, 14, 21, 23, 12, 22, 16, 13, 18, 15, 19, 17},
+                                        {5, 7, 0, 8, 3, 10, 4, 9, 1, 11, 6, 2}};
+static const cg_u8 TILES_AT[3][7] = {{2, 2, 2, 1, 2, 2, 1}, {2, 2, 2, 2, 2, 2, 0}, {2, 2, 2, 1, 2, 2, 1}};
 
 static cg_s16 rdw(const cg_u8 *p, int i) { return (cg_s16)(p[2 * i] << 8 | p[2 * i + 1]); }
-int cg_intro2_stone_order(int k) { return S_ORDER[k < 0 ? 0 : k > 35 ? 35 : k]; }
 
 static void music(CgIntro2 *s, int ev, int arg)
 {
@@ -19,15 +22,45 @@ static void mk_bob(const CgIntro2 *s, CgI2Bob *b, int n, int x, int y, int img)
     const cg_u8 *a = s->anim;
     int k;
     b->x = (cg_s16)x; b->y = (cg_s16)y; b->img = (cg_s16)img; b->speed = (cg_s16)(n == 4 ? 0 : 4);
-    b->sc = 0; b->ao = 0; b->pi = 0; b->pause = 0; b->mc = 0;
+    b->sc = (cg_s16)(n < 4 ? n - 1 : 0);   /* v2: the three Herbies change their images on different frames (the Amiga redraws a Herbie only when it changes) */
+    b->ao = 0; b->pi = 0; b->pause = 0; b->mc = 0; b->slow = 0; b->more = 0; b->tail = 0;
     b->seq = 0; b->nseq = 0; b->mv = 0; b->nmv = 0;
     for (k = 1; k <= 3; k++) { if (k == n) { b->nseq = rdw(a, 0); b->seq = a + 2; } a += 2 + 2 * rdw(a, 0); }
     for (k = 1; k <= 4; k++) { if (k == n) { b->nmv = rdw(a, 0); b->mv = a + 2; } a += 2 + 2 * rdw(a, 0); }
 }
 
+/* Tarzan's swing starts at counter 800 in the original. The music's "blobb" (note C0A, tick 394 = counter 859) is
+ * when the bob's left edge reaches the screen's left edge (x 384, 57 path entries after the start). v2: the swing is
+ * slower (3/4, swing_bob), so it starts earlier by the 19 frames it takes longer to get there (57 / 3 * 4 - 57) */
+#define TARZAN_START 781
+/* René 2026-12-19: from the edge to the drop 0.75 s (the original path 19 frames, at 3/4 speed 25): the hang before the
+ * drop lasts HANG_MORE frames longer */
+#define HANG_MORE 11
+
+/* v2: Tarzan's swing (bob 4) at 3/4 of the original speed, so it can be seen. Its path is one absolute position
+ * (-2, x, y) per frame; the path is walked in quarters of an entry (3 per frame) and the position interpolated between
+ * the two entries, so the motion stays smooth. slow = the position in quarters. */
+static void swing_bob(CgI2Bob *b)
+{
+    int e = b->slow >> 2, f = b->slow & 3, n = b->nmv / 3;   /* the entries (the terminator 0, 0 left over) */
+    int x, y;
+    if (b->pause > 0) { b->pause--; return; }   /* the hang before the drop, see below */
+    if (e < n - 1 && !b->more && rdw(b->mv, 3 * e + 2) == 86 && rdw(b->mv, 3 * e + 5) > 86) {
+        b->more = 1; b->pause = HANG_MORE;   /* the last entry of the hang at the screen edge: stay a while longer */
+        return;
+    }
+    if (e >= n - 1) e = n - 1, f = 0;
+    else b->slow += 3;
+    x = rdw(b->mv, 3 * e + 1); y = rdw(b->mv, 3 * e + 2);
+    if (f) { x += ((rdw(b->mv, 3 * e + 4) - x) * f) >> 2; y += ((rdw(b->mv, 3 * e + 5) - y) * f) >> 2; }
+    if (x == 378 || x == 374) x++;   /* these two x trigger the vine / picture rules of step_main (never hit by the original path) */
+    b->x = (cg_s16)x; b->y = (cg_s16)y;
+}
+
 static void move_bob(CgI2Bob *b)
 {
     cg_s16 w0, w1;
+    if (b->speed == 0) { swing_bob(b); return; }
     if (++b->mc != 1) return;
     b->mc = 0;   /* MoveSpeed 1 */
     if (b->pi + 1 >= b->nmv) return;
@@ -41,16 +74,106 @@ static void move_bob(CgI2Bob *b)
     if (w1 != b->y) b->y += w1 > b->y ? 1 : -1;
 }
 
-static void anim_bob(CgI2Bob *b)
+/* v2: the hammering of Herbie k: the images 14..18 are the swing (14 lowest); a strike = the low point of the swing */
+static void hammer(CgIntro2 *s, int k)
+{
+    CgSound *e;
+    if (s->nsnd >= CG_I2_MAXSND) return;
+    e = &s->snd[s->nsnd++];
+    e->snd = 0; e->chan = (cg_u8)k; e->frames = 4; e->gain = 256; e->period = (cg_s16)(180 + 12 * k); e->looped = -1; e->offset = 0;
+}
+
+static int rnd16(CgIntro2 *s)   /* 0..255; xorshift (no multiplication: a 32-bit one on the 68000) */
+{
+    cg_u16 x = s->rng;
+    x ^= (cg_u16)(x << 7); x ^= (cg_u16)(x >> 9); x ^= (cg_u16)(x << 8);
+    s->rng = x;
+    return x >> 8;
+}
+
+static void reveal(CgIntro2 *s, int t)
+{
+    s->tile_t[t] = (cg_s16)(s->counter + 1);   /* the counter the step ends with: the picture shows it with age 0 */
+    if (s->ntile_new < CG_I2_MAXTILE_NEW) s->tile_new[s->ntile_new++] = (cg_u8)t;
+}
+
+static void add_chip(CgIntro2 *s, int x, int y, int vx, int vy, int life, int col, int w, int h)
+{
+    CgI2Chip *c;
+    if (s->nchip >= CG_I2_MAXCHIP) return;
+    c = s->chip + s->nchip++;   /* (pointers, not indexes: an index is a 32-bit multiplication on the 68000) */
+    c->x = (cg_s16)(x * 16); c->y = (cg_s16)(y * 16); c->vx = (cg_s16)vx; c->vy = (cg_s16)vy; c->life = (cg_s16)life;
+    c->col = (cg_u8)col; c->w = (cg_u8)w; c->h = (cg_u8)h;
+}
+
+/* the chips fly (1/16 px per frame, gravity 6/16) and live their frames; moved before the step's strikes add new ones */
+static void chips_step(CgIntro2 *s)
+{
+    CgI2Chip *c = s->chip, *e = s->chip + s->nchip;
+    while (c < e) {
+        if (--c->life <= 0) { *c = *--e; s->nchip--; continue; }
+        c->x = (cg_s16)(c->x + c->vx); c->y = (cg_s16)(c->y + c->vy); c->vy = (cg_s16)(c->vy + 6);
+        c++;
+    }
+}
+
+/* a strike of Herbie k: the sound, its tiles, the spark and the chips at the first of them */
+static void hit(CgIntro2 *s, int k)
+{
+    static const cg_u8 CHIPCOL[4] = {28, 27, 28, 25};
+    int j = s->strikes_done[k]++, n = j < 7 ? TILES_AT[k][j] : 0, t0 = -1, i;
+    hammer(s, k);
+    for (i = 0; i < n && s->tiles_done[k] < 12; i++) {
+        int t = TILE_ORDER[k][s->tiles_done[k]++];
+        reveal(s, t);
+        if (t0 < 0) t0 = t;
+    }
+    if (t0 < 0) return;
+    {   int ix = 80 + (t0 >> 2) * 16 + 8, iy = 123 + (t0 & 3) * 9 + 4;
+        add_chip(s, ix - 3, iy - 1, 0, 0, 2, 28, 7, 3);   /* the spark: 2 frames */
+        for (i = 0; i < 3; i++) {
+            int r = rnd16(s), r2 = rnd16(s), r3 = rnd16(s);
+            add_chip(s, ix, iy, (r & 31) - 16 + ((r >> 5) & 7) - 3, -14 - (r2 & 15) - ((r2 >> 4) & 7),
+                     9 + (r3 & 3) + ((r3 >> 2) & 3), CHIPCOL[(r3 >> 4) & 3], 2, 2);
+        }
+    }
+}
+
+/* Herbie k walks away: what it has not chipped out yet appears now */
+static void reveal_rest(CgIntro2 *s, int k)
+{
+    while (s->tiles_done[k] < 12) reveal(s, TILE_ORDER[k][s->tiles_done[k]++]);
+}
+
+/* a strike: the swing goes up again from image d, which the swing came down to from image prev (i = the index in the
+ * sequence): the images 14..18 are the swing, 14 the lowest */
+static int strike(const CgI2Bob *b, int i, int prev, int d)
+{
+    return d >= 14 && d <= 18 && prev > d && prev <= 18 && i + 1 < b->nseq && rdw(b->seq, i + 1) >= d;
+}
+
+#define HAMMER_TAIL 7   /* v2 (René 2026-12-19): images (4 frames each) of sound after a Herbie stops hammering */
+
+static void anim_bob(CgIntro2 *s, CgI2Bob *b, int k)
 {
     if (++b->sc != b->speed) return;
     b->sc = 0;
     if (!b->seq) return;
+    if (b->tail > 0) {   /* the sound goes on for one second: the last images of the swing once more, not drawn */
+        int i = b->vao >> 1, d = rdw(b->seq, i);
+        if (strike(b, i, b->vimg, d)) hammer(s, k);
+        b->vimg = (cg_s16)d; b->vao += 2; b->tail--;
+    }
     for (;;) {
         int i = b->ao >> 1, d;
         if (i >= b->nseq || rdw(b->seq, i) == -1) { b->ao = 0; if (b->nseq == 0) return; continue; }
         d = rdw(b->seq, i);
         if (d == -3) return;
+        if (d == 13 && b->img >= 14 && b->img <= 18 && !b->more) {   /* the end of the hammering: the sound's tail starts */
+            b->more = 1; b->tail = HAMMER_TAIL; b->vao = (cg_s16)(b->ao - 2 * HAMMER_TAIL); b->vimg = b->img;
+            reveal_rest(s, k);
+        }
+        if (strike(b, i, b->img, d)) hit(s, k);
         b->img = (cg_s16)d; b->ao += 2;
         return;
     }
@@ -59,7 +182,10 @@ static void anim_bob(CgI2Bob *b)
 void cg_intro2_reset(CgIntro2 *s)
 {
     int k;
-    s->phase = CG_I2_BOOT; s->pf = 0; s->counter = 0; s->stone_k = 0; s->stone_n = 0;
+    s->phase = CG_I2_BOOT; s->pf = 0; s->counter = 0;
+    for (k = 0; k < CG_I2_TILES; k++) s->tile_t[k] = 0;
+    for (k = 0; k < 3; k++) s->tiles_done[k] = s->strikes_done[k] = 0;
+    s->nchip = 0; s->ntile_new = 0; s->rng = 12345;
     s->timer = 0; s->tcnt = 0; s->tp = 0; s->nsnap = 0; s->vine_on = 0;
 #if CG_VIEW
     for (k = 0; k < 160 * 20; k++) s->sbuf[k] = 1;   /* plane 0 all ones (InitSource) */
@@ -89,6 +215,14 @@ int cg_intro2_take_music(CgIntro2 *s, cg_s16 (*out)[2], int max)
     int n = s->nmusic < max ? s->nmusic : max, i;
     for (i = 0; i < n; i++) { out[i][0] = s->music[i][0]; out[i][1] = s->music[i][1]; }
     s->nmusic = 0;
+    return n;
+}
+
+int cg_intro2_take_sounds(CgIntro2 *s, CgSound *out, int max)
+{
+    int n = s->nsnd < max ? s->nsnd : max, i;
+    for (i = 0; i < n; i++) out[i] = s->snd[i];
+    s->nsnd = 0;
     return n;
 }
 
@@ -154,26 +288,21 @@ static void step_main(CgIntro2 *s)
     d0 -= 246;
     s->vine_on = 1; s->vine_col = (cg_s16)(d0 - 129); s->vine_stop = (cg_s16)(b4->y + 59 > 160 ? 160 : b4->y + 59);
     if (b4->x == 378) b4->img = 24;
-    if (c >= 365 && c <= 436) {   /* DrawBobs: the stone rows (CopyListe) */
-        int k2 = s->stone_k > 35 ? 35 : s->stone_k;
-        s->stone_row = S_ORDER[k2];
-        if (k2 + 1 > s->stone_n) s->stone_n = (cg_s16)(k2 + 1);
-        if ((c & 1) == 0) s->stone_k++;
-    }
+    chips_step(s);
     s->nsnap = s->nlist;   /* the snapshot: the images as drawn, then the animation step */
     for (k = 0; k < s->nlist; k++) { s->snap[k].x = s->list[k].x; s->snap[k].y = s->list[k].y; s->snap[k].img = s->list[k].img; }
-    for (k = 0; k < s->nlist; k++) anim_bob(&s->list[k]);
+    for (k = 0; k < s->nlist; k++) anim_bob(s, &s->list[k], k);
     for (k = 0; k < s->nlist; k++) move_bob(&s->list[k]);
     if (c >= 900) print_tick(s);
     s->counter++;
-    if (s->counter == 800) { s->list[0] = s->bob4; s->nlist = 1; s->bob4_in_list = 1; }
+    if (s->counter == TARZAN_START) { s->list[0] = s->bob4; s->nlist = 1; s->bob4_in_list = 1; }
     if (s->counter == 466) music(s, CG_I2_PLAY, 0);
     if (s->counter == 1051) music(s, CG_I2_PLAY, 1);
 }
 
 void cg_intro2_step(CgIntro2 *s)
 {
-    s->stone_row = -1; s->scrolled = 0; s->letter = 0;
+    s->ntile_new = 0; s->scrolled = 0; s->letter = 0;
     switch (s->phase) {
     case CG_I2_BOOT:
         if (++s->pf >= 40) { s->phase = CG_I2_REVEAL; s->pf = 0; }

@@ -26,7 +26,7 @@ A =f'{ASSETS}/game'
 GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'sound', 'bahn',
         'enemy', 'hiscore', 'bonus', 'icon', 'expl', 'hole', 'padmag']   # v2: no drops; magnet paddles
 INTRO1 = ['page', 'herby', 'logo', 'text', 'tables']
-INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim', 'sky']
+INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim', 'sky', 'hammer']
 MENU = ['pic', 'pal', 'copper', 'font']
 HISC = ['pic', 'init', 'events', 'mask', 'font', 'bobs', 'anim']
 
@@ -299,6 +299,9 @@ def intro1_block():
     return e
 
 
+HAMMER_BYTES = 1600   # intro2.c HAMMER_WORDS * 2
+
+
 def intro2_block():
     I = f'{ASSETS}/intro2'
     t = json.load(open(f'{I}/data/tables.json'))
@@ -315,6 +318,7 @@ def intro2_block():
         an += words([len(t['mov'][k])] + t['mov'][k])
     e['anim'] = an
     e['sky'] = open(f'{I}/bin/sky.bin', 'rb').read()   # v2: count, then line, colour 29, colour 30 (make_intro2.py)
+    e['hammer'] = sound_bank()[:HAMMER_BYTES]   # v2: BallStein (the first sample of the bank): 4 frames at 19705 Hz = 1576 bytes
     return e
 
 
