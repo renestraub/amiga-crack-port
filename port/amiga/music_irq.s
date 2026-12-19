@@ -29,42 +29,16 @@ _music_level4:
 .out:   movem.l (sp)+,d0-d1/a0-a1
         rte
 
-; v2: music_vbl_on / music_vbl_off: while the OS has the machine for a disk transfer (hw.c sys_release), an exec
-; vertical blank interrupt server ticks the music (music_tick) once per frame, so the music plays on between the
-; menu and the hall of fame. The server may change d0/d1/a0/a1/a5/a6 (music_tick, vbcc, saves the others it uses);
-; it ends with Z set, so the servers after it run too.
-        xdef    _music_vbl_on
-        xdef    _music_vbl_off
-        xref    _music_tick
-        xref    _exec_base
-_music_vbl_on:
-        move.l  a6,-(sp)
-        move.l  _exec_base,a6
-        lea     vblint,a1
-        moveq   #5,d0                   ; INTB_VERTB
-        jsr     -168(a6)                ; AddIntServer
-        move.l  (sp)+,a6
-        rts
-
-_music_vbl_off:
-        move.l  a6,-(sp)
-        move.l  _exec_base,a6
-        lea     vblint,a1
-        moveq   #5,d0
-        jsr     -174(a6)                ; RemIntServer
-        move.l  (sp)+,a6
-        rts
-
-vblcode:
-        jsr     _music_tick
-        moveq   #0,d0                   ; Z set: the next server
-        rts
-
-        section DATA,data
-vblint: dc.l    0,0                     ; ln_Succ, ln_Pred
-        dc.b    2,0                     ; ln_Type = NT_INTERRUPT, ln_Pri 0 (after graphics' server, priority 10)
-        dc.l    vblname                 ; ln_Name
-        dc.l    0                       ; is_Data
-        dc.l    vblcode                 ; is_Code
-vblname: dc.b   'crack music',0
-        even
+; music_vbl_irq: the level 3 interrupt handler (vector $6C, set by hw.c vbl_irq_on) that ticks the music once per vertical
+; blank, as the original's player was. Only the vertical blank is enabled (bit 5); the request is cleared here.
+; Saves the registers a vbcc function may change (d0/d1/a0/a1). The level 4 audio interrupt may interrupt it, as in the
+; original: cm_audio_irq only touches the channel's loop part.
+        xdef    _music_vbl_irq
+        xref    _music_tick_irq
+_music_vbl_irq:
+        movem.l d0-d1/a0-a1,-(sp)
+        move.w  #$0020,$dff09c          ; INTREQ: clear VERTB (twice: a fast CPU may see the old request)
+        move.w  #$0020,$dff09c
+        jsr     _music_tick_irq
+        movem.l (sp)+,d0-d1/a0-a1
+        rte

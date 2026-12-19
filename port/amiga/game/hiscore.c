@@ -253,12 +253,10 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
 {
     int i, k, p, lmb, rmb, flvl, lvl;
     cg_u16 oldy;
-    disk_keep(1);
 #ifndef HITEST   /* (the emulator test has no music player) */
-    music_load();
+    music_load(MEM_H_SCREEN);   /* (the track buffer: the screen is drawn after the loads) */
 #endif
-    if (load_block(HDATA, HISC_DISK, hd, HD_COUNT)) halt(0xf00);
-    disk_keep(0);
+    if (load_block(HDATA, HISC_DISK, hd, HD_COUNT, MEM_H_SCREEN)) halt(0xf00);
     base = (cg_u8 *)hd[HD_PIC]; font = hd[HD_FONT]; mask = hd[HD_MASK]; bobs = hd[HD_BOBS];
     cg_hiscore_init(&h, hd[HD_ANIM], list, md, shown, ((cg_u32)REG(VHPOSR) << 16 | REG(VPOSR)) | 1);
     for (k = 0; k < 8; k++) sign_drawn[k] = 0;   /* the sign and the text page: drawn by the first hi_display */
@@ -277,7 +275,7 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     wait_line(HWORK);
     set_copper(hcop);
 #ifndef HITEST
-    if (sound_music && !music_playing()) music_start(1);   /* song B (v2: unless MUSIC OFF; from the menu it plays on) */
+    if (sound_music && !music_playing()) music_start_irq(1);   /* song B (v2: unless MUSIC OFF; from the menu it plays on) */
 #endif
     oldy = REG(JOY0DAT) >> 8;
     lmb = mouse_left(); rmb = mouse_right();
@@ -287,9 +285,6 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
         wait_line(HWORK);
         lvl = (h.appear << 6) + (h.wipe < 0 ? 0 : h.wipe);   /* v2: the fade in / out (the colours first: the copper starts at the top) */
         if (lvl != flvl) { hi_fade_set(h.appear, h.wipe); flvl = lvl; }
-#ifndef HITEST
-        music_tick();
-#endif
         while ((k = read_key()) >= 0) if (!(k & 0x80)) hi_key(k);
         y = REG(JOY0DAT) >> 8;   /* vertical mouse counter: 1 count = 1 imgX (3 rows) */
         dy = (cg_s8)(cg_u8)(y - oldy);
@@ -313,7 +308,6 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
         wait_line(HWORK);
         lvl = (h.appear << 6) + (h.wipe < 0 ? 0 : h.wipe);
         if (lvl != flvl) { hi_fade_set(h.appear, h.wipe); flvl = lvl; }
-        music_tick();
         cg_hiscore_step(&h);   /* the fade out (the core stands still otherwise) */
     }
     hi_fade_set(0, CG_HI_FADE_OUT);

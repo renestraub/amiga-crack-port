@@ -1,5 +1,5 @@
 /* New Amiga version: custom chip registers, memory map, disk layout and the helpers shared by the screens
- * (hw.c). The program runs without the OS; for disk access it hands the machine back for the time of the transfer.
+ * (hw.c). The program runs without the OS (it stays alive under Forbid, only the bootblock used it to read the program).
  *
  * Memory (512 KB chip RAM; the bootblock reserves $11000..$7C000):
  *   $11000          code and data (port/amiga/link.ld; must end below $24000, where the screens' memory starts)
@@ -53,6 +53,7 @@
 #define DMACON 0x096
 #define INTENA 0x09a
 #define INTREQ 0x09c
+#define INTREQR 0x01e
 #define ADKCON 0x09e
 #define BPL1PTH 0x0e0
 #define BPLCON0 0x100
@@ -99,25 +100,27 @@ void halt(cg_u16 colour);
 /* after building a copper list into the array list: p = the end word; a list longer than the array has overwritten
  * the data behind it, so stop with a magenta screen */
 #define COP_END(p, list, n) do { (p)[0] = 0xffff; (p)[1] = 0xfffe; if ((p) + 2 > (list) + (n)) halt(0xf0f); } while (0)
-void sys_init(void);                    /* once, while the OS runs: remember its state */
+void sys_init(void);                    /* once, while the OS runs: the black copper list, the vector base */
 void sys_takeover(void);                /* the machine is ours: no interrupts, no OS DMA, blitter on */
-/* disk: the OS gets the machine for the transfer (black screen), then it is taken over again.
- * load_block: a data block (make_gamedata.py: table of (offset, length), then the entries) to dst, n entries;
- * tbl gets the address of every entry. 0 = ok. */
-int disk_read(void *buf, long offset, long length);
-int disk_write(const void *buf, long offset, long length);
-int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n);
+/* disk: every read is the own loader's (rawdisk.c): the machine stays ours, no OS. A failed read is tried again up to 3
+ * times (the head is calibrated again), then the function returns the error: the callers stop with a red screen (halt).
+ * `track` = a 12.8 KB buffer of the loader that overlaps neither the destination nor the packed file's read area
+ * (the top of the memory below LOAD_TOP, its size). The machine must be taken over (sys_takeover, main).
+ * load_packed: a packed file to dst, unpacked in place; the black copper list shows meanwhile (it overwrites memory
+ * the shown screen may use). load_block: a data block (make_gamedata.py: table of (offset, length), then the entries)
+ * to dst, n entries; tbl gets the address of every entry. disk_read: plain blocks of 512 bytes, the screen stays.
+ * 0 = ok. (No write: the hall of fame is not saved, docs/TODO.md.) */
+int disk_read(void *buf, long offset, long length, cg_u8 *track);
+int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n, cg_u8 *track);
+int load_packed(cg_u8 *dst, long offset, cg_u8 *track);
 /* the own disk loader (rawdisk.c, hw.c): a packed file in the background, the machine stays ours. bg_start (packed file
  * into buf, MEM_G_NEXT), bg_poll once per frame (1 = running), bg_finish waits and unpacks to dst (0 = ok; else use
- * load_packed), bg_abort stops it. An OS transfer stops a running load by itself. */
+ * load_packed), bg_abort stops it. The hall of fame save (disk_write) stops a running load by itself. */
 void bg_start(cg_u8 *buf, long offset);
+void bg_start_ex(cg_u8 *buf, long offset, cg_u8 *track, long max, cg_u32 umax);   /* buffer, track buffer, size limits */
 int bg_poll(void);
 int bg_finish(cg_u8 *dst);
 void bg_abort(void);
-int load_packed(cg_u8 *dst, long offset);   /* a packed file without table (the music) */
-/* disk_keep(1): the reads that follow leave the drive motor on (trackdisk.device switches it on for a read and waits
- * for the spin-up, but never switches it off by itself); disk_keep(0): the motor off (TD_MOTOR) */
-void disk_keep(int on);
 void lz_unpack(const cg_u8 *s, cg_u8 *d, const cg_u8 *end);   /* lzpack.py format */
 /* the music (intro 2, menu, hall of fame): the C player (port/core/cg_music.c, music_player) on the music file at
  * MUSIC (the original file unchanged, made for $20000: cm_init gets MUSIC_BASE; the player reads its patterns, lists,
@@ -129,8 +132,13 @@ void lz_unpack(const cg_u8 *s, cg_u8 *d, const cg_u8 *end);   /* lzpack.py forma
  * (not from an interrupt); music_volume(v): master volume, $80 = full; music_stop: cleanup, audio off, the OS's level
  * 4 vector back. See docs/C_CORE.md "Music player in C", Interrupts. */
 extern CmPlayer music_player;
+void music_vbl_irq(void);                 /* music_irq.s: the level 3 handler that ticks the music (vector $6C) */
+void music_tick_irq(void);                /* hw.c: what it calls */
 void music_level4(void);                 /* runtime.s: the level 4 interrupt handler (vector $70) */
-void music_load(void);
+void music_start_irq(int song);  /* music_start, then ticked by a vertical blank interrupt of our own: goes on during loads and set-up (menu, hall of fame; intro 2 ticks by hand from its counter) */
+void music_load(cg_u8 *track);   /* track: a 12.8 KB buffer for the own loader */
+void music_preload(void);        /* intro 1: read the music file in the background (own loader), music_load then only unpacks it */
+int music_preload_poll(void);    /* once per frame; 1 = still running */
 void music_gone(void);
 void music_start(int song);
 void music_song(int song);

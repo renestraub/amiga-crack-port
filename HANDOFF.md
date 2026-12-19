@@ -1,30 +1,31 @@
-# Handoff (2026-12-18: memory layout trim, branch `feature/memory-layout-trim`)
+# Handoff (2026-12-19: own disk loader, OS-free preparation, branch `feature/loading-time`)
 
 Per-PR detail of v2 (#1–#31): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show f331bc1:HANDOFF.md`).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** at `f331bc1` (#31); PRs #1–#31 merged
-  (squash). New work on `feature/<name>` from `v2`, PR back. Merged `feature/*` branches on the remote can be deleted
-  when René says so. `stash@{0}` (`feature/music-fade`, "item 19 move") is old; René can drop it.
-- **`feature/memory-layout-trim`** (PR into `v2`, 2026-12-17/18):
-  1. Intro 1 / intro 2 / hall of fame data blocks trimmed (boxed bobs: `box_sheet`, `trimmed_sheet`,
-     `trimmed_planar` in `make_gamedata.py`; pages cut to 207 rows) and the pages packed: intro 1 block 166 → 104 KB,
-     intro 2 105 → 101 KB, hall of fame 126 → 91 KB.
-  2. v2: the menu, intro 2 and the hall of fame fade in / out (no row effects, all targets); the menu's staging buffer is
-     gone. Fade = +1 / −1 per 4-bit colour component per frame (`cg_fade_comp`, `cg_fade_rgb` in `cg_game.c`); on the
-     Amiga the copper list is kept at full brightness in a copy (`MEM_M_COPB`, `MEM_H_COPB`) and the colour moves are
-     rewritten when the step changes (`fmap`).
-  3. v2: a game starts with the 16-frame fade in of a level change (`hell_play`, no power-tower restore).
-  4. Amiga: the explosion frames are stored as their used rows only (10,368 → 2,376 bytes).
-  5. `docs/C_CORE.md`: memory map and per-phase addresses brought up to date.
-  6. NussFangen.wav and the Battle-mode sprite sheets (`bomb.png`, `enemy_rotate.png`) removed from `converted/`
-     (`cut_sounds.py`, `slice_sprites.py` skip them; nothing read them).
-- Verified: `make test` (9290 checks + 35), `make check-assets`, `make amiga-build` (code `$11000..$229B6`, BSS to
-  `$7B788`, memmap check ok), `test_intros.py`, `test_hiscore.py`; René: "all good" on the fades and the game start.
-  Not verified: the new blits on real vAmiga timing beyond that, `make amiga-bench` not re-run, iOS not built.
-- Sound effects checked against `game.s` (2026-12-18): every event of the one-player game matches (sample, channel,
-  frames, period). Only Battle mode is missing (`SoundOn5`, bomb shot `SoundOn4`): gone, not needed.
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#32 merged (squash).
+  New work on `feature/<name>` from `v2`, PR back (René merges). `stash@{0}` (`feature/music-fade`) is old; René can drop it.
+- **`feature/loading-time`** (from `v2` at `4b18c9d`, closed 2026-12-19, ready for a PR; commits `7c4488c` .. `50bcdf7` +
+  the docs commit): the Amiga version uses the own disk loader (`rawdisk.c`) for every disk access, so the OS can be shut
+  off later. Goal (René): the OS gone, its memory for the game; load times are secondary.
+  1. Every read is the own loader's (`load_packed`, `load_block`, `disk_read`, `bg_*`; blocking, the black copper list shows;
+     3 retries then the red screen). No OS fallback, `sys_release`, `td_*`, `disk_keep`, `gfx_open` are gone.
+  2. The hall of fame save is removed (new names stay in memory until a reset): **a raw writer is open**, see `docs/TODO.md`
+     "Amiga: OS-free" (old code in `2e5178f`).
+  3. The menu and the hall of fame tick the music from our own vertical blank interrupt (`music_start_irq`, vector 27);
+     intro 2 still ticks by hand.
+  4. Preloads (documented in `docs/C_CORE.md`, "Own disk loader", table "What is loaded when"): only the music during
+     intro 1 and the next level's picture during a level change. The menu / game block preloads were deleted again.
+  5. Left of the OS: the bootblock (trackdisk read of the program, `AllocAbs`), `Forbid`, `Supervisor()` for the VBR.
+- Verified (vAmiga, `vplay`): a full run (intros, menu, hall of fame and back, game, Esc, menu): `raw_ok` 12, `raw_fail` 0,
+  blocks identical to the OS path; music ticks exactly 1 per frame through all transitions; retries by fault injection;
+  `make amiga-loadtest` (7 tests), `make amiga-bench` runs. Not verified: a real drive and the loader error paths with
+  a damaged disk; the music by ear; `make test` / `test_intros.py` / `test_hiscore.py` not re-run (the PROFILE builds compile).
+- Next (open, `docs/TODO.md`): raw writer for the hall of fame; bootblock without trackdisk (1 KB stage, own supervisor
+  stack, memory `$400..$7FFFF` only, kill the OS); one common loader buffer in the freed low memory; then use the freed
+  memory (the OS area below `$11000` and above `$7C000`); disk layout for the fastest loading (tracks aligned, files
+  in load order, fewest cylinder changes; `docs/TODO.md` "Amiga: OS-free").
 
 ## Key technical findings (verified, do not re-investigate)
 - **Music file** (`converted/bin/Music.bin`, 112,640 bytes): still holds the original 68000 player (about 2.7 KB at
@@ -33,8 +34,9 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   B-only 72.5 KB, shared 23.5 KB. Stripping the code or splitting A needs an offset remapper; not worth it (tightest
   phase is intro 2 with 52 KB free, and none of it helps there).
 - **Memory map** (`port/amiga/game/memmap.h`, `check_memmap.py` → `build/work/amiga/memmap.txt`, diagram in
-  `docs/C_CORE.md`): intro 1 64 % used, intro 2 88 %, menu 65 %, hall of fame 85 %, game 77 %. Code + data
-  `$11000..$229B6` (limit `$24000`), BSS `$78000..$7B788` (limit `$7BF00`). Packed loads read just below `$78000`.
+  `docs/C_CORE.md`): intro 1 89 % used (with the music preload staged), intro 2 88 %, menu 65 %, hall of fame 85 %, game 77 %.
+  Code + data `$11000..$229A0` (limit `$24000`), BSS `$78000..$7B78C` (limit `$7BF00`). Packed loads read just below `$78000`.
+  Only 512 KB chip RAM (`$0..$7FFFF`) are guaranteed on every target (not fast RAM, nothing above `$80000`).
 - **Fade sync:** colours are rewritten after the fixed `wait_line` (245 menu / hall of fame, 285 intro 2), before the
   next frame's top; the hall-of-fame list (about 335 colour events) takes about half a frame, ahead of the copper.
   Read from the code, not measured with a beam-accurate emulator. 4-bit colours merge dither pairs when dark (at

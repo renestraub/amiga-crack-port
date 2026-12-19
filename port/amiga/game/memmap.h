@@ -36,6 +36,9 @@
 #define MEM_I1_PAGES ((cg_u8 *)0x3e000) /* map intro1 2*5*44*207: two pages (5 planes x 44 x 207, what is shown) */
 #define MEM_I1_COP ((cg_u16 *)0x77400)  /* map intro1 2*260: copper list (COP1_N words) */
 #define MEM_I1_STAR ((cg_u16 *)0x77620) /* map intro1 2*54: star sprite (2 + 2 x 25 + 2 words) */
+#define MEM_PRE_TRACK ((cg_u8 *)0x54400) /* map intro1 12800: track buffer of the music's background load (hw.c music_preload) */
+#define MEM_PRE_BUF ((cg_u8 *)0x57600)  /* map intro1 94208: the packed music file (music.pk) read while intro 1 plays */
+#define MEM_PRE_SIZE 94208L             /* 184 blocks: music.pk is 92,914 bytes */
 /* load intro1 intro1.pk -> DATA keep */
 
 /* ---------------------------------------------------------------- intro 2 */

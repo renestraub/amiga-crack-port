@@ -231,25 +231,14 @@ René (intros 2026-12-04).
   coconut switch is on (never in the demo), then the bonus screen; menu C (not in the original) starts it on its
   own.
 - Loading per screen, as the original loaded its parts from floppy: each screen loads its block when it starts
-  (`load_block`). All blocks are LZ-packed on disk: the packed file is read to the top of the free memory
-  (`LOAD_TOP` $78000 minus its size) and unpacked in place downwards into the destination (`lz_unpack`, 68000
-  asm; errors: 98 = does not fit, `need` not met; 99 = wrong table). The game block is 185 KB packed instead of
-  321 KB. For every disk transfer the machine goes back to the OS
-  (`sys_release`: black copper list, also as `GfxBase->LOFlist` because the graphics vertical blank interrupt
-  reloads the copper from there; the OS's DMA and interrupts; `Permit`), trackdisk reads or writes, the motor goes
-  off (trackdisk.device switches it on for a read and waits for the spin-up, but never switches it off itself:
-  `TD_MOTOR`; between reads that belong together `disk_keep(1)` leaves it on, `disk_keep(0)` switches it off: game
-  start / after the coconut game block + stage + picture, menu, hall of fame and intro 2 music + block), and the
-  machine is taken over again (`sys_takeover`: `Forbid`, interrupts and DMA off, blitter DMA on with
-  blitter nasty mode, as all original parts set it; without it the CPU's blitter-wait polling slowed intro 2 with
-  three Herbies below 50 Hz).
-- Hall of fame list: 128 x 12 bytes at disk offset $F000 (format of the original `Hiscore` file: 8 name
-  characters, score / 10), read at the start (LoadHiScore) and written after a name entry (SaveHiScore, trackdisk
-  `CMD_WRITE` + `CMD_UPDATE`; a write-protected disk is skipped without a message).
-  vAmiga keeps an inserted disk in its own memory: the writes change that copy, not the ADF file (checked
-  2026-12-03: `build/amiga/crack.adf` still had the default list after a name entry; a reboot inside vAmiga shows
-  the new name). To keep a list, export the disk in vAmiga (drive menu, Export disk) to another file name;
-  `port/scripts/amiga.sh` rewrites `crack.adf` with the default list.
+  (`load_block`; the black copper list shows meanwhile). All blocks are LZ-packed on disk: the packed file is read to the top
+  of the free memory (`LOAD_TOP` $78000 minus its size) and unpacked in place downwards into the destination (`lz_unpack`,
+  68000 asm; errors: 98 = does not fit, `need` not met; 99 = wrong table). The game block is 99 KB packed instead of
+  137 KB. Since 2026-12-19 every transfer is the own loader's (`rawdisk.c`, no OS, retries): see "Own disk loader".
+- Hall of fame list: 128 x 12 bytes at disk offset $13400 (format of the original `Hiscore` file: 8 name
+  characters, score / 10), read at the start (LoadHiScore, own loader). NOT written back since 2026-12-19 (SaveHiScore
+  went with the OS: new names stay in memory until a reset; `docs/TODO.md` "Amiga: OS-free" describes what the old
+  trackdisk write did and what a raw writer needs). `port/scripts/amiga.sh` writes the default list into `crack.adf`.
 - Memory map: every fixed address is in `port/amiga/game/memmap.h` (since 2026-12-10), with per-phase annotations;
   `port/scripts/amiga.sh` checks it with `port/tools/amiga/check_memmap.py` (no overlaps within a phase, the regions a
   load keeps clear of its read area below `LOAD_TOP`, code below $24000) and writes the map with the free gaps to
@@ -300,13 +289,13 @@ planes, Extra Half Brite).
 
 | Phase | Bitmap | Width x height (px) | Planes | Bytes | Shown |
 |---|---|---|---|---|---|
-| Intro 1 | page, two (double buffer) | 352 x 207 | 5 | 45,540 each, 91,080 | 343 x 207 (DIW $71..$1C8; 22 words fetched) |
-| Intro 2 | page, two (double buffer) | 320 x 207 | 5 | 41,400 each, 82,800 | 320 x 207 (DIW $81..$1C1; 20 words fetched) |
-| Menu | picture of the block (the screen; fades in from black and out) | 320 x 200 | 5 | 40,000 | 320 x 200 |
+| Intro 1 | 389,312 (88.8 %) | 48,960 | $6E600..$77400 (36 KB) |
+| Intro 2 | 385,396 (87.9 %) | 52,876 | $6D370..$78000 (43 KB) |
+| Menu | 286,396 (65.3 %) | 151,876 | $58C40..$78000 (125 KB) |
 | Menu | clean copy `MEM_M_CLEAN` (values drawn again from it) | 320 x 200 | 5 | 40,000 | not shown |
-| Hall of fame | screen | 320 x 200 | 5 | 40,000 | 320 x 200 |
+| Hall of fame | 372,964 (85.1 %) | 65,308 | $6AA28..$76B00 (48 KB) |
 | Hall of fame | text page (source of the list window) | 176 x 1700 | 1 | 37,400 | window 176 x 160 at (144, 13) |
-| Game | screen (one buffer) | 320 x 200 | 6 | 48,000 | 320 x 200 |
+| Game | 336,728 (76.8 %) | 101,544 | $5B400..$6C400 (68 KB) |
 | Game | background picture `PICBUF` (5 x 26 x 194 bytes) | 208 x 194 | 5 | 25,220 | the playfield window |
 | Intro 1 / 2 | copyright strip (hires, from line 263) | 800 x 20 / 640 x 20 | 1 | 2,000 / 1,600 | lines 264..277 |
 | Intro 2 | scroller buffer | 160 x 20 | 5 | 2,000 | through the oval mask |
@@ -604,37 +593,89 @@ The tightest phase is intro 2 (music 110 KB + block 98 KB + pages 81 KB), then t
   HELP (hidden credits); name entry with `CodeTabelle` of game.s (raw key code -> character, Backspace writes ',').
   Attract: any key or button, or 750 frames.
 
-## Own disk loader (`port/amiga/game/rawdisk.c`, 2026-12-15; in the game only for the level pictures since 2026-12-16)
-Idea: no OS for disk access, so the screen and the music can go on while a block loads (today `hw.c` hands the machine
-to the OS for every transfer: black picture, `td_read` = blocking `DoIO`). `rawdisk.c` reads the ADF layout straight
+## Own disk loader (`port/amiga/game/rawdisk.c`, 2026-12-15; the only disk access of the game since 2026-12-19, `feature/loading-time`)
+No OS for disk access: the machine stays ours during a load, the music goes on. `rawdisk.c` reads the ADF layout straight
 from the drive: CIA-B for motor / step / side, one disk DMA per track (12.8 KB buffer, WORDSYNC `$4489`), the CPU
-decodes the MFM sectors and checks both checksums, 3 retries (the second recalibrates). Asynchronous: `rd_start`,
-`rd_poll` (a call takes about 3 ms at most), delays with CIA-B timer B, no interrupt. Read only (the hall of fame is
-still saved through the OS).
-- Test: `make amiga-loadtest` (`port/scripts/amiga_loadtest.sh`): disk `build/amiga/loadtest.adf` (pattern from
-  `$10000` to the end), program `port/amiga/test/loadtest.c`, runner `vload` (`port/tools/amiga/bench/vload.cpp`, in the
-  pinned vAmiga core) with real drive speed and the emulator's DSKSYNC helpers off (`DC_AUTO_DSKSYNC`, `DC_LOCK_DSKSYNC`).
-  It reads 1 sector, 1 track, 100 KB, the end of the disk (seek over 70 cylinders) and back, and 60 KB with a frame
-  loop running (the loader polls in the free part of each frame); also the same 100 KB through the OS for comparison.
-- Result 2026-12-15 (real drive speed, also turbo): all reads correct. 100 KB: 290 frames (5.8 s, motor already on)
-  against 294 frames through trackdisk (motor start included): the same speed class, about 18 KB/s. With the frame loop
-  running (loader gets lines 120..300 of each frame) 60 KB take 201 frames.
-- Not verified: real drives (timing margins: spin-up 500 ms + /RDY, 4 ms per step, 20 ms settle). Ideas for speed:
-  second track buffer (next DMA at once, decode during it), assembler decoder.
-- In the game (2026-12-16): the level pictures. At a level change (`CG_PDOWN`, the power tower counting down, 15..115 frames,
-  then 16 frames `CG_LFADE`) `game_run` starts the next picture in the background (`hw.c bg_start`: the packed file into
-  `MEM_G_NEXT` $56000, 21 KB; track buffer `MEM_G_TRACK` $52000, 12.8 KB) and advances it once per frame in the logic
-  phase (`bg_poll`, at most about 3 ms, one sector decode or track scan). The old picture stays in `PICBUF` (the bricks
-  are still redrawn from it) until `draw_screen` calls `load_pic` -> `bg_finish`: it waits for the rest of the load (if
-  the countdown was shorter than the load: about 1.2 s + spin-up for 20 KB) and unpacks into `PICBUF`. At game start
-  (no background load running) `load_pic` starts the load itself and waits. If the loader fails the OS loads it as
-  before. Head: the loader leaves it where it ends (`raw_cyl`, motor off); the first OS transfer (`sys_release` ->
-  `raw_leave`) stops a running load and moves the head to the cylinder trackdisk believes it is at (`os_cyl`), so the OS
-  loads that follow still work. Counters `raw_ok`, `raw_fail`, `raw_err` (BSS, see the map). Checked in vAmiga with
-  `vplay` (`port/tools/amiga/bench/vplay.cpp`: scripted clicks / keys at frames, pictures, memory words): game start and
-  level changes (cheat C, X) show the right pictures, `raw_ok` 4 / `raw_fail` 0 over two games with the menu loads
-  (OS) between; `make amiga-bench` unchanged. Code + data end at $2392E (limit $24000). Not checked: how many frames
-  the level change takes now compared with before (the black screen of the OS-less blocking load).
+decodes the MFM sectors and checks both checksums, 3 retries per track (the second recalibrates). Asynchronous:
+`rd_start`, `rd_poll` (a call takes about 3 ms at most), delays with CIA-B timer B, no interrupt. Read only.
+`hw.c` builds the load functions on it (all return 0 or an error; the callers stop with a red screen, `halt(0xf00)`):
+- `load_packed(dst, offset, track)`: a packed file (LZ, `port/tools/amiga/lzpack.py`): header, then the file to the top of
+  the memory (`LOAD_TOP` $78000 minus its size), unpacked in place downwards. The black copper list shows meanwhile
+  (the unpacking overwrites memory the shown screen may use). `load_block(dst, offset, tbl, n, track)`: the same for a
+  data block with its entry table. `disk_read(buf, offset, length, track)`: plain blocks, the screen stays.
+- A failed load is tried again up to 3 times (`RAW_RETRIES`, the head calibrated again; errors 97 / 98 = the buffers do
+  not fit: no retry), counters `raw_ok`, `raw_fail`, `raw_err`, `raw_retries` (BSS, read from the map by the tests).
+- `bg_start` / `bg_start_ex`, `bg_poll`, `bg_finish`: a packed file in the background, advanced once per frame (at most
+  about 3 ms: one sector decode or one track scan), unpacked at the end.
+- `track` = a 12.8 KB buffer outside the destination and the read area. There is no common one: every call site passes
+  memory that is free at that moment (table below; `docs/TODO.md` has the plan for one common buffer).
+
+### What is loaded when, and what is preloaded (state 2026-12-19)
+| When | File (packed) | How | Track buffer | Preload? |
+|---|---|---|---|---|
+| program start | hall of fame list, 1.5 KB at $13400 | `disk_read` | `MEM_PRE_TRACK` $54400 | no |
+| intro 1 start | `intro1.pk` 15.8 KB | `load_block` | `MEM_PRE_TRACK` | no |
+| **during intro 1** | `music.pk` 92.9 KB | `music_preload` (`bg_start_ex`: staged in `MEM_PRE_BUF` $57600), polled once per frame | `MEM_PRE_TRACK` | **yes** |
+| intro 2 start | `music.pk` | `music_load`: `bg_finish` unpacks the staged file to `MUSIC` $24000; if the background load failed or was cut off, the blocking `load_packed` | `MEM_I2_PAGES` $59000 | (the result of the preload) |
+| intro 2 start | `intro2.pk` 58.4 KB | `load_block` | `MEM_I2_PAGES` | no (does not fit with the music) |
+| menu start | `menu.pk` 34.2 KB; `music.pk` only when it is not in memory (after a game) | `load_block`, `music_load` | `MEM_M_CLEAN` $4F000 | no |
+| hall of fame start | `hisc.pk` 37.0 KB; `music.pk` when not in memory | `load_block`, `music_load` | `MEM_H_SCREEN` $56800 | no |
+| game start | `game.pk` 99.3 KB, `stage<A..G>.pk` 2.3-2.8 KB | `load_block`, `load_packed` | `MEM_G_TRACK` $52000 | no |
+| game start | `pic<1..8>.pk` 14.6-20.9 KB | `load_pic`: starts the load and waits (`bg_start` / `bg_finish`) | `MEM_G_TRACK` | no |
+| **level change** | next `pic<n>.pk` | `bg_start` at the start of the power-tower countdown (`CG_PDOWN`, 15..115 frames, then the 16 frame fade): staged in `MEM_G_NEXT` $56000, `bg_poll` every frame in the logic part; `load_pic` -> `bg_finish` waits for the rest (about 1.2 s + spin-up for 20 KB if the countdown was shorter) and unpacks into `PICBUF`; the old picture stays usable until then | `MEM_G_TRACK` | **yes** |
+
+Only these two preloads exist: the music during intro 1 and the next level's picture during a level change. Not
+preloaded: the intro 2 block (intro 1 has 143 KB free: the music's 93 KB + the block's 58 KB + the 12.8 KB buffer do not
+fit), the hall of fame block (the menu has 125 KB free, 28 KB are left after the game block), the stage file (small,
+nothing to gain). The menu block (from intro 2) and the game block (from the menu) fitted and were preloaded too
+(2026-12-18, the menu block in two parts: the tail while the screen runs, the head when wanted; 1.6 s and 5.6 s
+saved), but only the OS read path took such a file, so they were deleted with it; they can come back on the blocking
+path if load times matter again. The hall of fame block from the menu was tried and not kept: the music plays on into
+the hall of fame, and with only 28 KB left a 9.7 KB head had to be read when wanted (about 0.4 s saved; most of the
+black screen there is the screen set-up).
+
+**Polling budget.** `music_preload_poll` runs after `i1_draw_page` only in a frame whose work ended before line 150
+after `wait_frame` (`PRE_LINES`): a poll takes up to 47 lines and intro 1's drawing takes up to 263 of 313. Measured
+(`TIMING[0]`, 332 main-phase frames): no check 352 lines at most and 13 overruns; limit 240: 335 / 4; 200: 301 / 0; 150:
+264 / 0 (without the preload 263 / 0). The load is done after 900..1200 of the about 1900 frames; a click through intro 1
+makes `music_load` wait for the rest (intro 2 appears at about frame 1480 instead of 1600). The game polls the picture
+load every frame in the logic part (no line check, the bench is unchanged).
+
+### Tests and results
+- `make amiga-loadtest` (`port/scripts/amiga_loadtest.sh`): disk `build/amiga/loadtest.adf` (pattern from `$10000` to the
+  end), program `port/amiga/test/loadtest.c`, runner `vload` (`port/tools/amiga/bench/vload.cpp`, pinned vAmiga core) with
+  real drive speed, the DSKSYNC helpers off: 1 sector, 1 track, 100 KB, the end of the disk (seek over 70 cylinders) and
+  back, 60 KB with a frame loop running. 2026-12-15: all correct, 100 KB in 290 frames (about 18 KB/s, the same class as
+  trackdisk's 294 frames), 60 KB with the frame loop 201 frames; 2026-12-19: 7 tests pass.
+- `vplay` (`port/tools/amiga/bench/vplay.cpp`): scripted clicks / keys at frames, pictures, memory words at the end. A full
+  run (intro 1 and 2 clicked through, menu, hall of fame and back, game, Esc, menu again): `raw_ok` 12, `raw_fail` 0, no OS
+  access, all blocks identical to the old OS path (words compared). Retries checked by making the first tries fail: 2 failed
+  tries -> loaded on the third; 4 failed tries -> 3 retries, then the red screen.
+- Not verified: a real drive (timing margins: spin-up 500 ms + /RDY, 4 ms per step, 20 ms settle), the error paths with a
+  corrupted track, no disk, the level change while a background load runs (`bg_abort`).
+
+### Findings of the loading work (2026-12-19)
+- **Black screen during blocking loads.** The unpacking overwrites memory the shown screen uses (the hall of fame block
+  lands on the menu's picture and copper list): without the black copper list (`set_copper(cop_black)` in `load_packed`)
+  random red pixels showed for about 2 s. A scan of a full run: noisy frames 8 -> 0.
+- **Music ticks.** Ticking by hand while waiting for the disk (a new frame detected by the raster line: VPOSR and VHPOSR are
+  read one after the other, so across line 255 / 256 a read gave line 0: 25 % too many ticks) and in the screens' loops left
+  holes (the set-up of the hall of fame screen: about 100 frames without ticks, also in the OS version). Now the menu and
+  the hall of fame tick the music from a vertical blank interrupt of our own (`music_start_irq`; `music_irq.s music_vbl_irq`,
+  level 3, vector 27, only VERTB enabled), as the original's player: exactly 20 ticks per 20 frames through menu -> hall of
+  fame -> menu (counter `music_ticks`). Intro 2 ticks by hand (its counter decides when the song starts; `music_tick` is a
+  no-op while the interrupt runs). The OS's level 3 / 4 vectors are saved and put back in `music_stop`. Not registered as
+  an OS server: the OS's vertical blank chain holds graphics.library's server (it reloads the copper list from GfxBase)
+  and the scheduler, and `sys_takeover` switches the OS's interrupts off.
+- **Precautions without the OS.** The vectors are written through `vec_base` (0 on a 68000, the VBR on a 68010+: `sys_init`
+  reads ExecBase->AttnFlags, `get_vbr` in `runtime.s` runs `movec vbr` through `Supervisor()`; untested, vAmiga is a
+  68000). An interrupt uses the supervisor stack of the moment (exec's today, valid while exec is alive): without the OS
+  the program must switch to supervisor mode once and set its own SSP inside the memory it keeps.
+- **OS use left:** the bootblock (`AllocAbs`, `DoIO`: reads the program), `exec_base` for `Forbid` in `sys_takeover` and
+  `Supervisor()` in `get_vbr`. Removed in this work: every OS read, `sys_release`, `td_*`, `disk_keep`, `gfx_open`, the OS
+  vertical blank server for the music, and the hall of fame save (`disk_write`: new names stay in memory until a reset; the
+  old code is in `2e5178f`, the note for a raw writer, the bootblock and a common track buffer are in `docs/TODO.md`,
+  "Amiga: OS-free"). `rd_park` in `rawdisk.c` is unused now.
 - vAmiga note: an Xcode update can remove the SDK the cached CMake configuration points to; `vamiga.sh` configures again.
 
 ## Amiga game screen (`port/amiga/game/game.c`, 2026-12-02)

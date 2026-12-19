@@ -34,38 +34,9 @@ __divs: movem.l d2-d5,-(sp)
 .d:     movem.l (sp)+,d2-d5
         rts
 
-; ---- OS calls (while the OS has the machine, see hw.c): td_read, td_write, td_motor_off, forbid, permit, gfx_open.
-; int td_read(void *buf, long offset, long length): trackdisk CMD_READ (offset, length multiples of 512), returns io_Error.
-        xdef    _td_read
-        xdef    _td_motor_off
+; ---- OS call: Forbid (sys_takeover; the OS is still alive but never runs another task).
         xdef    _forbid
-        xref    _td_io
         xref    _exec_base
-
-_td_read:
-        movem.l a2/a6,-(sp)
-        move.l  _exec_base,a6
-        move.l  _td_io,a1
-        move.w  #2,28(a1)               ; io_Command = CMD_READ
-        move.l  12(sp),40(a1)           ; io_Data   (arguments after the saved a2/a6 and the return address)
-        move.l  16(sp),44(a1)           ; io_Offset
-        move.l  20(sp),36(a1)           ; io_Length
-        jsr     -456(a6)                ; DoIO
-        move.l  _td_io,a1
-        moveq   #0,d0
-        move.b  31(a1),d0               ; io_Error
-        movem.l (sp)+,a2/a6
-        rts
-
-_td_motor_off:
-        move.l  a6,-(sp)
-        move.l  _exec_base,a6
-        move.l  _td_io,a1
-        move.w  #9,28(a1)               ; TD_MOTOR
-        clr.l   36(a1)                  ; off
-        jsr     -456(a6)
-        move.l  (sp)+,a6
-        rts
 
 _forbid:
         move.l  a6,-(sp)
@@ -73,52 +44,6 @@ _forbid:
         jsr     -132(a6)                ; Forbid
         move.l  (sp)+,a6
         rts
-
-; void permit(void)
-        xdef    _permit
-_permit:
-        move.l  a6,-(sp)
-        move.l  _exec_base,a6
-        jsr     -138(a6)                ; Permit
-        move.l  (sp)+,a6
-        rts
-
-; int td_write(const void *buf, long offset, long length): CMD_WRITE, then CMD_UPDATE (the track buffer to disk);
-; returns io_Error (28 = write protected)
-        xdef    _td_write
-_td_write:
-        movem.l a2/a6,-(sp)
-        move.l  _exec_base,a6
-        move.l  _td_io,a1
-        move.w  #3,28(a1)               ; io_Command = CMD_WRITE
-        move.l  12(sp),40(a1)           ; io_Data
-        move.l  16(sp),44(a1)           ; io_Offset
-        move.l  20(sp),36(a1)           ; io_Length
-        jsr     -456(a6)                ; DoIO
-        move.l  _td_io,a1
-        moveq   #0,d0
-        move.b  31(a1),d0
-        bne.s   .done
-        move.w  #4,28(a1)               ; CMD_UPDATE
-        jsr     -456(a6)
-        move.l  _td_io,a1
-        moveq   #0,d0
-        move.b  31(a1),d0
-.done:  movem.l (sp)+,a2/a6
-        rts
-
-; void *gfx_open(void): OpenLibrary("graphics.library", 0) (for GfxBase->LOFlist, see hw.c)
-        xdef    _gfx_open
-_gfx_open:
-        move.l  a6,-(sp)
-        move.l  _exec_base,a6
-        lea     gfxname(pc),a1
-        moveq   #0,d0
-        jsr     -552(a6)                ; OpenLibrary
-        move.l  (sp)+,a6
-        rts
-gfxname: dc.b   'graphics.library',0
-        even
 
 ; void lz_unpack(const cg_u8 *s, cg_u8 *d, const cg_u8 *end): the packing of port/tools/amiga/lzpack.py
 ; (token: literal count << 4 | match length - 4, 15 = more bytes follow; literals; offset big-endian; ...).
@@ -172,3 +97,17 @@ _lz_unpack:
         bra.s   .tok
 .done:  movem.l (sp)+,d2/a2-a3
         rts
+
+
+; cg_u32 get_vbr(void): the vector base register of a 68010 or later (the 68000 has none: vectors at 0). Called only
+; when ExecBase->AttnFlags says 68010+ (hw.c sys_init): Supervisor() runs the movec in supervisor mode.
+        xdef    _get_vbr
+_get_vbr:
+        movem.l a5-a6,-(sp)
+        move.l  4.w,a6
+        lea     .vbr(pc),a5
+        jsr     -30(a6)                 ; Supervisor
+        movem.l (sp)+,a5-a6
+        rts
+.vbr:   dc.w    $4e7a,$0801             ; movec vbr,d0 (written as data: the assembler is a 68000 one)
+        rte

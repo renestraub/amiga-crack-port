@@ -369,6 +369,7 @@ def main():
             pic_disk.append(off)
         else:
             hdr.append(f'#define {fn.upper()}_DISK {off:#x}   /* {len(blob)} bytes, packed {len(pk)} */')
+            hdr.append(f'#define {fn.upper()}_PK {len(pk)}   /* the packed file in bytes */')
             print(f'{fn}.pk: {len(pk)} bytes at disk offset ${off:X}')
         off = (off + len(pk) + 511) & ~511
     assert off <= 80 * 2 * 11 * 512, f'the disk is full: ${off:X}'

@@ -221,15 +221,15 @@ static void bg_begin(int n)
 
 /* the picture of g.pic_no into PICBUF: the next level's picture was started in the background while the power tower
  * counts down (game_run); else (game start) it is loaded now. Waits for the end of the load; the OS loads it if the own
- * loader fails */
+ * loader fails (then the blocking load, with retries) */
 static void load_pic(void)
 {
     static const long pic_disk[] = PIC_DISK;
     if (bg_pic != g.pic_no) bg_begin(g.pic_no);
     bg_pic = 0;
     if (bg_finish(PICBUF)) {
-        if (load_packed(PICBUF, pic_disk[(g.pic_no - 1) & 7])) halt(0xf00);
-        set_copper(cop[cop_front]);   /* the OS access showed the black copper list */
+        if (load_packed(PICBUF, pic_disk[(g.pic_no - 1) & 7], MEM_G_TRACK)) halt(0xf00);   /* the blocking load, with retries */
+        set_copper(cop[cop_front]);   /* it showed the black copper list */
     }
 }
 
@@ -1296,8 +1296,8 @@ static void game_load(int stage)
 {
     static const long stage_disk[] = STAGE_DISK;
     music_gone();   /* the screen covers the music player */
-    if (load_block(GDATA, GAME_DISK, gdp, GD_COUNT)) halt(0xf00);
-    if (load_packed(STAGEBUF, stage_disk[stage])) halt(0xf00);
+    if (load_block(GDATA, GAME_DISK, gdp, GD_COUNT, MEM_G_TRACK)) halt(0xf00);
+    if (load_packed(STAGEBUF, stage_disk[stage], MEM_G_TRACK)) halt(0xf00);
 }
 
 
@@ -1377,11 +1377,9 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
 #endif
     cg_s32 lines = 0, maxl = 0, maxd = 0, shown = 0, nframes = 0;
     int oldx, btn, btn2, res, finished, pending = 0;
-    disk_keep(1);   /* block, stage, picture (game_init): one motor spin-up */
     {   unsigned st = (unsigned char)(o->stage - 'A');
         game_load(st >= CG_STAGES ? CG_STAGES - 1 : (int)st); }
     game_init(o, hiscores);
-    disk_keep(0);
     wait_line(WORK_LINE);
     copper_now();
     oldx = REG(JOY0DAT) & 0xff;

@@ -17,7 +17,6 @@
 typedef unsigned long u32;
 typedef unsigned short u16;
 
-extern int td_read(void *buf, long offset, long length);   /* runtime.s: trackdisk CMD_READ (the OS is still running) */
 #define CHECK (*(volatile u32 *)0xf0)   /* checkpoint number, polled by vload every frame */
 
 #define BUF ((u32 *)0x40000)       /* destination of the reads (up to 100 KB) */
@@ -26,7 +25,6 @@ extern int td_read(void *buf, long offset, long length);   /* runtime.s: trackdi
 #define BASE 0x10000L              /* the pattern starts here on the disk */
 
 static u16 frames, lastline;
-static u32 os_err;
 static long nres;
 
 static void tick(void)             /* count the frames (line wrap) */
@@ -116,17 +114,10 @@ static void test_background(long id, long offset, long length)
 int main(void)
 {
     long i, fails = 0;
-    {   /* for comparison: the same 100 KB read by the OS (trackdisk, motor and head start too); vload times the checkpoints */
-        CHECK = 1;
-        td_read(BUF, BASE + 5 * 512, 200 * 512L);
-        CHECK = 2;
-        os_err = verify(BUF, BASE + 5 * 512, 200 * 512L);
-    }
     INTENA = 0x7fff; INTREQ = 0x7fff; DMACON = 0x7fff;   /* the machine is ours */
     RES[0] = 0; RES[1] = 0; RES[2] = 0;
     lastline = cur_line();
     rd_init(TRACKBUF, -1);
-    record(100, 0, (long)os_err, 0);   /* the OS read of 100 KB (time: the checkpoints) */
     CHECK = 3;
 
     test_read(1, BASE + 3 * 512, 512);                     /* one sector, first read: motor, calibration */

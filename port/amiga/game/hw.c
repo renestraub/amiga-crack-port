@@ -1,35 +1,26 @@
 /* New Amiga version: hardware helpers shared by the screens (see hw.h): blitter wait, raster line, keyboard, mouse
- * buttons, copper and sprite helpers, taking over the machine and handing it back to the OS for disk access. */
+ * buttons, copper and sprite helpers, taking over the machine (the OS stays alive under Forbid but is never used again). */
 #include "hw.h"
 #include "rawdisk.h"
 
 #ifdef PROFILE   /* port/amiga/test/profile_game.py: 68000 emulator without OS, the data block preloaded */
-#define td_read(b, o, l) 0
-#define td_write(b, o, l) 0
-#define td_motor_off()
 #define forbid()
-#define permit()
-#define gfx_open() ((cg_u8 *)0)
-#define music_vbl_on()
-#define music_vbl_off()
+#define get_vbr() 0
 #else
-extern int td_read(void *buf, long offset, long length);
-extern int td_write(const void *buf, long offset, long length);
-extern void td_motor_off(void);
-extern void forbid(void);
-extern void permit(void);
-extern cg_u8 *gfx_open(void);
-extern void music_vbl_on(void);    /* music_irq.s: an OS vertical blank server ticks the music while the OS loads */
-extern void music_vbl_off(void);
+extern cg_u32 get_vbr(void);       /* runtime.s: the vector base register (68010+) */
+extern void forbid(void);          /* runtime.s: exec Forbid */
 #endif
 
 cg_u16 spr_null[4];
-static cg_u16 cop_black[40];   /* while the OS loads: no bitplanes, black, empty sprites */
-static cg_u16 os_intena, os_dmacon;
-static int taken;
+static cg_u16 cop_black[40];   /* while a load overwrites the shown memory: no bitplanes, black, empty sprites */
 static int music_on;           /* v2: started, not stopped (the music player below) */
-static int vbl_on;             /* v2: the vertical blank server ticks the music (the OS has the machine) */
-static cg_u8 *gfx;             /* GfxBase */
+static volatile cg_u32 *vec_base = (volatile cg_u32 *)0;   /* the exception vectors: address 0 on a 68000, the VBR on a 68010+ (SetPatch or an accelerator
+                                                            * library may have moved it); level 3 = vector 27, level 4 = vector 28 */
+#define VEC_L3 27
+#define VEC_L4 28
+static void vbl_irq_on(void);  /* the music's vertical blank interrupt (below) */
+static void vbl_irq_off(void);
+static int music_auto_on;   /* our vertical blank handler ticks the music */
 
 void bwait(void)   /* DMACONR bit 14; read twice for the early Agnus */
 {
@@ -148,9 +139,7 @@ void sys_init(void)
 {
     cg_u16 *p = cop_black;
     int i;
-    os_intena = REG(INTENAR);
-    os_dmacon = REG(DMACONR) & 0x07ff;
-    gfx = gfx_open();
+    if (*(volatile cg_u16 *)(*(volatile cg_u32 *)4 + 0x128) & 1) vec_base = (volatile cg_u32 *)get_vbr();   /* ExecBase->AttnFlags: 68010 or later */
     p = cmove(p, BPLCON0, 0x0200); p = cmove(p, COLOR00, 0);
     for (i = 0; i < 8; i++) {
         p = cmove(p, SPR0PTH + 4 * i, (cg_u16)((cg_u32)spr_null >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)(cg_u32)spr_null);
@@ -158,86 +147,13 @@ void sys_init(void)
     COP_END(p, cop_black, 40);
 }
 
-/* v2: music playing across a disk transfer (menu <-> hall of fame): the audio interrupts (bits 7..10, our level 4
- * vector stays), their requests and the audio DMA (bits 0..3) are left as the player set them, and the OS's vertical
- * blank ticks the music meanwhile */
+/* the machine is ours: no interrupts, no OS DMA, the blitter on (once, at the start; the OS stays alive but Forbid keeps
+ * its tasks away and its interrupts are off) */
 void sys_takeover(void)
 {
-    if (vbl_on) { music_vbl_off(); vbl_on = 0; }
     forbid();
-    if (music_on) { REG(INTENA) = 0x387f; REG(INTREQ) = 0x787f; REG(DMACON) = 0x7df0; }   /* all but the audio (and DMAEN) */
-    else { REG(INTENA) = 0x7fff; REG(INTREQ) = 0x7fff; REG(DMACON) = 0x7fff; }   /* the machine is ours */
+    REG(INTENA) = 0x7fff; REG(INTREQ) = 0x7fff; REG(DMACON) = 0x7fff;
     REG(DMACON) = 0x8640;   /* blitter DMA on at once (else bwait never ends), blitter nasty as the originals */
-    taken = 1;
-}
-
-static int os_cyl = -1;   /* the cylinder trackdisk left the head at after its last transfer (-1: not known) */
-static void raw_leave(void);   /* the own loader (below): stop it, the head back to os_cyl */
-
-/* the OS gets the machine back for a disk transfer: black copper list (also as GfxBase->LOFlist: the graphics
- * vertical blank interrupt reloads the copper from there), the OS's DMA and interrupts, Permit */
-static void sys_release(void)
-{
-    if (!taken) return;
-    raw_leave();
-    bwait();
-    REG(COP1LCH) = (cg_u16)((cg_u32)cop_black >> 16); REG(COP1LCL) = (cg_u16)(cg_u32)cop_black; REG(COPJMP1) = 0;
-    if (gfx) *(cg_u16 **)(gfx + 0x32) = cop_black;
-    REG(DMACON) = music_on ? 0x7df0 : 0x7fff;   /* v2: the audio DMA goes on (sys_takeover) */
-    REG(DMACON) = (cg_u16)(0x8000 | os_dmacon | 0x0080);   /* + copper */
-    REG(INTREQ) = music_on ? 0x787f : 0x7fff;
-    REG(INTENA) = (cg_u16)(0x8000 | os_intena);
-    permit();
-    taken = 0;
-    if (music_on) { music_vbl_on(); vbl_on = 1; }
-}
-
-static void os_head(long offset, long length)   /* after a transfer through the OS: the head is at the last track */
-{
-    long a = (offset + length - 1) >> 9;
-    int t = 0;
-    while (a >= 11) { a -= 11; t++; }   /* sector -> track, no division */
-    os_cyl = t >> 1;
-}
-
-static int keep_motor, motor_on;   /* disk_keep: the motor stays on between reads; it is on now */
-
-static void motor_after(void)   /* after a transfer (the OS has the machine) */
-{
-    if (keep_motor) motor_on = 1;
-    else td_motor_off();
-}
-
-void disk_keep(int on)
-{
-    keep_motor = on;
-    if (on || !motor_on) return;
-    motor_on = 0;
-    sys_release();
-    td_motor_off();
-    sys_takeover();
-}
-
-int disk_read(void *buf, long offset, long length)
-{
-    int err;
-    sys_release();
-    err = td_read(buf, offset, length);
-    if (!err) os_head(offset, length);
-    motor_after();
-    sys_takeover();
-    return err;
-}
-
-int disk_write(const void *buf, long offset, long length)
-{
-    int err;
-    sys_release();
-    err = td_write(buf, offset, length);
-    if (!err) os_head(offset, length);
-    motor_after();
-    sys_takeover();
-    return err;
 }
 
 /* ---------------------------------------------------------------- the music player (intro 2, menu, hall of fame) */
@@ -246,22 +162,53 @@ static int music_res;        /* the music file lies at MUSIC */
 static cg_u32 music_vec70;   /* the OS's level 4 vector, back at music_stop */
 cg_u8 sound_music = 1, sound_effects = 1;
 
-void music_load(void)
+static int pre_on;           /* music_preload started a background load that music_load has not taken over */
+
+void music_load(cg_u8 *track)   /* the file from disk unless it is there; track: a 12.8 KB buffer for the loader */
 {
+    int ok = 0;
     if (music_res) return;
-    if (load_packed(MUSIC, MUSIC_DISK)) halt(0xf00);
+    if (pre_on) {   /* waits for the rest of the background load, then unpacks */
+        pre_on = 0;
+        ok = bg_finish(MUSIC) == 0;
+    }
+    if (!ok && load_packed(MUSIC, MUSIC_DISK, track)) halt(0xf00);
     cm_init(&music_player, MUSIC, MUSIC_LEN, MUSIC_BASE, 0, 0);   /* the original file: its pointers are for $20000 */
     music_res = 1;
 }
 
 void music_gone(void) { music_res = 0; }
 
+/* The music file read in the background (own loader) while intro 1 plays: its packed file lies in MEM_PRE_BUF (memmap.h,
+ * free in intro 1; the music's own memory is intro 1's block until it ends). music_preload starts it, music_preload_poll
+ * advances it once per frame (1 = running), music_load unpacks it into MUSIC instead of reading the disk; if the
+ * load failed or was cut off, the OS reads the file as before. */
+void music_preload(void)
+{
+    if (music_res || pre_on) return;
+    bg_start_ex(MEM_PRE_BUF, MUSIC_DISK, MEM_PRE_TRACK, MEM_PRE_SIZE, MUSIC_LEN);
+    pre_on = 1;
+}
+
+/* A background poll only in a frame whose work ended early: one call takes up to about 3 ms (47 lines), and a frame with
+ * the bobs drawn is busy for up to 263 of 313 lines. Measured in vAmiga (TIMING[0], 332 frames of intro 1's main phase):
+ * no check: at most 352 lines, 13 overruns; PRE_LINES 240: 335 / 4; 200: 301 / 0; 150: 264 / 0 (as without the preload:
+ * 263 / 0). The music load is done after 900..1200 of the about 1900 frames. */
+#define PRE_LINES 150
+static int bg_poll_idle(void)
+{
+    if (((tod() - tod_last) & 0xffffff) > PRE_LINES) return 1;
+    return bg_poll();
+}
+
+int music_preload_poll(void) { return pre_on ? bg_poll_idle() : 0; }
+
 void music_start(int song)
 {
     int c;
     for (c = 0; c < 4; c++) REG(0xa8 + 16 * c) = 0;
-    music_vec70 = *(volatile cg_u32 *)0x70;
-    *(volatile cg_u32 *)0x70 = (cg_u32)music_level4;   /* before the song: cm_song enables the audio interrupts */
+    music_vec70 = vec_base[VEC_L4];
+    vec_base[VEC_L4] = (cg_u32)music_level4;   /* before the song: cm_song enables the audio interrupts */
     cm_song(&music_player, song);   /* also the master volume $80 */
     music_on = 1;
 }
@@ -269,71 +216,77 @@ void music_start(int song)
 int music_playing(void) { return music_on; }
 
 void music_song(int song) { cm_song(&music_player, song); }
-void music_tick(void) { if (music_on) cm_tick(&music_player); }
+cg_u32 music_ticks;           /* statistics: ticks of the player (read by the emulator tests from the map) */
+static void do_tick(void) { cm_tick(&music_player); music_ticks++; }
+void music_tick_irq(void) { if (music_on) do_tick(); }   /* from the vertical blank handler (music_irq.s) */
+void music_tick(void) { if (music_on && !music_auto_on) do_tick(); }   /* by hand (intro 2: ticked from its counter 466) */
 void music_volume(int v) { music_player.volume = (cg_u16)v; }
+
+/* The music ticked by a vertical blank interrupt of our own (level 3, vector 27), as the original's player was: it
+ * goes on during loads, unpacking and the set-up of a screen, whatever the main program does. The OS's vector is kept
+ * and put back when the music stops, the same way the level 4 vector is taken for the audio interrupts. Registering a
+ * server with the OS does not work here: the OS's vertical blank chain also holds graphics.library's server (it
+ * reloads the copper list from GfxBase) and the OS scheduler, and sys_takeover switches the OS's interrupts off. */
+static cg_u32 music_vec6c;
+static void vbl_irq_on(void)
+{
+    music_vec6c = vec_base[VEC_L3];
+    vec_base[VEC_L3] = (cg_u32)music_vbl_irq;
+    REG(INTREQ) = 0x0020;
+    REG(INTENA) = 0xc020;   /* master + vertical blank */
+    music_auto_on = 1;
+}
+
+static void vbl_irq_off(void)
+{
+    REG(INTENA) = 0x0020;
+    vec_base[VEC_L3] = music_vec6c;
+    music_auto_on = 0;
+}
+
+void music_start_irq(int song)   /* music_start, then ticked by the interrupt (menu, hall of fame) */
+{
+    music_start(song);
+    vbl_irq_on();
+}
 
 void music_stop(void)
 {
     int c;
     if (!music_on) return;
     music_on = 0;
+    if (music_auto_on) vbl_irq_off();
     cm_cleanup(&music_player);   /* audio interrupts off */
     REG(DMACON) = 0x000f;  /* audio DMA off (the cleanup leaves it on) */
     for (c = 0; c < 4; c++) REG(0xa8 + 16 * c) = 0;
-    *(volatile cg_u32 *)0x70 = music_vec70;
+    vec_base[VEC_L4] = music_vec70;
 }
 
 /* LZ unpacking: lz_unpack in runtime.s (format: port/tools/amiga/lzpack.py) */
 
+static int bg_poll_idle(void);
 static cg_u32 lzhead[128];   /* the first disk block of a packed file: unpacked size, packed size, need */
-
-/* a packed file to dst: the header first, then all of it to the top of the memory, unpacked in place (the packer
- * checked that the output never overtakes the input when the packed data lies at least `need` above dst) */
-static int read_packed(cg_u8 *dst, long offset, cg_u32 *usize)
-{
-    cg_u32 total;
-    cg_u8 *src;
-    int err;
-    sys_release();
-    err = td_read(lzhead, offset, 512);
-    total = (12 + lzhead[1] + 511) & ~511u;
-    src = (cg_u8 *)(LOAD_TOP - total);
-    if (!err && (dst + lzhead[0] > (cg_u8 *)LOAD_TOP || (cg_u32)(src - dst) < lzhead[2])) err = 98;   /* does not fit */
-    if (!err) err = td_read(src, offset, (long)total);
-    if (!err) os_head(offset, (long)total);
-    motor_after();
-    if (!err) {   /* v2: still under the OS, so a playing music goes on being ticked (sys_release) */
-#ifndef PROFILE
-        lz_unpack(src + 12, dst, dst + lzhead[0]);
-#endif
-        *usize = lzhead[0];
-    }
-    sys_takeover();
-    return err;
-}
 
 /* The own disk loader (rawdisk.c) for the level pictures: the machine stays ours, the picture and the sound go on during
  * the transfer. bg_start begins a packed file in the background (the first block, then the rest), bg_poll advances it
  * (once per frame, one sector or one track scan, at most about 3 ms), bg_finish waits for the end and unpacks. The
  * packed file lies in `buf` (it is not unpacked in place, so the old picture stays usable until bg_finish).
- * The head stays where the loader left it (raw_cyl); the OS loads need it where trackdisk believes it is (os_cyl): the
- * first OS transfer (sys_release) stops a running load and moves it back (raw_leave). */
-cg_u16 raw_ok, raw_fail, raw_err;   /* statistics (read by the emulator tests from the map) */
-static int raw_cyl = -2;            /* -2: the head is where trackdisk believes it is; else the loader's cylinder (-1: unknown) */
+ * The head stays where the loader left it (raw_cyl, -1 = not known: the first read, or after an error, calibrates it).
+ * A blocking load or bg_abort stops a running background load (raw_abort). */
+cg_u16 raw_ok, raw_fail, raw_err, raw_retries;   /* statistics (read by the emulator tests from the map) */
+static int raw_cyl = -1;            /* the cylinder the loader left the head at (-1: not known; the bootblock's trackdisk read left it anywhere) */
 static cg_u8 bg_state;              /* BG_IDLE .. BG_FAIL */
 static cg_u8 *bg_buf;
 static long bg_off;
+static cg_u8 *bg_track;             /* the loader's track buffer (RD_BUF_SIZE) */
+static long bg_max;                 /* largest packed file (bytes, rounded to blocks) that fits the buffer */
+static cg_u32 bg_umax;              /* largest unpacked size the destination takes */
 enum { BG_IDLE, BG_HEAD, BG_BODY, BG_DONE, BG_FAIL };
 #define BG_MAX 21504L               /* the largest packed picture (memmap.h MEM_G_NEXT) */
 
-static void raw_leave(void)
+static void raw_abort(void)   /* stop a running background load */
 {
-    if (bg_state == BG_HEAD || bg_state == BG_BODY) { rd_off(); raw_cyl = -1; bg_state = BG_IDLE; }   /* aborted: the head is unknown */
-    if (raw_cyl == -2) return;
-    rd_init(0, raw_cyl);
-    if (os_cyl >= 0) rd_park(os_cyl);
-    rd_off();
-    raw_cyl = -2;
+    if (bg_state == BG_HEAD || bg_state == BG_BODY) { rd_off(); raw_cyl = -1; bg_state = BG_IDLE; }   /* the head is unknown */
 }
 
 static void bg_end(int err)
@@ -344,14 +297,20 @@ static void bg_end(int err)
     else { raw_ok++; bg_state = BG_DONE; }
 }
 
-void bg_start(cg_u8 *buf, long offset)
+/* the general form: a packed file of at most `max` bytes in buf, unpacked size at most `umax`, own track buffer */
+void bg_start_ex(cg_u8 *buf, long offset, cg_u8 *track, long max, cg_u32 umax)
 {
     int err;
-    if (bg_state == BG_HEAD || bg_state == BG_BODY) raw_leave();
-    bg_buf = buf; bg_off = offset;
-    rd_init(MEM_G_TRACK, raw_cyl == -2 ? os_cyl : raw_cyl);
+    if (bg_state == BG_HEAD || bg_state == BG_BODY) raw_abort();
+    bg_buf = buf; bg_off = offset; bg_track = track; bg_max = max; bg_umax = umax;
+    rd_init(track, raw_cyl);
     err = rd_start(buf, offset, 512);
     if (err) bg_end(err); else bg_state = BG_HEAD;
+}
+
+void bg_start(cg_u8 *buf, long offset)   /* the level pictures (game.c) */
+{
+    bg_start_ex(buf, offset, MEM_G_TRACK, BG_MAX, 5 * 26 * 194);
 }
 
 int bg_poll(void)   /* 1 = running, 0 = nothing running (finished, failed or not started) */
@@ -364,7 +323,7 @@ int bg_poll(void)   /* 1 = running, 0 = nothing running (finished, failed or not
     if (bg_state == BG_HEAD) {
         const cg_u32 *h = (const cg_u32 *)bg_buf;
         cg_u32 total = (12 + h[1] + 511) & ~511u;
-        if (total > BG_MAX || h[0] > 5 * 26 * 194) { bg_end(98); return 0; }   /* does not fit */
+        if (total > (cg_u32)bg_max || h[0] > bg_umax) { bg_end(98); return 0; }   /* does not fit */
         if (total > 512) {
             r = rd_start(bg_buf + 512, bg_off + 512, (long)(total - 512));
             if (r) { bg_end(r); return 0; }
@@ -392,23 +351,107 @@ int bg_finish(cg_u8 *dst)
     return err;
 }
 
-void bg_abort(void) { raw_leave(); bg_state = BG_IDLE; }
+void bg_abort(void) { raw_abort(); bg_state = BG_IDLE; }
 
-int load_packed(cg_u8 *dst, long offset)
+/* The own loader, blocking (the machine stays ours: no black copper list, no OS). A playing music (menu <-> hall of
+ * fame: it plays on) is ticked once per frame while the loader waits and between the pieces of the unpacking; the OS
+ * did that with its vertical blank server. */
+/* The own loader, blocking (the machine stays ours: no black copper list, no OS). A playing music is ticked by its
+ * vertical blank interrupt meanwhile (music_start_irq), also during the unpacking. */
+static int raw_read(void *d, long offset, long length)
 {
-    cg_u32 n;
-    return read_packed(dst, offset, &n);
+    int r = rd_start(d, offset, length);
+    if (r) return r;
+    while ((r = rd_poll()) == RD_BUSY) ;
+    return r;
 }
 
-int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n)
+static void raw_begin(cg_u8 *track)
+{
+    if (bg_state == BG_HEAD || bg_state == BG_BODY) raw_abort();
+    rd_init(track, raw_cyl);
+}
+
+static void raw_finish(int err)
+{
+    raw_cyl = err ? -1 : rd_cyl();
+    rd_off();
+    if (err) { raw_fail++; raw_err = (cg_u16)err; } else raw_ok++;
+}
+
+/* One try of a packed file with the own loader: the header, then the file to the top of the memory (LOAD_TOP minus its
+ * size) and unpacked in place (the packer checked that the output never overtakes the input when the packed data lies at
+ * least `need` above dst). `track` = a 12.8 KB buffer that overlaps neither the read area nor the destination. */
+static int raw_try_packed(cg_u8 *dst, long offset, cg_u8 *track, cg_u32 *usize)
+{
+    cg_u32 total, i, tr = (cg_u32)track;
+    cg_u8 *src;
+    int err;
+    raw_begin(track);
+    err = raw_read(lzhead, offset, 512);
+    total = (12 + lzhead[1] + 511) & ~511u;
+    src = (cg_u8 *)(LOAD_TOP - total);
+    if (!err && (dst + lzhead[0] > (cg_u8 *)LOAD_TOP || (cg_u32)(src - dst) < lzhead[2])) err = 98;   /* does not fit */
+    if (!err && tr < LOAD_TOP && tr + RD_BUF_SIZE > (cg_u32)src) err = 97;                            /* the track buffer in the way */
+    if (!err && tr < (cg_u32)(dst + lzhead[0]) && tr + RD_BUF_SIZE > (cg_u32)dst) err = 97;
+    if (!err) {
+        for (i = 0; i < 128; i++) ((cg_u32 *)src)[i] = lzhead[i];
+        if (total > 512) err = raw_read(src + 512, offset + 512, (long)(total - 512));
+    }
+    raw_finish(err);
+    if (err) return err;
+    lz_unpack(src + 12, dst, dst + lzhead[0]);
+    *usize = lzhead[0];
+    return 0;
+}
+
+#define RAW_RETRIES 3   /* a failed load is tried again up to 3 times (the head is calibrated again: raw_finish) before the caller gives up */
+
+/* A packed file to dst, blocking (the machine stays ours; the black copper list shows meanwhile, the load overwrites
+ * memory the shown screen may use). Returns 0, or the error after the retries (the callers stop with a red screen). */
+int load_packed(cg_u8 *dst, long offset, cg_u8 *track)
+{
+    cg_u32 n;
+    int err, i;
+#ifdef PROFILE   /* the tests preload the data */
+    return 0;
+#endif
+    bwait();
+    set_copper(cop_black);
+    for (i = 0; ; i++) {
+        err = raw_try_packed(dst, offset, track, &n);
+        if (!err || err >= 97 || i == RAW_RETRIES) return err;   /* 97 / 98: the buffers do not fit, a retry cannot help */
+        raw_retries++;
+    }
+}
+
+/* plain data (blocks of 512 bytes), same retries; the machine must be ours (sys_takeover), the screen is not touched */
+int disk_read(void *buf, long offset, long length, cg_u8 *track)
+{
+    int err, i;
+#ifdef PROFILE
+    return 0;
+#endif
+    for (i = 0; ; i++) {
+        raw_begin(track);
+        err = raw_read(buf, offset, length);
+        raw_finish(err);
+        if (!err || i == RAW_RETRIES) return err;
+        raw_retries++;
+    }
+}
+
+static int block_table(cg_u8 *dst, const cg_u8 **tbl, int n)   /* the entry table of a block */
 {
     const cg_u32 *t = (const cg_u32 *)dst;
-    cg_u32 size;
-    int i, err = read_packed(dst, offset, &size);
-#ifdef PROFILE   /* the tests preload the unpacked block */
-    err = 0;
-#endif
-    if (!err && t[0] != (cg_u32)(8 * n)) err = 99;   /* table of another layout: the disk does not fit the program */
-    if (!err) for (i = 0; i < n; i++) tbl[i] = dst + t[2 * i];
-    return err;
+    int i;
+    if (t[0] != (cg_u32)(8 * n)) return 99;   /* table of another layout: the disk does not fit the program */
+    for (i = 0; i < n; i++) tbl[i] = dst + t[2 * i];
+    return 0;
+}
+
+int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n, cg_u8 *track)
+{
+    int err = load_packed(dst, offset, track);
+    return err ? err : block_table(dst, tbl, n);
 }

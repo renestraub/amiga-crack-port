@@ -4,8 +4,8 @@
  * machine and runs the screens: intro 1 -> intro 2 -> menu -> game (or demo) -> hall of fame (only when the score
  * makes the list) -> menu.
  * An idle menu shows the demo and the hall of fame in turns. Each screen loads its data block from disk when it
- * starts (the OS gets the machine back for the transfer, the screen is black meanwhile), as the original loaded its
- * parts from floppy. A new name in the hall of fame is written back to the disk (SaveHiScore).
+ * starts (the own loader, the screen is black meanwhile), as the original loaded its parts from floppy. A new name in
+ * the hall of fame is NOT written back to the disk (SaveHiScore) since the OS reads and writes no more (docs/TODO.md).
  * v2: no coconut game (the original: every 3rd level change when the menu's coconut switch is on). */
 #include "hw.h"
 
@@ -35,7 +35,8 @@ int main(void)
 #elif defined(HIDEMO)   /* HIDEMO=1 port/scripts/amiga.sh: straight into the name entry for place 99, again and again */
     int ch = 0;
     sys_init();
-    if (disk_read(hilist, HILIST_DISK, HILIST_BYTES)) halt(0xf00);
+    sys_takeover();
+    if (disk_read(hilist, HILIST_DISK, HILIST_BYTES, MEM_PRE_TRACK)) halt(0xf00);
     for (;;) hiscore_run(HI_NEW, hilist[98].score * 10, hilist, &ch);
     return 0;
 #elif defined(BENCH)   /* the test bench (make amiga-bench): straight into the game, the paddle steered by game.c */
@@ -43,7 +44,8 @@ int main(void)
     cg_s32 score, hl;
     int i;
     sys_init();
-    if (disk_read(hilist, HILIST_DISK, HILIST_BYTES)) halt(0xf00);
+    sys_takeover();
+    if (disk_read(hilist, HILIST_DISK, HILIST_BYTES, MEM_PRE_TRACK)) halt(0xf00);
     for (i = 0; i < 100; i++) hiscores[i] = hilist[i].score;
     for (;;) {   /* cheat mode: no game over; a game that ends anyway starts again, always the same (fixed seed) */
         o.stage = 'A'; o.level = 1; o.pic = 1; o.cheat = 1; o.demo = 0;
@@ -60,7 +62,8 @@ int main(void)
     cg_s32 hi_level = 1, score = 0, hl;
     cg_u32 games = 0;
     sys_init();
-    if (disk_read(hilist, HILIST_DISK, HILIST_BYTES)) halt(0xf00);   /* LoadHiScore (then the machine is ours) */
+    sys_takeover();   /* the machine is ours from here on: no OS access any more */
+    if (disk_read(hilist, HILIST_DISK, HILIST_BYTES, MEM_PRE_TRACK)) halt(0xf00);   /* LoadHiScore */
     intro1_run();
     intro2_run();
     mo.stage = 'A'; mo.difficulty = CG_DIFF_NORMAL; mo.music = 1; mo.effects = 1; mo.idle_demo = 1;
@@ -93,7 +96,7 @@ int main(void)
         }
         case S_HISC: {
             int ch = 0;
-            if (hiscore_run(hmode, score, hilist, &ch)) disk_write(hilist, HILIST_DISK, HILIST_BYTES);   /* SaveHiScore */
+            hiscore_run(hmode, score, hilist, &ch);   /* SaveHiScore: not on the Amiga yet (docs/TODO.md), the list stays in memory */
             if (ch) cheat = 1;   /* the name AMIGA 88 */
             next = S_MENU;
             break;

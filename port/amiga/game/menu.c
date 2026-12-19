@@ -145,10 +145,8 @@ int menu_run(MenuOpt *o, int *idle)
     int lmb, rmb, i, choice, lvl, flvl;
     const char *shown[CG_MENU_ITEMS];
     CgMenuOpt mo, res;
-    disk_keep(1);
-    music_load();
-    if (load_block(MDATA, MENU_DISK, md, MD_COUNT)) halt(0xf00);
-    disk_keep(0);
+    music_load(MEM_M_CLEAN);   /* (the track buffer: the clean picture is copied after the loads) */
+    if (load_block(MDATA, MENU_DISK, md, MD_COUNT, MEM_M_CLEAN)) halt(0xf00);
     if (!cg_menu_font_init(&ft, md[MD_FONT], 0x10000)) halt(0xf0f);
     pic = (cg_u8 *)md[MD_PIC];
     {   cg_u32 *s = (cg_u32 *)pic, *d = (cg_u32 *)clean;   /* the empty picture, for the values drawn again */
@@ -170,12 +168,11 @@ int menu_run(MenuOpt *o, int *idle)
     lmb = mouse_left(); rmb = mouse_right();   /* a button still held from the last screen does not count */
     wait_line(MWORK);
     set_copper(mcop);
-    if (m.opt.music && !music_playing()) music_start(1);   /* song B (v2: from the hall of fame it plays on) */
+    if (m.opt.music && !music_playing()) music_start_irq(1);   /* song B (v2: from the hall of fame it plays on) */
     for (;;) {
         int k, l, r;
         cg_u16 j;
-        wait_line(MWORK);
-        music_tick();
+        wait_line(MWORK);   /* (the music is ticked by its interrupt) */
         /* input */
         while ((k = read_key()) >= 0) {
             if (k & 0x80) continue;
@@ -201,7 +198,7 @@ int menu_run(MenuOpt *o, int *idle)
         lmb = l; rmb = r;
         cg_menu_step(&m);
         if (!m.ended && m.opt.music != music_playing()) {   /* MUSIC switched */
-            if (m.opt.music) music_start(1); else music_stop();
+            if (m.opt.music) music_start_irq(1); else music_stop();
         }
         lvl = (cg_menu_fade_up(&m) << 6) + cg_menu_fade_down(&m);   /* v2: the fade in / out */
         if (lvl != flvl) { fade_set(cg_menu_fade_up(&m), cg_menu_fade_down(&m)); flvl = lvl; }

@@ -180,7 +180,7 @@ void intro1_run(void)
 {
     int i, k;
     music_gone();
-    if (load_block(DATA, INTRO1_DISK, d1, I1_COUNT)) halt(0xf00);
+    if (load_block(DATA, INTRO1_DISK, d1, I1_COUNT, MEM_PRE_TRACK)) halt(0xf00);
     page[0] = PAGE0; page[1] = PAGE1;
     for (k = 0; k < 2; k++) {   /* both pages: the picture (the 22 words and 207 rows shown) */
         for (i = 0; i < 5; i++) {
@@ -201,6 +201,7 @@ void intro1_run(void)
     wait_line(WORK);
     set_copper(cop1);
     TIMING[0].max = TIMING[0].over = 0; TIMING[0].frames = TIMING[0].sum = 0;
+    music_preload();   /* intro 2's music is read in the background (own loader) while this intro plays; intro2_run unpacks it */
     wait_frame(WORK);
     while (s.phase != CG_I1_DONE) {
         int l, n, n0, key = 0;
@@ -216,6 +217,7 @@ void intro1_run(void)
         cg_intro1_step(&s);
         while (--n > 0 && s.phase != CG_I1_DONE) { cg_intro1_button(&s, l); cg_intro1_step(&s); }   /* catch up: the original's speed */
         i1_draw_page();
+        music_preload_poll();   /* one sector or one track scan, at most about 3 ms */
         if (s.phase == CG_I1_MAIN) timing_end(&TIMING[0], n0);   /* the animation (Herby and the logo move) */
 #ifdef PROFILE   /* emulator tests: the state per frame */
         *(volatile cg_u32 *)0x100 += 1; *(volatile cg_u32 *)0x104 = (cg_u32)s.phase; *(volatile cg_u32 *)0x108 = (cg_u32)s.cnt;
