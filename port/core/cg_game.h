@@ -77,11 +77,19 @@ extern const cg_u16 cg_fade_mask[5][8];
 #define CG_BONUS_TILE 4
 #define CG_IS_BONUS(t) ((t) >= 9 && (t) <= 17)
 /* v2 (item 7): the falling bonus is a round coin, 16 x CG_FALL_H, with the brick's symbol: its left screen pixel (exactly over
- * the brick; the original's coin 1 px further right), its top is fv - 44. It turns evenly, half a turn in CG_FALL_HALF
+ * the brick; the original's coin 1 px further right), its top is v - 44. It turns evenly, half a turn in CG_FALL_HALF
  * frames, from the face on (cg_fall_pic); the symbol is on both sides */
 #define CG_FALL_X(fh) (2 * (fh) - 130)
 #define CG_FALL_H 16
 #define CG_FALL_HALF 40
+/* v2 (item 3, René 2026-12-20): up to two fall at once; a coin falls at half the vertical speed the ball had at the hit, so
+ * it arrives about when the ball, played meanwhile, is up at the brick again */
+#define CG_FALLS 2
+typedef struct {
+    cg_s16 type, h, v;             /* bonus type (0 = no coin), sprite coordinates */
+    cg_s16 y, dy;                  /* v and the speed per frame, in 1/64 px */
+    cg_s16 t;                      /* the frame of its half turn */
+} CgFall;
 #define CG_GLINT_PERIOD 500
 #define CG_GLINT_MIN 50
 #define CG_GLINT_N 6
@@ -205,10 +213,11 @@ typedef struct {
  * draws the state the Rust core drew (the explosion frame before exp_k counts on, the slide before slide_x moves ...).
  * The colours (palette, fades, power tower, colour cycling) are taken from CgGame when rendering, as in Rust. */
 typedef struct {
-    cg_s16 phase, slide_x, pad_x, size, fh, fv, fall_pic, shot_v, shot_h;
+    cg_s16 phase, slide_x, pad_x, size, shot_v, shot_h;
+    struct { cg_s16 h, v, pic; } fall[CG_FALLS];   /* the falling bonuses, h = 0: none */
     cg_s16 en_v, en_h, en_t, en_data_t, en_data_f, bx, by, b2x, b2y, exp_k,   /* balls: screen pixels, top-left */ exp_x, lives, cur_d0, hole_frame;
     cg_s16 level_no, pic_no;
-    cg_u8 lv_slide, twoschl, fall, en_on, en_data_on, twoball, game_paused;
+    cg_u8 lv_slide, twoschl, en_on, en_data_on, twoball, game_paused;
     cg_s16 aim_k;                  /* v2: the start aim pointer's angle index (cg_aim_dots), CG_AIM_OFF = none */
     cg_u8 magnet;                  /* v2: the hold bonus is on (the paddle's blue / red ends) */
     cg_u8 kept;                    /* the ball waits on the paddle (it moves with the paddle: never blended) */
@@ -271,11 +280,12 @@ typedef struct {
     cg_u8 kept, demo, pressed, btn, lost, held;
     cg_u8 mag_t;                   /* v2 item 50: frames the magnet has been armed, 1..32 cycling (0 = not armed) */
     /* bonuses */
-    cg_u8 smash, hold, autop, laser, twoschl, twoball, fall;
+    cg_u8 smash, hold, autop, laser, twoschl, twoball;
+    CgFall fall[CG_FALLS];
     cg_s16 big_n, big_f, big_end;   /* v2 item 60: the timed enlarged paddle: tower steps left (0 = none), frames of
                                      * this one, frames the empty tower stays after the time is up */
     cg_s32 b2x, b2y;
-    cg_s16 b2vx, b2vy, fh, fv, fall_t /* v2: frame of the coin's half turn */, bonus_type, shot_v, shot_e, shot_h;
+    cg_s16 b2vx, b2vy, shot_v, shot_e, shot_h;
     /* enemies */
     cg_u8 away, en_on, en_data_on, en_col_on;
     cg_s16 loch_cnt, loch_dir, hole_frame, f2cnt, old_shap, en_data_t, en_data_f, en_c1, en_c2;
@@ -319,7 +329,7 @@ int cg_row_clear(CgGame *g, int row, int col);    /* v2 item 39: starts the rubb
  * colour whose components are multiples of 17 (a 12-bit colour as the software renderers have it). */
 int cg_fade_comp(int c, int up, int down);
 cg_u32 cg_fade_rgb(cg_u32 rgb, int up, int down);
-int cg_fall_pic(const CgGame *g);   /* v2: the falling bonus' picture: (type - 9) * 5 + 0..4 = 16 .. 8 px wide, 45..47 = 6, 4, 2 px (all types) */
+int cg_fall_pic(const CgFall *f);   /* v2: the falling bonus' picture: (type - 9) * 5 + 0..4 = 16 .. 8 px wide, 45..47 = 6, 4, 2 px (all types) */
 int cg_result(const CgGame *g, cg_s32 *score, int *finished, cg_s32 *hi_level);   /* CG_END_* */
 cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max);
 /* v2 start aim pointer: CG_AIM_DOTS dots of 2 x 2 pixels; dot i's top-left = (centre x + dx[i] - 1, centre y - dy[i] - 1)

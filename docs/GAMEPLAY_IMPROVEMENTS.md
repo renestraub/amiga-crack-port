@@ -41,13 +41,6 @@ a better sound hint in the web app.
 
 ## Medium
 
-### 3. Bonus falling speed
-- Area: Power-ups
-- Problem in the original: bonuses fall at the same speed as the ball, which makes them very hard to catch when the ball is falling too.
-- Improvement idea: make bonus fall speed independent of ball speed (slower, constant). René (2026-11-26): the fall must differ from the ball's movement so that a bonus can actually be caught without losing the ball.
-- Amiga cost/risk: low.
-- Analysis: `MoveFSpr` (game.s) moves the bonus sprite a constant 2 px per frame (vstart +2); the ball moves dy = 1..4 (5 after a paddle-speed rule) px per frame. The bonus starts at the brick the ball just hit, so it often reaches the paddle line around the time the ball comes down again. Ideas: slower fall (1 px/frame or sub-pixel), or a short hold before it falls, so the ball and the bonus arrive at different times.
-
 ### 6. Level change: only the right side opening
 - Area: Bricks/Levels, Power-ups
 - Problem in the original: the level-change bonus opens an exit, and the player continues forward even when the paddle leaves through the left opening.
@@ -153,6 +146,21 @@ Done and closed items, by number.
 - Analysis: (todo) check playfield size, step tables and whether the ball path can fall into closed loops.
 - Done (v2, René 2026-12-11): the v2 ball model (item 8: 25 angles, the paddle's bend) and the loop nudge
   (`docs/BALL_MODEL.md`, Loops) break repeating paths.
+
+### 3. Bonus falling speed
+- Area: Power-ups
+- Problem in the original: bonuses fall at the same speed as the ball, which makes them very hard to catch when the ball is falling too.
+- Improvement idea: make bonus fall speed independent of ball speed (slower, constant). René (2026-11-26): the fall must differ from the ball's movement so that a bonus can actually be caught without losing the ball.
+- Amiga cost/risk: low.
+- Analysis: `MoveFSpr` (game.s) moves the bonus sprite a constant 2 px per frame (vstart +2); the ball moves dy = 1..4 (5 after a paddle-speed rule) px per frame. The bonus starts at the brick the ball just hit, so it often reaches the paddle line around the time the ball comes down again. Ideas: slower fall (1 px/frame or sub-pixel), or a short hold before it falls, so the ball and the bonus arrive at different times.
+- Done (v2, branch `feature/bonus-fall`, René 2026-12-20): a bonus falls at half the vertical speed the ball has at the
+  hit (`cg_game.c begin`, 1/64 px; 0.75 .. 1.7 px per frame), unchanged during the fall. Hit from below, ball and coin start
+  down together: the ball is played first, the coin arrives when the ball is about at the brick's height again. Not so
+  when the brick is hit from above, or when the ball's angle changes a lot at the paddle. Two bonuses can fall at once
+  (`CG_FALLS`, before: a second bonus brick gave nothing), a third is lost. Amiga: the second coin = sprites 0 / 1, also an
+  attached pair. Rejected (René): a coin that waits above the paddle for the ball (hard to understand), a second coin
+  that falls later (the hit must show at once). Test `bonus_falls_at_half_the_ball_speed`. The HTML reference keeps 2 px
+  per frame and one bonus.
 
 ### 4. Ball shadow
 - Area: Presentation

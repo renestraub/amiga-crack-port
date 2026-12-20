@@ -308,11 +308,17 @@ static void bonus_bricks_glint_in_turn(void)
  * below the lowest bricks: no reflection). */
 /* v2: the falling bonus is caught wherever it touches the paddle (16 px wide at screen x CG_FALL_X, 3 px tolerance),
  * from the first touch, also by a paddle passing over it, and by the second paddle */
+static void put_fall(int i, int type, int fh, int fv)   /* coin i there, standing still */
+{
+    CgFall *f = &g.fall[i];
+    f->type = (cg_s16)type; f->h = (cg_s16)fh; f->v = (cg_s16)fv; f->y = (cg_s16)(fv * 64); f->dy = 0; f->t = 0;
+}
 static int fall_at(int type, int fh, int fv)   /* one step with the bonus moving to fv; 1 = caught */
 {
-    g.fall = 1; g.bonus_type = (cg_s16)type; g.fh = (cg_s16)fh; g.fv = (cg_s16)(fv - 2);
+    put_fall(0, type, fh, fv - 2);
+    g.fall[0].dy = 2 * 64;
     cg_step(&g);
-    return !g.fall;
+    return !g.fall[0].type;
 }
 static void bonus_caught_where_it_touches(void)
 {
@@ -370,6 +376,65 @@ static void bonus_caught_where_it_touches(void)
         CHECK(fall_at(10, (32 + 152 - g.mous_x + 8 + 129) / 2, 220), "caught by the second paddle");
     }
 }
+/* v2 (item 3): the coin falls at half the ball's vertical speed at the hit: it reaches the paddle when the ball, played
+ * meanwhile, would be up at the brick again; two fall at once, a third is lost; a lost ball ends both */
+static void only_bricks(int t0, int t1, int t2)   /* row 5: bonus bricks in columns 2, 5, 8; one far brick keeps the level */
+{
+    int i;
+    for (i = 0; i < 176; i++) g.z[14 + i] = 0;
+    g.z[14] = 1; g.z[14 + 55 + 2] = (cg_u8)t0; g.z[14 + 55 + 5] = (cg_u8)t1; g.z[14 + 55 + 8] = (cg_u8)t2;
+}
+static int hit_from_below(int col, int k)   /* ball 1 flies up into the brick (row 5, y 46..53) at angle k; frames to the hit */
+{
+    int f, ci = 14 + 55 + col;
+    g.bx = (32 + 16 * col + 5) * CG_FIX; g.by = 58 * CG_FIX; g.bvx = g.vel[k][0]; g.bvy = (cg_s16)-g.vel[k][1];
+    for (f = 1; f < 10; f++) { cg_step(&g); if ((g.z[ci] & 31) == 0) return f; }
+    return 0;
+}
+static void bonus_falls_at_half_the_ball_speed(void)
+{
+    int d, k, f, t_ball, t_coin;
+    for (d = CG_DIFF_NORMAL; d <= CG_DIFF_HARD; d++)
+        for (k = 2; k <= 24; k += 2) {
+            CgOptions o = opts();
+            o.difficulty = (cg_u8)d;
+            game_new(&o);
+            CHECK(to_play(), "level start not reached");
+            cg_button(&g, 1); cg_button(&g, 0); cg_step(&g); cg_step(&g);
+            only_bricks(0, 10, 0);
+            CHECK(hit_from_below(5, k) && g.fall[0].type == 10 && g.bvy > 0, "%d/%d: brick hit, coin there at once", d, k);
+            CHECK(g.fall[0].v >= 90 && g.fall[0].v <= 92, "%d/%d: coin at the brick (%d)", d, k, g.fall[0].v);
+            for (t_ball = t_coin = f = 0; f < 400 && !t_coin; f++) {
+                if (CG_BALL_Y(&g) >= 170) { if (!t_ball) t_ball = f; g.by = 120 * CG_FIX; g.bvy = g.vel[k][1]; }   /* kept in play */
+                cg_step(&g);
+                if (g.fall[0].type && g.fall[0].v >= 206) t_coin = f;
+            }
+            CHECK(t_ball > 20 && t_coin >= 2 * t_ball - 8 && t_coin <= 2 * t_ball + 8, "%d/%d: ball %d, coin %d frames", d, k, t_ball, t_coin);
+        }
+    {   /* two at once */
+        CgOptions o = opts();
+        game_new(&o);
+        CHECK(to_play(), "level start not reached");
+        cg_pointer(&g, 0); cg_button(&g, 1); cg_button(&g, 0); cg_step(&g); cg_step(&g);
+        only_bricks(10, 12, 13);
+        CHECK(hit_from_below(2, 2) && g.fall[0].type == 10 && !g.fall[1].type, "the first coin");
+        CHECK(hit_from_below(5, 2) && g.fall[0].type == 10 && g.fall[1].type == 12, "the second coin at once");
+        CHECK(g.fall[0].v > g.fall[1].v && g.fall[0].h == 2 * 8 + 81 && g.fall[1].h == 5 * 8 + 81, "each from its brick");
+        CHECK(hit_from_below(8, 2) && g.fall[0].type == 10 && g.fall[1].type == 12, "the third is lost");
+        {   /* the first one caught: the second falls on, the next takes the free place */
+            CgGame save = g;
+            put_fall(0, 10, (g.mous_x >> 1) + 74 + 8, 220);
+            cg_step(&g);
+            CHECK(!g.fall[0].type && g.fall[1].type == 12 && g.view.fall[0].h == 0, "one caught, the other falls on");
+            g.z[14 + 55 + 8] = 13;
+            CHECK(hit_from_below(8, 2) && g.fall[0].type == 13 && g.fall[1].type == 12, "the free place is used again");
+            g = save;
+        }
+        g.by = 199 * CG_FIX; g.bvy = g.vel[2][1];
+        for (f = 0; f < 5; f++) cg_step(&g);
+        CHECK(g.phase == CG_EXPLODE && !g.fall[0].type && !g.fall[1].type, "a lost ball ends both");
+    }
+}
 /* v2 (item 7): the falling bonus shows the symbol of its type, over its brick and inside the field */
 static void falling_bonus_shows_its_type(void)
 {
@@ -384,12 +449,12 @@ static void falling_bonus_shows_its_type(void)
     CHECK(CG_FALL_X(81) == 32 && CG_FALL_X(10 * 8 + 81) + 16 == 208, "over the bricks of columns 0 and 10");
     for (t = 9; t <= 17; t++) {
         int face = 0, sym = 0;
-        g.fall = 1; g.bonus_type = (cg_s16)t; g.fall_t = 0; g.fh = 5 * 8 + 81; g.fv = 44 + 140;
+        put_fall(0, t, 5 * 8 + 81, 44 + 140);
         cg_view(&g, &g.view);
         cg_render(&r, &g, out);
         for (y = 0; y < CG_FALL_H; y++)
             for (x = 0; x < 16; x++) {
-                cg_u8 c = r.idx[(140 + y) * CG_W + CG_FALL_X(g.fh) + x];
+                cg_u8 c = r.idx[(140 + y) * CG_W + CG_FALL_X(5 * 8 + 81) + x];
                 seen[t - 9][y * 16 + x] = c; face += c == 17; sym += c == 30;
             }
         CHECK(face > 50 && sym > 10, "type %d: %d face, %d symbol pixels", t, face, sym);
@@ -403,18 +468,18 @@ static void falling_bonus_shows_its_type(void)
      * no picture for more than 9 frames (the face: 5 before and 4 after the start of a half turn) */
     for (t = 9; t <= 17; t++) {
         int last = -1, same = 0, w0 = 16;
-        g.bonus_type = (cg_s16)t; g.fv = 44 + 140;
+        put_fall(0, t, 5 * 8 + 81, 44 + 140);
         for (i = 0; i < 3 * CG_FALL_HALF; i++) {
             int lo = 16, hi = -1, w, pic;
-            g.fall_t = (cg_s16)(i % CG_FALL_HALF);
-            pic = cg_fall_pic(&g);
+            g.fall[0].t = (cg_s16)(i % CG_FALL_HALF);
+            pic = cg_fall_pic(&g.fall[0]);
             CHECK(pic >= 0 && pic < 48 && (pic >= 45 || pic / 5 == t - 9), "type %d frame %d: picture %d", t, i, pic);
             same = pic == last ? same + 1 : 1; last = pic;
             CHECK(same <= 9, "type %d frame %d: stands still", t, i);
             cg_view(&g, &g.view);
             cg_render(&r, &g, out);
             for (x = 0; x < 16; x++) {   /* the outline's columns in the middle row */
-                int c = r.idx[(140 + 8) * CG_W + CG_FALL_X(g.fh) + x];
+                int c = r.idx[(140 + 8) * CG_W + CG_FALL_X(5 * 8 + 81) + x];
                 if (c == 30 || c == 31) { if (x < lo) lo = x; hi = x; }
             }
             w = hi - lo + 1;
@@ -455,10 +520,9 @@ static void difficulty_settings(void)
         /* item 61: catching the extra life (a falling bonus 10 just above the paddle) keeps the enlarged paddle */
         {
             int lives = g.lives = 2;   /* (EASY starts at the limit) */
-            g.fall = 1; g.bonus_type = 10; g.fv = 222;
-            g.fh = (cg_s16)(((((g.mous_x & 255) >> 1) + 74) & 255) + 8);
+            put_fall(0, 10, (g.mous_x >> 1) + 74 + 8, 222);
             for (f = 0; f < 10; f++) cg_step(&g);
-            CHECK(!g.fall && g.lives == lives + 1 && g.size == 0, "%d: life caught: lives %d, size %d", d, g.lives, g.size);
+            CHECK(!g.fall[0].type && g.lives == lives + 1 && g.size == 0, "%d: life caught: lives %d, size %d", d, g.lives, g.size);
         }
         cg_key(&g, CG_KEY_NORMAL);
         for (f = 0; f < 20; f++) cg_step(&g);
@@ -473,7 +537,7 @@ static void difficulty_settings(void)
         for (f = 0, launched = 0; launched < 3100 && f < 8000; f++) {
             int k, n = 0, m = 0;
             for (k = 1; k < 25; k++) n += g.pw_col[k] == 0xa9b;   /* grey bands */
-            g.fall = 0; g.en_on = 0; g.loch_dir = 0;   /* no other bonus, no enemy to end it */
+            g.fall[0].type = g.fall[1].type = 0; g.en_on = 0; g.loch_dir = 0;   /* no other bonus, no enemy to end it */
             cg_pointer(&g, (CG_BALL_X(&g) + 3) * CG_FIX);
             if (g.kept && g.phase == CG_PLAY) { cg_button(&g, 1); cg_button(&g, 0); }
             cg_step(&g);
@@ -501,7 +565,7 @@ static void difficulty_settings(void)
                 CgSound sv[CG_MAXSND];
                 int k, ns = (int)cg_take_sounds(&g, sv, CG_MAXSND);   /* of the step before */
                 for (k = 0; k < ns; k++) if (sv[k].snd == CG_SND_CLOCK) { if (sv[k].offset > 2800) booms++; else if (sv[k].offset) tocks++; else ticks++; }
-                g.fall = 0; g.en_on = 0; g.loch_dir = 0;
+                g.fall[0].type = g.fall[1].type = 0; g.en_on = 0; g.loch_dir = 0;
                 cg_pointer(&g, (CG_BALL_X(&g) + 3) * CG_FIX);
                 if (g.kept && g.phase == CG_PLAY) { cg_button(&g, 1); cg_button(&g, 0); }
                 cg_step(&g);
@@ -606,7 +670,7 @@ static void blend_ends_are_the_two_steps(void)
         cg_step(&g);
         c = &g.view;
         if (have && c->phase == CG_PLAY && pv.phase == CG_PLAY && !c->kept && !pv.kept && !c->en_on && !pv.en_on &&
-            !c->rub.on && !pv.rub.on && !c->fall && !pv.fall && !c->twoball && c->score == sc && c->points == pt && c->lives == pv.lives &&
+            !c->rub.on && !pv.rub.on && !c->fall[0].h && !pv.fall[0].h && !c->fall[1].h && !pv.fall[1].h && !c->twoball && c->score == sc && c->points == pt && c->lives == pv.lives &&
             !memcmp(c->z, g.prev.z, sizeof c->z) && !memcmp(c->fade, g.prev.fade, sizeof c->fade) && c->pad_x == g.prev.pad_x) {
             cg_render_at(&rnd_r, &g, 0, rnd_out);
             memcpy(idx_0, rnd_r.idx, sizeof idx_0);
@@ -1414,6 +1478,7 @@ int main(void)
     T(difficulty_settings);
     T(bonus_caught_where_it_touches);
     T(falling_bonus_shows_its_type);
+    T(bonus_falls_at_half_the_ball_speed);
     T(continue_after_game_over);
     T(blend_ends_are_the_two_steps);
     T(intro1_clicks_like_the_original);

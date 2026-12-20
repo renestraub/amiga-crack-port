@@ -33,8 +33,8 @@ static void emu_run(EmuRun *e)
         if (!e->o.demo) {
             cg_s32 gx;
             if (e->script == 1) gx = 40 + (t < 180 ? t : 360 - t);   /* t = (f * 2) % 360 */
-            else if (e->script == 2 && g.fall && g.fh > 0 && (CG_BALL_Y(&g) < 107 || (g.fv > 190 && CG_BALL_Y(&g) < 152))) {
-                gx = 2 * (g.fh - 74) - T2[g.size] + 46;
+            else if (e->script == 2 && g.fall[0].type && (CG_BALL_Y(&g) < 107 || (g.fall[0].v > 190 && CG_BALL_Y(&g) < 152))) {
+                gx = 2 * (g.fall[0].h - 74) - T2[g.size] + 46;
             } else gx = CG_BALL_X(&g) + 4 + OFF[k5];   /* k5 = (f / 250) % 5 */
             cg_pointer(&g, gx * CG_FIX);
             if (f == 10 || (f >= 300 && c300 == 0)) cg_button(&g, 1);   /* c300 = f % 300 */
@@ -49,7 +49,7 @@ static void emu_run(EmuRun *e)
         for (i = 0; i < 25; i++) ps = rot(ps, (cg_u32)g.pw_col[i]);
         r[0] = (cg_s32)g.frame; r[1] = g.phase; r[2] = g.bx; r[3] = g.by; r[4] = g.bvx; r[5] = g.bvy; r[6] = g.mous_x;
         r[7] = g.size; r[8] = g.score; r[9] = g.lives; r[10] = g.power; r[11] = g.power_soll; r[12] = (cg_s32)g.seed;
-        r[13] = g.kept; r[14] = g.fall; r[15] = g.fh; r[16] = g.fv; r[17] = g.shot_v; r[18] = g.en_on; r[19] = g.en.v;
+        r[13] = g.kept; r[14] = g.fall[0].type != 0; r[15] = g.fall[0].type ? g.fall[0].h : 0; r[16] = g.fall[0].v; r[17] = g.shot_v; r[18] = g.en_on; r[19] = g.en.v;
         r[20] = g.en.h; r[21] = g.loch_cnt; r[22] = g.hole_frame; r[23] = (cg_s32)zs; r[24] = (cg_s32)ps; r[25] = g.twoball;
         r[26] = g.b2x; r[27] = g.b2y; r[28] = g.place; r[29] = g.points; r[30] = g.nsnd; r[31] = g.lcnt;
         g.nsnd = 0;   /* sound events are compared in the Rust trace, not here */

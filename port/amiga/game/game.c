@@ -5,7 +5,7 @@
  * palette and the per-line colour changes (power tower, colour cycling). Bricks, shadows (v2: shade_cell), HUD digits,
  * level number, life icons, enemy hole and texts are drawn by the CPU; paddle, explosion and the picture
  * copies by the blitter; falling bonus, laser shot and enemy are hardware sprites (slots as in game.s: 2 enemy,
- * 6 shot; v2: the bonus is the attached pair 4 / 5, the original's 7). v2: the ball(s) are bobs with a shadow (blitter, see "the ball as a bob"), no longer sprites 0/1.
+ * 6 shot; v2: the bonuses are the attached pairs 4 / 5 and 0 / 1, the original's one 7). v2: the ball(s) are bobs with a shadow (blitter, see "the ball as a bob"), no longer sprites 0/1.
  * Every frame, after the last display line: the display of the last step, then keys, mouse -> cg_step (v2: in this
  * order, see game_run).
  *
@@ -43,8 +43,8 @@ static int nev;
 static cg_u16 *c1slot[9], *c2slot[23], *twslot[25];   /* the moving ones by cycle index / tower band */
 static cg_u16 *magslot[4], magcol[9 * 4];   /* v2 item 50: the magnet ends' slots (kind 4); their colours per pulse
                                              * level 0 (plain) .. 8 (armed set), 4 each (cg_magnet_glow) */
-static cg_u16 spr_enemy[2][4 + 2 * 64], spr_bonus[2][2][4 + 2 * CG_FALL_H], spr_shot[2][4 + 2 * 16];   /* per copper list */
-static int spr_bonus_k[2] = {-1, -1}, spr_enemy_h[2];   /* the picture in spr_bonus (cg_fall_pic), the enemy's height and */
+static cg_u16 spr_enemy[2][4 + 2 * 64], spr_bonus[2][CG_FALLS][2][4 + 2 * CG_FALL_H], spr_shot[2][4 + 2 * 16];   /* per copper list */
+static int spr_bonus_k[2][CG_FALLS], spr_enemy_h[2];   /* the picture in spr_bonus (cg_fall_pic), the enemy's height and */
 static cg_s32 spr_enemy_k[2] = {-1, -1};                /* picture key, per buffer */
 static cg_s32 spr_shot_k[2];   /* v2: what spr_shot holds: CG_AIM_OFF = the laser shot, else the start aim pointer's k */
 static void shot_image(cg_u16 *s);
@@ -59,8 +59,9 @@ static void build_copper(void)
 {
     const cg_u16 *e = GDW(GD_EVENTS);
     int b, i, n = e[0], nm = 0;
-    for (b = 0; b < 2; b++) {   /* sprites 0/1 (the balls before v2), 3 and 7 unused */
-        cg_u16 *const spr[8] = {spr_null, spr_null, spr_enemy[b], spr_null, spr_bonus[b][0], spr_bonus[b][1], spr_shot[b], spr_null};
+    for (b = 0; b < 2; b++) {   /* 0/1 (the balls before v2) the second bonus; 3 and 7 unused */
+        cg_u16 *const spr[8] = {spr_bonus[b][1][0], spr_bonus[b][1][1], spr_enemy[b], spr_null,
+                                spr_bonus[b][0][0], spr_bonus[b][0][1], spr_shot[b], spr_null};
         cg_u16 *p = cop[b];
         int last = -1;
         p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
@@ -104,7 +105,7 @@ static void build_copper(void)
         }
         COP_END(p, cop[b], COP_WORDS - 1);   /* the last word: spare slot */
         shot_image(spr_shot[b]); spr_shot_k[b] = CG_AIM_OFF;
-        spr_bonus_k[b] = -1; spr_enemy_k[b] = -1;
+        spr_bonus_k[b][0] = -1; spr_bonus_k[b][1] = -1; spr_enemy_k[b] = -1;
     }
     ball_build();   /* v2: the balls are bobs */
 }
@@ -1130,6 +1131,29 @@ static void aim_place(cg_u16 *ss, cg_s32 aim, cg_s32 bx)
     ss[1] |= (cg_u16)(hx & 1);
 }
 
+/* v2: falling bonus i as an attached sprite pair of copper list b (on = 0: none); the picture only when it changes */
+static void fall_sprite(int b, int i, int on)
+{
+    cg_u16 *sb = spr_bonus[b][i][0], *sc = spr_bonus[b][i][1];
+    const CgFall *f = &g.fall[i];
+    cg_s32 hx;
+    int pic;
+    if (!on) { spr_pos(sb, 0, 0, 0); spr_pos(sc, 0, 0, 0); return; }
+    hx = CG_FALL_X(f->h) + 129;
+    pic = cg_fall_pic(f);
+    if (pic != spr_bonus_k[b][i]) {
+        const cg_u16 *s = GDW(GD_BONUS) + pic * (4 * CG_FALL_H);
+        cg_u16 *d = sb + 2, *e = sc + 2;
+        int k;
+        for (k = 2 * CG_FALL_H; k; k--) *d++ = *s++;
+        for (k = 2 * CG_FALL_H; k; k--) *e++ = *s++;
+        spr_bonus_k[b][i] = pic;
+    }
+    spr_pos(sb, f->v, hx >> 1, CG_FALL_H);
+    sb[1] |= (cg_u16)(hx & 1);
+    sc[0] = sb[0]; sc[1] = (cg_u16)(sb[1] | 0x80);   /* attached: the pair has 15 colours, 17..31 */
+}
+
 /* v2: sprites and colours of the step just made into the back copper list (see "copper list and sprites"), then
  * COP1LC to it: the copper starts it at the next vertical blank (not now: no COPJMP1). Called in the logic phase after
  * cg_step. */
@@ -1137,25 +1161,11 @@ static void update_copper(void)
 {
     int b = cop_front ^ 1;
     int sprites = (g.phase == CG_PLAY || g.phase == CG_SLIDE);   /* as update_display: shown, not in LFADE */
-    cg_u16 *sb = spr_bonus[b][0], *sc = spr_bonus[b][1], *ss = spr_shot[b], *se = spr_enemy[b];
+    cg_u16 *ss = spr_shot[b], *se = spr_enemy[b];
     cg_s32 aim;
     cop_d = b ? COP_WORDS * 2 : 0;
     if (sprites) {
-        if (g.fall && g.fh) {   /* the picture only when it changes (spr_bonus is written only here) */
-            cg_s32 hx = CG_FALL_X(g.fh) + 129;
-            int pic = cg_fall_pic(&g);
-            if (pic != spr_bonus_k[b]) {
-                const cg_u16 *s = GDW(GD_BONUS) + pic * (4 * CG_FALL_H);
-                cg_u16 *d = sb + 2, *e = sc + 2;
-                int i;
-                for (i = 2 * CG_FALL_H; i; i--) *d++ = *s++;
-                for (i = 2 * CG_FALL_H; i; i--) *e++ = *s++;
-                spr_bonus_k[b] = pic;
-            }
-            spr_pos(sb, g.fv, hx >> 1, CG_FALL_H);
-            sb[1] |= (cg_u16)(hx & 1);
-            sc[0] = sb[0]; sc[1] = (cg_u16)(sb[1] | 0x80);   /* attached: the pair has 15 colours, 17..31 */
-        } else { spr_pos(sb, 0, 0, 0); spr_pos(sc, 0, 0, 0); }
+        fall_sprite(b, 0, g.fall[0].type); fall_sprite(b, 1, g.fall[1].type);
         aim = cg_aim(&g);
         if (aim != CG_AIM_OFF) {   /* v2 start aim pointer instead of the shot */
             if (aim != spr_shot_k[b]) { aim_image(ss, aim); spr_shot_k[b] = aim; }
@@ -1181,7 +1191,7 @@ static void update_copper(void)
             spr_pos(se, g.en.v, g.en.h, spr_enemy_h[b]);
         } else spr_pos(se, 0, 0, 0);
     } else {
-        spr_pos(sb, 0, 0, 0); spr_pos(sc, 0, 0, 0);
+        fall_sprite(b, 0, 0); fall_sprite(b, 1, 0);
         spr_pos(ss, 0, 0, 0); spr_pos(se, 0, 0, 0);
     }
     update_colours();
@@ -1372,9 +1382,10 @@ static void game_load(int stage)
 static void bench_input(cg_s32 f)
 {
     static const signed char TAB2[6] = {19, 18, 17, 16, 15, 15}, OFF[5] = {0, 4, -4, 8, -8};
+    const CgFall *fl = g.fall[1].type && (!g.fall[0].type || g.fall[1].v > g.fall[0].v) ? &g.fall[1] : &g.fall[0];   /* the lower coin */
     static int c250, ph, c300;   /* f % 250 / 250 % 5 / f % 300 without a division (vbcc: 32-bit helper calls) */
     cg_s32 t;
-    if (g.fall && g.fh > 0 && (CG_BALL_Y(&g) < 107 || (g.fv > 190 && CG_BALL_Y(&g) < 152))) t = 2 * (g.fh - 74) - TAB2[g.size];
+    if (fl->type && (CG_BALL_Y(&g) < 107 || (fl->v > 190 && CG_BALL_Y(&g) < 152))) t = 2 * (fl->h - 74) - TAB2[g.size];
     else t = CG_BALL_X(&g) - 42 + OFF[ph];
     cg_pointer(&g, (t + 46) * CG_FIX);
     if (f == 26 || (f >= 300 && c300 == 0)) cg_button(&g, 1);

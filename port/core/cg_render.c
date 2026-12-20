@@ -192,10 +192,11 @@ static void draw_sprite16(CgRender *r, int sx, int sy, const cg_u8 *rows, int n,
 
 /* v2 (item 7): the falling bonus, a coin with the symbol of its type: two attached sprites, colour 16 + 4 bits
  * (make_game.py bonus_coin) */
-static void draw_bonus(CgRender *r, const CgView *v)
+static void draw_bonus(CgRender *r, const CgView *v, int i)
 {
-    const cg_u8 *t = r->sec[S_BONUS] + v->fall_pic * CG_FALL_H * 8;
-    int rr, x, sx = CG_FALL_X(v->fh), sy = v->fv - 44;
+    const cg_u8 *t = r->sec[S_BONUS] + v->fall[i].pic * CG_FALL_H * 8;
+    int rr, x, sx = CG_FALL_X(v->fall[i].h), sy = v->fall[i].v - 44;
+    if (!v->fall[i].h) return;
     for (rr = 0; rr < CG_FALL_H; rr++, t += 4) {
         const cg_u8 *o = t + CG_FALL_H * 4;   /* the odd sprite: planes 2, 3 */
         cg_s32 a = rdu16(t), b = rdu16(t + 2), c = rdu16(o), d = rdu16(o + 2);
@@ -414,8 +415,9 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
                         if (px >= 0 && px < 320 && py >= 0 && py < 200) r->idx[py * W + px] = 31;
                     }
             }
-            if (v->fall && v->fh != 0) draw_bonus(r, v);
-            draw_enemy(r, g, v);   /* sprite priority: enemy 2 over bonus 4 / 5 over shot 6 (v2: the balls are bobs) */
+            draw_bonus(r, v, 0);
+            draw_enemy(r, g, v);   /* sprite priority: second bonus 0 / 1 over enemy 2 over bonus 4 / 5 over shot 6 */
+            draw_bonus(r, v, 1);
         }
     } else if (v->phase == CG_EXPLODE && v->exp_k < 18) {
         const cg_u8 *col = r->sec[S_EXPL] + v->exp_k * 1536, *mask = col + 768;
@@ -487,7 +489,11 @@ static const CgView *blend_view(const CgGame *g, int a, CgView *o)
     *o = *c;
     if (!c->kept && !p->kept) { o->bx = (cg_s16)lerp(p->bx, c->bx, a, 8); o->by = (cg_s16)lerp(p->by, c->by, a, 8); }
     if (c->twoball && p->twoball) { o->b2x = (cg_s16)lerp(p->b2x, c->b2x, a, 8); o->b2y = (cg_s16)lerp(p->b2y, c->b2y, a, 8); }
-    if (c->fall && p->fall && c->fh && p->fh) { o->fh = (cg_s16)lerp(p->fh, c->fh, a, 8); o->fv = (cg_s16)lerp(p->fv, c->fv, a, 8); }
+    {
+        int i;
+        for (i = 0; i < CG_FALLS; i++)
+            if (c->fall[i].h && c->fall[i].h == p->fall[i].h) o->fall[i].v = (cg_s16)lerp(p->fall[i].v, c->fall[i].v, a, 8);
+    }
     if (c->shot_v && p->shot_v) { o->shot_h = (cg_s16)lerp(p->shot_h, c->shot_h, a, 12); o->shot_v = (cg_s16)lerp(p->shot_v, c->shot_v, a, 12); }
     if (c->en_on && p->en_on && c->en_v && p->en_v && c->en_t == p->en_t) {
         o->en_h = (cg_s16)lerp(p->en_h, c->en_h, a, 8); o->en_v = (cg_s16)lerp(p->en_v, c->en_v, a, 8);

@@ -41,7 +41,7 @@ enum {
     SPIN_MAX = 12,                              /* paddle speed: 2 angle steps per px/frame, at most 12 (30 deg) */
     PAD_TOL = 2,                                /* paddle hit: px beyond each end that still count */
     /* v2: a falling bonus is caught from the first touch (its bottom row, y + 15, on the paddle's top row 181) until it
-     * is below the paddle; sprite y = screen y + 44, 2 px per frame. The original: only the last 6 frames */
+     * is below the paddle; sprite y = screen y + 44. The original: only the last 6 frames */
     FALL_V0 = 210, FALL_V1 = 234,
     FALL_W = 16, FALL_TOL = 3,                  /* the bonus picture's width; px beyond each paddle end that still count */
     STUCK_N = 20,                               /* reflections without a brick change before the ball is nudged */
@@ -115,6 +115,7 @@ static void quit_game(CgGame *g);
 static void restart(CgGame *g);
 static void level_change(CgGame *g, cg_s32 dir, int after_slide);
 static void clear_bonus(CgGame *g);
+static void no_fall(CgGame *g);
 
 /* ---------------------------------------------------------------- display model: changed brick cells */
 static void dirty(CgGame *g, int cell)
@@ -439,7 +440,7 @@ static void level_change(CgGame *g, cg_s32 dir, int after_slide)
 static void finish_level_change(CgGame *g)
 {
     g->size = g->pad_base; g->ext = 0; g->ex_cnt = 0; g->door = 0; g->door_k = 0; g->smash = 0; g->hold = 0; g->laser = 0; g->autop = 0;
-    g->shot_v = 0; g->fall = 0; g->fh = 0;
+    g->shot_v = 0; no_fall(g);
     g->big_n = 0; g->big_end = 0;
     load_level(g);
     start_ready(g);
@@ -479,7 +480,7 @@ static void restart(CgGame *g)
     g->score = 0; g->power = 0; g->power_soll = 0;
     for (k = 0; k < 25; k++) g->pw_col[k] = ORG[k];
     g->pw_d0 = -1;
-    g->fall = 0; g->fh = 0;
+    no_fall(g);
     g->door = 0; g->door_k = 0; g->door_n = 0;
     load_level(g);
     start_ready(g);
@@ -783,10 +784,22 @@ static void ready_step(CgGame *g)
 }
 
 /* ---------------------------------------------------------------- falling bonuses */
+static void no_fall(CgGame *g)
+{
+    int i;
+    for (i = 0; i < CG_FALLS; i++) g->fall[i].type = 0;
+}
+/* v2 (item 3): at half the vertical speed of the ball now (bvy: of the ball that hits, see swap_balls; 1/256 px per
+ * sub-step), 0.75 .. 1.7 px per frame; the original: always 2 px, about as fast as the ball. A third bonus is lost, as
+ * the original's second */
 static void begin(CgGame *g, cg_s32 col, cg_s32 row, cg_s32 tt)
 {
-    if (g->fall) return;
-    g->fall = 1; g->fv = (row * 8 + 50) & 255; g->fh = (col * 8 + 81) & 255; g->bonus_type = tt; g->fall_t = 0;
+    CgFall *f = g->fall;
+    cg_s16 vy = (cg_s16)(g->bvy < 0 ? -g->bvy : g->bvy);
+    if (f->type) f++;
+    if (f->type) return;
+    f->type = (cg_s16)tt; f->h = (cg_s16)(col * 8 + 81); f->v = (cg_s16)(row * 8 + 50);
+    f->y = (cg_s16)(f->v << 6); f->dy = (cg_s16)((vy * g->ball_sub) >> 3); f->t = 0;
 }
 static void clear_bonus(CgGame *g)
 {
@@ -794,7 +807,7 @@ static void clear_bonus(CgGame *g)
     g->twoball = 0; g->smash = 0; g->hold = 0; g->ext = -1; g->laser = 0;   /* v2 (item 46): an open door stays */ g->autop = 0;
     g->big_n = 0; g->big_end = 0;
 }
-static void cfall(CgGame *g) { g->fh = 0; g->fall = 0; g->score += 10; sfx_period(g, CG_SND_FANFARE, 35, 2, 170); }   /* SoundOn7 */
+static void cfall(CgGame *g) { g->score += 10; sfx_period(g, CG_SND_FANFARE, 35, 2, 170); }   /* SoundOn7 */
 static void start_two(CgGame *g)
 {   /* the second ball at the first one's place, upward, to the other side, 10..47.5 deg from vertical */
     cg_s32 k = 4 + (rnd(g) & 15);
@@ -803,10 +816,10 @@ static void start_two(CgGame *g)
 }
 /* v2: every catch counts; one without a use (enlarge with the second paddle, two balls with two in play) changes nothing and
  * only scores (the original: it fell through the paddle) */
-static void catch_bonus(CgGame *g)
+static void catch_bonus(CgGame *g, int type)
 {
     g->power_soll >>= 1;
-    switch (g->bonus_type) {
+    switch (type) {
     case 11: if (!g->twoschl) { clear_bonus(g); enlarge(g); } cfall(g); break;   /* v2 (item 59): never shrinks */
     case 15: clear_bonus(g); open_door(g); cfall(g); break;   /* the gate opens (gate_step) */
     case 17: clear_bonus(g); g->twoschl = 1; cfall(g); break;   /* v2 (item 32): always the second paddle */
@@ -828,32 +841,38 @@ static void swap_balls(CgGame *g)
 }
 /* v2: the falling bonus touches a paddle that moved from MousX m0 to m1 since the last frame (any place it swept, as
  * pad_hit), in screen pixels. The original compared half pixels, off-centre: up to 10 px of overlap at the right end missed */
-static int fall_hit(const CgGame *g, cg_s32 m0, cg_s32 m1)
+static int fall_hit(const CgGame *g, const CgFall *f, cg_s32 m0, cg_s32 m1)
 {
-    cg_s32 x = CG_FALL_X(g->fh) - FIELD_L;
+    cg_s32 x = CG_FALL_X(f->h) - FIELD_L;
     return x + FALL_W - 1 >= mini(m0, m1) - FALL_TOL && x <= maxi(m0, m1) + PW[g->size] - 1 + FALL_TOL;
 }
-int cg_fall_pic(const CgGame *g)
+int cg_fall_pic(const CgFall *f)
 {
     /* the width 16 * cos(angle), 4.5 deg per frame up to the edge, as a picture: 0 = 16 px, 1 = 14 .. 7 = 2 px */
     static const cg_u8 LEVEL[CG_FALL_HALF / 2 + 1] = {0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 6, 6, 7, 7, 7};
-    int t = g->fall_t, k, n = g->bonus_type - 9;
+    int t = f->t, k, n = f->type - 9;
     if (t > CG_FALL_HALF / 2) t = CG_FALL_HALF - t;
     k = LEVEL[t];
     return k < 5 ? (n << 2) + n + k : 40 + k;
 }
 static void move_fspr(CgGame *g)
 {
-    if (!g->fall) return;
-    g->fv = (g->fv + 2) & 255;
-    if (++g->fall_t >= CG_FALL_HALF) g->fall_t = 0;
-    if (!g->demo && g->fv >= FALL_V0 && g->fv <= FALL_V1) {
-        cg_s32 m0 = g->mhist[(g->mh_i - 2) & 3];   /* MousX one frame ago, as check_pad */
-        if (fall_hit(g, m0, g->mous_x) || (g->twoschl && fall_hit(g, pad2(g, m0), pad2(g, g->mous_x)))) {
-            catch_bonus(g); return;
+    CgFall *f;
+    for (f = g->fall; f < g->fall + CG_FALLS; f++) {
+        if (!f->type) continue;
+        f->y = (cg_s16)(f->y + f->dy); f->v = (cg_s16)(f->y >> 6);
+        if (++f->t >= CG_FALL_HALF) f->t = 0;
+        if (!g->demo && f->v >= FALL_V0 && f->v <= FALL_V1) {
+            cg_s32 m0 = g->mhist[(g->mh_i - 2) & 3];   /* MousX one frame ago, as check_pad */
+            if (fall_hit(g, f, m0, g->mous_x) || (g->twoschl && fall_hit(g, f, pad2(g, m0), pad2(g, g->mous_x)))) {
+                int type = f->type;
+                f->type = 0;
+                catch_bonus(g, type);
+                continue;
+            }
         }
+        if (f->v > 240) f->type = 0;
     }
-    if (g->fv > 240) { g->fall = 0; g->fh = 0; }
 }
 
 /* ---------------------------------------------------------------- bricks and ball (v2 ball model, docs/BALL_MODEL.md) */
@@ -1163,7 +1182,7 @@ static void die(CgGame *g)
     if (g->phase != CG_PLAY || g->game_paused) return;
     sfx(g, CG_SND_EXPLOSION, 16, 0);
     sfx(g, CG_SND_EXPLOSION, 16, 1);
-    g->fall = 0; g->fh = 0; g->fv = 0; g->shot_v = 0;   /* v2: a falling bonus ends here (the original: only its sprite) */
+    no_fall(g); g->shot_v = 0;   /* v2: a falling bonus ends here (the original: only its sprite) */
     g->en_on = 0;   /* Explosion: clr.l fspr2 (Away stays set until WaitStart) */
     clear_bonus(g);
     g->door = 0; g->door_n = 0;   /* a lost life closes the gate */
@@ -1457,7 +1476,11 @@ void cg_view(const CgGame *g, CgView *v)
 {
     int i;
     v->phase = g->phase; v->lv_slide = g->lv_slide; v->slide_x = g->slide_x; v->pad_x = g->pad_x; v->size = g->size;
-    v->twoschl = g->twoschl; v->fall = g->fall; v->fh = g->fh; v->fv = g->fv; v->fall_pic = (cg_s16)(g->fall ? cg_fall_pic(g) : 0);
+    for (i = 0; i < CG_FALLS; i++) {
+        const CgFall *f = &g->fall[i];
+        v->fall[i].h = (cg_s16)(f->type ? f->h : 0); v->fall[i].v = f->v; v->fall[i].pic = (cg_s16)(f->type ? cg_fall_pic(f) : 0);
+    }
+    v->twoschl = g->twoschl;
     v->shot_v = g->shot_v; v->shot_h = g->shot_h;
     v->en_on = g->en_on; v->en_v = g->en.v; v->en_h = g->en.h; v->en_t = g->en.t;
     v->en_data_on = g->en_data_on; v->en_data_t = g->en_data_t; v->en_data_f = g->en_data_f;

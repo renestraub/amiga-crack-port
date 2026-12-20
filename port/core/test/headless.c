@@ -125,8 +125,9 @@ static void game(CgOptions *o, const char *script, long next)
             if (f == 12 || (f >= 302 && f % 300 == 2)) cg_button(&g, 0);
             if (f >= 3) {
                 static const int TAB2[6] = {19, 18, 17, 16, 15, 15}, OFF[5] = {0, 4, -4, 8, -8};
+                const CgFall *fl = g.fall[1].type && (!g.fall[0].type || g.fall[1].v > g.fall[0].v) ? &g.fall[1] : &g.fall[0];   /* the lower coin */
                 int t;
-                if (g.fall && g.fh > 0 && (CG_BALL_Y(&g) < 107 || (g.fv > 190 && CG_BALL_Y(&g) < 152))) t = 2 * (g.fh - 74) - TAB2[g.size];
+                if (fl->type && (CG_BALL_Y(&g) < 107 || (fl->v > 190 && CG_BALL_Y(&g) < 152))) t = 2 * (fl->h - 74) - TAB2[g.size];
                 else t = CG_BALL_X(&g) - 42 + OFF[f / 250 % 5];
                 cg_pointer(&g, rnd((double)(t + 46) * CG_FIX));
             }

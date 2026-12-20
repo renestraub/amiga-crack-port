@@ -716,7 +716,7 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   (blitter clear, then only the cells with shadow bits). Paddle shadow: the mask for 2 (`make_gamedata.py`), drawn
   2 lines lower.
 - Sprites as in game.s: 0/1 balls, 2 enemy, 6 laser shot, 7 falling bonus (v2: the balls are bobs;
-  the bonus is the attached pair 4 / 5, its picture copied when it changes).
+  the two bonuses are the attached pairs 4 / 5 and 0 / 1, their pictures copied when they change).
 - Input: mouse counter JOY0DAT (2 counts = 1 paddle pixel, `cg_pointer_rel`), left button CIA-A PRA bit 6 (right
   button POTINP bit 10: ends the demo, like the left one).
   Keyboard without the OS: CIA-A serial register (ICR bit 3), handshake KDAT low for 3 raster lines (CRA bit 6),
