@@ -488,7 +488,7 @@ static void blend_ends_are_the_two_steps(void)
         c = &g.view;
         if (have && c->phase == CG_PLAY && pv.phase == CG_PLAY && !c->kept && !pv.kept && !c->en_on && !pv.en_on &&
             !c->fall && !pv.fall && !c->twoball && c->score == sc && c->points == pt && c->lives == pv.lives &&
-            !memcmp(c->z, g.prev.z, sizeof c->z) && c->pad_x == g.prev.pad_x) {
+            !memcmp(c->z, g.prev.z, sizeof c->z) && !memcmp(c->fade, g.prev.fade, sizeof c->fade) && c->pad_x == g.prev.pad_x) {
             cg_render_at(&rnd_r, &g, 0, rnd_out);
             memcpy(idx_0, rnd_r.idx, sizeof idx_0);
             if (!memcmp(idx_0, idx_prev, sizeof idx_0)) same++; else diff++;

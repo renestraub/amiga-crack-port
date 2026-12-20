@@ -606,6 +606,12 @@ Done and closed items, by number.
   `z[542 + cell]` (`CG_FADE_F`, `fade_step`) only drives the drawing (shadows stay until the end). Core `cg_render.c build_layer`
   (`CgView.fade`), Amiga `game.c draw_cell` (tt 33..37): one blit per plane (mask, tile, picture) since PR #39, 10 raster lines a cell
   (23 with the CPU before, two at once broke the 112-line limit). Checked headless (G 17) and in vAmiga (René 2026-12-20).
+- Fade out for all bricks (v2, branch `feature/brick-fade-all`, 2026-12-20): every destroyed brick fades with its own tile (bonus bricks
+  with their symbol; tile in `z[366 + cell]`); only the row-clear type 14 and its row still vanish at once (11 cells x 10 lines would take
+  the whole drawing time). `fade_step` runs at the end of the step over a list of the fading cells (`fade_c`, at most `CG_FADE_MAX` 8, one
+  more vanishes at once); a redraw waits for a step in which no other brick changed: one per frame at most, never on top of a hit, so
+  a fade can take a little longer than 10 frames. Bench (HARD, two balls) against `7b2ebe4`: drawing average 65.2 -> 66.1 lines, 99 %
+  95.0 -> 95.1, max 236.8 -> 241.8, over 112 0.13 % -> 0.04 %; longest whole frame 310 -> 302. Checked headless, not yet in vAmiga.
 - Priority: done
 - Flat (v2, PR #40, René 2026-12-20): the grey brick is flat as the regular bricks (no raised trapezoid), face `#AAB` (colour 14: the copper
   changes it only below the bricks, from picture line 172), cracks unchanged (`make_game.py GREY`).

@@ -199,6 +199,7 @@ static void load_level(CgGame *g)
     g->en_col_on = 0;   /* the picture palette again (also colours 21/22) */
     for (i = 0; i < 176; i++) { g->fl[i] = 0; g->fkeep[i] = 0; }
     g->fl_any = 0;
+    g->bfade_n = 0;
     g->glint_k = g->glint_t = 0; g->glint_n = g->glint_i = 0;
     g->glint_now = g->glint_prev = 0; g->glint_at = CG_GLINT_MIN;   /* the first glint a second after the start */
     for (i = 0; i < 176; i++) if (CG_IS_BONUS(g->z[14 + i] & 31)) { g->glint_last[g->glint_n] = 0; g->glint_c[g->glint_n++] = (cg_u8)i; }
@@ -206,19 +207,30 @@ static void load_level(CgGame *g)
     g->dirty_all = 1;
     g->cleared = 0;
 }
-/* v2: the fade of the destroyed grey bricks: counts down, redraws at every other count (the dither level changes) and at the end */
+/* v2: the fade of the destroyed bricks, at the end of every step: counts down, redraws at every other count (the dither level
+ * changes) and at the end. A redraw waits for a step in which no other brick changed, so there is one per frame at most and
+ * never one on top of a hit (the Amiga's drawing time); the oldest fade goes first. */
 static void fade_step(CgGame *g)
 {
-    int i, any = 0;
-    cg_u8 *c = g->z + 542;
-    if (!g->fade_any) return;
-    for (i = 0; i < 176; i++, c++) {
-        if (!*c) continue;
-        --*c;
-        if (!(*c & 1)) { g->bricks_dirty = 1; dirty(g, i); }
-        if (*c) any = 1;
+    const cg_u8 *c = g->fade_c;
+    cg_u8 *d = g->fade_c;
+    int n, left = 0;
+    for (n = g->bfade_n; n; n--, c++) {
+        int i = *c;
+        cg_u8 *f = g->z + 542 + i;
+        if (!(*f & 1)) --*f;
+        else if (!g->cell_chg) { --*f; g->bricks_dirty = 1; dirty(g, i); }
+        if (*f) { *d++ = (cg_u8)i; left++; }
     }
-    g->fade_any = (cg_u8)any;
+    g->bfade_n = (cg_u8)left;
+}
+/* z index ci: the brick of type tt is destroyed and fades out */
+static void fade_start(CgGame *g, cg_s32 ci, cg_s32 tt)
+{
+    if (g->bfade_n >= CG_FADE_MAX) return;
+    g->z[ci + 352] = (cg_u8)(tt <= 6 ? tt : tt == 7 ? 12 : CG_IS_BONUS(tt) ? tt + CG_BONUS_TILE : 9);
+    g->z[ci + 528] = CG_FADE_F;
+    g->fade_c[g->bfade_n++] = (cg_u8)(ci - 14);
 }
 /* v2: the glint over the bonus bricks, at the end of every step. A step in which another brick changes is waited for, so that the
  * glint never adds to the redraw of a hit. Its clock runs only during the play (not while paused, not between two balls). No rnd(). */
@@ -287,7 +299,6 @@ static void glint_step(CgGame *g)
 static void flash_step(CgGame *g)
 {
     int i, any = 0;
-    fade_step(g);
     if (!g->fl_any) return;   /* nothing flashes: the loop would change nothing */
     for (i = 0; i < 176; i++) {
         if (g->fl[i] == 0) continue;
@@ -762,7 +773,7 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
     } else destroy = 1;
     if (tt != 8) g->stuck = 0;   /* a brick changed (not an indestructible one): no loop */
     if (destroy) {
-        if (tt == 7) { g->z[ci + 528] = CG_FADE_F; g->fade_any = 1; }   /* v2: the grey brick fades out */
+        if (tt != 14) fade_start(g, ci, tt);   /* v2: the brick fades out (a cleared row vanishes at once: too much to draw) */
         g->z[ci] = 0;
         dirty(g, ci - 14);
         g->score += 5;
@@ -1187,7 +1198,7 @@ void cg_step(CgGame *g)
         if (!g->quitting && ++g->black_wait >= 50) restart(g);
         break;
     }
-    if (!(g->game_paused && g->phase == CG_PLAY)) glint_step(g);
+    if (!(g->game_paused && g->phase == CG_PLAY)) { fade_step(g); glint_step(g); }
     g->mag_t = magnet_armed(g) ? (cg_u8)((g->mag_t & 31) + 1) : 0;   /* v2 item 50: the armed magnet's pulse */
     g->frame++;
 }
@@ -1322,7 +1333,7 @@ void cg_view(const CgGame *g, CgView *v)
     v->points = g->points; v->score = g->score; v->hi_score = g->hi_score; v->place = g->place;
     v->level_no = g->level_no; v->pic_no = g->pic_no;
     for (i = 0; i < 176; i++) {
-        v->z[i] = g->z[14 + i]; v->fkeep[i] = g->fkeep[i]; v->fade[i] = g->z[542 + i];
+        v->z[i] = g->z[14 + i]; v->fkeep[i] = g->fkeep[i]; v->fade[i] = g->z[542 + i]; v->fade_t[i] = g->z[366 + i];
         if ((v->z[i] & 31) == 7) v->z[i] = (cg_u8)(7 | (g->z[366 + i] << 5));   /* the grey brick: the crack stage, not the hits left */
     }
 }

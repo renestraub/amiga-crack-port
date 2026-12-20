@@ -1,4 +1,4 @@
-# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200 (#39); bonus brick symbols, flat grey brick (#40); EASY starts with 5 lives (#41))
+# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200 (#39); bonus brick symbols, flat grey brick (#40); EASY starts with 5 lives (#41); all bricks fade out: PR open, `feature/brick-fade-all`)
 
 Per-PR detail of v2 (#1–#31): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show f331bc1:HANDOFF.md`).
@@ -7,6 +7,10 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
 - **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#41 merged (squash, last code
   commit `7b3e1cb`). New work on `feature/<name>` from `v2`, PR back (René merges). All merged feature branches are deleted.
   `stash@{0}` (`feature/music-fade`) is old; René can drop it.
+- **PR open, `feature/brick-fade-all`: every destroyed brick fades out (item 62)**, not only the grey one; the row-clear type 14 still clears
+  at once. `cg_game.c fade_start` / `fade_step` (a list of at most 8 cells, one redraw per frame, never on top of a hit), Amiga `draw_cell`
+  tt 33..37 with the tile in fk. Bench against `7b2ebe4`, two balls: average +0.9 lines, over 112 0.13 % -> 0.04 %, longest whole
+  frame 302 of 313 (310 before). `make test` and `make amiga-build` pass.
 - **#41 EASY starts with 5 lives (item 63):** `cg_game.c start_lives`. 5 is also the limit (item 57); continue (item 23) still gives 3.
   `make test` (48388 + 35 checks) and `make amiga-build` pass. Same day: item 46 to Done, item 30 (CRT look) removed (René).
 - **#40 bonus brick symbols + glint (items 37 / 38), flat grey brick:** `glint_step`, `make_game.py BONUS_SYM` / `GREY`, Amiga
@@ -58,12 +62,13 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
 ## Not yet seen / confirmed by René
 - Fades by ear in vAmiga (menu, intro 2, hall of fame, game start) — he said "all good" for the desktop; intro 2
   clipping on the real blitter (12 of 160 frames match no old frame within ±3, probably timing).
+- The fade of the regular and bonus bricks (length `CG_FADE_F`, 10 frames), desktop and vAmiga.
 - The 4 life icons at the start of an EASY game (#41); in vAmiga: the grey brick's cracks, fade and flat look, the bonus symbols.
 - Menu with 200 rows and cheat key H in a game; #25 tower countdown, #26, #24, #23 cheat key P, #22 STAGE A..G,
   #19 difficulties, #18 music on the Amiga, #17 magnet on iOS device.
 
 ## Exact next step
-0. Proposed next: item 7, the bonus symbols on the falling bonus (Amiga: hardware sprite, 16 x 13 pixels, 3 colours, 11 animation
+0. René looks at the brick fade (desktop, vAmiga) and merges the PR. Proposed next: item 7, the bonus symbols on the falling bonus (Amiga: hardware sprite, 16 x 13 pixels, 3 colours, 11 animation
    frames today): a proposal with a mock-up first. Still open: the flat grey brick in vAmiga, a real Amiga.
 1. Then René picks the next item: read it in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
    Candidates: High 5, 7, 22, 39 (`cg_game.c brick_hit` type 14, Amiga `game.c` brick redraw); Medium 3, 6, 11; Low 53.

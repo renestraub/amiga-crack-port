@@ -97,10 +97,10 @@ static void build_layer(CgRender *r, const CgView *v)
         for (c = 0; c < 11; c++) {
             int tt = v->z[rr * 11 + c] & 31, fk = v->fkeep[rr * 11 + c];
             const cg_u8 *tile;
-            if (tt == 0) {   /* v2: a destroyed grey brick fading out: tile 12, the kept pixels by the dither mask */
+            if (tt == 0) {   /* v2: a destroyed brick fading out: its tile, the kept pixels by the dither mask */
                 int fd = v->fade[rr * 11 + c], sh = (rr * 11 + c) & 7;
                 if (!fd) continue;
-                tile = r->sec[S_TILES] + 12 * 128;
+                tile = r->sec[S_TILES] + v->fade_t[rr * 11 + c] * 128;
                 for (y = 0; y < 8; y++)
                     for (x = 0; x < 16; x++)
                         if ((cg_fade_mask[((fd + 1) >> 1) - 1][(y + sh) & 7] >> (15 - x)) & 1) r->layer[(7 + rr * 8 + y) * W + 32 + c * 16 + x] = tile[y * 16 + x];
