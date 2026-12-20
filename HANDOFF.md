@@ -1,12 +1,15 @@
-# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200 (#39); bonus brick symbols, flat grey brick (#40); EASY starts with 5 lives (#41); all bricks fade out (#42); row clear as falling rubble (#43))
+# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200 (#39); bonus brick symbols, flat grey brick (#40); EASY starts with 5 lives (#41); all bricks fade out (#42); row clear as falling rubble (#43); no ball during the door slide-out (#44))
 
 Per-PR detail of v2 (#1–#31): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show f331bc1:HANDOFF.md`).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#43 merged (squash, last code
-  commit `2a6810f`). New work on `feature/<name>` from `v2`, PR back (René merges). All merged feature branches are deleted.
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#44 merged (squash, last code
+  commit `0d9c9bd`). New work on `feature/<name>` from `v2`, PR back (René merges). All merged feature branches are deleted.
   `stash@{0}` (`feature/music-fade`) is old; René can drop it.
+- **#44 no ball while the paddle leaves through the door (item 46):** balls and shadows are drawn only in `CG_PLAY`, not in `CG_SLIDE`
+  (`cg_render.c compose`, Amiga `update_display`; drawing only). Falling bonus, shot and enemy stay visible. `make test` (new test
+  `no_ball_while_the_paddle_leaves`) and `make amiga-build` pass; bench not run (play draws the same), not seen in vAmiga.
 - **#43 the row clear as falling rubble (item 39)** on all platforms, while ball and paddle move on (halt only
   when the row was the last of the level). 4 small pieces per brick, on the Amiga 2 wide ones (`CG_RUB_WIDE`). `make test`, `make build` and both benches pass; details in `docs/GAMEPLAY_IMPROVEMENTS.md` item 39. Pause during the
   effect on the Amiga and a real Amiga not tested. Work arrays at `$7C000` (1.5 KB of the free 16 KB). Note: `flow_test` blend check fails with assets built with `CRACK_TEST_BONUS` (glints), not a bug.
@@ -65,6 +68,7 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
 ## Not yet seen / confirmed by René
 - Fades by ear in vAmiga (menu, intro 2, hall of fame, game start) — he said "all good" for the desktop; intro 2
   clipping on the real blitter (12 of 160 frames match no old frame within ±3, probably timing).
+- The door slide-out without the ball (#44), in vAmiga (cheat, then the next-level key).
 - The falling rubble of a cleared row and its sound (item 39), desktop and vAmiga; a pause during it on the Amiga.
 - The fade of the regular and bonus bricks (length `CG_FADE_F`, 10 frames), desktop and vAmiga.
 - The 4 life icons at the start of an EASY game (#41); in vAmiga: the grey brick's cracks, fade and flat look, the bonus symbols.
