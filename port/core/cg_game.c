@@ -43,6 +43,8 @@ enum {
     STUCK_N = 20,                               /* reflections without a brick change before the ball is nudged */
     NUDGE_MAX = 4,                              /* the nudge: up to 4 angle steps (10 deg), growing every 8 reflections */
     SPARE_MAX = 4,                              /* v2 item 57: at most 5 lives = 4 spare ones (life icons) */
+    SPARE_START = 2,                            /* a game starts with 3 lives, */
+    SPARE_EASY = SPARE_MAX,                     /* v2 item 63: on EASY with 5 */
     /* v2 item 60: NORMAL and HARD limit the enlarged paddle; the power tower shows the time left. BIG_EMPTY = the
      * power level that greys the last box (the bottom two boxes share it), reached in BIG_STEPS steps when the time
      * is up. To tune: frames per step (136 = 2.7 s, 22 steps = 60 s) */
@@ -343,6 +345,11 @@ static void score_sound(CgGame *g, cg_s32 period)
         sound(g, CG_SND_SCORE, 0, 1, 500, 128, 180, period);
     }
 }
+static cg_s16 start_lives(const CgGame *g)   /* the spare lives of a new game */
+{
+    if (g->opt.demo) return 0;
+    return g->opt.difficulty == CG_DIFF_EASY ? SPARE_EASY : SPARE_START;
+}
 static void restart(CgGame *g)
 {
     int k;
@@ -351,7 +358,7 @@ static void restart(CgGame *g)
     g->pic_no = mini(8, maxi(1, g->opt.pic));
     score_sound(g, 0);
     g->pending_next = 0;
-    g->lives = g->demo ? 0 : 2;
+    g->lives = start_lives(g);
     g->score = 0; g->power = 0; g->power_soll = 0;
     for (k = 0; k < 25; k++) g->pw_col[k] = ORG[k];
     g->pw_d0 = -1;
@@ -1216,7 +1223,7 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     g->hole_frame = -1; g->old_shap = -1;
     g->phase = CG_HELL; g->fade_n = 16; g->hell_play = 1;   /* v2: the fade in of a level change first (see restart) */
     g->cheat = o->cheat && !o->demo;
-    g->lives = o->demo ? 0 : 2;
+    g->lives = start_lives(g);
     g->life_move = 0;
     g->hi_score = g->hi[0];
     for (i = 0; i < 25; i++) g->pw_col[i] = ORG[i];

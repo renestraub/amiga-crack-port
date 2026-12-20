@@ -610,6 +610,15 @@ Done and closed items, by number.
 - Flat (v2, PR #40, René 2026-12-20): the grey brick is flat as the regular bricks (no raised trapezoid), face `#AAB` (colour 14: the copper
   changes it only below the bricks, from picture line 172), cracks unchanged (`make_game.py GREY`).
 
+### 63. EASY starts with 5 lives
+- Area: Difficulty
+- Problem in the original: every game starts with 3 lives.
+- Done (v2, branch `feature/easy-five-lives`, René 2026-12-20): on EASY a game starts with 5 lives in total = 4 spare ones = 4 life icons (`SPARE_EASY`,
+  `start_lives` in `cg_game.c`); NORMAL / HARD keep 3, the demo its single one. 5 is also the limit (item 57), so on EASY
+  bonus 10 and the score thresholds add a life only after one was lost. Continue (item 23) still gives 3 lives.
+  Test `difficulty_settings`.
+- Priority: done
+
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,
   later on v2.)

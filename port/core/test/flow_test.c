@@ -308,7 +308,7 @@ static void bonus_bricks_glint_in_turn(void)
  * below the lowest bricks: no reflection). */
 static void difficulty_settings(void)
 {
-    static const int SIZE[3] = {2, 3, 4}, LAUNCH[3] = {501, 251, 251};
+    static const int SIZE[3] = {2, 3, 4}, LAUNCH[3] = {501, 251, 251}, SPARE[3] = {4, 2, 2};
     static const cg_s32 SPEED[3] = {768, 768, 870};   /* px per frame x 256: 3 x 256, 3 x 256, 4 x 217.5 */
     int d, f, launched;
     for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
@@ -318,6 +318,7 @@ static void difficulty_settings(void)
         game_new(&o);
         CHECK(to_play(), "%d: level start not reached", d);
         CHECK(g.size == SIZE[d] && g.pad_base == SIZE[d], "%d: paddle size %d", d, g.size);
+        CHECK(g.lives == SPARE[d], "%d: %d spare lives at the start", d, g.lives);   /* item 63: EASY 5 lives */
         /* the auto launch: frames of waiting without paddle movement or click */
         for (f = 0, launched = 0; f < 600 && !launched; f++) { cg_step(&g); launched = !g.kept; }
         CHECK(launched && f >= LAUNCH[d] - 2 && f <= LAUNCH[d] + 2, "%d: auto launch after %d frames", d, f);
@@ -334,7 +335,7 @@ static void difficulty_settings(void)
         CHECK(g.size == 0, "%d: enlarged to size %d", d, g.size);
         /* item 61: catching the extra life (a falling bonus 10 just above the paddle) keeps the enlarged paddle */
         {
-            int lives = g.lives;
+            int lives = g.lives = 2;   /* (EASY starts at the limit) */
             g.fall = 1; g.bonus_type = 10; g.fcnt = 1; g.fdir = 1; g.fv = 222;
             g.fh = (cg_s16)(((((g.mous_x & 255) >> 1) + 74) & 255) + 8);
             for (f = 0; f < 10; f++) cg_step(&g);
