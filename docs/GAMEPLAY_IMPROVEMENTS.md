@@ -52,6 +52,10 @@ a better sound hint in the web app.
 - Improvement idea: mark the type on the brick, e.g. a small symbol or letter, or a colour per type for the bar; the same symbol as the falling bonus (item 7).
 - Analysis: `DrawBlock` draws every type > 8 as brick 9; the bar is colour 31 (copper colour cycling).
 - Dependency: item 7.
+- Done (v2, branch `feature/bonus-brick-symbols`, René 2026-12-20): a symbol per type in `#777` on the light brick (black was too
+  much contrast): laser = two shots, life = heart, enlarge = double arrow, magnet = horseshoe, auto = A, row clear = burst, door =
+  arrow into a doorway, two balls, second paddle = two bars. `make_game.py BONUS_SYM` -> tiles 13..21; no cycling colour any more.
+  The falling bonus still looks the same for every type (item 7). The HTML reference keeps the original brick.
 
 ### 39. Row clear: animate the breaking row, with a sound
 - Area: Power-ups, Bricks/Levels, Audio
@@ -104,6 +108,11 @@ a better sound hint in the web app.
 - Problem in the original: bonus bricks are static (only the small bar in colour 31 cycles with the copper colours), so they barely stand out from the normal bricks.
 - Improvement idea: animate them somehow, e.g. a slow shimmer or glint running over the brick, a pulsing symbol, or a few frames of a turning sign.
 - Dependency: items 7 and 37 (the animation could show the bonus type).
+- Done (v2, branch `feature/bonus-brick-symbols`, René 2026-12-20): a white glint runs over one bonus brick at a time (12 frames).
+  Every brick glints once in 10 s (`CG_GLINT_PERIOD`), the bricks spread evenly, at most one glint per second (`CG_GLINT_MIN`: with
+  more than 10 bricks the round takes longer). When bricks go, the next one in the list takes the turn of a missing one, no brick
+  waits longer than its 10 s (plus the 1 s between two glints), and the rest spreads evenly again (`glint_plan`). The clock runs
+  only during the play. First version (one glint per second): too often for one brick. Not while paused; it waits a frame when another brick changes. Amiga: 5 blits, 8 lines per step.
 
 ## Low
 
@@ -605,6 +614,8 @@ Done and closed items, by number.
   no extra blits beyond the one restore). Checked headless (G 17): the dissolve frames. Amiga cost not measured (bench build broken, see
   TODO); the normal build has only `$3C` bytes of code space left.
 - Priority: done
+- Done (v2, René 2026-12-20): the grey brick is flat as the regular bricks (no raised trapezoid), face `#AAB` (colour 14: the copper
+  changes it only below the bricks, from picture line 172), cracks unchanged (`make_game.py GREY`).
 
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,

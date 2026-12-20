@@ -158,7 +158,7 @@ P.png('frame_index',open(src('data/frame_index.png'),'rb').read(),'frame_index.p
 # (16-bit), then the 32-bit offsets of the sections; words big-endian, pixels as colour indices (one byte each):
 #  0 frame picture 320x200 | 1 background pictures 8 x 208x194 | 2 their palettes 8 x 32 words | 3 initial colours
 #  32 words | 4 copper events: count, then line (word), register, tag (0, 1 = c1, 2 = c2), tag index, 0, value (word)
-#  | 5 colour cycling: n1, end1, n2, end2, list1, list2 (words) | 6 brick tiles 13 x 16x8 (10 + 3 crack tiles of the grey brick) | 7 flash frames 7 + 7 x 16x8
+#  | 5 colour cycling: n1, end1, n2, end2, list1, list2 (words) | 6 brick tiles 22 x 16x8 (10 + 3 crack tiles of the grey brick + 9 bonus symbols) | 7 flash frames 7 + 7 x 16x8
 #  (6, 7: v2 widened, bricks.json)
 #  | 8 drops: mask right 15, left 14 words, textures right, left 5 planes x 47 words (v2: unused) | 9 paddles: colours, masks,
 #  shadows 6 sizes x 48x8 each | 10 life icon (v2 lives.json): colours, mask, shadow 32x9 | 11 explosion 18 x (colours, mask 48x16) | 12 falling
@@ -173,6 +173,11 @@ def bevel(t):
     return [e(i>>4,i&15,v) for i,v in enumerate(t)]
 bricks={'tiles':[bevel(widen(t)) for t in fd['tiles']],
         'flash':[bevel(widen(flash_frame(d))) for d in list(range(2,9))+list(range(150,157))]}
+# v2 (René 2026-12-20): the grey brick (type 7) is flat as the regular bricks (tile 3's edges), no raised trapezoid any more: the
+# face in colour 14 (#AAB; colour 17, #BBC, was too light for René), darker than the bonus bricks' face (colour 3). Colour 14 is the
+# same in every level; the copper changes it only from picture line 172 on, below the bricks (they end at line 134).
+GREY=14
+bricks['tiles'][7]=[GREY if v==10 else v for v in bricks['tiles'][3]]
 # v2 (René 2026-12-20): cracks on the grey brick (type 7) by the hits it still needs: tiles 10..12 = tile 7 with a crack of
 # colour 7 (dark grey, the same in every level palette), growing: 1 = small, 2 = large, 3 = nearly broken. cg_game.h
 # cg_brick_tile picks the tile (hits left 1 -> 3, 2..3 -> 2, 4..5 -> 1, more -> tile 7).
@@ -184,6 +189,24 @@ for k in range(3):
     for pts in CRACK[:k+1]:
         for r,c in pts: t[r*16+c]=7
     bricks['tiles'].append(t)
+# v2 (René 2026-12-20, items 37 / 38): the bonus bricks (types 9..17) show their bonus: tiles 13..21 = type + 4, a symbol of
+# 12 x 6 pixels in colour 7 on the light face (colour 3); both are the same in every level palette. The glint that runs over
+# them is drawn by the core / the Amiga (cg_glint_mask). Tile 9 (the original's brick with the cycling bar) is for the HTML page.
+BONUS_SYM=[
+    ['..#......#..','.###....###.','..#......#..','..#......#..','............','..#......#..'],   # 9 laser: two shots
+    ['...##..##...','..########..','..########..','...######...','....####....','.....##.....'],   # 10 extra life: heart
+    ['..#......#..','.##......##.','############','############','.##......##.','..#......#..'],   # 11 enlarge: double arrow
+    ['...######...','..########..','..##....##..','..##....##..','............','..##....##..'],   # 12 magnet: horseshoe
+    ['....####....','...##..##...','...##..##...','...######...','...##..##...','...##..##...'],   # 13 auto paddle: A
+    ['.#...##...#.','..#..##..#..','....####....','###.####.###','..#..##..#..','.#...##...#.'],   # 14 row clear: burst
+    ['......#####.','..#.......#.','..##......#.','######....#.','..##......#.','..#...#####.'],   # 15 door: arrow into a doorway
+    ['............','.###....###.','#####..#####','#####..#####','.###....###.','............'],   # 16 two balls
+    ['#########...','#########...','............','............','...#########','...#########'],   # 17 second paddle: two bars
+]
+for sy in BONUS_SYM:
+    assert len(sy)==6 and all(len(r)==12 for r in sy)
+    bricks['tiles'].append([7 if r==7 or c==15 else 2 if r==0 or c==0 else 7 if 2<=c<14 and sy[r-1][c-2]=='#' else 3
+                            for r in range(8) for c in range(16)])
 P.json('bricks',bricks)
 fi=art_png('game_frame.png',320,200)   # v2 frame (art/)
 bio=io.BytesIO(); Image.fromarray(fi,'L').save(bio,'PNG',optimize=True)
@@ -225,6 +248,6 @@ secs=[fi.tobytes(), np.vstack(rows_v2).astype(np.uint8).tobytes(), w16(v for p_ 
       bytes(v for k in ('col','mask','shadow') for sz in pad[k] for v in sz), bytes(lives['col']+lives['mask']+lives['shadow']),
       bytes(v for e in expl for v in e['col']+e['mask']), w16(v for fr in bframes for r in fr for v in r),
       bytes(v for fr in hole for v in fr), FONT, bytes(v for sz in padmag for v in sz)]
-assert len(secs[1])==8*194*208 and len(secs[6])==13*128 and len(secs[13])==11*336
+assert len(secs[1])==8*194*208 and len(secs[6])==22*128 and len(secs[13])==11*336
 P._w('bin','gfx.bin',cgfx(secs))   # not in the manifest: the HTML page draws itself
 print(P.write())

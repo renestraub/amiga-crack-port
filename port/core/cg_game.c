@@ -113,6 +113,7 @@ static void clear_bonus(CgGame *g);
 /* ---------------------------------------------------------------- display model: changed brick cells */
 static void dirty(CgGame *g, int cell)
 {
+    g->cell_chg = 1;
     if (g->dirty_n < CG_MAXDIRTY) g->dirty[g->dirty_n++] = (cg_s16)cell;
     else g->dirty_all = 1;
 }
@@ -164,6 +165,15 @@ const cg_u16 cg_fade_mask[5][8] = {   /* levels f = 1..5 at [f - 1]: a random or
     { 0xf73f, 0xa7fd, 0xeb59, 0xeffe, 0xe23f, 0xfea3, 0xfddf, 0xaf7b },
     { 0xffff, 0xffff, 0xebfb, 0xffff, 0xe7ff, 0xffff, 0xffdf, 0xff7b }
 };
+const cg_u16 cg_glint_mask[CG_GLINT_N + 1][8] = {   /* a band of 3 pixels, leaning, moving right */
+    { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 },
+    { 0x0000, 0x3800, 0x7000, 0x7000, 0x6000, 0x6000, 0x4000, 0x0000 },
+    { 0x0000, 0x0700, 0x0e00, 0x0e00, 0x1c00, 0x1c00, 0x3800, 0x0000 },
+    { 0x0000, 0x00e0, 0x01c0, 0x01c0, 0x0380, 0x0380, 0x0700, 0x0000 },
+    { 0x0000, 0x001c, 0x0038, 0x0038, 0x0070, 0x0070, 0x00e0, 0x0000 },
+    { 0x0000, 0x0002, 0x0006, 0x0006, 0x000e, 0x000e, 0x001c, 0x0000 },
+    { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0002, 0x0000 }
+};
 static void load_level(CgGame *g)
 {
     const cg_u8 *lv = g->a->stages[g->stage] + (g->level_no - 1) * 190;
@@ -187,6 +197,9 @@ static void load_level(CgGame *g)
     g->en_col_on = 0;   /* the picture palette again (also colours 21/22) */
     for (i = 0; i < 176; i++) { g->fl[i] = 0; g->fkeep[i] = 0; }
     g->fl_any = 0;
+    g->glint_k = g->glint_t = 0; g->glint_n = g->glint_i = 0;
+    g->glint_now = g->glint_prev = 0; g->glint_at = CG_GLINT_MIN;   /* the first glint a second after the start */
+    for (i = 0; i < 176; i++) if (CG_IS_BONUS(g->z[14 + i] & 31)) { g->glint_last[g->glint_n] = 0; g->glint_c[g->glint_n++] = (cg_u8)i; }
     g->bricks_dirty = 1;
     g->dirty_all = 1;
     g->cleared = 0;
@@ -204,6 +217,70 @@ static void fade_step(CgGame *g)
         if (*c) any = 1;
     }
     g->fade_any = (cg_u8)any;
+}
+/* v2: the glint over the bonus bricks, at the end of every step. A step in which another brick changes is waited for, so that the
+ * glint never adds to the redraw of a hit. Its clock runs only during the play (not while paused, not between two balls). No rnd(). */
+static void glint_set(CgGame *g, int k)
+{
+    int c = g->glint_c[g->glint_i];
+    g->glint_k = (cg_u8)k; g->glint_t = 0;
+    g->fkeep[c] = (cg_u8)k;
+    g->bricks_dirty = 1;
+    dirty(g, c);
+}
+/* the bricks that are gone leave the list; glint_i = the next brick after glint_i that is left */
+static void glint_next(CgGame *g)
+{
+    const cg_u8 *c = g->glint_c, *z = g->z + 14;
+    const cg_u16 *l = g->glint_last;
+    cg_u8 *cd = g->glint_c;
+    cg_u16 *ld = g->glint_last;
+    int k, n = 0, next = 0, i = g->glint_i;
+    for (k = g->glint_n; k; k--, c++, l++, i--) {
+        int t = z[*c] & 31;
+        if (CG_IS_BONUS(t)) { *cd++ = *c; *ld++ = *l; n++; if (i >= 0) next = n; }
+    }
+    g->glint_n = (cg_s16)n;
+    g->glint_i = (cg_s16)(next >= n ? 0 : next);
+}
+/* a glint is over: when the next one starts. Evenly spread over the period for the number of bricks left, but not later than the
+ * period after that brick's last glint (when many bricks went at once the wait would grow), and never closer than CG_GLINT_MIN. */
+static void glint_plan(CgGame *g)
+{
+    static const cg_u16 GAP[11] = {500, 500, 250, 167, 125, 100, 83, 71, 63, 56, 50};   /* CG_GLINT_PERIOD / bricks (no division) */
+    cg_u16 at, due;
+    glint_next(g);
+    if (!g->glint_n) return;
+    at = (cg_u16)(g->glint_prev + (g->glint_n > 10 ? CG_GLINT_MIN : GAP[g->glint_n]));
+    due = (cg_u16)(g->glint_last[g->glint_i] + CG_GLINT_PERIOD);
+    if ((cg_s16)(cg_u16)(due - at) < 0) at = due;
+    due = (cg_u16)(g->glint_prev + CG_GLINT_MIN);
+    if ((cg_s16)(cg_u16)(at - due) < 0) at = due;
+    g->glint_at = at;
+}
+static void glint_step(CgGame *g)
+{
+    int t;
+    if (!g->glint_n) return;
+    if (g->glint_k) {
+        int c = g->glint_c[g->glint_i];
+        if (g->phase == CG_PLAY) g->glint_now++;
+        t = g->z[14 + c] & 31;
+        if (!CG_IS_BONUS(t)) { g->fkeep[c] = 0; g->glint_k = g->glint_t = 0; glint_plan(g); return; }   /* hit: already drawn */
+        if (g->phase != CG_PLAY) { glint_set(g, 0); glint_plan(g); return; }
+        if (g->glint_t < CG_GLINT_F) g->glint_t++;
+        if (g->glint_t < CG_GLINT_F || g->cell_chg) return;
+        glint_set(g, g->glint_k == CG_GLINT_N ? 0 : g->glint_k + 1);
+        if (!g->glint_k) glint_plan(g);
+        return;
+    }
+    if (g->phase != CG_PLAY) return;
+    g->glint_now++;
+    if ((cg_s16)(cg_u16)(g->glint_now - g->glint_at) < 0 || g->cell_chg) return;   /* most frames end here */
+    t = g->z[14 + g->glint_c[g->glint_i]] & 31;
+    if (!CG_IS_BONUS(t)) { glint_next(g); if (!g->glint_n) return; }   /* hit meanwhile: the next one takes its turn */
+    g->glint_prev = g->glint_last[g->glint_i] = g->glint_now;
+    glint_set(g, 1);
 }
 static void flash_step(CgGame *g)
 {
@@ -977,6 +1054,7 @@ static int bricks_left(const CgGame *g)
 /* ---------------------------------------------------------------- one 50 Hz frame */
 void cg_step(CgGame *g)
 {
+    g->cell_chg = 0;
     cycle(g);
     if (g->life_move && !(g->game_paused && g->phase == CG_PLAY)) g->life_move += g->life_move > 0 ? -1 : 1;
     update_score(g);
@@ -1102,6 +1180,7 @@ void cg_step(CgGame *g)
         if (!g->quitting && ++g->black_wait >= 50) restart(g);
         break;
     }
+    if (!(g->game_paused && g->phase == CG_PLAY)) glint_step(g);
     g->mag_t = magnet_armed(g) ? (cg_u8)((g->mag_t & 31) + 1) : 0;   /* v2 item 50: the armed magnet's pulse */
     g->frame++;
 }

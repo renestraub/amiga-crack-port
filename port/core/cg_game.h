@@ -68,6 +68,18 @@ extern const cg_u8 cg_crack_tile[4];
  * shows the picture. */
 #define CG_FADE_F 10
 extern const cg_u16 cg_fade_mask[5][8];
+/* v2 (René 2026-12-20, items 37 / 38): the bonus bricks (types 9..17) show a symbol (tile type + CG_BONUS_TILE), and a white glint
+ * runs over one of them at a time, in the order of the cells: every brick once in CG_GLINT_PERIOD frames, the bricks spread
+ * evenly, but a new glint at most every CG_GLINT_MIN frames (more than 10 bricks: the round takes longer). Its step
+ * 1..CG_GLINT_N (0 = none, CG_GLINT_F frames each) is in fkeep[cell]: the pixels of cg_glint_mask[step][y] (bit 15 - x) are colour 1
+ * (white). */
+#define CG_BONUS_TILE 4
+#define CG_IS_BONUS(t) ((t) >= 9 && (t) <= 17)
+#define CG_GLINT_PERIOD 500
+#define CG_GLINT_MIN 50
+#define CG_GLINT_N 6
+#define CG_GLINT_F 2
+extern const cg_u16 cg_glint_mask[CG_GLINT_N + 1][8];
 
 enum {
     CG_PLAY, CG_EXPLODE, CG_SLIDE, CG_FLASHALL, CG_PDOWN, CG_PRESTORE, CG_LFADE, CG_HELL, CG_GAMEOVER,
@@ -181,6 +193,12 @@ typedef struct {
     cg_u8 fl[176], fkeep[176];
     cg_u8 fade_any;                /* v2: some z[542 + cell] fade counter may be set (fade_step) */
     cg_u8 fl_any;                  /* some fl[] entry may be set (flash_step skips the loop otherwise) */
+    /* v2: the glint over the bonus bricks (glint_step): its step (0 = none) and the frames of the step; the bricks left (cells,
+     * in order), when each glinted last, how many, which one is next; the clock (frames of play), the next start, the last start */
+    cg_u8 glint_k, glint_t, glint_c[176];
+    cg_u16 glint_last[176], glint_now, glint_at, glint_prev;
+    cg_s16 glint_n, glint_i;
+    cg_u8 cell_chg;                /* v2: a brick cell changed in this step (dirty) */
     cg_s16 fa_k;
     /* paddle / mouse */
     cg_s16 size, mous_x, pad_x, ext, ex_cnt, slide_x, slide_k, door_k;

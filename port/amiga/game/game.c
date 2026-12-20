@@ -336,19 +336,36 @@ static void draw_level_number(void)   /* HUD level number: 2 digits at bytes 30/
 /* bricks: what is on the screen per cell (type 1..9, 0 = picture) and flash frame */
 static cg_u8 drawn_t[176], drawn_k[176];
 
-/* tt 17..21 (v2): a destroyed grey brick fading out (cg_game.h CG_FADE_F), dither level f = tt - 16 and fk = the row shift: tile 12
+/* tt 33..37 (v2): a destroyed grey brick fading out (cg_game.h CG_FADE_F), dither level f = tt - 32 and fk = the row shift: tile 12
  * merged into the picture with the mask of level f (as cg_render.c build_layer), one blit per plane: A = mask, B = tile,
  * C = picture, D = screen = (picture & ~mask) | (tile & mask) (minterm $CA). With the CPU a cell took 23 lines, two at
- * once broke the 112-line limit */
+ * once broke the 112-line limit.
+ * tt 13..21 (v2): a bonus symbol, fk = the step of the glint over it (cg_glint_mask, white = colour 1): A = mask, B = tile,
+ * plane 1 = A | B, the others = ~A & B */
 static void draw_cell(int r, int c, int tt, int fk)
 {
     int p, y;
     cg_u16 *d;
     if (tt == 0) { restore(7 + r * 8, 15 + r * 8, 2 + c, 2 + c); return; }
     d = (cg_u16 *)(SCREEN + Y40(7 + r * 8)) + 2 + c;
-    if (tt > 16) {
+    if (tt > 12 && tt < 22) {
+        const cg_u8 *t = gd(GD_TILES) + (tt << 6) + (tt << 4);
+        const cg_u16 *m = cg_glint_mask[fk];
+        cg_u16 con = 0x0dfc;
+        BWAIT();
+        REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
+        REG(BLTAMOD) = 0; REG(BLTBMOD) = 0; REG(BLTDMOD) = 38;
+        for (p = 0; p < 5; p++, t += 16, d += PLANE / 2) {
+            BWAIT();
+            REG(BLTCON0) = con; con = 0x0d0c;
+            bptr(BLTAPTH, m); bptr(BLTBPTH, t); bptr(BLTDPTH, d);
+            REG(BLTSIZE) = (8 << 6) | 1;
+        }
+        return;
+    }
+    if (tt > 32) {
         static cg_u16 mask[8];   /* the mask's rows in this cell's order (chip RAM, as all of the BSS) */
-        const cg_u16 *m = cg_fade_mask[tt - 17];
+        const cg_u16 *m = cg_fade_mask[tt - 33];
         const cg_u8 *t = gd(GD_TILES) + 12 * 80, *s;
         cg_u16 r16 = (cg_u16)(r << 4);
         s = pic() + (cg_u16)((r16 << 3) + (r16 << 2) + r16 + 28 + c + c);   /* row 1 + 8 r (26 bytes each), word 1 + c */
@@ -434,9 +451,10 @@ static void shade_all(void)
 static int brick_cell(int i, int shade)
 {
     int tt = g.z[14 + i] & 31, fk = g.fkeep[i];
-    if (tt > 8) tt = 9;
+    if (CG_IS_BONUS(tt)) tt += CG_BONUS_TILE;   /* v2: the bonus symbols are tiles 13..21, fk = the glint */
+    else if (tt > 8) tt = 9;
     else if (tt == 7) tt = cg_crack_tile[g.z[366 + i]];   /* v2: the grey brick's cracks are tiles 10..12 */
-    if (tt == 0) { fk = 0; if (g.z[542 + i]) { tt = 16 + ((g.z[542 + i] + 1) >> 1); fk = i & 7; } }   /* v2: fading out = 17..21, fk = row shift */
+    if (tt == 0) { fk = 0; if (g.z[542 + i]) { tt = 32 + ((g.z[542 + i] + 1) >> 1); fk = i & 7; } }   /* v2: fading out = 33..37, fk = row shift */
     int moved;
     if (tt == drawn_t[i] && fk == drawn_k[i]) return 0;
     draw_cell(cell_r[i], cell_c[i], tt, fk);

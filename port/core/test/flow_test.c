@@ -217,6 +217,91 @@ static void ball_never_steeper_than_5_degrees(void)
     CHECK(flying > 30000 && !bad, "in flight: %d frames, %d steep", flying, bad);
 }
 
+/* v2 items 37 / 38: one glint at a time over the bonus bricks, in turn; every brick once in CG_GLINT_PERIOD frames, at most one glint
+ * per CG_GLINT_MIN frames; bricks that go away do not make the others wait longer */
+static int gl_at[64], gl_cell[64], gl_starts;
+static void glint_run(int frames)      /* the starts of the glints (frame, cell); the ball stays on the paddle */
+{
+    static int f;
+    int i, n, start;
+    gl_starts = 0;
+    for (; frames; frames--, f++) {
+        int k0 = g.glint_k;
+        g.kept = 1; g.held = 0; g.stc = 0;
+        cg_step(&g);
+        for (i = n = 0; i < 176; i++) if (g.fkeep[i]) {
+            n++;
+            CHECK(g.fkeep[i] <= CG_GLINT_N && CG_IS_BONUS(g.z[14 + i] & 31), "cell %d: step %d on type %d", i, g.fkeep[i], g.z[14 + i] & 31);
+            start = !k0 && g.glint_k == 1;
+            if (start && gl_starts < 64) { gl_cell[gl_starts] = i; gl_at[gl_starts++] = f; }
+        }
+        CHECK(n <= 1, "%d glints at once", n);
+    }
+}
+static int glint_wait(int n)           /* the longest time between two glints of one brick, from glint n on */
+{
+    int i, j, w = 0;
+    for (i = n; i < gl_starts; i++)
+        for (j = i - 1; j >= 0; j--) if (gl_cell[j] == gl_cell[i]) { if (gl_at[i] - gl_at[j] > w) w = gl_at[i] - gl_at[j]; break; }
+    return w;
+}
+static int glint_level(int bricks)     /* a level with this many bonus bricks in the top rows (the ball is not there) */
+{
+    CgOptions o = opts();
+    static cg_u8 lv[190];              /* a copy of level 1: the assets are read only */
+    const cg_u8 *stage = ga.stages[0];
+    int i, ok;
+    for (i = 0; i < 190; i++) lv[i] = i >= 14 && CG_IS_BONUS(stage[i] & 31) ? 1 : stage[i];
+    ga.stages[0] = lv;
+    for (i = 0; i < bricks; i++) lv[14 + 2 * i] = (cg_u8)(9 + i % 9);
+    game_new(&o);
+    ok = to_play();
+    ga.stages[0] = stage;
+    CHECK(ok && g.glint_n == bricks, "%d bonus bricks, play %d", g.glint_n, ok);
+    return ok;
+}
+static void bonus_bricks_glint_in_turn(void)
+{
+    static const int N[6] = {1, 2, 3, 7, 10, 15};
+    int k, i;
+    for (k = 0; k < 6; k++) {          /* steady: the period for every brick, longer with more than 10 */
+        int want = N[k] > 10 ? N[k] * CG_GLINT_MIN : CG_GLINT_PERIOD, gap = want / N[k], w;
+        glint_level(N[k]);
+        glint_run(2 * want + 200);
+        w = glint_wait(0);
+        CHECK(gl_starts >= 2 * N[k] && w >= want - 4 && w <= want + 4, "%d bricks: %d glints, every brick each %d frames", N[k], gl_starts, w);
+        for (i = 1; i < gl_starts; i++) CHECK(gl_at[i] - gl_at[i - 1] >= gap - 2 && gl_at[i] - gl_at[i - 1] <= gap + 2, "%d bricks: gap %d", N[k], gl_at[i] - gl_at[i - 1]);
+    }
+    for (k = 0; k < 10; k++) {         /* 10 bricks, at some moment 8 of them go at once: nobody waits longer, then evenly spread */
+        glint_level(10);
+        glint_run(480 + 47 * k);
+        for (i = 0; i < 176; i++) if (i != 2 * k && i != 2 * ((k * 3 + 1) % 10) && CG_IS_BONUS(g.z[14 + i] & 31)) g.z[14 + i] = 0;
+        {   int n0 = gl_starts, a0[64], c0[64], m = 0, w;
+            for (i = 0; i < n0; i++) { a0[i] = gl_at[i]; c0[i] = gl_cell[i]; }
+            glint_run(2000);
+            for (i = 0; i < gl_starts; i++) {   /* the first glints after it against the last ones before it */
+                int j;
+                for (j = 0; j < i; j++) if (gl_cell[j] == gl_cell[i]) break;
+                if (j < i) continue;
+                for (j = n0 - 1; j >= 0; j--) if (c0[j] == gl_cell[i]) { if (gl_at[i] - a0[j] > m) m = gl_at[i] - a0[j]; break; }
+            }
+            w = glint_wait(0);
+            CHECK(m <= CG_GLINT_PERIOD + CG_GLINT_MIN && w <= CG_GLINT_PERIOD + 4, "case %d: first wait %d, then %d", k, m, w);
+            i = gl_at[gl_starts - 1] - gl_at[gl_starts - 2];
+            CHECK(g.glint_n == 2 && i >= 246 && i <= 254, "case %d: %d bricks, gap %d at the end", k, g.glint_n, i);
+        }
+    }
+    glint_level(3);                    /* a brick is hit during its glint; then all are gone */
+    for (i = 0; i < 200 && !g.glint_k; i++) glint_run(1);
+    k = g.glint_c[g.glint_i];
+    g.z[14 + k] = 0;
+    glint_run(1);
+    CHECK(!g.glint_k && !g.fkeep[k] && g.glint_n == 2, "the glint ends with its brick: step %d, %d left", g.glint_k, g.glint_n);
+    for (i = 0; i < 176; i++) if (CG_IS_BONUS(g.z[14 + i] & 31)) g.z[14 + i] = 0;
+    glint_run(600);
+    CHECK(gl_starts == 0 && g.glint_n == 0, "no brick: %d glints, %d in the list", gl_starts, g.glint_n);
+}
+
 /* v2 (René 2026-12-13): the menu's DIFFICULTY. EASY: paddle size 2 (32 px, the enlarge bonus still wider), ball
  * 3.0 px per frame (René 2026-12-13: 2.55 was too easy), auto launch after 10 s, no enemies; NORMAL: size 3 (30 px), 3.0 px, 5 s, no enemies; HARD: size 4,
  * 3.4 px, 5 s, enemies. Speed: the ball's path over the first 10 frames after the launch (upward from the paddle,
@@ -1062,6 +1147,7 @@ int main(void)
     T(hall_of_fame_attract_scrolls_then_wipes);
     T(relative_paddle_movement);
     T(ball_never_steeper_than_5_degrees);
+    T(bonus_bricks_glint_in_turn);
     T(difficulty_settings);
     T(continue_after_game_over);
     T(blend_ends_are_the_two_steps);

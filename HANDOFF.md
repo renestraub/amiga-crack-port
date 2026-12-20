@@ -41,6 +41,12 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   disk layout for the fastest loading (tracks aligned, files
   in load order, fewest cylinder changes; `docs/TODO.md` "Amiga: OS-free").
 
+- **Bonus brick symbols + glint (items 37 / 38), branch `feature/bonus-brick-symbols`, PR to `v2` (2026-12-20):** `cg_game.c glint_step`
+  (`glint_plan`: every brick once in 10 s, at most one per second; the step is kept in `fkeep[cell]`), `cg_render.c build_layer`, Amiga `draw_cell` tt 13..21 (fade codes moved to 33..37), tiles in
+  `make_game.py BONUS_SYM`, `original.sha256` updated. `make test`, `emu_compare`, the Amiga row against the host pixel by pixel: ok. Bench
+  against `04d21b5`: drawing +0.1 lines on average, over 112 unchanged (0.11 %), longest whole frame 310 of 313 (285 before). René to judge: look, speed.
+  Same PR: the grey brick (type 7) flat, face colour 14 `#AAB` (`make_game.py GREY`); only the tiles changed. Not looked at in vAmiga.
+
 ## Key technical findings (verified, do not re-investigate)
 - **Music file** (`converted/bin/Music.bin`, 112,640 bytes): still holds the original 68000 player (about 2.7 KB at
   `$2B8..$D6E`, not run; `cg_music.c` reads patterns / tables / samples by file offset). Samples `$19B4..$1B2F4`: 104.7
@@ -80,8 +86,8 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   #19 difficulties, #18 music on the Amiga, #17 magnet on iOS device.
 
 ## Exact next step
-0. René merges the PR of `feature/amiga-os-free` into `v2`. He confirmed: music, grey bricks, continue countdown, intro 1 copyright
-   line, the A1200 (`make amiga-run MODEL=A1200`, vAmiga). Still open: a real Amiga.
+0. René merges the PR of `feature/bonus-brick-symbols` (try it: `CRACK_TEST_BONUS=all make desktop-run START=game`, `... make amiga-run`).
+   Natural follow-up: item 7 (the same symbols on the falling bonus). Still open: a real Amiga.
 1. Then René picks the next item: read it in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
    Candidates: High 5, 7 + 37, 22, 39 (`cg_game.c brick_hit` type 14, Amiga `game.c` brick redraw); Medium 1, 3, 6, 9,
    11, 38; Low 53. Open in `docs/TODO.md`: raw writer for the hall of fame, remove the laser
