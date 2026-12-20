@@ -581,6 +581,17 @@ Done and closed items, by number.
   second paddle and second ball stay (`catch_bonus`, `cg_game.c`). The HTML reference keeps the original behaviour.
 - Priority: done
 
+### 62. Fewer hits for the grey bricks on EASY
+- Area: Difficulty
+- Problem in the original: a grey brick (type 7) takes 2..8 hits on every level (stages / levels: 2 hits 2349 bricks,
+  3: 1981, 4: 257, 5: 209, 6: 261, 7: 32, 8: 865; the most are the 8-hit walls of levels 30..32 of stages N / O).
+- Improvement (René 2026-12-20): on EASY the hits are halved, rounded up, at least 2 (2, 3, 4 -> 2; 5, 6 -> 3; 7, 8 -> 4);
+  NORMAL / HARD keep the original counts.
+- Done (v2, branch `feature/easy-fewer-hits`): `cg_game.c load_level` rewrites the hit counter (cell bits 5..7, 0 = 8) when
+  the level is loaded; no change to `brick_hit`, the drawing or the number of `rnd()` calls. The Amiga needs nothing else.
+- Next: show the hits left as cracks on the grey brick (3-4 stages by hits left, aligned to the difficulty's counts).
+- Priority: done (hits); open (cracks)
+
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,
   later on v2.)

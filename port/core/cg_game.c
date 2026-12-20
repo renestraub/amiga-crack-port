@@ -160,6 +160,21 @@ static void load_level(CgGame *g)
     const cg_u8 *lv = g->a->stages[g->stage] + (g->level_no - 1) * 190;
     int i;
     for (i = 0; i < 800; i++) g->z[i] = i < 190 ? lv[i] : 0;
+    if (g->opt.difficulty == CG_DIFF_EASY) {
+        /* v2 (René 2026-12-20): EASY halves the hits of a grey brick (type 7), rounded up, at least 2 (the cell's
+         * bits 5..7 count the hits, 0 = 8; each hit subtracts 32, see brick_hit) */
+        for (i = 14; i < 190; i++) {
+            if ((g->z[i] & 31) == 7) {
+                int h = g->z[i] >> 5;
+                if (h == 0) h = 8;
+                if (h > 2) {
+                    h = (h + 1) >> 1;
+                    if (h < 2) h = 2;
+                    g->z[i] = (cg_u8)(7 + ((h & 7) << 5));
+                }
+            }
+        }
+    }
     g->en_col_on = 0;   /* the picture palette again (also colours 21/22) */
     for (i = 0; i < 176; i++) { g->fl[i] = 0; g->fkeep[i] = 0; }
     g->fl_any = 0;

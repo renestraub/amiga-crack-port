@@ -1,27 +1,36 @@
-# Handoff (2026-12-19: own disk loader, OS-free preparation, branch `feature/loading-time`)
+# Handoff (2026-12-20: `feature/easy-fewer-hits` (item 62) pushed; own disk loader merged (#33), intro / music polish on `v2`)
 
 Per-PR detail of v2 (#1–#31): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show f331bc1:HANDOFF.md`).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#32 merged (squash).
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#34 merged (squash).
   New work on `feature/<name>` from `v2`, PR back (René merges). `stash@{0}` (`feature/music-fade`) is old; René can drop it.
-- **`feature/loading-time`** (from `v2` at `4b18c9d`, closed 2026-12-19, ready for a PR; commits `7c4488c` .. `50bcdf7` +
-  the docs commit): the Amiga version uses the own disk loader (`rawdisk.c`) for every disk access, so the OS can be shut
-  off later. Goal (René): the OS gone, its memory for the game; load times are secondary.
-  1. Every read is the own loader's (`load_packed`, `load_block`, `disk_read`, `bg_*`; blocking, the black copper list shows;
-     3 retries then the red screen). No OS fallback, `sys_release`, `td_*`, `disk_keep`, `gfx_open` are gone.
-  2. The hall of fame save is removed (new names stay in memory until a reset): **a raw writer is open**, see `docs/TODO.md`
-     "Amiga: OS-free" (old code in `2e5178f`).
-  3. The menu and the hall of fame tick the music from our own vertical blank interrupt (`music_start_irq`, vector 27);
-     intro 2 still ticks by hand.
-  4. Preloads (documented in `docs/C_CORE.md`, "Own disk loader", table "What is loaded when"): only the music during
-     intro 1 and the next level's picture during a level change. The menu / game block preloads were deleted again.
-  5. Left of the OS: the bootblock (trackdisk read of the program, `AllocAbs`), `Forbid`, `Supervisor()` for the VBR.
+- **Commits straight on `v2` after #34, pushed (HEAD `6093f77`), all uncompared with a PR:**
+  1. Intro 1 shows intro 2's copyright text ("   © 1988-95 by René Straub"): `cg_intro1_render.c` (text 0),
+     `make_gamedata.py`, HTML reference `port/web/intro1/index.html`. René: position OK.
+  2. `cg_intro2.c` no comma operator (`-Wcomma`); rule saved in memory (never use `a = 1, b = 2;`).
+  3. Song B plays on from intro 2 into the menu (no stop, no volume fade): core `cg_intro2.c` (stop only if counter
+     < 1051), `cg_flow.c` (menu stops it if MUSIC OFF); Amiga `intro2.c` (`song_b` flag) + `hw.c music_continue_irq()`
+     (hand-ticked music handed to the VBL interrupt, so it runs through the menu's loads). `make test` + `make amiga-build`
+     pass; **not heard** (vAmiga / desktop). VBL-for-all-of-intro-2 is an option in `docs/TODO.md`.
+  4. Amiga continue countdown flicker: `draw_continue` (`game.c`) redraws only the digit after the first draw. Cause is
+     an estimate (whole prompt + shadow on the CPU > 50,000-cycle budget at each digit change), **not reproduced or
+     measured**; build passes. René to check in vAmiga.
+- **`feature/easy-fewer-hits`** (from `v2`, 2026-12-20, item 62): on EASY a grey brick (type 7) needs half its hits, rounded up,
+  at least 2 (2,3,4 -> 2; 5,6 -> 3; 7,8 -> 4): `cg_game.c load_level` rewrites the counter (cell bits 5..7, 0 = 8; each hit
+  `-32` in `brick_hit`). Tested by René on the desktop (4-hit row: 2 hits on EASY, 4 on NORMAL); `make test` passes. The
+  Amiga takes it from the core, not run there. Data: grey bricks over all stages need 2: 2349, 3: 1981, 4: 257, 5: 209,
+  6: 261, 7: 32, 8: 865 (most 8-hit: levels 30..32 of stages N / O). The test hook (`CRACK_TEST_HITS`) was removed again.
+- **Own disk loader** (#33, `rawdisk.c`): every Amiga disk access is the own loader's, no OS fallback; hall of fame save
+  removed (**raw writer open**, `docs/TODO.md` "Amiga: OS-free", old code in `2e5178f`); menu / hall of fame tick the
+  music from our own VBL interrupt (`music_start_irq`, vector 27); preloads: only the music during intro 1 and the next
+  level's picture (`docs/C_CORE.md` "Own disk loader"). Left of the OS: bootblock (trackdisk read, `AllocAbs`), `Forbid`,
+  `Supervisor()` for the VBR.
 - Verified (vAmiga, `vplay`): a full run (intros, menu, hall of fame and back, game, Esc, menu): `raw_ok` 12, `raw_fail` 0,
   blocks identical to the OS path; music ticks exactly 1 per frame through all transitions; retries by fault injection;
   `make amiga-loadtest` (7 tests), `make amiga-bench` runs. Not verified: a real drive and the loader error paths with
-  a damaged disk; the music by ear; `make test` / `test_intros.py` / `test_hiscore.py` not re-run (the PROFILE builds compile).
+  a damaged disk; the music by ear; `test_intros.py` / `test_hiscore.py` not re-run (`make test` passes 9290 + 35 checks after the intro 2 music change).
 - Next (open, `docs/TODO.md`): raw writer for the hall of fame; bootblock without trackdisk (1 KB stage, own supervisor
   stack, memory `$400..$7FFFF` only, kill the OS); one common loader buffer in the freed low memory; then use the freed
   memory (the OS area below `$11000` and above `$7C000`); disk layout for the fastest loading (tracks aligned, files
@@ -62,8 +71,14 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   #19 difficulties, #18 music on the Amiga, #17 magnet on iOS device.
 
 ## Exact next step
-1. Merge the PR `feature/memory-layout-trim` into `v2` when René says so; then pull `v2`.
-2. René picks the next v2 item: read it in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
+0. Cracks on the grey brick (René likes the idea, 2026-12-20): 3-4 crack stages by hits left (1: nearly broken, 2-3: large,
+   4-5: small, >5: intact), aligned to the difficulty's counts; draw in `cg_render.c` (`v->z` bits 5..7) **and** Amiga
+   `game.c` (brick redraw at line ~414; `make amiga-bench BASE=HEAD`). First look at the brick sheet for room.
+1. René checks in vAmiga / desktop: (a) the continue countdown no longer flickers (if it still does: ask whether at every
+   digit change or always; profile `draw_continue` with the beam stamps), (b) song B continues from intro 2 into the menu
+   without a restart or a stall during the menu load, (c) intro 1 copyright line.
+2. Then René picks the next item: read it in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
    Candidates: High 5, 7 + 37, 22, 39 (`cg_game.c brick_hit` type 14, Amiga `game.c` brick redraw); Medium 1, 3, 6, 9,
-   11, 38; Low 53. Also open in `docs/TODO.md`: remove the laser bonus, menu settings not saved, web sound hint.
+   11, 38; Low 53. Open in `docs/TODO.md`: raw writer for the hall of fame, bootblock without trackdisk, remove the laser
+   bonus, menu settings not saved, web sound hint.
 3. Any Amiga game drawing change: `make amiga-bench BASE=HEAD` before committing, headless renders, vAmiga.
