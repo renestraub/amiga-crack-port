@@ -54,21 +54,6 @@ a better sound hint in the web app.
 - Amiga: also fixes the two-ball drawing spike (the row clear redraws up to 11 bricks in one frame, the only frames
   over the 112-line budget in the bench; HANDOFF.md).
 
-### 46. Door bonus (15): show that the door is open
-- Area: Graphics / bonus (game screen)
-- Problem: bonus 15 (`level` / `g->door`) lets the paddle leave the field at the left (previous level) or right (next level) side. In the original the only sign was that the side drops froze (`cur_d0 = 0`); since item 45 removed the drops and closed the bamboo openings, an open door has no visual cue at all.
-- Done (v2, René 2026-12-14): the door is only on the right (next level); the left one is dropped. A gate in the
-  right bamboo opens from the middle (rows 178..191, one row each way every 2 frames, a node on each cut end) and then
-  shows a `>` in the cycling colour 31. The paddle leaves only once it is fully open. Other bonus catches keep the door
-  open; a lost life closes it (twice as fast), and a level change resets it. On NORMAL and HARD it also closes after
-  60 s, counted and shown by the power tower as the enlarged paddle's time (item 60; catching 15 again restarts it;
-  with both running the tower shows the door's, which ends first). EASY: no limit. Cheat key Y (previous level)
-  changes the level without a slide. Code: `gate_step`, `open_door`, `big_step` (`cg_game.c`), `draw_gate`
-  (`cg_render.c`, Amiga `game.c`).
-- Amiga cost (bench with the gate forced to cycle): a step, opening or closing, about 6 to 9 raster lines (2 balls:
-  99 % of the drawing 98.8 lines in that stress run, limit 112).
-- Priority: done
-
 ## Medium
 
 ### 3. Bonus falling speed
@@ -456,8 +441,22 @@ Done and closed items, by number.
   - "GAME PAUSED" (René 2026-12-11): colour 1 (`$FFF` in every level palette, not changed by the copper; the original ORs 31, which `ColorCycle1` cycles on lines 2..156, hard to read) with a drop shadow 1 pixel down right on the EHB shadow bit, plane 6 cleared under the text (`cg_render.c print_text`, `TEXT_COL`, `TEXT_SH`; Amiga `draw_pause`: plane 0 set, planes 1..4 cleared under the text, only on pause / resume; resume restores rows 150..160 and clears their plane 6). Headless: `--pause F`.
   - Top edge (René 2026-12-11): CopyPic also cleared picture rows 1, 2 (y 7, 8), so 3 black rows lay under the top bamboo; v2 keeps the picture's rows 1, 2 (they hold picture, only the top bar's node ring outlines are black), leaving row 0 (y 6) as the 1-pixel gap of the sides.
   - Ball colours (René 2026-12-11: the ball was hard to see on the pictures): the 6 x 6 ball shaded with light from the top left (white highlight, greys, a `$777` rim and black at the bottom right) in colours 0..7, which are the same in every level and not touched by the copper; before: the sprite colours 17 / 18 (`$BBC` / `$99A`, mid-greys). Same shape, so collisions and cost are unchanged. Core `cg_render.c BALLCOL`, Amiga `game.c BALLCOL` (`ball_build` makes the 5 planes). Considered: a black outline (item 47).
-  - Drops removed, bamboos closed (René 2026-12-11): the two animated drops (`MakeBlitz`) falling through openings in the left and right bamboo at y 175..190 are gone; the openings are closed in the pictures (`art/game_pic1..8.png`: left a node at y 175 in the bamboo's 27-row rhythm, right a plain segment; BackPic4 had 2 stray pixels in the right gap). Core: no drop blits (`gfx.bin` section 8 unused); Amiga: `draw_drops` and the `GD_DROP` block removed (bench: 2 balls median drawing 57.8 lines, 99 % 69.1, nothing over 112). The game logic still counts `lcnt` / `cur_d0`. Open: the door bonus (15) showed "door open" only by freezing the drops; it has no visual cue now (item 46).
+  - Drops removed, bamboos closed (René 2026-12-11): the two animated drops (`MakeBlitz`) falling through openings in the left and right bamboo at y 175..190 are gone; the openings are closed in the pictures (`art/game_pic1..8.png`: left a node at y 175 in the bamboo's 27-row rhythm, right a plain segment; BackPic4 had 2 stray pixels in the right gap). Core: no drop blits (`gfx.bin` section 8 unused); Amiga: `draw_drops` and the `GD_DROP` block removed (bench: 2 balls median drawing 57.8 lines, 99 % 69.1, nothing over 112). The game logic still counts `lcnt` / `cur_d0`. The door bonus (15) showed "door open" only by freezing the drops; solved by the gate of item 46.
   - The HTML reference keeps the original tiles, icon, pictures and frame (`frame_data.json`, `flash.json`, `icon.json`, `BackPic1-8_index.png`, `frame_index.png` unchanged).
+
+### 46. Door bonus (15): show that the door is open
+- Area: Graphics / bonus (game screen)
+- Problem: bonus 15 (`level` / `g->door`) lets the paddle leave the field at the left (previous level) or right (next level) side. In the original the only sign was that the side drops froze (`cur_d0 = 0`); since item 45 removed the drops and closed the bamboo openings, an open door has no visual cue at all.
+- Done (v2, René 2026-12-14): the door is only on the right (next level); the left one is dropped. A gate in the
+  right bamboo opens from the middle (rows 178..191, one row each way every 2 frames, a node on each cut end) and then
+  shows a `>` in the cycling colour 31. The paddle leaves only once it is fully open. Other bonus catches keep the door
+  open; a lost life closes it (twice as fast), and a level change resets it. On NORMAL and HARD it also closes after
+  60 s, counted and shown by the power tower as the enlarged paddle's time (item 60; catching 15 again restarts it;
+  with both running the tower shows the door's, which ends first). EASY: no limit. Cheat key Y (previous level)
+  changes the level without a slide. Code: `gate_step`, `open_door`, `big_step` (`cg_game.c`), `draw_gate`
+  (`cg_render.c`, Amiga `game.c`).
+- Amiga cost (bench with the gate forced to cycle): a step, opening or closing, about 6 to 9 raster lines (2 balls:
+  99 % of the drawing 98.8 lines in that stress run, limit 112).
 
 ### 47. Ball with a black outline
 - Area: Graphics (ball)
