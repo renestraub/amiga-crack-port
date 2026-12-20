@@ -246,7 +246,7 @@ René (intros 2026-12-04).
 - Memory ($400..$7FFFF, the OS is gone): stack $400..$1000, code + data $1000..$13F74 (since 2026-12-20 from $1000, was $11000 and full; 64 KB free below the limit $24000, where
   the screens' memory starts; until 2026-12-04 $20000, the fixed address of the music player); BSS $78000..$7B788 (`link.ld`, limit $7BF00: the time measurement lies above). Screen buffers and copper
   lists lie at fixed addresses per screen:
-  - game: screen (6 planes x 8000) $24000, block $30000..$51610 (GDATA, with the samples; 137 KB since the explosion frames were boxed, 2026-12-18), disk track buffer $52000, next picture $56000, the chosen stage file
+  - game: screen (6 planes x 8000) $24000, block $30000..$52F94 (GDATA, 2026-12-20 + 6 KB coin pictures, with the samples; 137 KB since the explosion frames were boxed, 2026-12-18), disk track buffer $54000, next picture $58000, the chosen stage file
     $6C400 (STAGEBUF, `amiga.sh` checks that the block ends below), the current picture $6E000..$74284 (PICBUF);
     a packed file is read just below $78000 before it is unpacked, so nothing that must survive a load lies there
     (the bonus screen band $76000 is built after the loads);
@@ -628,9 +628,9 @@ decodes the MFM sectors and checks both checksums, 3 retries per track (the seco
 | intro 2 start | `intro2.pk` 58.4 KB | `load_block` | `MEM_I2_PAGES` | no (does not fit with the music) |
 | menu start | `menu.pk` 34.2 KB; `music.pk` only when it is not in memory (after a game) | `load_block`, `music_load` | `MEM_M_CLEAN` $4F000 | no |
 | hall of fame start | `hisc.pk` 37.0 KB; `music.pk` when not in memory | `load_block`, `music_load` | `MEM_H_SCREEN` $56800 | no |
-| game start | `game.pk` 99.3 KB, `stage<A..G>.pk` 2.3-2.8 KB | `load_block`, `load_packed` | `MEM_G_TRACK` $52000 | no |
+| game start | `game.pk` 99.3 KB, `stage<A..G>.pk` 2.3-2.8 KB | `load_block`, `load_packed` | `MEM_G_TRACK` $54000 | no |
 | game start | `pic<1..8>.pk` 14.6-20.9 KB | `load_pic`: starts the load and waits (`bg_start` / `bg_finish`) | `MEM_G_TRACK` | no |
-| **level change** | next `pic<n>.pk` | `bg_start` at the start of the power-tower countdown (`CG_PDOWN`, 15..115 frames, then the 16 frame fade): staged in `MEM_G_NEXT` $56000, `bg_poll` every frame in the logic part; `load_pic` -> `bg_finish` waits for the rest (about 1.2 s + spin-up for 20 KB if the countdown was shorter) and unpacks into `PICBUF`; the old picture stays usable until then | `MEM_G_TRACK` | **yes** |
+| **level change** | next `pic<n>.pk` | `bg_start` at the start of the power-tower countdown (`CG_PDOWN`, 15..115 frames, then the 16 frame fade): staged in `MEM_G_NEXT` $58000, `bg_poll` every frame in the logic part; `load_pic` -> `bg_finish` waits for the rest (about 1.2 s + spin-up for 20 KB if the countdown was shorter) and unpacks into `PICBUF`; the old picture stays usable until then | `MEM_G_TRACK` | **yes** |
 
 Only these two preloads exist: the music during intro 1 and the next level's picture during a level change. Not
 preloaded: the intro 2 block (intro 1 has 143 KB free: the music's 93 KB + the block's 58 KB + the 12.8 KB buffer do not
@@ -715,7 +715,8 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   brick that cell and the 3 its shadow falls on (`shade_around`); at a level start or a full redraw `shade_all`
   (blitter clear, then only the cells with shadow bits). Paddle shadow: the mask for 2 (`make_gamedata.py`), drawn
   2 lines lower.
-- Sprites as in game.s: 0/1 balls, 2 enemy, 6 laser shot, 7 falling bonus (data copied each frame).
+- Sprites as in game.s: 0/1 balls, 2 enemy, 6 laser shot, 7 falling bonus (v2: the balls are bobs;
+  the bonus is the attached pair 4 / 5, its picture copied when it changes).
 - Input: mouse counter JOY0DAT (2 counts = 1 paddle pixel, `cg_pointer_rel`), left button CIA-A PRA bit 6 (right
   button POTINP bit 10: ends the demo, like the left one).
   Keyboard without the OS: CIA-A serial register (ICR bit 3), handshake KDAT low for 3 raster lines (CRA bit 6),

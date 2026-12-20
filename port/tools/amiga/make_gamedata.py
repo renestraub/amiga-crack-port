@@ -139,7 +139,7 @@ def game_block():
     e['bahn'] = open(f'{A}/bin/Bahn.raw', 'rb').read()
     e['enemy'] = open(f'{A}/bin/enemy.bin', 'rb').read()
     e['hiscore'] = b''.join(struct.pack('>i', x[1]) for x in json.load(open(f'{A}/data/hiscore_default.json')))
-    e['bonus'] = b''.join(words(r) for fr in json.load(open(f'{A}/data/bonus.json')) for r in fr)  # 11 x 13 x 2 words
+    e['bonus'] = b''.join(words(t) for t in json.load(open(f'{A}/data/bonus_coin.json')))   # v2: 48 x 2 x 16 x 2 words
     ic = json.load(open(f'{A}/data/lives.json'))   # v2: 32x9 cell with a drop shadow (make_game.py)
     e['icon'] = (cell_planes(ic['col'], 32, 9, 5) + cell_planes(ic['mask'], 32, 9, 1) +
                  cell_planes(ic['shadow'], 32, 9, 1))   # 7 x 9 rows x 2 words

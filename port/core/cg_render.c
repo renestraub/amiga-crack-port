@@ -190,6 +190,23 @@ static void draw_sprite16(CgRender *r, int sx, int sy, const cg_u8 *rows, int n,
     }
 }
 
+/* v2 (item 7): the falling bonus, a coin with the symbol of its type: two attached sprites, colour 16 + 4 bits
+ * (make_game.py bonus_coin) */
+static void draw_bonus(CgRender *r, const CgView *v)
+{
+    const cg_u8 *t = r->sec[S_BONUS] + v->fall_pic * CG_FALL_H * 8;
+    int rr, x, sx = CG_FALL_X(v->fh), sy = v->fv - 44;
+    for (rr = 0; rr < CG_FALL_H; rr++, t += 4) {
+        const cg_u8 *o = t + CG_FALL_H * 4;   /* the odd sprite: planes 2, 3 */
+        cg_s32 a = rdu16(t), b = rdu16(t + 2), c = rdu16(o), d = rdu16(o + 2);
+        for (x = 0; x < 16; x++) {
+            int s = 15 - x, col = (int)(((a >> s) & 1) | (((b >> s) & 1) << 1) | (((c >> s) & 1) << 2) | (((d >> s) & 1) << 3));
+            int px = sx + x, py = sy + rr;
+            if (col && px >= 0 && px < 320 && py >= 0 && py < 200) r->idx[py * W + px] = (cg_u8)(16 + col);
+        }
+    }
+}
+
 /* v2 (not in the original, René 2026-12-09): the ball is a bob instead of hardware sprite 0/1, so it lies in the
  * playfield like the paddle: its pixels (colour 16 + A + 2B = 17..19, the registers the sprite used) keep the shadow
  * bit, i.e. it is darkened under brick and paddle shadows (Extra Half Brite), and it casts a shadow itself: its
@@ -387,8 +404,6 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
                         if (px >= 0 && px < 320 && py >= 0 && py < 200) r->idx[py * W + px] = 31;
                     }
             }
-            if (v->fall && v->fh != 0)   /* falling bonus */
-                draw_sprite16(r, 2 * v->fh - 129, v->fv - 44, r->sec[S_BONUS] + v->fcnt * 13 * 4, 13, 28);
             if (v->shot_v != 0) {   /* laser shot */
                 static const cg_u16 SHOT[5] = {0x4002, 0xE007, 0xE007, 0x4002, 0};
                 int sx = 2 * v->shot_h - 129, sy = v->shot_v - 44;
@@ -399,7 +414,8 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
                         if (px >= 0 && px < 320 && py >= 0 && py < 200) r->idx[py * W + px] = 31;
                     }
             }
-            draw_enemy(r, g, v);   /* sprite priority: enemy 2 over shot 6 over bonus 7 (v2: the balls are bobs) */
+            if (v->fall && v->fh != 0) draw_bonus(r, v);
+            draw_enemy(r, g, v);   /* sprite priority: enemy 2 over bonus 4 / 5 over shot 6 (v2: the balls are bobs) */
         }
     } else if (v->phase == CG_EXPLODE && v->exp_k < 18) {
         const cg_u8 *col = r->sec[S_EXPL] + v->exp_k * 1536, *mask = col + 768;

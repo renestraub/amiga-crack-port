@@ -34,13 +34,6 @@ a better sound hint in the web app.
 - Analysis: (todo) document current enemy types, movement, collision and effects.
 - v2 (René 2026-12-13): enemies only on difficulty HARD (EASY / NORMAL have none; `cg_game.c do_loch`).
 
-### 7. Distinct bonus sprites
-- Area: Power-ups, Presentation
-- Problem in the original: the player can't tell which bonus is falling and therefore which one he gets.
-- Improvement idea: give every bonus type its own graphics (symbol and/or colour).
-- Amiga cost/risk: medium (more graphics in chip RAM, still small).
-- Dependency: item 37 (show the type already in the brick): done, its symbols (`make_game.py BONUS_SYM`) can be used here.
-
 ### 22. Power tower warning
 - Area: UI/Score
 - Problem in the original: the paddle explodes when the power tower is used up, without warning.
@@ -168,6 +161,22 @@ Done and closed items, by number.
 - Amiga cost/risk: medium (extra bob or sprite for the shadow; may need dedicated sprite channel on A500).
 - Done (v2, branch `feature/ball-shadow`, René 2026-12-09): the ball is a bob instead of hardware sprite 0/1 (a sprite is not affected by Extra Half Brite): it lies in the playfield, darker under brick and paddle shadows, and casts a shadow 2 right / 2 down (the paddle's 3 / 3 was too far for the small ball), behind the ball and the paddles. C core: `cg_render.c` (`draw_ball_at`, `draw_ball_shadow`). Amiga: `port/amiga/game/game.c` ("the ball as a bob": one display buffer, each ball saves the 6 planes under its 9 x 2-word box and puts them back first thing next frame; the paddle blit clears plane 6 under the paddle). Enemy, laser shot and falling bonus stay sprites in front of the ball for now (enemies to be removed, bonus to become a bob: René). Two balls: two bobs. Timing (2026-12-10, after optimising the drawing and a double copper list): drawing median 72 raster lines with two balls, 90 with a dummy third ball (limit 112; HANDOFF.md, CLAUDE.md "Amiga frame budget"); a bonus bob or more bobs need interleaved bitplanes / double buffering.
 - Priority: done
+
+### 7. Distinct bonus sprites
+- Area: Power-ups, Presentation
+- Problem in the original: the player can't tell which bonus is falling and therefore which one he gets.
+- Improvement idea: give every bonus type its own graphics (symbol and/or colour).
+- Amiga cost/risk: medium (more graphics in chip RAM, still small).
+- Dependency: item 37 (show the type already in the brick): done, its symbols (`make_game.py BONUS_SYM`) can be used here.
+- Done (v2, branch `feature/bonus-symbols`, René 2026-12-20): the falling bonus is a round 16 x 16 coin with the symbol of
+  its brick (item 37), exactly over the brick at the start: light face (colour 17, the same in every level), dark outline
+  and symbol (colour 30), a thin ring in the cycling colour 31. It turns evenly all the time, half a turn in 40 frames
+  (`CG_FALL_HALF`), starting with the face; the symbol narrows with the coin (`cg_game.c cg_fall_pic`: 5 widths per type,
+  the 3 narrowest shared). Tried before (René): a rectangular tile with a cycling rim, a face held for 40 frames with a
+  quick turn. `make_game.py bonus_coin` -> `bonus_coin.json` and section 12 of `gfx.bin`; `cg_render.c draw_bonus`.
+  Amiga: 6 KB of pictures (the track and next-picture buffers moved up 8 KB, `memmap.h`); the free sprites 4 / 5 as an attached pair (colours 29..31 of the old coin's sprite 7 have no light one); it now
+  lies in front of the laser shot. The catch area (item 64) is 16 px wide, as the coin's face, also during the turn. Tests
+  `falling_bonus_shows_its_type`, `bonus_caught_where_it_touches`. The HTML reference keeps the old coin.
 
 ### 8. Absolute ball position from angle and speed
 - Area: Ball/Physics
@@ -356,7 +365,7 @@ Done and closed items, by number.
 - Done (v2, PR #40, René 2026-12-20): a symbol per type in `#777` on the light brick (black was too
   much contrast): laser = two shots, life = heart, enlarge = double arrow, magnet = horseshoe, auto = A, row clear = burst, door =
   arrow into a doorway, two balls, second paddle = two bars. `make_game.py BONUS_SYM` -> tiles 13..21; no cycling colour any more.
-  The falling bonus still looks the same for every type (item 7). The HTML reference keeps the original brick.
+  The falling bonus shows the same symbol (item 7). The HTML reference keeps the original brick.
 
 ### 38. Animate the bonus bricks
 - Area: Power-ups, Bricks/Levels, Intro/Presentation

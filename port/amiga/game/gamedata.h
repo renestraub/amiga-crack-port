@@ -18,7 +18,7 @@ enum {
     GD_BAHN,
     GD_ENEMY,
     GD_HISCORE,  /* 100 scores (score / 10) */
-    GD_BONUS,    /* 11 frames x 13 rows x 2 words (falling bonus sprite) */
+    GD_BONUS,    /* v2: the falling bonus, 48 pictures (cg_fall_pic) x 2 attached sprites x 16 rows x 2 words */
     GD_ICON,     /* life icon (v2): 5 planes, mask, shadow, each 9 rows x 2 words (32x9) */
     GD_EXPL,     /* 18 explosion frames, each its used rows only (table of 18 x (first row, rows, data offset) words, then 5 colour planes + mask x rows x 3 words) */
     GD_HOLE,     /* 11 enemy hole frames x 5 planes x 7 rows x 3 words */

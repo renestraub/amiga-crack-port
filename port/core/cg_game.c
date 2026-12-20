@@ -40,10 +40,10 @@ enum {
     PAD_NORMAL = 3,                             /* difficulty NORMAL: 30 px (HARD: 4, the original's 28 px) */
     SPIN_MAX = 12,                              /* paddle speed: 2 angle steps per px/frame, at most 12 (30 deg) */
     PAD_TOL = 2,                                /* paddle hit: px beyond each end that still count */
-    /* v2: a falling bonus is caught from the first touch (its bottom row, y + 12, on the paddle's top row 181) until it
+    /* v2: a falling bonus is caught from the first touch (its bottom row, y + 15, on the paddle's top row 181) until it
      * is below the paddle; sprite y = screen y + 44, 2 px per frame. The original: only the last 6 frames */
-    FALL_V0 = 213, FALL_V1 = 234,
-    FALL_W = 13, FALL_TOL = 3,                  /* the bonus picture's width; px beyond each paddle end that still count */
+    FALL_V0 = 210, FALL_V1 = 234,
+    FALL_W = 16, FALL_TOL = 3,                  /* the bonus picture's width; px beyond each paddle end that still count */
     STUCK_N = 20,                               /* reflections without a brick change before the ball is nudged */
     NUDGE_MAX = 4,                              /* the nudge: up to 4 angle steps (10 deg), growing every 8 reflections */
     SPARE_MAX = 4,                              /* v2 item 57: at most 5 lives = 4 spare ones (life icons) */
@@ -786,7 +786,7 @@ static void ready_step(CgGame *g)
 static void begin(CgGame *g, cg_s32 col, cg_s32 row, cg_s32 tt)
 {
     if (g->fall) return;
-    g->fall = 1; g->fv = (row * 8 + 50) & 255; g->fh = (col * 8 + 81) & 255; g->bonus_type = tt;
+    g->fall = 1; g->fv = (row * 8 + 50) & 255; g->fh = (col * 8 + 81) & 255; g->bonus_type = tt; g->fall_t = 0;
 }
 static void clear_bonus(CgGame *g)
 {
@@ -830,16 +830,23 @@ static void swap_balls(CgGame *g)
  * pad_hit), in screen pixels. The original compared half pixels, off-centre: up to 10 px of overlap at the right end missed */
 static int fall_hit(const CgGame *g, cg_s32 m0, cg_s32 m1)
 {
-    cg_s32 x = 2 * g->fh - 129 - FIELD_L;
+    cg_s32 x = CG_FALL_X(g->fh) - FIELD_L;
     return x + FALL_W - 1 >= mini(m0, m1) - FALL_TOL && x <= maxi(m0, m1) + PW[g->size] - 1 + FALL_TOL;
+}
+int cg_fall_pic(const CgGame *g)
+{
+    /* the width 16 * cos(angle), 4.5 deg per frame up to the edge, as a picture: 0 = 16 px, 1 = 14 .. 7 = 2 px */
+    static const cg_u8 LEVEL[CG_FALL_HALF / 2 + 1] = {0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 6, 6, 7, 7, 7};
+    int t = g->fall_t, k, n = g->bonus_type - 9;
+    if (t > CG_FALL_HALF / 2) t = CG_FALL_HALF - t;
+    k = LEVEL[t];
+    return k < 5 ? (n << 2) + n + k : 40 + k;
 }
 static void move_fspr(CgGame *g)
 {
     if (!g->fall) return;
     g->fv = (g->fv + 2) & 255;
-    g->fcnt += g->fdir;
-    if (g->fcnt == 10) g->fdir = -1;
-    else if (g->fcnt == 0) g->fdir = 1;
+    if (++g->fall_t >= CG_FALL_HALF) g->fall_t = 0;
     if (!g->demo && g->fv >= FALL_V0 && g->fv <= FALL_V1) {
         cg_s32 m0 = g->mhist[(g->mh_i - 2) & 3];   /* MousX one frame ago, as check_pad */
         if (fall_hit(g, m0, g->mous_x) || (g->twoschl && fall_hit(g, pad2(g, m0), pad2(g, g->mous_x)))) {
@@ -1361,7 +1368,7 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     g->pic_no = mini(8, maxi(1, o->pic));
     g->size = g->pad_base; g->mous_x = 60; g->raw_x = 60 * CG_FIX; g->gx = 120 * CG_FIX; g->pad_x = 60;
     g->bx = 44 * CG_FIX; g->by = BALL_REST * CG_FIX; ball_dir(g, &g->bvx, &g->bvy, LAUNCH_K, 1); g->kept = 1;
-    g->demo = o->demo; g->fdir = 1;
+    g->demo = o->demo;
     g->hole_frame = -1; g->old_shap = -1;
     g->phase = CG_HELL; g->fade_n = 16; g->hell_play = 1;   /* v2: the fade in of a level change first (see restart) */
     g->cheat = o->cheat && !o->demo;
@@ -1450,7 +1457,7 @@ void cg_view(const CgGame *g, CgView *v)
 {
     int i;
     v->phase = g->phase; v->lv_slide = g->lv_slide; v->slide_x = g->slide_x; v->pad_x = g->pad_x; v->size = g->size;
-    v->twoschl = g->twoschl; v->fall = g->fall; v->fh = g->fh; v->fv = g->fv; v->fcnt = g->fcnt;
+    v->twoschl = g->twoschl; v->fall = g->fall; v->fh = g->fh; v->fv = g->fv; v->fall_pic = (cg_s16)(g->fall ? cg_fall_pic(g) : 0);
     v->shot_v = g->shot_v; v->shot_h = g->shot_h;
     v->en_on = g->en_on; v->en_v = g->en.v; v->en_h = g->en.h; v->en_t = g->en.t;
     v->en_data_on = g->en_data_on; v->en_data_t = g->en_data_t; v->en_data_f = g->en_data_f;

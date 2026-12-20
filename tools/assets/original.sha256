@@ -9,9 +9,10 @@ f986787469974e2923fe3341b8c989b578ebc8cbd4e1463830d57af3316a8072  ./coconut/img/
 af04cb3c18a3d82767a4521cf867f5c7a95d8e3515fbc9cfc45f91550ede420c  ./common/bin/font.bin
 7feb0fed3297f357cb69b2f9913d2ea0e3db4b48e1deb9de7fc0f8f6d955e2e1  ./game/bin/Bahn.raw
 0c3585e79a602b140305ddcb007cf11fbc7406a5a8fc79e1a7192b93e04a6dee  ./game/bin/enemy.bin
-28041d4593bb4e861681c2dd4b71715c4ff3a897b67f44d60f5fee9ce8c37280  ./game/bin/gfx.bin
+653ad4cfbc6ec81dcd27aabb3fef9782795970182f25bc1a96c95442de999718  ./game/bin/gfx.bin
 068185102a8f6b6449d677e6c58d3f2980209f28d6d13fb2b7a5ddd884e793b6  ./game/data/backpic_palettes.json
 3768a6b8e82aa5c6b09d39192401d2a84a196c5eafec0b4f431cb806d33d487b  ./game/data/bonus.json
+11ba9e4ad26397312f84a97d5febce862e2b88d06e17dd3e722f3ac18cff4a75  ./game/data/bonus_coin.json
 cb0462856e8f1fc46e2aaeabd3ed852a7cab3935b71d2b6bcf4daa8f0dab3c21  ./game/data/bricks.json
 1af6945a2a6a92df8be2a7ca9529d9a3e07484c1f9f816a7994d11c057021620  ./game/data/drop.json
 8d264b17df0ec66ec6fa8f043460f08fb7203fbeed0fc75594de24c3ef4d3586  ./game/data/enemy.json
@@ -27,7 +28,7 @@ c45b132361da7add9e6c1c47728be7657379c69c604ff04c2aee64c7e45ae3b3  ./game/data/ic
 059483e09a371ff0d4af00c6b1bdbc128bf502312fad2b7d58fc7cac8b3cd128  ./game/img/BackPic1-8_index_v2.png
 84b55821fd38308aabf476af5b8a8a1f4d335a52e4d82a22f97e79e60d328018  ./game/img/frame_index.png
 d113810ddd0bdf3ceece6903489580b3d219dd1ff02ee72098a75a6a24780b8f  ./game/img/frame_index_v2.png
-7461b88fa1791ee2609ea12e1889c085772c0b68d7da10f622d466f96e8ca8d4  ./game/manifest.json
+c4d37577c1be94dbcbcb04f60aea1247acc74c1d5d2d2a5790bceddc5ad1baec  ./game/manifest.json
 40f63639df3ba73a1e0f10271a1f4c5b4ff8ca5269b09472df709d678abd289a  ./game/sound/BallHolz.wav
 0bfe964b5bb47c878a27766e3477cec576f9de8dd52efa25501ea3b966b9fd49  ./game/sound/BallStein.wav
 f1cbda91d5c4784284ba5935e13467f0b28f18bf502a772cb184940b133899d6  ./game/sound/BallStock.wav

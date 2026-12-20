@@ -162,7 +162,7 @@ P.png('frame_index',open(src('data/frame_index.png'),'rb').read(),'frame_index.p
 #  (6, 7: v2 widened, bricks.json)
 #  | 8 drops: mask right 15, left 14 words, textures right, left 5 planes x 47 words (v2: unused) | 9 paddles: colours, masks,
 #  shadows 6 sizes x 48x8 each | 10 life icon (v2 lives.json): colours, mask, shadow 32x9 | 11 explosion 18 x (colours, mask 48x16) | 12 falling
-#  bonus 11 frames x 13 rows x 2 words | 13 enemy hole 11 x 48x7 | 14 font (10 bytes per character from ' ') | 15 v2
+#  bonus (v2: the symbol coins, bonus_coin.json) 48 pictures x 2 sprites x 16 rows x 2 words | 13 enemy hole 11 x 48x7 | 14 font (10 bytes per character from ' ') | 15 v2
 #  magnet paddles: colours 6 sizes x 48x8 (masks, shadows: section 9)
 fd=json.load(open(src('data/frame_data.json')))
 assert all(t[r*16]==0 for t in fd['tiles'] for r in range(8))
@@ -208,6 +208,32 @@ for sy in BONUS_SYM:
     bricks['tiles'].append([7 if r==7 or c==15 else 2 if r==0 or c==0 else 7 if 2<=c<14 and sy[r-1][c-2]=='#' else 3
                             for r in range(8) for c in range(16)])
 P.json('bricks',bricks)
+# v2 (item 7): the falling bonus shows its type: a round 16 x 16 coin with the brick's symbol ('bonus', the original's coin,
+# is now for the HTML page only), which turns all the time: pictures of 16, 14 .. 2 px width, the symbol squeezed with the
+# coin (cg_game.c cg_fall_pic). 15 colours = two attached hardware sprites on the Amiga (4 / 5): pixel = colour - 16. Colours: 30 outline and
+# symbol (dark in every level palette), 17 face (the same in every level), 31 the ring (the copper's colour cycling).
+# bonus_coin.json = the sprites' words: 48 pictures (types 9..17 x widths 16, 14, 12, 10, 8, then for all types 6, 4 and 2 px) x (16 rows x planes 0, 1 for
+# the even sprite, 16 rows x planes 2, 3 for the odd one)
+assert all(p_[17]==pals[0][17] for p_ in pals)
+def squeeze(row,n):   # a symbol row of 12 pixels in n: a pixel is set when at least 40 % of it is covered
+    k=12/n
+    return [sum(max(0,min(c+1,(i+1)*k)-max(c,i*k)) for c in range(12) if row[c]=='#')>=0.4*k-1e-9 for i in range(n)]
+def bonus_coin(w,sy=None):
+    n=w-4   # the symbol's width
+    sq=[squeeze(r,n) for r in sy] if sy else None
+    def inside(x,y,r):   # the ellipse w x 16, r px smaller on every side
+        a,b=w/2-r,8-r
+        return a>0 and ((x-7.5)/a)**2+((y-7.5)/b)**2<=(1.005 if w==16 else 1.02)
+    def pix(x,y):
+        if w==2: return 0 if x not in (7,8) else 31-16 if 1<=y<15 else 30-16
+        if not inside(x,y,0): return 0
+        if not inside(x,y,1): return 30-16
+        if w<=4 or not inside(x,y,2): return 31-16
+        return 30-16 if sy and 5<=y<11 and 8-n//2<=x<8+n//2 and sq[y-5][x-8+n//2] else 17-16
+    return [sum((pix(x,y)>>pl&1)<<(15-x) for x in range(16)) for p0 in (0,2) for y in range(16) for pl in (p0,p0+1)]
+bcoin=[bonus_coin(w,sy) for sy in BONUS_SYM for w in (16,14,12,10,8)]+[bonus_coin(w) for w in (6,4,2)]
+assert len(bcoin)==48
+P.json('bonus_coin',bcoin)
 fi=art_png('game_frame.png',320,200)   # v2 frame (art/)
 bio=io.BytesIO(); Image.fromarray(fi,'L').save(bio,'PNG',optimize=True)
 P.png('frame_index_v2',bio.getvalue(),'frame_index_v2.png')
@@ -246,7 +272,7 @@ secs=[fi.tobytes(), np.vstack(rows_v2).astype(np.uint8).tobytes(), w16(v for p_ 
       bytes(v for t in bricks['tiles'] for v in t), bytes(v for fr in bricks['flash'] for v in fr),
       w16(drop['mR'])+w16(drop['mL'])+w16(v for p_ in drop['tR'] for v in p_)+w16(v for p_ in drop['tL'] for v in p_),
       bytes(v for k in ('col','mask','shadow') for sz in pad[k] for v in sz), bytes(lives['col']+lives['mask']+lives['shadow']),
-      bytes(v for e in expl for v in e['col']+e['mask']), w16(v for fr in bframes for r in fr for v in r),
+      bytes(v for e in expl for v in e['col']+e['mask']), w16(v for t in bcoin for v in t),
       bytes(v for fr in hole for v in fr), FONT, bytes(v for sz in padmag for v in sz)]
 assert len(secs[1])==8*194*208 and len(secs[6])==22*128 and len(secs[13])==11*336
 P._w('bin','gfx.bin',cgfx(secs))   # not in the manifest: the HTML page draws itself

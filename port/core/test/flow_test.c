@@ -306,11 +306,11 @@ static void bonus_bricks_glint_in_turn(void)
  * 3.0 px per frame (René 2026-12-13: 2.55 was too easy), auto launch after 10 s, no enemies; NORMAL: size 3 (30 px), 3.0 px, 5 s, no enemies; HARD: size 4,
  * 3.4 px, 5 s, enemies. Speed: the ball's path over the first 10 frames after the launch (upward from the paddle,
  * below the lowest bricks: no reflection). */
-/* v2: the falling bonus is caught wherever it touches the paddle (13 px wide at screen x 2 * fh - 129, 3 px tolerance),
+/* v2: the falling bonus is caught wherever it touches the paddle (16 px wide at screen x CG_FALL_X, 3 px tolerance),
  * from the first touch, also by a paddle passing over it, and by the second paddle */
 static int fall_at(int type, int fh, int fv)   /* one step with the bonus moving to fv; 1 = caught */
 {
-    g.fall = 1; g.bonus_type = (cg_s16)type; g.fcnt = 1; g.fdir = 1; g.fh = (cg_s16)fh; g.fv = (cg_s16)(fv - 2);
+    g.fall = 1; g.bonus_type = (cg_s16)type; g.fh = (cg_s16)fh; g.fv = (cg_s16)(fv - 2);
     cg_step(&g);
     return !g.fall;
 }
@@ -329,16 +329,16 @@ static void bonus_caught_where_it_touches(void)
         m = 32 + g.mous_x;
         for (n = bad = 0, fh = 81; fh <= 161; fh++) {
             CgGame save = g;
-            int x = 2 * fh - 129;
-            want = x + 12 >= m - 3 && x <= m + W[d] - 1 + 3;
+            int x = CG_FALL_X(fh);
+            want = x + 15 >= m - 3 && x <= m + W[d] - 1 + 3;
             if (fall_at(10, fh, 220) != want) bad++;
             n += want;
             g = save;
         }
         CHECK(!bad && n > 15, "%d: %d of 81 places wrong, %d catches", d, bad, n);
-        for (bad = 0, fv = 200; fv <= 238; fv += 2) {   /* the height: first touch at 214 (bottom row 182) */
+        for (bad = 0, fv = 200; fv <= 238; fv += 2) {   /* the height: first touch at 210 (bottom row 181) */
             CgGame save = g;
-            if (fall_at(10, (m + 8 + 129) / 2, fv) != (fv >= 214 && fv <= 234)) bad++;
+            if (fall_at(10, (m + 8 + 129) / 2, fv) != (fv >= 210 && fv <= 234)) bad++;
             g = save;
         }
         CHECK(!bad, "%d: %d heights wrong", d, bad);
@@ -352,7 +352,7 @@ static void bonus_caught_where_it_touches(void)
         cg_pointer_rel(&g, 110 * CG_FIX);
         i = fall_at(10, fh, 220);
         x1 = 32 + g.mous_x;
-        CHECK(x1 > 2 * fh - 129 + 12 + 3, "the paddle is past the bonus: %d -> %d", x0, x1);
+        CHECK(x1 > CG_FALL_X(fh) + 15 + 3, "the paddle is past the bonus: %d -> %d", x0, x1);
         CHECK(i, "caught by the passing paddle");
         g = save;
     }
@@ -368,6 +368,61 @@ static void bonus_caught_where_it_touches(void)
         g.twoschl = 1;   /* the second paddle mirrors the first (150..152 - MousX) */
         cg_pointer(&g, 60 * CG_FIX); cg_step(&g); cg_step(&g);
         CHECK(fall_at(10, (32 + 152 - g.mous_x + 8 + 129) / 2, 220), "caught by the second paddle");
+    }
+}
+/* v2 (item 7): the falling bonus shows the symbol of its type, over its brick and inside the field */
+static void falling_bonus_shows_its_type(void)
+{
+    static CgRender r;
+    CgOptions o = opts();
+    int t, u, i, x, y;
+    static cg_u8 seen[9][16 * CG_FALL_H];
+    static cg_u32 out[CG_W * CG_H];
+    CHECK(cg_render_init(&r, asset_data[A_GFX], asset_len[A_GFX]), "gfx.bin");
+    game_new(&o);
+    CHECK(to_play(), "level start not reached");
+    CHECK(CG_FALL_X(81) == 32 && CG_FALL_X(10 * 8 + 81) + 16 == 208, "over the bricks of columns 0 and 10");
+    for (t = 9; t <= 17; t++) {
+        int face = 0, sym = 0;
+        g.fall = 1; g.bonus_type = (cg_s16)t; g.fall_t = 0; g.fh = 5 * 8 + 81; g.fv = 44 + 140;
+        cg_view(&g, &g.view);
+        cg_render(&r, &g, out);
+        for (y = 0; y < CG_FALL_H; y++)
+            for (x = 0; x < 16; x++) {
+                cg_u8 c = r.idx[(140 + y) * CG_W + CG_FALL_X(g.fh) + x];
+                seen[t - 9][y * 16 + x] = c; face += c == 17; sym += c == 30;
+            }
+        CHECK(face > 50 && sym > 10, "type %d: %d face, %d symbol pixels", t, face, sym);
+        for (u = 9; u < t; u++) {
+            int diff = 0;
+            for (i = 0; i < 16 * CG_FALL_H; i++) diff += seen[u - 9][i] != seen[t - 9][i];
+            CHECK(diff > 8, "types %d and %d differ in %d pixels", u, t, diff);
+        }
+    }
+    /* the turn: always moving, 16 px (the face) -> 2 px (the edge, frame 20) -> 16 px, at most one picture (2 px) per frame,
+     * no picture for more than 9 frames (the face: 5 before and 4 after the start of a half turn) */
+    for (t = 9; t <= 17; t++) {
+        int last = -1, same = 0, w0 = 16;
+        g.bonus_type = (cg_s16)t; g.fv = 44 + 140;
+        for (i = 0; i < 3 * CG_FALL_HALF; i++) {
+            int lo = 16, hi = -1, w, pic;
+            g.fall_t = (cg_s16)(i % CG_FALL_HALF);
+            pic = cg_fall_pic(&g);
+            CHECK(pic >= 0 && pic < 48 && (pic >= 45 || pic / 5 == t - 9), "type %d frame %d: picture %d", t, i, pic);
+            same = pic == last ? same + 1 : 1; last = pic;
+            CHECK(same <= 9, "type %d frame %d: stands still", t, i);
+            cg_view(&g, &g.view);
+            cg_render(&r, &g, out);
+            for (x = 0; x < 16; x++) {   /* the outline's columns in the middle row */
+                int c = r.idx[(140 + 8) * CG_W + CG_FALL_X(g.fh) + x];
+                if (c == 30 || c == 31) { if (x < lo) lo = x; hi = x; }
+            }
+            w = hi - lo + 1;
+            CHECK(w >= w0 - 2 && w <= w0 + 2 && w == 16 - 2 * (pic >= 45 ? pic - 40 : pic % 5), "type %d frame %d: %d px wide", t, i, w);
+            if (i % CG_FALL_HALF == 0) CHECK(w == 16, "type %d: the face at the start", t);
+            if (i % CG_FALL_HALF == CG_FALL_HALF / 2) CHECK(w == 2, "type %d: the edge in the middle", t);
+            w0 = w;
+        }
     }
 }
 static void difficulty_settings(void)
@@ -400,7 +455,7 @@ static void difficulty_settings(void)
         /* item 61: catching the extra life (a falling bonus 10 just above the paddle) keeps the enlarged paddle */
         {
             int lives = g.lives = 2;   /* (EASY starts at the limit) */
-            g.fall = 1; g.bonus_type = 10; g.fcnt = 1; g.fdir = 1; g.fv = 222;
+            g.fall = 1; g.bonus_type = 10; g.fv = 222;
             g.fh = (cg_s16)(((((g.mous_x & 255) >> 1) + 74) & 255) + 8);
             for (f = 0; f < 10; f++) cg_step(&g);
             CHECK(!g.fall && g.lives == lives + 1 && g.size == 0, "%d: life caught: lives %d, size %d", d, g.lives, g.size);
@@ -1358,6 +1413,7 @@ int main(void)
     T(row_clear_and_lost_ball);
     T(difficulty_settings);
     T(bonus_caught_where_it_touches);
+    T(falling_bonus_shows_its_type);
     T(continue_after_game_over);
     T(blend_ends_are_the_two_steps);
     T(intro1_clicks_like_the_original);
