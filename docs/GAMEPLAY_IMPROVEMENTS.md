@@ -114,11 +114,6 @@ a better sound hint in the web app.
 - Improvement idea: show the current bonus or a bonus legend there.
 - Dependency: item 7 (distinct bonus sprites).
 
-### 30. Optional CRT look
-- Area: Intro/Presentation
-- Improvement idea: scanlines / slight blur as an option, for the feel of a 1986 monitor.
-- Demo (2026-11-26, René: thumbs up, keep for later; the demo code was removed again): a page with the HTML game and a WebGL CRT shader on top (scanlines with a Gaussian beam per source line, RGB grille, glow, curvature, vignette; sliders and presets). Cost: GPU well under 1 % at 3 Mpx / 50 Hz, CPU about 0.05 ms per frame. The native apps draw on the CPU (softbuffer on the desktop, a CGImage in a CALayer on iOS), so there it needs a GPU path (wgpu / Metal); per pixel on the CPU it would cost one to two cores.
-
 ### 51. Music during the game
 - Area: Audio
 - Problem in the original: the game plays no music (only the intros, the menu and the hall of fame have it).
