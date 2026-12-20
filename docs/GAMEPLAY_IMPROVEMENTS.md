@@ -596,6 +596,14 @@ Done and closed items, by number.
   (`z[366 + cell]`, both unused z area), `cg_crack_tile[stage]`; `cg_view` passes the stage to `cg_render.c`; Amiga `game.c brick_cell`
   uses the same table (one tile blit, drawing cost unchanged). The white shine (flash) is gone on the grey brick, at the level start and on a hit
   (`create_flash`, `brick_hit`: only the indestructible type 8 still shines; René 2026-12-20). Checked headless (G 17, NORMAL): fresh bricks intact, hit ones cracked.
+- Fade out (v2, branch `feature/brick-fade`, René 2026-12-20): a destroyed grey brick (only that one; the row-clear type 14 and the other
+  bricks vanish at once) dissolves over 10 frames: tile 12 with a random pixel order (5 nested levels, `cg_fade_mask[5][8]`: one word per
+  row, a fixed shuffle of the 128 pixels; each brick reads the rows shifted by its cell number, so bricks differ; René 2026-12-20: the
+  4 x 4 Bayer pattern looked too regular) that removes more pixels every 2 frames, until the picture shows through. For the game the cell is empty at once (`z = 0`); the counter
+  `z[542 + cell]` (`CG_FADE_F`, `fade_step`) only drives the drawing (shadows stay until the end). Core `cg_render.c build_layer`
+  (`CgView.fade`), Amiga `game.c draw_fade` (in `draw_cell`: picture restored, then the tile merged in word by word with the mask by the CPU:
+  no extra blits beyond the one restore). Checked headless (G 17): the dissolve frames. Amiga cost not measured (bench build broken, see
+  TODO); the normal build has only `$3C` bytes of code space left.
 - Priority: done
 
 ## Open questions

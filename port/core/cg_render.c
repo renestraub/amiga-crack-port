@@ -97,7 +97,15 @@ static void build_layer(CgRender *r, const CgView *v)
         for (c = 0; c < 11; c++) {
             int tt = v->z[rr * 11 + c] & 31, fk = v->fkeep[rr * 11 + c];
             const cg_u8 *tile;
-            if (tt == 0) continue;
+            if (tt == 0) {   /* v2: a destroyed grey brick fading out: tile 12, the kept pixels by the dither mask */
+                int fd = v->fade[rr * 11 + c], sh = (rr * 11 + c) & 7;
+                if (!fd) continue;
+                tile = r->sec[S_TILES] + 12 * 128;
+                for (y = 0; y < 8; y++)
+                    for (x = 0; x < 16; x++)
+                        if ((cg_fade_mask[((fd + 1) >> 1) - 1][(y + sh) & 7] >> (15 - x)) & 1) r->layer[(7 + rr * 8 + y) * W + 32 + c * 16 + x] = tile[y * 16 + x];
+                continue;
+            }
             if (tt > 8) tt = 9;
             else if (tt == 7) tt = cg_crack_tile[v->z[rr * 11 + c] >> 5];
             if (fk) tile = fk >= 150 ? r->sec[S_FLASH] + (7 + fk - 150) * 128 : r->sec[S_FLASH] + (fk - 2) * 128;
@@ -108,15 +116,15 @@ static void build_layer(CgRender *r, const CgView *v)
     /* the brick shadows (ShadowAll: brick rows 0..13 only, nothing right of x 207, not on bricks) */
     for (rr = 0; rr < 14; rr++)
         for (c = 0; c < 11; c++) {
-            if (!v->z[rr * 11 + c]) continue;
+            if (!v->z[rr * 11 + c] && !v->fade[rr * 11 + c]) continue;
             for (y = 0; y < 8; y++)
                 for (x = 0; x < 16; x++) {
                     int px = 32 + c * 16 + x + SHADOW_D, py = 7 + rr * 8 + y + SHADOW_D, cr = (py - 7) >> 3;
-                    if (px >= 208 || (cr < 16 && v->z[cr * 11 + ((px - 32) >> 4)])) continue;
+                    if (px >= 208 || (cr < 16 && (v->z[cr * 11 + ((px - 32) >> 4)] || v->fade[cr * 11 + ((px - 32) >> 4)]))) continue;
                     r->layer[py * W + px] |= 32;
                 }
         }
-    for (i = 0; i < 176; i++) { r->z[i] = v->z[i]; r->fkeep[i] = v->fkeep[i]; }
+    for (i = 0; i < 176; i++) { r->z[i] = v->z[i]; r->fkeep[i] = v->fkeep[i]; r->fade[i] = v->fade[i]; }
     r->layer_ok = 1;
 }
 
@@ -306,7 +314,7 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
     int i, rr, x, lfade_ok;
     if (v->level_no != r->base_level || v->pic_no != r->base_pic) build_base(r, v->level_no, v->pic_no);
     if (r->layer_ok) {   /* the bricks drawn last time: rebuilt only when a cell changed (Rust: bricks_dirty) */
-        for (i = 0; i < 176 && r->z[i] == v->z[i] && r->fkeep[i] == v->fkeep[i]; i++) {}
+        for (i = 0; i < 176 && r->z[i] == v->z[i] && r->fkeep[i] == v->fkeep[i] && r->fade[i] == v->fade[i]; i++) {}
         if (i < 176) r->layer_ok = 0;
     }
     if (!r->layer_ok) build_layer(r, v);

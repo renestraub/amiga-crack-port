@@ -77,6 +77,10 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
    exactly full before; normal build has `$1DC` spare): `make amiga-bench` fails the memmap check until ~100 bytes of bench-only
    code are trimmed (already done: `bench_input` / `bench_now` without divide / multiply; idea: no `game_key` in the bench).
    The drawing cost is unchanged (bench run before the damage logic: no difference).
+0b. `feature/brick-fade` (stacked on `feature/brick-cracks`, PR #36 unmerged; not committed): destroyed grey brick dissolves (dither,
+   10 frames; item 62): `cg_game.c fade_step`, `cg_render.c`, Amiga `draw_fade`. Headless-checked only. **Normal Amiga build: `$3C`
+   bytes of code space left; `BENCH=1` build over the limit** -> trim code before the next Amiga change; measure the fade's cost
+   (`make amiga-bench`, a gray brick destroyed per frame in the test) once the bench builds again.
 1. René checks in vAmiga / desktop: (a) the continue countdown no longer flickers (if it still does: ask whether at every
    digit change or always; profile `draw_continue` with the beam stamps), (b) song B continues from intro 2 into the menu
    without a restart or a stall during the menu load, (c) intro 1 copyright line.

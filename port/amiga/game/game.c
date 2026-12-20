@@ -336,10 +336,23 @@ static void draw_level_number(void)   /* HUD level number: 2 digits at bytes 30/
 /* bricks: what is on the screen per cell (type 1..9, 0 = picture) and flash frame */
 static cg_u8 drawn_t[176], drawn_k[176];
 
+/* tt 17..21 (v2): a destroyed grey brick fading out (cg_game.h CG_FADE_F), dither level f = tt - 16 and fk = the row shift: the picture
+ * restored, then tile 12 merged in with the mask of level f (as cg_render.c build_layer), word by word:
+ * d = (picture & ~mask) | (tile & mask) */
 static void draw_cell(int r, int c, int tt, int fk)
 {
     int p, y;
     if (tt == 0) { restore(7 + r * 8, 15 + r * 8, 2 + c, 2 + c); return; }
+    if (tt > 16) {
+        const cg_u16 *t = (const cg_u16 *)(gd(GD_TILES) + 12 * 80), *m = cg_fade_mask[tt - 17];
+        cg_u16 *d, k;
+        restore(7 + r * 8, 15 + r * 8, 2 + c, 2 + c);
+        d = (cg_u16 *)(SCREEN + (7 + r * 8) * 40) + 2 + c;
+        BWAIT();
+        for (p = 0; p < 5; p++, d += (PLANE - 8 * 40) / 2)
+            for (y = 0; y < 8; y++, d += 20) { k = m[(y + fk) & 7]; *d = (*d & ~k) | (*t++ & k); }
+        return;
+    }
     {
         const cg_u16 *t = fk ? (const cg_u16 *)(gd(GD_FLASH) + (fk >= 150 ? 7 + fk - 150 : fk - 2) * 80)
                              : (const cg_u16 *)(gd(GD_TILES) + tt * 80);
@@ -414,7 +427,7 @@ static int brick_cell(int i, int shade)
     int tt = g.z[14 + i] & 31, fk = g.fkeep[i];
     if (tt > 8) tt = 9;
     else if (tt == 7) tt = cg_crack_tile[g.z[366 + i]];   /* v2: the grey brick's cracks are tiles 10..12 */
-    if (tt == 0) fk = 0;
+    if (tt == 0) { fk = 0; if (g.z[542 + i]) { tt = 16 + ((g.z[542 + i] + 1) >> 1); fk = i & 7; } }   /* v2: fading out = 17..21, fk = row shift */
     int moved;
     if (tt == drawn_t[i] && fk == drawn_k[i]) return 0;
     draw_cell(cell_r[i], cell_c[i], tt, fk);

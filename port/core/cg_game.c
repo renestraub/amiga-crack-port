@@ -157,6 +157,13 @@ static void cycle(CgGame *g)
 /* ---------------------------------------------------------------- level */
 /* v2: the tile of a grey brick (type 7) by its crack stage (0 = intact .. 3 = nearly broken; z[366 + cell], see brick_hit) */
 const cg_u8 cg_crack_tile[4] = { 7, 10, 11, 12 };
+const cg_u16 cg_fade_mask[5][8] = {   /* levels f = 1..5 at [f - 1]: a random order of the 128 pixels (ranks < 24 * f are kept) */
+    { 0x1004, 0x2201, 0x0840, 0x4000, 0x2010, 0xb4a1, 0x5002, 0xa009 },
+    { 0x1335, 0xa215, 0x0850, 0x6100, 0x601b, 0xbca1, 0xdc1a, 0xa519 },
+    { 0x1735, 0xa7d5, 0x6a58, 0xe1a2, 0xe23b, 0xbea1, 0xfd9b, 0xa57b },
+    { 0xf73f, 0xa7fd, 0xeb59, 0xeffe, 0xe23f, 0xfea3, 0xfddf, 0xaf7b },
+    { 0xffff, 0xffff, 0xebfb, 0xffff, 0xe7ff, 0xffff, 0xffdf, 0xff7b }
+};
 static void load_level(CgGame *g)
 {
     const cg_u8 *lv = g->a->stages[g->stage] + (g->level_no - 1) * 190;
@@ -184,9 +191,24 @@ static void load_level(CgGame *g)
     g->dirty_all = 1;
     g->cleared = 0;
 }
+/* v2: the fade of the destroyed grey bricks: counts down, redraws at every other count (the dither level changes) and at the end */
+static void fade_step(CgGame *g)
+{
+    int i, any = 0;
+    cg_u8 *c = g->z + 542;
+    if (!g->fade_any) return;
+    for (i = 0; i < 176; i++, c++) {
+        if (!*c) continue;
+        --*c;
+        if (!(*c & 1)) { g->bricks_dirty = 1; dirty(g, i); }
+        if (*c) any = 1;
+    }
+    g->fade_any = (cg_u8)any;
+}
 static void flash_step(CgGame *g)
 {
     int i, any = 0;
+    fade_step(g);
     if (!g->fl_any) return;   /* nothing flashes: the loop would change nothing */
     for (i = 0; i < 176; i++) {
         if (g->fl[i] == 0) continue;
@@ -656,6 +678,7 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
     } else destroy = 1;
     if (tt != 8) g->stuck = 0;   /* a brick changed (not an indestructible one): no loop */
     if (destroy) {
+        if (tt == 7) { g->z[ci + 528] = CG_FADE_F; g->fade_any = 1; }   /* v2: the grey brick fades out */
         g->z[ci] = 0;
         dirty(g, ci - 14);
         g->score += 5;
@@ -1213,7 +1236,7 @@ void cg_view(const CgGame *g, CgView *v)
     v->points = g->points; v->score = g->score; v->hi_score = g->hi_score; v->place = g->place;
     v->level_no = g->level_no; v->pic_no = g->pic_no;
     for (i = 0; i < 176; i++) {
-        v->z[i] = g->z[14 + i]; v->fkeep[i] = g->fkeep[i];
+        v->z[i] = g->z[14 + i]; v->fkeep[i] = g->fkeep[i]; v->fade[i] = g->z[542 + i];
         if ((v->z[i] & 31) == 7) v->z[i] = (cg_u8)(7 | (g->z[366 + i] << 5));   /* the grey brick: the crack stage, not the hits left */
     }
 }

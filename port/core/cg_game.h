@@ -62,6 +62,12 @@ enum { CG_DIFF_EASY, CG_DIFF_NORMAL, CG_DIFF_HARD };
  * broken = 1 hit left; kept by brick_hit, the hits taken in z[190 + cell]); the tile to draw is cg_crack_tile[stage] (7, 10..12 =
  * make_game.py CRACK). CgView.z holds the stage in bits 5..7 of a grey cell. */
 extern const cg_u8 cg_crack_tile[4];
+/* v2: a destroyed grey brick fades out over CG_FADE_F frames: z[542 + cell] counts down from CG_FADE_F (0 = no fade); the cell is
+ * empty (z = 0) for the game. It is drawn as tile 12 with the pixels in cg_fade_mask[f - 1][(y + cell) & 7] (bit 15 - x set = kept;
+ * f = (count + 1) >> 1 = 5..1; a random order of the pixels, the masks nest; the row shift makes the bricks differ); the rest
+ * shows the picture. */
+#define CG_FADE_F 10
+extern const cg_u16 cg_fade_mask[5][8];
 
 enum {
     CG_PLAY, CG_EXPLODE, CG_SLIDE, CG_FLASHALL, CG_PDOWN, CG_PRESTORE, CG_LFADE, CG_HELL, CG_GAMEOVER,
@@ -143,7 +149,7 @@ typedef struct {
     cg_s16 door_k;                 /* v2 item 46: the gate, 0 closed .. CG_DOOR_OPEN */
     cg_s16 cont_n;                /* v2 item 23: the continue countdown digit (phase CG_CONTINUE) */
     cg_s32 points, score, hi_score, place;
-    cg_u8 z[176], fkeep[176];      /* the brick cells (z[14..189] of CgGame) and their kept flash frames */
+    cg_u8 z[176], fkeep[176], fade[176];   /* the brick cells (z[14..189] of CgGame), their kept flash frames and fade counters (z[542..]) */
 } CgView;
 
 typedef struct {
@@ -173,6 +179,7 @@ typedef struct {
     cg_s16 c1cnt, c2cnt, lcnt, cur_d0;
     /* flash */
     cg_u8 fl[176], fkeep[176];
+    cg_u8 fade_any;                /* v2: some z[542 + cell] fade counter may be set (fade_step) */
     cg_u8 fl_any;                  /* some fl[] entry may be set (flash_step skips the loop otherwise) */
     cg_s16 fa_k;
     /* paddle / mouse */

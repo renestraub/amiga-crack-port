@@ -17,7 +17,7 @@ typedef struct {
     cg_s16 n1, n2;
     cg_s16 base_level, base_pic;   /* the background built in base (-1: none) */
     cg_u8 layer_ok;
-    cg_u8 z[176], fkeep[176];      /* the bricks drawn into layer */
+    cg_u8 z[176], fkeep[176], fade[176];   /* the bricks drawn into layer */
     cg_u8 base[CG_W * CG_H], layer[CG_W * CG_H], idx[CG_W * CG_H];   /* colour indices, + 32 = half bright */
 } CgRender;
 
