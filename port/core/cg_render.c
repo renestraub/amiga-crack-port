@@ -369,11 +369,14 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
         draw_paddle(r, x0, ps, !sl, v->magnet && !sl);
         if (v->twoschl && !sl) draw_paddle(r, 32 + maxi(1, mini(TAB[v->size], TAB3[v->size] - v->pad_x)), ps, 1, 0);
         if (v->phase != CG_LFADE) {
-            /* v2: the balls as bobs (shadows first, then the balls), the sprites in front of them */
-            draw_ball_shadow(r, v, v->bx, v->by);
-            if (v->twoball) draw_ball_shadow(r, v, v->b2x, v->b2y);
-            draw_ball_at(r, v->bx, v->by);
-            if (v->twoball) draw_ball_at(r, v->b2x, v->b2y);
+            /* v2: the balls as bobs (shadows first, then the balls), the sprites in front of them; hidden while the
+             * paddle leaves through the door (René 2026-12-20: they hung frozen in the field) */
+            if (!sl) {
+                draw_ball_shadow(r, v, v->bx, v->by);
+                if (v->twoball) draw_ball_shadow(r, v, v->b2x, v->b2y);
+                draw_ball_at(r, v->bx, v->by);
+                if (v->twoball) draw_ball_at(r, v->b2x, v->b2y);
+            }
             if (v->aim_k != CG_AIM_OFF) {   /* v2 start aim pointer: as the laser shot, colour 31 (the Amiga: the shot's sprite 6) */
                 cg_s16 dx[CG_AIM_DOTS], dy[CG_AIM_DOTS];
                 int k, cx = v->bx + 3, cy = v->by + 3;

@@ -1022,7 +1022,7 @@ static void bench_publish(int nb)
 static void update_display(cg_s32 lines)
 {
     int show = g.phase == CG_PLAY || g.phase == CG_SLIDE || (g.phase == CG_LFADE && !g.lv_slide);
-    int sprites = show && g.phase != CG_LFADE, nb = 0, i;
+    int nb = 0, i;
     STAMP(0);
     /* v2: first put back what the balls covered (reverse order), before the bricks change */
 #ifdef BALL3
@@ -1060,7 +1060,9 @@ static void update_display(cg_s32 lines)
     /* before the balls: their boxes save the planes, so the icons must be up to date under them */
     if (g.lives != lives_drawn || (g.life_move < 0 && !lives_sink) || life_rows() != lives_dy) draw_lives();
     SECTION(0xff0, 6);
-    if (sprites) {   /* v2: the balls' boxes saved (all before any drawing), their shadows behind the paddles */
+    /* v2: the balls' boxes saved (all before any drawing), their shadows behind the paddles; no balls while the paddle
+     * leaves through the door (CG_SLIDE), as cg_render.c */
+    if (g.phase == CG_PLAY) {
         if (ball_box(0, ball0_x(), CG_BALL_Y(&g))) nb = 1;
         if (g.twoball && ball_box(nb, (int)(g.b2x >> 8), (int)(g.b2y >> 8))) nb++;
 #ifdef BALL3

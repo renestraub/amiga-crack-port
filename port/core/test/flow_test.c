@@ -613,6 +613,35 @@ static void row_clear_and_lost_ball(void)
     CHECK(to_play(), "no new ball");
 }
 
+/* v2 (René 2026-12-20): no ball in the picture while the paddle leaves through the door: the picture is the same
+ * wherever the balls are (in play it is not) */
+static int ball_in_picture(void)
+{
+    cg_render(&rnd_r, &g, rnd_out);
+    memcpy(idx_0, rnd_r.idx, sizeof idx_0);
+    g.view.bx = 100; g.view.by = 140; g.view.twoball = 1; g.view.b2x = 60; g.view.b2y = 150;
+    cg_render(&rnd_r, &g, rnd_out);
+    return memcmp(idx_0, rnd_r.idx, sizeof idx_0) != 0;
+}
+static void no_ball_while_the_paddle_leaves(void)
+{
+    CgOptions o = opts();
+    int f, seen = 0;
+    CHECK(cg_render_init(&rnd_r, fd.gfx, fd.gfx_len), "gfx.bin");
+    o.cheat = 1;
+    game_new(&o);
+    CHECK(to_play(), "level start not reached");
+    cg_step(&g);
+    CHECK(ball_in_picture(), "no ball in play");
+    cg_key(&g, CG_KEY_NEXTLEVEL);
+    for (f = 0; f < 100; f++) {
+        cg_step(&g);
+        if (g.phase != CG_SLIDE) break;
+        seen += ball_in_picture();
+    }
+    CHECK(f > 10 && f < 100 && !seen, "slide of %d frames, a ball in %d", f, seen);
+}
+
 /* v2: no coconut game: every level change goes straight to the next level with the next picture */
 static void level_changes_without_coconut_game(void)
 {
@@ -1268,6 +1297,7 @@ int main(void)
     T(blend_ends_are_the_two_steps);
     T(intro1_clicks_like_the_original);
     T(menu_items_values_and_keys);
+    T(no_ball_while_the_paddle_leaves);
     T(level_changes_without_coconut_game);
     T(intros_to_menu_with_music);
     T(menu_h_hall_of_fame_and_back);

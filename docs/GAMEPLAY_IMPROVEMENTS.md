@@ -466,6 +466,9 @@ Done and closed items, by number.
   with both running the tower shows the door's, which ends first). EASY: no limit. Cheat key Y (previous level)
   changes the level without a slide. Code: `gate_step`, `open_door`, `big_step` (`cg_game.c`), `draw_gate`
   (`cg_render.c`, Amiga `game.c`).
+- Done (v2, René 2026-12-20): the balls are hidden while the paddle leaves through the door (`CG_SLIDE`); before, they
+  hung frozen in the field. Drawing only (`cg_render.c compose`, Amiga `update_display`). Test
+  `no_ball_while_the_paddle_leaves`.
 - Amiga cost (bench with the gate forced to cycle): a step, opening or closing, about 6 to 9 raster lines (2 balls:
   99 % of the drawing 98.8 lines in that stress run, limit 112).
 
