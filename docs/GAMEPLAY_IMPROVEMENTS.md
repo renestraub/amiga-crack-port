@@ -39,23 +39,12 @@ a better sound hint in the web app.
 - Problem in the original: the player can't tell which bonus is falling and therefore which one he gets.
 - Improvement idea: give every bonus type its own graphics (symbol and/or colour).
 - Amiga cost/risk: medium (more graphics in chip RAM, still small).
-- Dependency: item 37 (show the type already in the brick).
+- Dependency: item 37 (show the type already in the brick): done, its symbols (`make_game.py BONUS_SYM`) can be used here.
 
 ### 22. Power tower warning
 - Area: UI/Score
 - Problem in the original: the paddle explodes when the power tower is used up, without warning.
 - Improvement idea: the tower blinks and/or a sound plays when only a few bands are left.
-
-### 37. Show the bonus type in the bonus brick
-- Area: Power-ups, Bricks/Levels
-- Problem in the original: all bonus bricks (types 9..17) look the same (Back brick 9 with a small cycling bar), so the player can't aim for a wanted bonus or avoid an unwanted one.
-- Improvement idea: mark the type on the brick, e.g. a small symbol or letter, or a colour per type for the bar; the same symbol as the falling bonus (item 7).
-- Analysis: `DrawBlock` draws every type > 8 as brick 9; the bar is colour 31 (copper colour cycling).
-- Dependency: item 7.
-- Done (v2, branch `feature/bonus-brick-symbols`, René 2026-12-20): a symbol per type in `#777` on the light brick (black was too
-  much contrast): laser = two shots, life = heart, enlarge = double arrow, magnet = horseshoe, auto = A, row clear = burst, door =
-  arrow into a doorway, two balls, second paddle = two bars. `make_game.py BONUS_SYM` -> tiles 13..21; no cycling colour any more.
-  The falling bonus still looks the same for every type (item 7). The HTML reference keeps the original brick.
 
 ### 39. Row clear: animate the breaking row, with a sound
 - Area: Power-ups, Bricks/Levels, Audio
@@ -102,17 +91,6 @@ a better sound hint in the web app.
 - Improvement idea: bonus that splits into 3 balls.
 - Amiga cost/risk: medium (three balls to draw, test and shadow; the ball loop must be efficient).
 - Dependency: item 8 (ball movement) should be done first, item 4 (shadows) multiplies the drawing cost.
-
-### 38. Animate the bonus bricks
-- Area: Power-ups, Bricks/Levels, Intro/Presentation
-- Problem in the original: bonus bricks are static (only the small bar in colour 31 cycles with the copper colours), so they barely stand out from the normal bricks.
-- Improvement idea: animate them somehow, e.g. a slow shimmer or glint running over the brick, a pulsing symbol, or a few frames of a turning sign.
-- Dependency: items 7 and 37 (the animation could show the bonus type).
-- Done (v2, branch `feature/bonus-brick-symbols`, René 2026-12-20): a white glint runs over one bonus brick at a time (12 frames).
-  Every brick glints once in 10 s (`CG_GLINT_PERIOD`), the bricks spread evenly, at most one glint per second (`CG_GLINT_MIN`: with
-  more than 10 bricks the round takes longer). When bricks go, the next one in the list takes the turn of a missing one, no brick
-  waits longer than its 10 s (plus the 1 s between two glints), and the rest spreads evenly again (`glint_plan`). The clock runs
-  only during the play. First version (one glint per second): too often for one brick. Not while paused; it waits a frame when another brick changes. Amiga: 5 blits, 8 lines per step.
 
 ## Low
 
@@ -397,6 +375,28 @@ Done and closed items, by number.
 - Done (v2, branch `feature/ball-model`, 2026-12-11): sub-steps of at most 1 px, x and y moved apart, the leading side tested against the brick cells (both cells when it spans two, René), walls at the field edges x 32 / 208 (René; the original turned 6 / 4 px inside), no random pushes (`docs/BALL_MODEL.md`).
 - Priority: done
 
+### 37. Show the bonus type in the bonus brick
+- Area: Power-ups, Bricks/Levels
+- Problem in the original: all bonus bricks (types 9..17) look the same (Back brick 9 with a small cycling bar), so the player can't aim for a wanted bonus or avoid an unwanted one.
+- Improvement idea: mark the type on the brick, e.g. a small symbol or letter, or a colour per type for the bar; the same symbol as the falling bonus (item 7).
+- Analysis: `DrawBlock` draws every type > 8 as brick 9; the bar is colour 31 (copper colour cycling).
+- Dependency: item 7.
+- Done (v2, PR #40, René 2026-12-20): a symbol per type in `#777` on the light brick (black was too
+  much contrast): laser = two shots, life = heart, enlarge = double arrow, magnet = horseshoe, auto = A, row clear = burst, door =
+  arrow into a doorway, two balls, second paddle = two bars. `make_game.py BONUS_SYM` -> tiles 13..21; no cycling colour any more.
+  The falling bonus still looks the same for every type (item 7). The HTML reference keeps the original brick.
+
+### 38. Animate the bonus bricks
+- Area: Power-ups, Bricks/Levels, Intro/Presentation
+- Problem in the original: bonus bricks are static (only the small bar in colour 31 cycles with the copper colours), so they barely stand out from the normal bricks.
+- Improvement idea: animate them somehow, e.g. a slow shimmer or glint running over the brick, a pulsing symbol, or a few frames of a turning sign.
+- Dependency: items 7 and 37 (the animation could show the bonus type).
+- Done (v2, PR #40, René 2026-12-20): a white glint runs over one bonus brick at a time (12 frames).
+  Every brick glints once in 10 s (`CG_GLINT_PERIOD`), the bricks spread evenly, at most one glint per second (`CG_GLINT_MIN`: with
+  more than 10 bricks the round takes longer). When bricks go, the next one in the list takes the turn of a missing one, no brick
+  waits longer than its 10 s (plus the 1 s between two glints), and the rest spreads evenly again (`glint_plan`). The clock runs
+  only during the play. First version (one glint per second): too often for one brick. Not while paused; it waits a frame when another brick changes. Amiga: 5 blits, 8 lines per step.
+
 ### 40. Smooth display on the host apps: decouple the picture from the 50 Hz steps
 - Area: Platform
 - Problem in the original / ports: the game steps at 50 Hz (PAL vblank). The desktop app (`port/desktop/main.c`) steps on a 20 ms timer and shows each new frame without waiting for the display's refresh (60 / 120 Hz on Macs), so frames reach the screen at uneven intervals: the moving ball judders (René 2026-12-09, noticed with the ball shadow; worse when the app runs as a background process, timer throttling by macOS). iOS and the web app show 50 Hz steps on 60 / 120 Hz screens too.
@@ -610,11 +610,10 @@ Done and closed items, by number.
   row, a fixed shuffle of the 128 pixels; each brick reads the rows shifted by its cell number, so bricks differ; René 2026-12-20: the
   4 x 4 Bayer pattern looked too regular) that removes more pixels every 2 frames, until the picture shows through. For the game the cell is empty at once (`z = 0`); the counter
   `z[542 + cell]` (`CG_FADE_F`, `fade_step`) only drives the drawing (shadows stay until the end). Core `cg_render.c build_layer`
-  (`CgView.fade`), Amiga `game.c draw_fade` (in `draw_cell`: picture restored, then the tile merged in word by word with the mask by the CPU:
-  no extra blits beyond the one restore). Checked headless (G 17): the dissolve frames. Amiga cost not measured (bench build broken, see
-  TODO); the normal build has only `$3C` bytes of code space left.
+  (`CgView.fade`), Amiga `game.c draw_cell` (tt 33..37): one blit per plane (mask, tile, picture) since PR #39, 10 raster lines a cell
+  (23 with the CPU before, two at once broke the 112-line limit). Checked headless (G 17) and in vAmiga (René 2026-12-20).
 - Priority: done
-- Done (v2, René 2026-12-20): the grey brick is flat as the regular bricks (no raised trapezoid), face `#AAB` (colour 14: the copper
+- Flat (v2, PR #40, René 2026-12-20): the grey brick is flat as the regular bricks (no raised trapezoid), face `#AAB` (colour 14: the copper
   changes it only below the bricks, from picture line 172), cracks unchanged (`make_game.py GREY`).
 
 ## Open questions

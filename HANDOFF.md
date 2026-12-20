@@ -1,10 +1,10 @@
-# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200: PR from `feature/amiga-os-free`)
+# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200 (#39); bonus brick symbols, flat grey brick (#40))
 
 Per-PR detail of v2 (#1–#31): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show f331bc1:HANDOFF.md`).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#38 merged (squash, HEAD `3dc229f`).
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#40 merged (squash, HEAD `6c11993`).
   New work on `feature/<name>` from `v2`, PR back (René merges). `stash@{0}` (`feature/music-fade`) is old; René can drop it.
 - **Commits straight on `v2` after #34 (before #35, no PR), René to check in vAmiga / desktop:** (1) intro 1 shows intro 2's copyright
   text (`cg_intro1_render.c`, `make_gamedata.py`, HTML page; position OK), (2) `cg_intro2.c` without the comma operator (memory rule),
@@ -22,7 +22,7 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   to). #38 fade-out on the last hit: cell empty at once, `z[542+cell]` counts 10..0 (`fade_step`), tile 12 with 5 nested random
   pixel masks `cg_fade_mask[5][8]`, rows shifted per brick (`cg_render.c build_layer` + `CgView.fade`; Amiga `draw_cell` tt 17..21).
   Grey hits over all stages: 2: 2349, 3: 1981, 4: 257, 5: 209, 6: 261, 7: 32, 8: 865. `original.sha256` updated (new tiles).
-- **`feature/amiga-os-free` (2026-12-20, PR to `v2`), bench and fade:** (1) `amiga.sh`: the `BENCH=1` build links only the game (no menu / intros / hall of fame;
+- **PR #39, merged (2026-12-20), bench and fade:** (1) `amiga.sh`: the `BENCH=1` build links only the game (no menu / intros / hall of fame;
   it was `$200` over the limit, now ends at about `$1C000`); `.data` / `.bss` size parsing also without padding. (2) Bench stamps in two
   slots (`game.c bench_publish`, `vbench.cpp`): drawings over 68 lines were mostly lost before (see Amiga bench below). (3) Fading grey
   brick drawn with one 3-source blit per plane (`draw_cell` tt 17..21): a cell 10 lines instead of 23, two at once 20 instead of 45.
@@ -41,10 +41,10 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   disk layout for the fastest loading (tracks aligned, files
   in load order, fewest cylinder changes; `docs/TODO.md` "Amiga: OS-free").
 
-- **Bonus brick symbols + glint (items 37 / 38), branch `feature/bonus-brick-symbols`, PR to `v2` (2026-12-20):** `cg_game.c glint_step`
+- **Bonus brick symbols + glint (items 37 / 38), PR #40, merged (2026-12-20):** `cg_game.c glint_step`
   (`glint_plan`: every brick once in 10 s, at most one per second; the step is kept in `fkeep[cell]`), `cg_render.c build_layer`, Amiga `draw_cell` tt 13..21 (fade codes moved to 33..37), tiles in
   `make_game.py BONUS_SYM`, `original.sha256` updated. `make test`, `emu_compare`, the Amiga row against the host pixel by pixel: ok. Bench
-  against `04d21b5`: drawing +0.1 lines on average, over 112 unchanged (0.11 %), longest whole frame 310 of 313 (285 before). René to judge: look, speed.
+  against `04d21b5`: drawing +0.1 lines on average, over 112 unchanged (0.11 %), longest whole frame 310 of 313 (285 before).
   Same PR: the grey brick (type 7) flat, face colour 14 `#AAB` (`make_game.py GREY`); only the tiles changed. Not looked at in vAmiga.
 
 ## Key technical findings (verified, do not re-investigate)
@@ -86,10 +86,9 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   #19 difficulties, #18 music on the Amiga, #17 magnet on iOS device.
 
 ## Exact next step
-0. René merges the PR of `feature/bonus-brick-symbols` (try it: `CRACK_TEST_BONUS=all make desktop-run START=game`, `... make amiga-run`).
-   Natural follow-up: item 7 (the same symbols on the falling bonus). Still open: a real Amiga.
+0. Proposed next: item 7, the bonus symbols on the falling bonus (Amiga: hardware sprite, 16 x 13 pixels, 3 colours, 11 animation
+   frames today): a proposal with a mock-up first. Still open: the flat grey brick in vAmiga, a real Amiga.
 1. Then René picks the next item: read it in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
-   Candidates: High 5, 7 + 37, 22, 39 (`cg_game.c brick_hit` type 14, Amiga `game.c` brick redraw); Medium 1, 3, 6, 9,
-   11, 38; Low 53. Open in `docs/TODO.md`: raw writer for the hall of fame, remove the laser
+   Candidates: High 5, 7, 22, 39 (`cg_game.c brick_hit` type 14, Amiga `game.c` brick redraw); Medium 3, 6, 11; Low 53. Open in `docs/TODO.md`: raw writer for the hall of fame, remove the laser
    bonus, menu settings not saved, web sound hint.
 2. Any Amiga game drawing change: `make amiga-bench BASE=HEAD` before committing, headless renders, vAmiga.
