@@ -1,13 +1,13 @@
-# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200 (#39); bonus brick symbols, flat grey brick (#40); EASY starts with 5 lives (#41); all bricks fade out: PR open, `feature/brick-fade-all`)
+# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200 (#39); bonus brick symbols, flat grey brick (#40); EASY starts with 5 lives (#41); all bricks fade out (#42))
 
 Per-PR detail of v2 (#1–#31): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show f331bc1:HANDOFF.md`).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#41 merged (squash, last code
-  commit `7b3e1cb`). New work on `feature/<name>` from `v2`, PR back (René merges). All merged feature branches are deleted.
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#42 merged (squash, last code
+  commit `3f3734e`). New work on `feature/<name>` from `v2`, PR back (René merges). All merged feature branches are deleted.
   `stash@{0}` (`feature/music-fade`) is old; René can drop it.
-- **PR open, `feature/brick-fade-all`: every destroyed brick fades out (item 62)**, not only the grey one; the row-clear type 14 still clears
+- **#42 every destroyed brick fades out (item 62)**, not only the grey one; the row-clear type 14 still clears
   at once. `cg_game.c fade_start` / `fade_step` (a list of at most 8 cells, one redraw per frame, never on top of a hit), Amiga `draw_cell`
   tt 33..37 with the tile in fk. Bench against `7b2ebe4`, two balls: average +0.9 lines, over 112 0.13 % -> 0.04 %, longest whole
   frame 302 of 313 (310 before). `make test` and `make amiga-build` pass.
@@ -68,8 +68,8 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   #19 difficulties, #18 music on the Amiga, #17 magnet on iOS device.
 
 ## Exact next step
-0. René looks at the brick fade (desktop, vAmiga) and merges the PR. Proposed next: item 7, the bonus symbols on the falling bonus (Amiga: hardware sprite, 16 x 13 pixels, 3 colours, 11 animation
-   frames today): a proposal with a mock-up first. Still open: the flat grey brick in vAmiga, a real Amiga.
+0. Proposed next: item 7, the bonus symbols on the falling bonus (Amiga: hardware sprite, 16 x 13 pixels, 3 colours, 11 animation
+   frames today): a proposal with a mock-up first. Still open: the brick fade and the flat grey brick in vAmiga, a real Amiga.
 1. Then René picks the next item: read it in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
    Candidates: High 5, 7, 22, 39 (`cg_game.c brick_hit` type 14, Amiga `game.c` brick redraw); Medium 3, 6, 11; Low 53.
    Open in `docs/TODO.md`: raw writer for the hall of fame, one common loader buffer in the freed memory, disk layout for the
