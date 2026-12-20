@@ -46,29 +46,6 @@ a better sound hint in the web app.
 - Problem in the original: the paddle explodes when the power tower is used up, without warning.
 - Improvement idea: the tower blinks and/or a sound plays when only a few bands are left.
 
-### 39. Row clear: animate the breaking row, with a sound
-- Area: Power-ups, Bricks/Levels, Audio
-- Problem in the original: hitting a row-clear brick (type 14, not a falling bonus) removes the whole row at once (all bricks except indestructible type 8, +10 points each); no animation, only the normal brick sound.
-- Improvement idea: the row breaks slowly, brick by brick from the hit brick outwards (crack, crumble, fall), with a matching breaking sound (a rumble, or a sequence of brick sounds).
-- Analysis: `checkBlock2` / `CheckBlock2` of game.s (type 14 clears `ZSpeicher` row `row*11`); the brick hit animation frames (`DrawFlash`) could be reused.
-- Amiga: also fixes the two-ball drawing spike (the row clear redraws up to 11 bricks in one frame, the only frames
-  over the 112-line budget in the bench; HANDOFF.md).
-- Chosen look (René 2026-12-20, mock-up): falling rubble. From the hit brick outwards each brick turns white, cracks and breaks into
-  pieces that fall behind standing bricks, balls and paddle. First version with the game halted; René: ball and paddle move on.
-- Built in (v2, branch `feature/row-clear-rubble`, 2026-12-20). Core: `cg_game.c cg_row_clear` / `row_step` (`CgRubble`, `cg_game.h`), about
-  57 frames. For the game the row is gone at the hit: score as before (+15), balls and shots pass; its cells stay in `z` as a neutral
-  brick (type 1) until they break. The indestructible brick stays. No `rnd()` calls. Only if the row is the last of the level the game
-  halts until the end of the effect (`CG_RUB_HALT`), so that no ball is lost in a finished level. A ball lost meanwhile: the rubble falls on.
-  A second row-clear brick during the effect: its row vanishes at once. Sound: the brick sound, lower with the distance (period 180 + 16 per
-  brick), channels 0 and 1 in turn.
-- Pieces (`CG_RUB_WIDE`, René 2026-12-20): desktop, web, iOS 4 of 8 x 4 pixels per brick, each moving every 2nd frame; Amiga 2 of 16 x 4, every
-  3rd frame (4 small ones with the game running: up to 188 lines of drawing).
-- Drawing: `cg_render.c draw_rubble`; Amiga `game/rubble.h` + `rubble.s` (the CPU copies words; work arrays at `$7C000`). Bench
-  (`RUBBLE=1 make amiga-bench`, two balls, every 500 frames a full row): mostly 85 to 109 of 112 lines at the slowest, single frames over
-  (up to 151: together with a brick hit or HUD update). Normal bench against `7978cd7`: average 66.1 -> 66.3 lines with two balls, over 112
-  0.04 % -> 0.06 %, max 241.8 -> 135.8 (the old one-frame row clear), longest whole frame 302 -> 301. Checked: the screen after the effect against
-  the picture (no word left over), `flow_test.c` with both kinds of pieces (`-DCG_RUB_WIDE=1`).
-
 ## Medium
 
 ### 3. Bonus falling speed
@@ -391,6 +368,30 @@ Done and closed items, by number.
   more than 10 bricks the round takes longer). When bricks go, the next one in the list takes the turn of a missing one, no brick
   waits longer than its 10 s (plus the 1 s between two glints), and the rest spreads evenly again (`glint_plan`). The clock runs
   only during the play. First version (one glint per second): too often for one brick. Not while paused; it waits a frame when another brick changes. Amiga: 5 blits, 8 lines per step.
+
+### 39. Row clear: animate the breaking row, with a sound
+- Area: Power-ups, Bricks/Levels, Audio
+- Problem in the original: hitting a row-clear brick (type 14, not a falling bonus) removes the whole row at once (all bricks except indestructible type 8, +10 points each); no animation, only the normal brick sound.
+- Improvement idea: the row breaks slowly, brick by brick from the hit brick outwards (crack, crumble, fall), with a matching breaking sound (a rumble, or a sequence of brick sounds).
+- Analysis: `checkBlock2` / `CheckBlock2` of game.s (type 14 clears `ZSpeicher` row `row*11`); the brick hit animation frames (`DrawFlash`) could be reused.
+- Amiga: also fixes the two-ball drawing spike (the row clear redraws up to 11 bricks in one frame, the only frames
+  over the 112-line budget in the bench; HANDOFF.md).
+- Chosen look (René 2026-12-20, mock-up): falling rubble. From the hit brick outwards each brick turns white, cracks and breaks into
+  pieces that fall behind standing bricks, balls and paddle. First version with the game halted; René: ball and paddle move on.
+- Built in (v2, PR #43, 2026-12-20). Core: `cg_game.c cg_row_clear` / `row_step` (`CgRubble`, `cg_game.h`), about
+  57 frames. For the game the row is gone at the hit: score as before (+15), balls and shots pass; its cells stay in `z` as a neutral
+  brick (type 1) until they break. The indestructible brick stays. No `rnd()` calls. Only if the row is the last of the level the game
+  halts until the end of the effect (`CG_RUB_HALT`), so that no ball is lost in a finished level. A ball lost meanwhile: the rubble falls on.
+  A second row-clear brick during the effect: its row vanishes at once. Sound: the brick sound, lower with the distance (period 180 + 16 per
+  brick), channels 0 and 1 in turn.
+- Pieces (`CG_RUB_WIDE`, René 2026-12-20): desktop, web, iOS 4 of 8 x 4 pixels per brick, each moving every 2nd frame; Amiga 2 of 16 x 4, every
+  3rd frame (4 small ones with the game running: up to 188 lines of drawing).
+- Drawing: `cg_render.c draw_rubble`; Amiga `game/rubble.h` + `rubble.s` (the CPU copies words; work arrays at `$7C000`). Bench
+  (`RUBBLE=1 make amiga-bench`, two balls, every 500 frames a full row): mostly 85 to 109 of 112 lines at the slowest, single frames over
+  (up to 151: together with a brick hit or HUD update). Normal bench against `7978cd7`: average 66.1 -> 66.3 lines with two balls, over 112
+  0.04 % -> 0.06 %, max 241.8 -> 135.8 (the old one-frame row clear), longest whole frame 302 -> 301. Checked: the screen after the effect against
+  the picture (no word left over), `flow_test.c` with both kinds of pieces (`-DCG_RUB_WIDE=1`).
+- Priority: done
 
 ### 40. Smooth display on the host apps: decouple the picture from the 50 Hz steps
 - Area: Platform

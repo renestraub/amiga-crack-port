@@ -1,17 +1,17 @@
-# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200 (#39); bonus brick symbols, flat grey brick (#40); EASY starts with 5 lives (#41); all bricks fade out (#42))
+# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200 (#39); bonus brick symbols, flat grey brick (#40); EASY starts with 5 lives (#41); all bricks fade out (#42); row clear as falling rubble (#43))
 
 Per-PR detail of v2 (#1–#31): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show f331bc1:HANDOFF.md`).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#42 merged (squash, last code
-  commit `3f3734e`). New work on `feature/<name>` from `v2`, PR back (René merges). All merged feature branches are deleted.
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#43 merged (squash, last code
+  commit `2a6810f`). New work on `feature/<name>` from `v2`, PR back (René merges). All merged feature branches are deleted.
   `stash@{0}` (`feature/music-fade`) is old; René can drop it.
-- **PR open, `feature/row-clear-rubble`: the row clear as falling rubble (item 39)** on all platforms, while ball and paddle move on (halt only
-  when the row was the last of the level). 4 small pieces per brick, on the Amiga 2 wide ones (`CG_RUB_WIDE`). `make test`, `make build` and both benches pass; details in `docs/GAMEPLAY_IMPROVEMENTS.md` item 39. Open: René merges;
-  pause during the effect on the Amiga and a real Amiga not tested. Note: `flow_test` blend check fails with assets built with `CRACK_TEST_BONUS` (glints), not a bug.
-- **#42 every destroyed brick fades out (item 62)**, not only the grey one; the row-clear type 14 still clears
-  at once. `cg_game.c fade_start` / `fade_step` (a list of at most 8 cells, one redraw per frame, never on top of a hit), Amiga `draw_cell`
+- **#43 the row clear as falling rubble (item 39)** on all platforms, while ball and paddle move on (halt only
+  when the row was the last of the level). 4 small pieces per brick, on the Amiga 2 wide ones (`CG_RUB_WIDE`). `make test`, `make build` and both benches pass; details in `docs/GAMEPLAY_IMPROVEMENTS.md` item 39. Pause during the
+  effect on the Amiga and a real Amiga not tested. Work arrays at `$7C000` (1.5 KB of the free 16 KB). Note: `flow_test` blend check fails with assets built with `CRACK_TEST_BONUS` (glints), not a bug.
+- **#42 every destroyed brick fades out (item 62)**, not only the grey one; the row-clear type 14 has its
+  own effect since #43. `cg_game.c fade_start` / `fade_step` (a list of at most 8 cells, one redraw per frame, never on top of a hit), Amiga `draw_cell`
   tt 33..37 with the tile in fk. Bench against `7b2ebe4`, two balls: average +0.9 lines, over 112 0.13 % -> 0.04 %, longest whole
   frame 302 of 313 (310 before). `make test` and `make amiga-build` pass.
 - **#41 EASY starts with 5 lives (item 63):** `cg_game.c start_lives`. 5 is also the limit (item 57); continue (item 23) still gives 3.
@@ -75,7 +75,7 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
 0. Proposed next: item 7, the bonus symbols on the falling bonus (Amiga: hardware sprite, 16 x 13 pixels, 3 colours, 11 animation
    frames today): a proposal with a mock-up first. Still open: the brick fade and the flat grey brick in vAmiga, a real Amiga.
 1. Then René picks the next item: read it in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
-   Candidates: High 5, 7, 22, 39 (`cg_game.c brick_hit` type 14, Amiga `game.c` brick redraw); Medium 3, 6, 11; Low 53.
+   Candidates: High 5, 7, 22; Medium 3, 6, 11; Low 53.
    Open in `docs/TODO.md`: raw writer for the hall of fame, one common loader buffer in the freed memory, disk layout for the
    fastest loading, remove the laser bonus, menu settings not saved, web sound hint.
 2. Any Amiga game drawing change: `make amiga-bench BASE=HEAD` before committing, headless renders, vAmiga.
