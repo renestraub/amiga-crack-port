@@ -357,8 +357,8 @@ def main():
     for k, d in enumerate(pic_files()):
         files.append((f'pic{k}', d))
         open(f'{o.out_dir}/pic{k}.bin', 'wb').write(d)   # unpacked, for the emulator tests
-    # the program from $400 up to $13400: as much as it may take in memory ($11000..$24000, amiga.sh checks it)
-    off, lay, hdr = 0x14000, [f'{o.out_dir}/hilist.bin@0x13400'], ['#define HILIST_DISK 0x13400',
+    # the program from $400 up to $23400: as much as it may take in memory ($1000..$24000, amiga.sh checks it)
+    off, lay, hdr = 0x24000, [f'{o.out_dir}/hilist.bin@0x23400'], ['#define HILIST_DISK 0x23400',
                                                                    f'#define MUSIC_ADDR {MUSIC_ADDR:#x}   /* the music file */',
                                                                    f'#define MUSIC_BASE {MUSIC_BASE:#x}   /* its pointers are for this address */',
                                                                    f'#define MUSIC_LEN {len(dict(files)["music"])}   /* its length */']

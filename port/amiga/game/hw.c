@@ -1,21 +1,14 @@
 /* New Amiga version: hardware helpers shared by the screens (see hw.h): blitter wait, raster line, keyboard, mouse
- * buttons, copper and sprite helpers, taking over the machine (the OS stays alive under Forbid but is never used again). */
+ * buttons, copper and sprite helpers, setting up the machine (the OS is gone since the bootblock, boot/boot.s). */
 #include "hw.h"
 #include "rawdisk.h"
 
-#ifdef PROFILE   /* port/amiga/test/profile_game.py: 68000 emulator without OS, the data block preloaded */
-#define forbid()
-#define get_vbr() 0
-#else
-extern cg_u32 get_vbr(void);       /* runtime.s: the vector base register (68010+) */
-extern void forbid(void);          /* runtime.s: exec Forbid */
-#endif
+extern void fault(void);          /* runtime.s: the vector of every exception we do not use */
 
 cg_u16 spr_null[4];
 static cg_u16 cop_black[40];   /* while a load overwrites the shown memory: no bitplanes, black, empty sprites */
 static int music_on;           /* v2: started, not stopped (the music player below) */
-static volatile cg_u32 *vec_base = (volatile cg_u32 *)0;   /* the exception vectors: address 0 on a 68000, the VBR on a 68010+ (SetPatch or an accelerator
-                                                            * library may have moved it); level 3 = vector 27, level 4 = vector 28 */
+#define VEC ((volatile cg_u32 *)0)   /* the exception vectors (at 0 on every CPU: boot.s sets the VBR); level 3 = 27, level 4 = 28 */
 #define VEC_L3 27
 #define VEC_L4 28
 static void vbl_irq_on(void);  /* the music's vertical blank interrupt (below) */
@@ -139,7 +132,7 @@ void sys_init(void)
 {
     cg_u16 *p = cop_black;
     int i;
-    if (*(volatile cg_u16 *)(*(volatile cg_u32 *)4 + 0x128) & 1) vec_base = (volatile cg_u32 *)get_vbr();   /* ExecBase->AttnFlags: 68010 or later */
+    for (i = 2; i < 48; i++) VEC[i] = (cg_u32)fault;
     p = cmove(p, BPLCON0, 0x0200); p = cmove(p, COLOR00, 0);
     for (i = 0; i < 8; i++) {
         p = cmove(p, SPR0PTH + 4 * i, (cg_u16)((cg_u32)spr_null >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)(cg_u32)spr_null);
@@ -147,11 +140,9 @@ void sys_init(void)
     COP_END(p, cop_black, 40);
 }
 
-/* the machine is ours: no interrupts, no OS DMA, the blitter on (once, at the start; the OS stays alive but Forbid keeps
- * its tasks away and its interrupts are off) */
+/* no interrupts, no DMA except the blitter (once, at the start; the boot code has shut the OS down) */
 void sys_takeover(void)
 {
-    forbid();
     REG(INTENA) = 0x7fff; REG(INTREQ) = 0x7fff; REG(DMACON) = 0x7fff;
     REG(DMACON) = 0x8640;   /* blitter DMA on at once (else bwait never ends), blitter nasty as the originals */
 }
@@ -159,7 +150,6 @@ void sys_takeover(void)
 /* ---------------------------------------------------------------- the music player (intro 2, menu, hall of fame) */
 CmPlayer music_player;        /* the C player (runtime.s music_level4 hands it the audio interrupts) */
 static int music_res;        /* the music file lies at MUSIC */
-static cg_u32 music_vec70;   /* the OS's level 4 vector, back at music_stop */
 cg_u8 sound_music = 1, sound_effects = 1;
 
 static int pre_on;           /* music_preload started a background load that music_load has not taken over */
@@ -207,8 +197,7 @@ void music_start(int song)
 {
     int c;
     for (c = 0; c < 4; c++) REG(0xa8 + 16 * c) = 0;
-    music_vec70 = vec_base[VEC_L4];
-    vec_base[VEC_L4] = (cg_u32)music_level4;   /* before the song: cm_song enables the audio interrupts */
+    VEC[VEC_L4] = (cg_u32)music_level4;   /* before the song: cm_song enables the audio interrupts */
     cm_song(&music_player, song);   /* also the master volume $80 */
     music_on = 1;
 }
@@ -223,15 +212,10 @@ void music_tick(void) { if (music_on && !music_auto_on) do_tick(); }   /* by han
 void music_volume(int v) { music_player.volume = (cg_u16)v; }
 
 /* The music ticked by a vertical blank interrupt of our own (level 3, vector 27), as the original's player was: it
- * goes on during loads, unpacking and the set-up of a screen, whatever the main program does. The OS's vector is kept
- * and put back when the music stops, the same way the level 4 vector is taken for the audio interrupts. Registering a
- * server with the OS does not work here: the OS's vertical blank chain also holds graphics.library's server (it
- * reloads the copper list from GfxBase) and the OS scheduler, and sys_takeover switches the OS's interrupts off. */
-static cg_u32 music_vec6c;
+ * goes on during loads, unpacking and the set-up of a screen, whatever the main program does. */
 static void vbl_irq_on(void)
 {
-    music_vec6c = vec_base[VEC_L3];
-    vec_base[VEC_L3] = (cg_u32)music_vbl_irq;
+    VEC[VEC_L3] = (cg_u32)music_vbl_irq;
     REG(INTREQ) = 0x0020;
     REG(INTENA) = 0xc020;   /* master + vertical blank */
     music_auto_on = 1;
@@ -240,7 +224,6 @@ static void vbl_irq_on(void)
 static void vbl_irq_off(void)
 {
     REG(INTENA) = 0x0020;
-    vec_base[VEC_L3] = music_vec6c;
     music_auto_on = 0;
 }
 
@@ -264,7 +247,6 @@ void music_stop(void)
     cm_cleanup(&music_player);   /* audio interrupts off */
     REG(DMACON) = 0x000f;  /* audio DMA off (the cleanup leaves it on) */
     for (c = 0; c < 4; c++) REG(0xa8 + 16 * c) = 0;
-    vec_base[VEC_L4] = music_vec70;
 }
 
 /* LZ unpacking: lz_unpack in runtime.s (format: port/tools/amiga/lzpack.py) */

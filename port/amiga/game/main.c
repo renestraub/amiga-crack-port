@@ -1,7 +1,7 @@
 /* New Amiga version, prototype (branch c-core): start and screen flow (like port/core/cg_flow.c of the other platforms).
  *
- * The bootblock loads this program to $11000. It reads the hall of fame list from disk (LoadHiScore), takes over the
- * machine and runs the screens: intro 1 -> intro 2 -> menu -> game (or demo) -> hall of fame (only when the score
+ * The bootblock shuts the OS down and starts this program at $1000. It reads the hall of fame list from disk (LoadHiScore)
+ * and runs the screens: intro 1 -> intro 2 -> menu -> game (or demo) -> hall of fame (only when the score
  * makes the list) -> menu.
  * An idle menu shows the demo and the hall of fame in turns. Each screen loads its data block from disk when it
  * starts (the own loader, the screen is black meanwhile), as the original loaded its parts from floppy. A new name in

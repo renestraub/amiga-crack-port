@@ -2,18 +2,19 @@
 """Build a bootable Amiga disk image (ADF, 880 KB) for the new Amiga version (port/amiga).
 
 Like the original Crack disk (amiga/source/boot_block.S): no file system, the bootblock loads the program
-from fixed blocks into reserved memory (AllocAbs) and jumps to it.
+from fixed blocks into free chip memory (AllocMem), shuts the OS down, copies the program to its address and jumps to it.
 
     make_adf.py --program build/work/amiga/colours.bin --out build/amiga/colours.adf
 
-The program is a raw binary linked for LOADADR (vlink -brawbin1 -Ttext 0x11000). Plain Python; needs vasm
+The program is a raw binary linked for LOADADR (vlink -brawbin1 -T port/amiga/link.ld). Plain Python; needs vasm
 (.buildtools/amiga/vasmm68k_mot or --vasm)."""
 import argparse, os, struct, subprocess, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 DISK_SIZE = 80 * 2 * 11 * 512            # DD floppy: 80 cylinders, 2 heads, 11 sectors of 512 bytes
-MEMLO, MEMSIZE = 0x11000, 0x6B000        # reserved like the original: $11000 .. $7C000 (512 KB chip RAM)
-LOADADR = MEMLO                          # the program starts at the first reserved byte (link.ld; since 2026-12-16, was $12000)
+LOADADR = 0x1000                         # link.ld, MEM_CODE in memmap.h; over the memory of the OS (until 2026-12-20 $11000)
+STACKLO, STACKTOP = 0x400, 0x1000        # MEM_STACK in memmap.h
+PROGMAX = 0x23000                        # $1000 .. $24000 (MEM_CODE_TOP); the disk has the same room (make_gamedata.py)
 OFFSET = 2 * 512                         # program from block 2, right after the bootblock
 
 
@@ -33,7 +34,8 @@ def bootblock(vasm, loadsize, version=''):
     src = f'{ROOT}/port/amiga/boot/boot.s'
     with tempfile.TemporaryDirectory() as t:
         out = f'{t}/boot.bin'
-        defs = {'LOADADR': LOADADR, 'LOADSIZE': loadsize, 'OFFSET': OFFSET, 'MEMLO': MEMLO, 'MEMSIZE': MEMSIZE}
+        defs = {'LOADADR': LOADADR, 'LOADSIZE': loadsize, 'OFFSET': OFFSET,
+                'STACKLO': STACKLO, 'STACKTOP': STACKTOP}
         cmd = [vasm, '-quiet', '-m68000', '-Fbin', '-o', out, src] + [f'-D{k}={v}' for k, v in defs.items()]
         subprocess.run(cmd, check=True)
         code = open(out, 'rb').read()
@@ -50,7 +52,7 @@ def bootblock(vasm, loadsize, version=''):
 
 def main():
     a = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    a.add_argument('--program', required=True, help='raw binary, linked for $11000')
+    a.add_argument('--program', required=True, help='raw binary, linked for $1000')
     a.add_argument('--out', required=True, help='ADF to write')
     a.add_argument('--vasm', default=f'{ROOT}/.buildtools/amiga/vasmm68k_mot')
     a.add_argument('--version', default='', help='build version for the $VER string in the bootblock')
@@ -61,7 +63,7 @@ def main():
     o = a.parse_args()
     prog = open(o.program, 'rb').read()
     loadsize = (len(prog) + 511) // 512 * 512
-    assert LOADADR + loadsize <= MEMLO + MEMSIZE, 'program larger than the reserved memory'
+    assert loadsize <= PROGMAX, 'program too long'
     assert OFFSET + loadsize <= DISK_SIZE, 'program does not fit on the disk'
     disk = bytearray(DISK_SIZE)
     disk[0:1024] = bootblock(o.vasm, loadsize, o.version)

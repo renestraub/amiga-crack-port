@@ -1,7 +1,7 @@
 /* Memory map of the Amiga version: every fixed address of the program in one place (included by hw.h).
  *
- * All of it is chip memory (A500, 512 KB). The bootblock reserves $11000..$7C000 for us (AllocAbs, like the original);
- * the OS keeps the rest and gets the machine back for each disk transfer. Code + data are linked to $12000 (limit
+ * All of it is chip memory (A500, 512 KB: $0..$7FFFF is all a program can count on). The OS is gone since the bootblock
+ * (boot/boot.s): everything above the exception vectors ($0..$3FF) is ours. Code + data are linked to $1000 (limit
  * MEM_CODE_TOP), the BSS to $78000 (port/amiga/link.ld). Each screen (phase) uses the memory between them as it likes:
  * the regions of one phase must not overlap, the regions of different phases may (a phase loads or draws everything
  * it needs again). Packed files are read just below MEM_LOAD_TOP and unpacked in place downwards (hw.c read_packed),
@@ -9,7 +9,7 @@
  * listed in its "load" line below.
  *
  * port/tools/amiga/check_memmap.py (called by port/scripts/amiga.sh) reads this file and checks it against the
- * built files: no overlaps within a phase, every region inside $11000..$7C000, the kept regions clear of the read
+ * built files: no overlaps within a phase, every region inside MEM_LOW..MEM_TOP, the kept regions clear of the read
  * area of each load. It writes the map to memmap.txt in the build's work folder. Its format:
  *   #define NAME (...0x<address>...)   / * map <phases> <size>: text * /
  *     phases: comma-separated (all = every phase); size: a number, a product (5*8000), or a built file (game.bin)
@@ -19,13 +19,14 @@
 #define MEMMAP_H
 
 /* ---------------------------------------------------------------- every phase */
-#define MEM_LOW 0x11000                 /* the first byte the bootblock reserves (AllocAbs) */
-#define MEM_CODE 0x11000                /* map all code: code + data (link.ld; the size from the link; until 2026-12-16 $12000) */
+#define MEM_LOW 0x400                   /* the first byte after the exception vectors */
+#define MEM_STACK 0x400                 /* map all 3072: the stack, down from $1000 (make_adf.py, boot.s; filled with $A5) */
+#define MEM_CODE 0x1000                 /* map all code: code + data (link.ld; the size from the link; until 2026-12-20 $11000) */
 #define MEM_CODE_TOP 0x24000            /* the screens' memory starts here: code + data must end below */
 #define MEM_BSS 0x78000                 /* map all bss: the BSS (link.ld; the size from the link) */
 #define LOAD_TOP 0x78000                /* packed loads are read below this (the BSS lies above) */
 #define TIMING ((Timing *)0x7bf00)      /* map all 24: time measurement of the intros, [0] intro 1, [1] intro 2 */
-#define MEM_TOP 0x7c000                 /* the end of the memory the bootblock reserved */
+#define MEM_TOP 0x80000                 /* the end of the chip memory of a 512 KB machine */
 
 /* ---------------------------------------------------------------- the music (intro 2, menu, hall of fame) */
 /* the original file, unpacked; its pointers are for MUSIC_BASE = $20000 (disk.h) */

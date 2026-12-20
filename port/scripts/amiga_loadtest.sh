@@ -22,8 +22,9 @@ for f in port/amiga/game/rawdisk.c port/amiga/test/loadtest.c; do
     "$VASM" -quiet -m68000 -Fvobj -o "$W/$b.o" "$W/$b.s"
 done
 "$VLINK" -brawbin1 -T port/amiga/link.ld -M -o "$W/loadtest.full" "$W/start.o" "$W/loadtest.o" "$W/rawdisk.o" "$W/runtime.o" > "$W/loadtest.map"
-dat=$(sed -n 's/^ *\([0-9a-f]*\) \.data  (size \([0-9a-f]*\),.*/\1 \2/p' "$W/loadtest.map" | head -1)
-head -c $(( 16#${dat% *} + 16#${dat#* } - 0x11000 )) "$W/loadtest.full" > "$W/loadtest.bin"
+dat=$(sed -n 's/^ *\([0-9a-f]*\) \.data  (size \([0-9a-f]*\)[,)].*/\1 \2/p' "$W/loadtest.map" | head -1)
+[[ $dat ]] || dat=$(sed -n 's/^ *\([0-9a-f]*\) \.text  (size \([0-9a-f]*\)[,)].*/\1 \2/p' "$W/loadtest.map" | head -1)   # no .data: the code end
+head -c $(( 16#${dat% *} + 16#${dat#* } - 0x1000 )) "$W/loadtest.full" > "$W/loadtest.bin"
 python3 port/tools/amiga/make_loadtest_adf.py "$W/loadtest.bin" build/amiga/loadtest.adf "$W/pattern.bin" >/dev/null
 vload=$(port/scripts/vamiga.sh | tail -1 | sed 's/ .*//; s#/vbench$#/vload#')
 "$vload" "$KICK" build/amiga/loadtest.adf "$FRAMES" "$SPEED"

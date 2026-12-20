@@ -26,11 +26,11 @@ reference.
   `CG_BIG_ENDIAN` (from `__BYTE_ORDER__` of GCC / Clang; vbcc has no such macro, its `__M68K__` means big-endian;
   unknown: 0; `-DCG_BIG_ENDIAN=0/1` overrides it).
 - `build/assets/game/bin/enemy.bin`: the enemy data for C (big-endian words, written by `make_game.py`).
-- `port/amiga/`: Amiga side. `boot/boot.s` = bootblock (like the original: `AllocAbs` $11000-$7C000, loads the
-  program from block 2 to $11000 with trackdisk, jumps to it with a1 = IORequest, a6 = ExecBase); `start.s` =
-  program start (keeps a1/a6, clears the BSS from `__bss`, calls `main`); `link.ld` = linker script (code + data
-  from $11000, BSS at $78000); `runtime.s` = `__divs` (vbcc's 32-bit division; there is no `__divu`, so no `/` or
-  `%` on unsigned values), the OS calls `td_read`, `td_write`, `td_motor_off`, `forbid`, `permit`, `gfx_open`,
+- `port/amiga/`: Amiga side. `boot/boot.s` = bootblock (trackdisk reads the program from
+  block 2 into free chip memory, then the OS is shut down and the program copied to $1000: "Boot" below); `start.s` =
+  program start (clears the BSS from `__bss`, calls `main`); `link.ld` = linker script (code + data
+  from $1000, BSS at $78000); `runtime.s` = `__divs` (vbcc's 32-bit division; there is no `__divu`, so no `/` or
+  `%` on unsigned values), `fault` (magenta screen: an exception nobody handles),
   `music_level4` (the level 4 interrupt handler of the C music player) and `lz_unpack` (the unpacker, 68000 asm); `test/colours.c` = boot test
   (colour bars, left click = green screen). `game/`: `main.c` = start and screen flow, `hw.h` / `hw.c` = registers,
   memory map, disk layout and shared helpers (blitter wait, keyboard, mouse buttons, copper, taking over the machine,
@@ -49,8 +49,7 @@ reference.
   original music file unchanged, from `build/assets/intro2/sound/music.bin`), the disk layout for C (`disk.h`) and for the ADF (`disk.txt`). The copyright
   lines are Topaz glyphs (the `FONT` of `port/web/intro1/index.html`). `make_adf.py`: bootable ADF (bootblock +
   checksum + program, `--blob FILE@OFFSET` for the blocks, overlaps are refused). `port/scripts/amiga.sh` builds
-  `build/amiga/colours.adf` and `build/amiga/crack.adf` and checks that code + data end below $20000 (the music
-  player), the BSS below $7C000, and that each block fits its memory.
+  `build/amiga/colours.adf` and `build/amiga/crack.adf` and checks that code + data end below $24000, the BSS below $7BF00, and that each block fits its memory.
 - `port/tools/amiga/lzpack.py`: LZ packer (LZ4-like: token = literal count << 4 | match length - 4, 15 = more
   bytes follow; 16-bit big-endian offset; the last sequence has literals only). A packed file = 12-byte header
   (unpacked size, packed size, `need` = the least distance between packed source and destination for unpacking in
@@ -97,7 +96,8 @@ machine68k (68000 emulator, `.buildtools/venv`) for the emulator test below.
   builds vAmiga (pinned commit, pinned CMake; GPL v3, a test tool only) and `vbench`
   (`port/tools/amiga/bench/vbench.cpp`), which runs the disk frame by frame in warp mode (Kickstart 1.3 from
   `Kickstarts/`, OCS, 512 KB chip). The BENCH build of `game.c` publishes per frame the beam position at the end of
-  each drawing section (`STAMP`, VPOSR:VHPOSR, $1C4..) and the number of balls drawn ($1F0); vbench resolves the read
+  each drawing section (`STAMP`, VPOSR:VHPOSR, $1C4..) and the number of balls drawn ($1F0), every other frame $40 further (two slots: a drawing
+  over 68 lines ends after the frame boundary, the next one must not overwrite it); vbench resolves the read
   races of VPOSR / VHPOSR at a line change, writes `sections.csv` (colour clocks per section) and `frames.csv` (the
   whole frame from the timing colours of the border), keeps the 3 slowest pictures. `port/tools/amiga/bench/report.py`
   prints the statistics, with `BASE=` two runs side by side (a git ref is built in a worktree of
@@ -235,7 +235,7 @@ René (intros 2026-12-04).
   of the free memory (`LOAD_TOP` $78000 minus its size) and unpacked in place downwards into the destination (`lz_unpack`,
   68000 asm; errors: 98 = does not fit, `need` not met; 99 = wrong table). The game block is 99 KB packed instead of
   137 KB. Since 2026-12-19 every transfer is the own loader's (`rawdisk.c`, no OS, retries): see "Own disk loader".
-- Hall of fame list: 128 x 12 bytes at disk offset $13400 (format of the original `Hiscore` file: 8 name
+- Hall of fame list: 128 x 12 bytes at disk offset $23400 (until 2026-12-20 $13400; format of the original `Hiscore` file: 8 name
   characters, score / 10), read at the start (LoadHiScore, own loader). NOT written back since 2026-12-19 (SaveHiScore
   went with the OS: new names stay in memory until a reset; `docs/TODO.md` "Amiga: OS-free" describes what the old
   trackdisk write did and what a raw writer needs). `port/scripts/amiga.sh` writes the default list into `crack.adf`.
@@ -243,7 +243,7 @@ René (intros 2026-12-04).
   `port/scripts/amiga.sh` checks it with `port/tools/amiga/check_memmap.py` (no overlaps within a phase, the regions a
   load keeps clear of its read area below `LOAD_TOP`, code below $24000) and writes the map with the free gaps to
   `build/work/amiga*/memmap.txt`. The list below is the history; memmap.h is current.
-- Memory (inside the $11000..$7C000 the bootblock reserves): code + data $11000..$229B6 (since 2026-12-16 from $11000, was $12000; 5.8 KB free below the limit $24000, where
+- Memory ($400..$7FFFF, the OS is gone): stack $400..$1000, code + data $1000..$13F74 (since 2026-12-20 from $1000, was $11000 and full; 64 KB free below the limit $24000, where
   the screens' memory starts; until 2026-12-04 $20000, the fixed address of the music player); BSS $78000..$7B788 (`link.ld`, limit $7BF00: the time measurement lies above). Screen buffers and copper
   lists lie at fixed addresses per screen:
   - game: screen (6 planes x 8000) $24000, block $30000..$51610 (GDATA, with the samples; 137 KB since the explosion frames were boxed, 2026-12-18), disk track buffer $52000, next picture $56000, the chosen stage file
@@ -262,10 +262,10 @@ René (intros 2026-12-04).
   - coconut game (inside the game: it overwrites the game's screen, block, picture and stage; the game reads its
     block, the stage and the picture again afterwards): two pages $24000 / $31500 (5 x 10880 each), block
     $3EA00..$6D798.
-  Disk (`disk.txt`, generated): program from $400 up to $13400 (as much as it may take in memory, $11000..$24000;
-  until 2026-12-05 up to $F000, which the program outgrew), the hall of fame list $13400, the packed blocks from
-  $14000 (game, menu, hall of fame, intro 1, intro 2, coconut game, music, the 7 stage files, the 8 pictures); used up
-  to $9D600 of $DC000. A list saved on an older ADF (at $F000) is not taken over.
+  Disk (`disk.txt`, generated): program from $400 up to $23400 (as much as it may take in memory, $1000..$24000;
+  until 2026-12-20 up to $13400), the hall of fame list $23400, the packed blocks from
+  $24000 (game, menu, hall of fame, intro 1, intro 2, music, the 7 stage files, the 8 pictures); used up
+  to $A1000 of $DC000. A list saved on an older ADF is not taken over.
 - Copper lists are built at run time; `COP_END(p, list, n)` stops with a magenta screen if one is longer than its
   space (the hall of fame list once overwrote Herby's animation pointers).
 - Frame pacing: the screens wait for a raster line below the display (`wait_line`). The intros use `wait_frame`,
@@ -306,7 +306,8 @@ borders instead (`i1_draw_bob`, `i2_draw_bob`, `hi_bob_blit`: words left of the 
 word -1 with BLTAFWM = low s bits; the barrel shifter carries the last word of a row into the next row, so BLTALWM
 always masks it: 0 for the shift word, 0xffff << s where a bob is cut at the right), the menu picture is cut to the 200 rows shown.
 
-Memory of a phase (of the $11000..$7C000 the bootblock reserves = 438,272 bytes; code + data 72 KB and BSS 14 KB are in
+State until 2026-12-20, before the program moved to $1000 (since then every phase has 64 KB more free at $14000..$24000 and 16 KB
+at $7BF18..$80000; current: `memmap.txt`). Memory of a phase (of the $11000..$7C000 the bootblock reserved = 438,272 bytes; code + data 72 KB and BSS 14 KB are in
 every phase; the packed loads read below $78000 and are not counted):
 
 | Phase | Used | Free | Largest free piece |
@@ -620,7 +621,7 @@ decodes the MFM sectors and checks both checksums, 3 retries per track (the seco
 ### What is loaded when, and what is preloaded (state 2026-12-19)
 | When | File (packed) | How | Track buffer | Preload? |
 |---|---|---|---|---|
-| program start | hall of fame list, 1.5 KB at $13400 | `disk_read` | `MEM_PRE_TRACK` $54400 | no |
+| program start | hall of fame list, 1.5 KB at $23400 | `disk_read` | `MEM_PRE_TRACK` $54400 | no |
 | intro 1 start | `intro1.pk` 15.8 KB | `load_block` | `MEM_PRE_TRACK` | no |
 | **during intro 1** | `music.pk` 92.9 KB | `music_preload` (`bg_start_ex`: staged in `MEM_PRE_BUF` $57600), polled once per frame | `MEM_PRE_TRACK` | **yes** |
 | intro 2 start | `music.pk` | `music_load`: `bg_finish` unpacks the staged file to `MUSIC` $24000; if the background load failed or was cut off, the blocking `load_packed` | `MEM_I2_PAGES` $59000 | (the result of the preload) |
@@ -674,15 +675,22 @@ load every frame in the logic part (no line check, the bench is unchanged).
   no-op while the interrupt runs). The OS's level 3 / 4 vectors are saved and put back in `music_stop`. Not registered as
   an OS server: the OS's vertical blank chain holds graphics.library's server (it reloads the copper list from GfxBase)
   and the scheduler, and `sys_takeover` switches the OS's interrupts off.
-- **Precautions without the OS.** The vectors are written through `vec_base` (0 on a 68000, the VBR on a 68010+: `sys_init`
-  reads ExecBase->AttnFlags, `get_vbr` in `runtime.s` runs `movec vbr` through `Supervisor()`; untested, vAmiga is a
-  68000). An interrupt uses the supervisor stack of the moment (exec's today, valid while exec is alive): without the OS
-  the program must switch to supervisor mode once and set its own SSP inside the memory it keeps.
-- **OS use left:** the bootblock (`AllocAbs`, `DoIO`: reads the program), `exec_base` for `Forbid` in `sys_takeover` and
-  `Supervisor()` in `get_vbr`. Removed in this work: every OS read, `sys_release`, `td_*`, `disk_keep`, `gfx_open`, the OS
+- **Boot (2026-12-20, `boot/boot.s`): the OS is gone before the program starts.** trackdisk.device reads the program into free chip
+  memory (`AllocMem`, `DoIO`; the fixed `AllocAbs` block $11000..$7C000 was not free on an A1200 with Kickstart 3.1: red screen); it runs before the takeover, so it costs no memory, and the ROM's driver handles any drive: no own
+  loader is needed in the bootblock. Then a copy of the rest of the boot code (behind the program) enters supervisor mode through
+  `Supervisor()` and never returns: interrupts and DMA off, BEAMCON0 / BPLCON3 / BPLCON4 / FMODE to their A500 state (ECS / AGA), VBR 0 on a 68010+, SSP $1000, the stack filled with $A5, the
+  program copied to $1000, the caches flushed on a 68020+ (CACR; `cpusha` on a 68040+), SR `$2000`, jump. (The SR must let interrupts through: with
+  `$2700` left from the copy the audio and vertical blank interrupts of the music never came: intro 2 broken, menu silent.
+  Check music changes with `music_ticks` and the audio bits of INTREQR / INTENAR, not with pictures.) `sys_init` points the
+  vectors 2..47 to `fault` (magenta screen). The whole program runs in supervisor mode, interrupts share its stack.
+  Checked in vAmiga (`vplay`, `VPLAY_CPU=68010|68020`): intros, menu, demo, hall of fame, demo on 68000, 68010 and 68020: 15 loads, 0
+  failed, music ticks and audio interrupts as before the change. Stack: at most 752 of 3,072 bytes used. Also (2026-12-20)
+  Kickstart 1.2, 1.3 and 3.1 (40.63) on an A500 and vAmiga's A1200 (`VPLAY_MODEL=A1200`, `make amiga-run MODEL=A1200`; its AGA is
+  partial). Our `Kick20.rom` does not start in vAmiga even with a blank disk. Not tested: a real Amiga, 68030 / 68040.
+- Removed with the OS: every OS read, `sys_release`, `td_*`, `disk_keep`, `gfx_open`, `forbid`, `get_vbr`, `exec_base`, the OS
   vertical blank server for the music, and the hall of fame save (`disk_write`: new names stay in memory until a reset; the
-  old code is in `2e5178f`, the note for a raw writer, the bootblock and a common track buffer are in `docs/TODO.md`,
-  "Amiga: OS-free"). `rd_park` in `rawdisk.c` is unused now.
+  old code is in `2e5178f`, the notes for a raw writer and a common track buffer are in `docs/TODO.md`, "Amiga: OS-free").
+  `rd_park` in `rawdisk.c` is unused now.
 - vAmiga note: an Xcode update can remove the SDK the cached CMake configuration points to; `vamiga.sh` configures again.
 
 ## Amiga game screen (`port/amiga/game/game.c`, 2026-12-02)

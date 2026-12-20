@@ -336,27 +336,36 @@ static void draw_level_number(void)   /* HUD level number: 2 digits at bytes 30/
 /* bricks: what is on the screen per cell (type 1..9, 0 = picture) and flash frame */
 static cg_u8 drawn_t[176], drawn_k[176];
 
-/* tt 17..21 (v2): a destroyed grey brick fading out (cg_game.h CG_FADE_F), dither level f = tt - 16 and fk = the row shift: the picture
- * restored, then tile 12 merged in with the mask of level f (as cg_render.c build_layer), word by word:
- * d = (picture & ~mask) | (tile & mask) */
+/* tt 17..21 (v2): a destroyed grey brick fading out (cg_game.h CG_FADE_F), dither level f = tt - 16 and fk = the row shift: tile 12
+ * merged into the picture with the mask of level f (as cg_render.c build_layer), one blit per plane: A = mask, B = tile,
+ * C = picture, D = screen = (picture & ~mask) | (tile & mask) (minterm $CA). With the CPU a cell took 23 lines, two at
+ * once broke the 112-line limit */
 static void draw_cell(int r, int c, int tt, int fk)
 {
     int p, y;
+    cg_u16 *d;
     if (tt == 0) { restore(7 + r * 8, 15 + r * 8, 2 + c, 2 + c); return; }
+    d = (cg_u16 *)(SCREEN + Y40(7 + r * 8)) + 2 + c;
     if (tt > 16) {
-        const cg_u16 *t = (const cg_u16 *)(gd(GD_TILES) + 12 * 80), *m = cg_fade_mask[tt - 17];
-        cg_u16 *d, k;
-        restore(7 + r * 8, 15 + r * 8, 2 + c, 2 + c);
-        d = (cg_u16 *)(SCREEN + (7 + r * 8) * 40) + 2 + c;
-        BWAIT();
-        for (p = 0; p < 5; p++, d += (PLANE - 8 * 40) / 2)
-            for (y = 0; y < 8; y++, d += 20) { k = m[(y + fk) & 7]; *d = (*d & ~k) | (*t++ & k); }
+        static cg_u16 mask[8];   /* the mask's rows in this cell's order (chip RAM, as all of the BSS) */
+        const cg_u16 *m = cg_fade_mask[tt - 17];
+        const cg_u8 *t = gd(GD_TILES) + 12 * 80, *s;
+        cg_u16 r16 = (cg_u16)(r << 4);
+        s = pic() + (cg_u16)((r16 << 3) + (r16 << 2) + r16 + 28 + c + c);   /* row 1 + 8 r (26 bytes each), word 1 + c */
+        BWAIT();   /* the last fade may still read the mask */
+        for (y = 0; y < 8; y++) mask[y] = m[(y + fk) & 7];
+        REG(BLTCON0) = 0x0fca; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
+        REG(BLTAMOD) = 0; REG(BLTBMOD) = 0; REG(BLTCMOD) = 24; REG(BLTDMOD) = 38;
+        for (p = 0; p < 5; p++, s += 26 * 194, t += 16, d += PLANE / 2) {
+            BWAIT();
+            bptr(BLTAPTH, mask); bptr(BLTBPTH, t); bptr(BLTCPTH, s); bptr(BLTDPTH, d);
+            REG(BLTSIZE) = (8 << 6) | 1;
+        }
         return;
     }
     {
         const cg_u16 *t = fk ? (const cg_u16 *)(gd(GD_FLASH) + (fk >= 150 ? 7 + fk - 150 : fk - 2) * 80)
                              : (const cg_u16 *)(gd(GD_TILES) + tt * 80);
-        cg_u16 *d = (cg_u16 *)(SCREEN + (7 + r * 8) * 40) + 2 + c;
         BWAIT();
         for (p = 0; p < 5; p++, d += (PLANE - 8 * 40) / 2)
             for (y = 0; y < 8; y++, d += 20) *d = *t++;
@@ -962,8 +971,9 @@ static void draw_hud(cg_s32 lines)
 /* the test bench (BENCH): a border colour per section of the drawing (red = put back under the balls, magenta bricks,
  * blue restores / hole / pause / explosion, yellow save under the balls + shadows, cyan paddles, orange balls,
  * grey lives / HUD) and the beam position at the end of every section k (VPOSR:VHPOSR as one long, stamp 0 = start).
- * After the drawing the stamps go to $1C4.., the number of balls drawn to $1F0 and the counter at $1C0 is increased
- * (user vectors, unused);
+ * After the drawing the counter at $1C0 is increased and the stamps go to $1C4.., the number of balls drawn to $1F0, or
+ * $40 further (the counter odd): a drawing over 68 lines ends after the frame boundary, the next one may end before
+ * vbench looks again and must not overwrite it. $1F8 = 0xBE4C0002 marks the two slots (user vectors, unused);
  * port/tools/amiga/bench/vbench.cpp reads them after every frame. The colours alone cannot be measured in the vertical
  * blank (no picture lines there). Sprites and colours are not part of the drawing (update_copper, logic phase). */
 #ifdef BENCH
@@ -973,12 +983,14 @@ static cg_u32 bench_t[NSTAMP];
 #define SECTION(c, k) (REG(COLOR00) = (c), STAMP(k))
 static void bench_publish(int nb)
 {
-    volatile cg_u32 *o = (volatile cg_u32 *)0x1c4;
+    cg_u32 n = *(volatile cg_u32 *)0x1c0 + 1;
+    volatile cg_u32 *o = (volatile cg_u32 *)(n & 1 ? 0x204 : 0x1c4);
     const cg_u32 *t = bench_t;
     int k;
     for (k = NSTAMP; k; k--) *o++ = *t++;   /* pointers: vbcc's index arithmetic is 32-bit */
-    *(volatile cg_u32 *)0x1f0 = (cg_u32)nb;   /* after the stamps ($1C4 + 4 * NSTAMP) */
-    ++*(volatile cg_u32 *)0x1c0;
+    *o = (cg_u32)nb;   /* after the stamps ($1F0 / $230) */
+    *(volatile cg_u32 *)0x1f8 = 0xBE4C0002u;
+    *(volatile cg_u32 *)0x1c0 = n;
 }
 #else
 #define STAMP(k)

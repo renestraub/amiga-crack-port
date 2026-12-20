@@ -14,7 +14,7 @@ import machine68k as m
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 T, W = f'{ROOT}/.buildtools/amiga', f'{ROOT}/build/work/musicbench'
 MUSIC = f'{ROOT}/amiga/data/Sound/Music'
-LOAD, STACK, RET, AT = 0x11000, 0x10F00, 0x10F80, 0x40000
+LOAD, STACK, RET, AT = 0x1000, 0xF00, 0xF80, 0x40000
 TA, TB = 899, 3000
 
 

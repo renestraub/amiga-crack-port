@@ -42,7 +42,8 @@
 ##   amiga-build   build the Amiga version -> build/amiga/crack.adf (vasm, vlink, vbcc built into .buildtools/ first)
 ##   amiga-run     amiga-build, then open the disk in vAmiga (/Applications/vAmiga.app; A500, Kickstart 1.3,
 ##                 512 KB chip, PAL; workspace build/amiga/crack.vamiga, a running vAmiga is quit first)
-##                   KICK=<rom>       Kickstart 1.3 (default Kickstarts/kick13.rom)
+##                   MODEL=A1200      an Amiga 1200 (AGA, 2 MB chip, Kickstarts/kick31.ROM) -> crack_a1200.vamiga
+##                   KICK=<rom>       Kickstart (default Kickstarts/kick13.rom)
 ##                   ADF=<file.adf>   run that disk, no build (amiga-run only)
 ##                   FASTDISK=0       real drive timing (amiga-run; default: vAmiga's turbo drive, loads ~3x faster)
 ##                   TWOBALL=1        test disk: a second ball whenever one flies -> crack_twoball.adf
@@ -124,7 +125,7 @@ amiga-build:
 	TWOBALL="$(TWOBALL)" BALL3="$(BALL3)" port/scripts/amiga.sh
 
 amiga-run:
-	KICK="$(KICK)" ADF="$(ADF)" FASTDISK="$(FASTDISK)" TWOBALL="$(TWOBALL)" BALL3="$(BALL3)" \
+	MODEL="$(MODEL)" KICK="$(KICK)" ADF="$(ADF)" FASTDISK="$(FASTDISK)" TWOBALL="$(TWOBALL)" BALL3="$(BALL3)" \
 		port/scripts/amiga_run.sh
 
 amiga-loadtest:

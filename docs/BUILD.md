@@ -203,6 +203,7 @@ The desktop and iOS apps embed the assets, so rebuild them afterwards (`make des
 make amiga-build                 # -> build/amiga/crack.adf
 make amiga-run                   # build, then open it in vAmiga
 make amiga-run ADF=amiga/disk/Crack.adf   # another disk, without building (here: the original)
+make amiga-run MODEL=A1200       # an Amiga 1200 (AGA, 2 MB chip RAM, Kickstarts/kick31.ROM) instead of the A500
 make amiga-run TWOBALL=1         # a test disk (as port/scripts/amiga.sh: TWOBALL=1, BALL3=1)
 ```
 `make amiga-run` (`port/scripts/amiga_run.sh`, macOS) needs the vAmiga app in `/Applications` (vAmiga 5) and a

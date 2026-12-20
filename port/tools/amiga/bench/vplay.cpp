@@ -43,12 +43,32 @@ int main(int argc, char **argv)
     v.mem.loadRom(argv[1]);
     v.set(Opt::AGNUS_REVISION, (i64)AgnusRevision::OCS);
     v.set(Opt::MEM_CHIP_RAM, (i64)512);
+    if (const char *c = std::getenv("VPLAY_MODEL"); c && std::string(c) == "A1200") {   // VPLAY_MODEL=A1200: vAmiga's preset (its AGA is partial)
+        v.set(Opt::CPU_REVISION, (i64)CPURev::M68EC020);
+        v.set(Opt::CPU_OVERCLOCKING, (i64)2);
+        v.set(Opt::AGNUS_REVISION, (i64)AgnusRevision::AGA);
+        v.set(Opt::DENISE_REVISION, (i64)DeniseRev::AGA);
+        v.set(Opt::MOBO_MODEL, (i64)MotherboardModel::A1200);
+        v.set(Opt::MEM_CHIP_RAM, (i64)2048);
+        v.set(Opt::MEM_SLOW_RAM, (i64)0);
+    }
     v.set(Opt::MON_PALETTE, (i64)Palette::RGB);
     v.set(Opt::AMIGA_WARP_MODE, (i64)(std::getenv("VPLAY_REALTIME") ? Warp::NEVER : Warp::ALWAYS));   // VPLAY_REALTIME=1: the picture is made every frame (snapshots of consecutive frames), at 50 frames a second
     v.set(Opt::DC_SPEED, (i64)1);
     v.set(Opt::DC_AUTO_DSKSYNC, (i64)0);
     v.set(Opt::DC_LOCK_DSKSYNC, (i64)0);
-    v.df0.insert(argv[2], false);
+    if (const char *c = std::getenv("VPLAY_CPU"))   // VPLAY_CPU=68010|68020: another processor (default 68000)
+        v.set(Opt::CPU_REVISION, (i64)(std::string(c) == "68010" ? CPURev::M68010 : CPURev::M68020));
+    if (const char *ws = std::getenv("VPLAY_WORKSPACE")) {   // VPLAY_WORKSPACE=<dir>.vamiga (absolute): its config.retrosh instead (ROM, disk and all settings), as the app
+        std::filesystem::current_path(ws);
+        v.retroShell.execScriptAsync(std::filesystem::path("config.retrosh"));
+        for (int k = 0; k < 500 && !v.df0.getInfo().hasDisk; k++) std::this_thread::sleep_for(std::chrono::milliseconds(10));   // the disk is its last but one line
+        std::printf("workspace: disk %d, cpu %s, clock %ld, agnus %s, denise %s, board %s, chip %ld KB, slow %ld KB, drive speed %ld\n", (int)v.df0.getInfo().hasDisk,
+                    CPURevEnum::key((CPURev)v.get(Opt::CPU_REVISION)), (long)v.get(Opt::CPU_OVERCLOCKING), AgnusRevisionEnum::key((AgnusRevision)v.get(Opt::AGNUS_REVISION)),
+                    DeniseRevEnum::key((DeniseRev)v.get(Opt::DENISE_REVISION)), MotherboardModelEnum::key((MotherboardModel)v.get(Opt::MOBO_MODEL)),
+                    (long)v.get(Opt::MEM_CHIP_RAM), (long)v.get(Opt::MEM_SLOW_RAM), (long)v.get(Opt::DC_SPEED));
+        v.set(Opt::AMIGA_WARP_MODE, (i64)Warp::ALWAYS);
+    } else v.df0.insert(argv[2], false);
     v.powerOn();
     auto rd16 = [&](u32 a) { return (u32)v.mem.debugger.spypeek16(Accessor::CPU, a); };
     for (long f = 0; f < frames; f++) {

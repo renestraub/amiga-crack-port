@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the C core as 68000 code (vbcc + vasm + vlink, raw binary at $11000) in the machine68k emulator and compare
+"""Run the C core as 68000 code (vbcc + vasm + vlink, raw binary at $1000) in the machine68k emulator and compare
 it frame by frame with the same C code compiled for the Mac (port/core/test/emu_trace.c). Also reports the 68000
 cycles per frame (CPU only: no chip RAM or blitter contention).
 
@@ -15,7 +15,7 @@ VBCC_OPT = ['-O=1']
 NAMES = ['frame', 'phase', 'bx', 'by', 'bvx', 'bvy', 'mous_x', 'size', 'score', 'lives', 'power', 'power_soll', 'seed',
          'kept', 'fall', 'fh', 'fv', 'shot_v', 'en_on', 'en.v', 'en.h', 'loch_cnt', 'hole_frame', 'grid+flash', 'pw_col',
          'twoball', 'b2x', 'b2y', 'place', 'points', 'nsnd', 'lcnt']
-PARAMS, LOAD, STAGES, BAHN, ENEMY, HISC, OUT, STACK, RET = 0x70000, 0x11000, 0x80000, 0x97000, 0x98400, 0x99400, 0x100000, 0x6F000, 0x6FF00
+PARAMS, LOAD, STAGES, BAHN, ENEMY, HISC, OUT, STACK, RET = 0x70000, 0x1000, 0x80000, 0x97000, 0x98400, 0x99400, 0x100000, 0x6F000, 0x6FF00
 
 
 def run(cmd):

@@ -34,16 +34,10 @@ __divs: movem.l d2-d5,-(sp)
 .d:     movem.l (sp)+,d2-d5
         rts
 
-; ---- OS call: Forbid (sys_takeover; the OS is still alive but never runs another task).
-        xdef    _forbid
-        xref    _exec_base
-
-_forbid:
-        move.l  a6,-(sp)
-        move.l  _exec_base,a6
-        jsr     -132(a6)                ; Forbid
-        move.l  (sp)+,a6
-        rts
+; ---- an exception nobody handles (address error, illegal instruction, ...): magenta screen (hw.c sys_init sets the vectors)
+        xdef    _fault
+_fault: move.w  #$f0f,$dff180
+        bra.s   _fault
 
 ; void lz_unpack(const cg_u8 *s, cg_u8 *d, const cg_u8 *end): the packing of port/tools/amiga/lzpack.py
 ; (token: literal count << 4 | match length - 4, 15 = more bytes follow; literals; offset big-endian; ...).
@@ -97,17 +91,3 @@ _lz_unpack:
         bra.s   .tok
 .done:  movem.l (sp)+,d2/a2-a3
         rts
-
-
-; cg_u32 get_vbr(void): the vector base register of a 68010 or later (the 68000 has none: vectors at 0). Called only
-; when ExecBase->AttnFlags says 68010+ (hw.c sys_init): Supervisor() runs the movec in supervisor mode.
-        xdef    _get_vbr
-_get_vbr:
-        movem.l a5-a6,-(sp)
-        move.l  4.w,a6
-        lea     .vbr(pc),a5
-        jsr     -30(a6)                 ; Supervisor
-        movem.l (sp)+,a5-a6
-        rts
-.vbr:   dc.w    $4e7a,$0801             ; movec vbr,d0 (written as data: the assembler is a 68000 one)
-        rte

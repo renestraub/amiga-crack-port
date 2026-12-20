@@ -95,7 +95,7 @@ int main(int argc, char **argv)
     std::vector<Stamps> st;
     std::vector<Worst> worst;
     std::vector<u32> tex((size_t)(Tex::width * Tex::height));
-    long line = 0, red = -1, green = -1, last_cnt_f = -100, bad_stamps = 0;
+    long line = 0, red = -1, green = -1, last_cnt_f = -100, bad_stamps = 0, lost_stamps = 0;
     int draw = 0;
     u32 cnt = 0;
     char prev = '.';
@@ -116,22 +116,35 @@ int main(int argc, char **argv)
         }
         v.finishFrame();
         while (!v.isPaused()) std::this_thread::sleep_for(std::chrono::microseconds(20));
-        {   // a new set of stamps: taken if the drawing before it came one frame earlier (not a level change / boot)
+        {   // new sets of stamps. A drawing over 68 lines (245 .. 313) ends after the frame boundary: nothing new in one
+            // frame, then often two sets in the next. game.c keeps the last two sets in two slots (counter even: $1C4,
+            // odd: $204; marker $1F8); a disk from before 2026-12-20 has one slot, its late sets are lost (counted).
+            // A longer gap is a level change / boot: left out.
             u32 c = rd32(0x1c0);
             if (c != cnt) {
-                if (f - last_cnt_f == 1) {
-                    Stamps x{f, {0}, (int)rd32(0x1f0)};   // balls: 0 on a disk from before 2026-12-10
-                    int prevc = clk(rd32(0x1c4)), ok = 1;
-                    for (int k = 0; k < NSEC; k++) {
-                        u32 p = rd32(0x1c8 + 4 * (u32)k);
-                        int t = clk(p), t2 = clk(p ^ 0x10000);   // as read, and with V8 the other way (read race)
-                        int d1 = (t - prevc + FRAME_CLK) % FRAME_CLK, d2 = (t2 - prevc + FRAME_CLK) % FRAME_CLK;
-                        if (d2 < d1) t = t2;   // time goes forward: the smaller interval is the right reading
-                        x.sec[k] = (t - prevc + FRAME_CLK) % FRAME_CLK;
-                        if (x.sec[k] > FRAME_CLK / 2) ok = 0;   // a stamp read while the line count changed (V8 / VHPOSR)
-                        prevc = t;
+                const bool ring = rd32(0x1f8) == 0xBE4C0002u;
+                const long gap = f - last_cnt_f;
+                const u32 n = c - cnt;
+                if (gap <= 2 && n <= 2) {
+                    if (n == 2 && !ring) lost_stamps++;
+                    for (u32 q = ring ? n : 1; q-- > 0;) {   // the older set first
+                        const u32 a = ring && ((c - q) & 1) ? 0x204 : 0x1c4;
+                        Stamps x{f - (long)q, {0}, (int)rd32(a + 0x2c)};   // balls: 0 on a disk from before 2026-12-10
+                        int prevc = clk(rd32(a)), ok = 1, tot = 0;
+                        for (int k = 0; k < NSEC; k++) {
+                            u32 p = rd32(a + 4 + 4 * (u32)k);
+                            int t = clk(p), t2 = clk(p ^ 0x10000);   // as read, and with V8 the other way (read race)
+                            int d1 = (t - prevc + FRAME_CLK) % FRAME_CLK, d2 = (t2 - prevc + FRAME_CLK) % FRAME_CLK;
+                            if (d2 < d1) t = t2;   // time goes forward: the smaller interval is the right reading
+                            x.sec[k] = (t - prevc + FRAME_CLK) % FRAME_CLK;
+                            if (x.sec[k] > FRAME_CLK / 2) ok = 0;   // a stamp read while the line count changed (V8 / VHPOSR)
+                            tot += x.sec[k];
+                            prevc = t;
+                        }
+                        // the first set after an empty frame is a late one: shorter than 60 lines = wrapped (over a frame long)
+                        if (gap == 2 && q == n - 1 && tot < 60 * CLK) ok = 0;
+                        if (ok) st.push_back(x); else bad_stamps++;
                     }
-                    if (ok) st.push_back(x); else bad_stamps++;
                 }
                 cnt = c;
                 last_cnt_f = f;
@@ -175,6 +188,7 @@ int main(int argc, char **argv)
             }
         }
     }
+    if (lost_stamps) std::printf("WARNING: %ld long drawings lost (an old bench disk with one stamp slot): its 95 %% / 99 %% / over values are too low\n", lost_stamps);
     // counters of game.c (BENCH): $1B8 frames with all balls drawn (2; BALL3 build: 3), $1BC palette rebuilds
     std::printf("frames with all balls drawn (2, BALL3 build: 3): %u; palette rebuilds: %u\n", rd32(0x1b8),
                 rd32(0x1bc));

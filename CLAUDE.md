@@ -55,7 +55,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   `BALL3=1` dummy third ball, `FRAMES=`, `SNAP=f1,f2` → `snap<f>.ppm`. Output `build/work/bench[-ball3]/`
   (`report.txt`, `summary.txt` with the micro benchmark, `sections.csv`, `frames.csv`, `worst*.ppm`).
   Measures with **beam stamps**: `STAMP(k)` stores VPOSR:VHPOSR at the end of each drawing section, published after
-  the drawing (counter `$1C0`, stamps `$1C4..`, balls drawn `$1F0`); counters `$1B8` frames with all balls, `$1BC`
+  the drawing (counter `$1C0`, stamps `$1C4..`, balls drawn `$1F0`; counter odd: `$40` further); counters `$1B8` frames with all balls, `$1BC`
   palette rebuilds; micro benchmark frames 100–107, one item per frame in the border → longs at `$180`. The colours
   alone mismeasure the drawing: the vertical blank has no picture lines (a drawing ending there counts until line ~26).
 - Two-ball test load for manual play: `TWOBALL=1 port/scripts/amiga.sh` → `build/amiga/crack_twoball.adf` (normal
@@ -104,7 +104,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   XcodeGen, iOS simulator — all pinned into `.buildtools/`).
 - `make build` (web + desktop + Amiga + iOS sim) · `make test` · `make check-assets` · `make clean`.
 - Amiga: `make amiga-build` → `build/amiga/crack.adf` (vbcc `-c99 -cpu=68000 -O=1`, vasm, vlink `-brawbin1` with
-  `port/amiga/link.ld`: code+data $12000..$24000, BSS $78000..$7BF00; `amiga.sh` checks the limits). Run in vAmiga:
+  `port/amiga/link.ld`: code+data $1000..$24000, BSS $78000..$7BF00; `amiga.sh` checks the limits). Run in vAmiga:
   A500, Kickstart 1.3, 512 KB chip, PAL — `make amiga-run` (`amiga_run.sh`: writes the workspace
   `build/amiga/crack.vamiga`, quits a running vAmiga, opens it; `ADF=`, `KICK=`, `TWOBALL=1`).
 - Desktop: `make desktop-run START=menu|game|demo|hiscore|hiscore-demo` (→ `build/macos/crack`).

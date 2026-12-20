@@ -1,39 +1,44 @@
-# Handoff (2026-12-20: `feature/easy-fewer-hits` (item 62) pushed; own disk loader merged (#33), intro / music polish on `v2`)
+# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200: PR from `feature/amiga-os-free`)
 
 Per-PR detail of v2 (#1–#31): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show f331bc1:HANDOFF.md`).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#34 merged (squash).
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#38 merged (squash, HEAD `3dc229f`).
   New work on `feature/<name>` from `v2`, PR back (René merges). `stash@{0}` (`feature/music-fade`) is old; René can drop it.
-- **Commits straight on `v2` after #34, pushed (HEAD `6093f77`), all uncompared with a PR:**
-  1. Intro 1 shows intro 2's copyright text ("   © 1988-95 by René Straub"): `cg_intro1_render.c` (text 0),
-     `make_gamedata.py`, HTML reference `port/web/intro1/index.html`. René: position OK.
-  2. `cg_intro2.c` no comma operator (`-Wcomma`); rule saved in memory (never use `a = 1, b = 2;`).
-  3. Song B plays on from intro 2 into the menu (no stop, no volume fade): core `cg_intro2.c` (stop only if counter
+- **Commits straight on `v2` after #34 (before #35, no PR), René to check in vAmiga / desktop:** (1) intro 1 shows intro 2's copyright
+  text (`cg_intro1_render.c`, `make_gamedata.py`, HTML page; position OK), (2) `cg_intro2.c` without the comma operator (memory rule),
+  (3) song B plays on from intro 2 into the menu (no stop, no volume fade): core `cg_intro2.c` (stop only if counter
      < 1051), `cg_flow.c` (menu stops it if MUSIC OFF); Amiga `intro2.c` (`song_b` flag) + `hw.c music_continue_irq()`
      (hand-ticked music handed to the VBL interrupt, so it runs through the menu's loads). `make test` + `make amiga-build`
      pass; **not heard** (vAmiga / desktop). VBL-for-all-of-intro-2 is an option in `docs/TODO.md`.
-  4. Amiga continue countdown flicker: `draw_continue` (`game.c`) redraws only the digit after the first draw. Cause is
+  (4) Amiga continue countdown flicker: `draw_continue` (`game.c`) redraws only the digit after the first draw. Cause is
      an estimate (whole prompt + shadow on the CPU > 50,000-cycle budget at each digit change), **not reproduced or
      measured**; build passes. René to check in vAmiga.
-- **Merged #35 (`feature/easy-fewer-hits`, 2026-12-20, item 62): on EASY a grey brick (type 7) needs half its hits, rounded up,
-  at least 2 (2,3,4 -> 2; 5,6 -> 3; 7,8 -> 4): `cg_game.c load_level` rewrites the counter (cell bits 5..7, 0 = 8; each hit
-  `-32` in `brick_hit`). Tested by René on the desktop (4-hit row: 2 hits on EASY, 4 on NORMAL); `make test` passes. The
-  Amiga takes it from the core, not run there. Data: grey bricks over all stages need 2: 2349, 3: 1981, 4: 257, 5: 209,
-  6: 261, 7: 32, 8: 865 (most 8-hit: levels 30..32 of stages N / O). The test hook (`CRACK_TEST_HITS`) was removed again.
+- **Grey brick (type 7), item 62, all merged, René: works on the desktop; not seen in vAmiga:**
+  #35 EASY halves the hits (rounded up, min 2): `load_level`. #36 cracks by the damage taken: `brick_hit` keeps hits taken
+  `z[190+cell]` and stage `z[366+cell]`, `cg_crack_tile[stage]` = tiles 7 / 10..12 (`make_game.py CRACK`, 13 tiles), no white
+  shine on the grey brick any more; `brick_hit` must set `bricks_dirty` (the Amiga's `draw_bricks` only runs then; the flash used
+  to). #38 fade-out on the last hit: cell empty at once, `z[542+cell]` counts 10..0 (`fade_step`), tile 12 with 5 nested random
+  pixel masks `cg_fade_mask[5][8]`, rows shifted per brick (`cg_render.c build_layer` + `CgView.fade`; Amiga `draw_cell` tt 17..21).
+  Grey hits over all stages: 2: 2349, 3: 1981, 4: 257, 5: 209, 6: 261, 7: 32, 8: 865. `original.sha256` updated (new tiles).
+- **`feature/amiga-os-free` (2026-12-20, PR to `v2`), bench and fade:** (1) `amiga.sh`: the `BENCH=1` build links only the game (no menu / intros / hall of fame;
+  it was `$200` over the limit, now ends at about `$1C000`); `.data` / `.bss` size parsing also without padding. (2) Bench stamps in two
+  slots (`game.c bench_publish`, `vbench.cpp`): drawings over 68 lines were mostly lost before (see Amiga bench below). (3) Fading grey
+  brick drawn with one 3-source blit per plane (`draw_cell` tt 17..21): a cell 10 lines instead of 23, two at once 20 instead of 45.
+  Compared with the CPU version in vAmiga (`vplay`, frames 985..1014): fade pictures identical. Not seen by René.
+- **Same branch: the OS is shut down in the bootblock, program at `$1000` (was `$11000`).** Code + data end at
+  `$13F74`, limit `$24000`: 64 KB free; `$7BF18..$80000` (16 KB) free as well. trackdisk still reads the program (into free memory, before
+  the takeover), stack `$400..$1000`. Disk: program up to `$23400`, hall of fame list `$23400` (was `$13400`), files from `$24000`.
+  Details and what was tested: `docs/C_CORE.md` "Boot". Frame times unchanged (bench). René: music fine in vAmiga. Not tested: a real Amiga, Kickstart 2+.
 - **Own disk loader** (#33, `rawdisk.c`): every Amiga disk access is the own loader's, no OS fallback; hall of fame save
   removed (**raw writer open**, `docs/TODO.md` "Amiga: OS-free", old code in `2e5178f`); menu / hall of fame tick the
   music from our own VBL interrupt (`music_start_irq`, vector 27); preloads: only the music during intro 1 and the next
-  level's picture (`docs/C_CORE.md` "Own disk loader"). Left of the OS: bootblock (trackdisk read, `AllocAbs`), `Forbid`,
-  `Supervisor()` for the VBR.
-- Verified (vAmiga, `vplay`): a full run (intros, menu, hall of fame and back, game, Esc, menu): `raw_ok` 12, `raw_fail` 0,
-  blocks identical to the OS path; music ticks exactly 1 per frame through all transitions; retries by fault injection;
-  `make amiga-loadtest` (7 tests), `make amiga-bench` runs. Not verified: a real drive and the loader error paths with
-  a damaged disk; the music by ear; `test_intros.py` / `test_hiscore.py` not re-run (`make test` passes 9290 + 35 checks after the intro 2 music change).
-- Next (open, `docs/TODO.md`): raw writer for the hall of fame; bootblock without trackdisk (1 KB stage, own supervisor
-  stack, memory `$400..$7FFFF` only, kill the OS); one common loader buffer in the freed low memory; then use the freed
-  memory (the OS area below `$11000` and above `$7C000`); disk layout for the fastest loading (tracks aligned, files
+  level's picture (`docs/C_CORE.md` "Own disk loader"). Left of the OS: the bootblock's trackdisk read.
+- Verified earlier (vAmiga, `vplay`): a full run with the own loader (`raw_ok` 12, `raw_fail` 0, music 1 tick per frame),
+  `make amiga-loadtest`; not verified: a real drive, a damaged disk, the music by ear (`make test` 9290 + 35 checks pass).
+- Next (open, `docs/TODO.md`): raw writer for the hall of fame; one common loader buffer in the freed memory;
+  disk layout for the fastest loading (tracks aligned, files
   in load order, fewest cylinder changes; `docs/TODO.md` "Amiga: OS-free").
 
 ## Key technical findings (verified, do not re-investigate)
@@ -44,7 +49,7 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   phase is intro 2 with 52 KB free, and none of it helps there).
 - **Memory map** (`port/amiga/game/memmap.h`, `check_memmap.py` → `build/work/amiga/memmap.txt`, diagram in
   `docs/C_CORE.md`): intro 1 89 % used (with the music preload staged), intro 2 88 %, menu 65 %, hall of fame 85 %, game 77 %.
-  Code + data `$11000..$229A0` (limit `$24000`), BSS `$78000..$7B78C` (limit `$7BF00`). Packed loads read just below `$78000`.
+  (Percentages from before 2026-12-20.) Code + data `$1000..$13F74` (limit `$24000`), BSS `$78000..$7B998` (limit `$7BF00`). Packed loads read just below `$78000`.
   Only 512 KB chip RAM (`$0..$7FFFF`) are guaranteed on every target (not fast RAM, nothing above `$80000`).
 - **Fade sync:** colours are rewritten after the fixed `wait_line` (245 menu / hall of fame, 285 intro 2), before the
   next frame's top; the hall-of-fame list (about 335 colour events) takes about half a frame, ahead of the copper.
@@ -54,10 +59,14 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   drawing code (see CLAUDE.md cost model).
 - **Blitter bob clipping:** the barrel shifter carries the previous word across rows, so a row's last word must be
   masked (`BLTALWM`; right cut `0xffff << s`); left clip: start at word −1 with `BLTAFWM = (1<<s)-1`.
-- **Amiga bench** (`make amiga-bench`, after #9, HARD): drawing one ball median 41.1 / max 63.8 lines, two balls median
-  58.9 / max 127.3 (0.04 % over 112); whole frame max 316 of 313 (2 of 18,038 two-ball frames). Row-clear brick
-  (type 14) redraws are the over-limit frames. vbench runs in warp mode (snapshots refresh every ~17 frames; set
-  `Warp::NEVER` in `port/tools/amiga/bench/vbench.cpp` for real frames).
+- **Amiga bench** (`make amiga-bench`, 2026-12-20 with the blitter fade, HARD, 20,000 frames): two balls median 59.8 / 95 % 81.5 /
+  99 % 95.0 / max 235.7 lines, 0.12 % over 112 (before the fade, #36: 59.8 / 81.8 / 94.2 / 232.8, 0.13 %); whole frame max 309 of 313.
+  The worst are the row-clear brick (type 14) redraws. **Figures from before 2026-12-20 are too low at 95 % / 99 % / over 112:** a
+  drawing over 68 lines ends after the frame boundary and the next one overwrote its stamps. A base before this change has one slot:
+  vbench prints a WARNING with the number lost; for a fair comparison put the new `bench_publish` into the base.
+  Grey brick load: `CRACK_TEST_BONUS="0:39,1:39,...,10:39"` (39 = type 7 with one hit) for the bench: max 127, one frame
+  over 112 of 5,149 (without fade 3, CPU fade 5). vbench runs in warp mode (snapshots refresh every ~17 frames); consecutive real
+  frames: `VPLAY_REALTIME=1 vplay`.
 - **Dead ends:** `port/amiga/test/profile_game.py` no longer links (pre-existing, helper name collisions, verified
   again by stashing). `ctool.sh` may not rebuild after `git stash` round trips (touch the source). vbench with
   `VBENCH_CLICK` does not reliably reach a game; check games in vAmiga by hand.
@@ -71,21 +80,10 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   #19 difficulties, #18 music on the Amiga, #17 magnet on iOS device.
 
 ## Exact next step
-0. `feature/brick-cracks` (from `v2`, not committed; René: "works" on the desktop): cracks on the grey brick by the damage taken (item 62:
-   `brick_hit` stage in `z[366+cell]`, `cg_crack_tile`, tiles 10..12, no white shine on the grey brick any more (`create_flash`, `brick_hit`), Amiga `brick_cell`).
-   `make test`, desktop + Amiga build pass; not seen in vAmiga. **`BENCH=1` build is over the code limit by ~`$60`** (it was
-   exactly full before; normal build has `$1DC` spare): `make amiga-bench` fails the memmap check until ~100 bytes of bench-only
-   code are trimmed (already done: `bench_input` / `bench_now` without divide / multiply; idea: no `game_key` in the bench).
-   The drawing cost is unchanged (bench run before the damage logic: no difference).
-0b. `feature/brick-fade` (stacked on `feature/brick-cracks`, PR #36 unmerged; not committed): destroyed grey brick dissolves (dither,
-   10 frames; item 62): `cg_game.c fade_step`, `cg_render.c`, Amiga `draw_fade`. Headless-checked only. **Normal Amiga build: `$3C`
-   bytes of code space left; `BENCH=1` build over the limit** -> trim code before the next Amiga change; measure the fade's cost
-   (`make amiga-bench`, a gray brick destroyed per frame in the test) once the bench builds again.
-1. René checks in vAmiga / desktop: (a) the continue countdown no longer flickers (if it still does: ask whether at every
-   digit change or always; profile `draw_continue` with the beam stamps), (b) song B continues from intro 2 into the menu
-   without a restart or a stall during the menu load, (c) intro 1 copyright line.
-2. Then René picks the next item: read it in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
+0. René merges the PR of `feature/amiga-os-free` into `v2`. He confirmed: music, grey bricks, continue countdown, intro 1 copyright
+   line, the A1200 (`make amiga-run MODEL=A1200`, vAmiga). Still open: a real Amiga.
+1. Then René picks the next item: read it in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
    Candidates: High 5, 7 + 37, 22, 39 (`cg_game.c brick_hit` type 14, Amiga `game.c` brick redraw); Medium 1, 3, 6, 9,
-   11, 38; Low 53. Open in `docs/TODO.md`: raw writer for the hall of fame, bootblock without trackdisk, remove the laser
+   11, 38; Low 53. Open in `docs/TODO.md`: raw writer for the hall of fame, remove the laser
    bonus, menu settings not saved, web sound hint.
-3. Any Amiga game drawing change: `make amiga-bench BASE=HEAD` before committing, headless renders, vAmiga.
+2. Any Amiga game drawing change: `make amiga-bench BASE=HEAD` before committing, headless renders, vAmiga.

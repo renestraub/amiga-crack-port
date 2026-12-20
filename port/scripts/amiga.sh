@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# New Amiga version (prototype, branch c-core): compile with vbcc + vasm + vlink into raw binaries for $11000 and put
+# New Amiga version (prototype, branch c-core): compile with vbcc + vasm + vlink into raw binaries for $1000 and put
 # them on bootable ADFs (port/tools/amiga/make_adf.py).
 #   build/amiga/colours.adf   boot test (colour bars)
 #   build/amiga/crack.adf     the game with the C core: menu, game, demo, hall of fame (port/amiga/game, data blocks
@@ -54,15 +54,18 @@ asm68 port/amiga/start.s
 asm68 port/amiga/runtime.s
 asm68 port/amiga/music_irq.s
 cc68 port/amiga/test/colours.c
-# link with port/amiga/link.ld (code + data at $11000, BSS at $78000); rawbin1 pads up to the BSS: cut at the data end
+# link with port/amiga/link.ld (code + data at MEM_CODE, BSS at $78000); rawbin1 pads up to the BSS: cut at the data end
+CODE=$(sed -n 's/^#define MEM_CODE \(0x[0-9a-f]*\).*/\1/p' port/amiga/game/memmap.h)
+CODE_TOP=$(sed -n 's/^#define MEM_CODE_TOP \(0x[0-9a-f]*\).*/\1/p' port/amiga/game/memmap.h)
 link() {   # link <name> <objects...>: $W/<name>.bin, $W/<name>.map; sets dend / bend (ends of data and BSS)
     local n=$1; shift
     "$VLINK" -brawbin1 -T port/amiga/link.ld -M -o "$W/$n.full" "$@" > "$W/$n.map"
     local dat bss
-    dat=$(sed -n 's/^ *\([0-9a-f]*\) \.data  (size \([0-9a-f]*\),.*/\1 \2/p' "$W/$n.map" | head -1)
-    bss=$(sed -n 's/^ *\([0-9a-f]*\) \.bss  (size \([0-9a-f]*\),.*/\1 \2/p' "$W/$n.map" | head -1)
+    dat=$(sed -n 's/^ *\([0-9a-f]*\) \.data  (size \([0-9a-f]*\)[,)].*/\1 \2/p' "$W/$n.map" | head -1)
+    [[ $dat ]] || dat=$(sed -n 's/^ *\([0-9a-f]*\) \.text  (size \([0-9a-f]*\)[,)].*/\1 \2/p' "$W/$n.map" | head -1)   # no .data: the code end
+    bss=$(sed -n 's/^ *\([0-9a-f]*\) \.bss  (size \([0-9a-f]*\)[,)].*/\1 \2/p' "$W/$n.map" | head -1)
     dend=$(( 16#${dat% *} + 16#${dat#* } )); bend=$(( 16#${bss% *} + 16#${bss#* } ))
-    head -c $(( dend - 0x11000 )) "$W/$n.full" > "$W/$n.bin"
+    head -c $(( dend - CODE )) "$W/$n.full" > "$W/$n.bin"
 }
 link colours "$W/start.o" "$W/colours.o"
 python3 port/tools/amiga/make_adf.py --program "$W/colours.bin" --out build/amiga/colours.adf
@@ -71,17 +74,20 @@ python3 port/tools/amiga/make_adf.py --program "$W/colours.bin" --out build/amig
 "$PY" port/tools/amiga/make_gamedata.py --out-dir "$W"
 cc68 port/core/cg_game.c
 cc68 port/core/cg_music.c
-cc68 port/core/cg_menu.c
-cc68 port/core/cg_intro1.c
-cc68 port/core/cg_intro2.c
-cc68 port/core/cg_hiscore.c
-objs=()
-for f in main hw game menu hiscore intro1 intro2 rawdisk; do
+# the bench runs the game only: the other screens are left out of its program (with the measuring code it would be too long)
+screens=(menu hiscore intro1 intro2)
+[[ $BENCH ]] && screens=()
+objs=() cobjs=()
+for f in main hw game ${screens[@]+"${screens[@]}"} rawdisk; do
     cc68 "port/amiga/game/$f.c"
     objs+=("$W/$f.o")
 done
-link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" "$W/cg_menu.o" "$W/cg_intro1.o" "$W/cg_intro2.o" "$W/cg_hiscore.o" "$W/runtime.o" "$W/music_irq.o"
-printf 'code + data: $11000 .. $%X (limit $24000), BSS: $78000 .. $%X (limit $7BF00)\n' $dend $bend
+for f in ${screens[@]+"${screens[@]}"}; do
+    cc68 "port/core/cg_$f.c"
+    cobjs+=("$W/cg_$f.o")
+done
+link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" ${cobjs[@]+"${cobjs[@]}"} "$W/runtime.o" "$W/music_irq.o"
+printf 'code + data: $%X .. $%X (limit $%X, %d bytes free), BSS: $78000 .. $%X (limit $7BF00)\n' $((CODE)) $dend $((CODE_TOP)) $((CODE_TOP - dend)) $bend
 # every region of every screen against the built sizes (port/amiga/game/memmap.h) -> $W/memmap.txt
 "$PY" port/tools/amiga/check_memmap.py port/amiga/game/memmap.h "$W" $dend $bend
 blobs=()
