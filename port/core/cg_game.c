@@ -40,6 +40,10 @@ enum {
     PAD_NORMAL = 3,                             /* difficulty NORMAL: 30 px (HARD: 4, the original's 28 px) */
     SPIN_MAX = 12,                              /* paddle speed: 2 angle steps per px/frame, at most 12 (30 deg) */
     PAD_TOL = 2,                                /* paddle hit: px beyond each end that still count */
+    /* v2: a falling bonus is caught from the first touch (its bottom row, y + 12, on the paddle's top row 181) until it
+     * is below the paddle; sprite y = screen y + 44, 2 px per frame. The original: only the last 6 frames */
+    FALL_V0 = 213, FALL_V1 = 234,
+    FALL_W = 13, FALL_TOL = 3,                  /* the bonus picture's width; px beyond each paddle end that still count */
     STUCK_N = 20,                               /* reflections without a brick change before the ball is nudged */
     NUDGE_MAX = 4,                              /* the nudge: up to 4 angle steps (10 deg), growing every 8 reflections */
     SPARE_MAX = 4,                              /* v2 item 57: at most 5 lives = 4 spare ones (life icons) */
@@ -797,14 +801,16 @@ static void start_two(CgGame *g)
     g->twoball = 1; g->b2x = g->bx; g->b2y = g->by;
     ball_dir(g, &g->b2vx, &g->b2vy, g->bvx > 0 ? -k : k, 1);
 }
+/* v2: every catch counts; one without a use (enlarge with the second paddle, two balls with two in play) changes nothing and
+ * only scores (the original: it fell through the paddle) */
 static void catch_bonus(CgGame *g)
 {
     g->power_soll >>= 1;
     switch (g->bonus_type) {
-    case 11: if (g->twoschl) return; clear_bonus(g); enlarge(g); cfall(g); break;   /* v2 (item 59): never shrinks */
+    case 11: if (!g->twoschl) { clear_bonus(g); enlarge(g); } cfall(g); break;   /* v2 (item 59): never shrinks */
     case 15: clear_bonus(g); open_door(g); cfall(g); break;   /* the gate opens (gate_step) */
     case 17: clear_bonus(g); g->twoschl = 1; cfall(g); break;   /* v2 (item 32): always the second paddle */
-    case 16: if (g->twoball) return; clear_bonus(g); start_two(g); cfall(g); break;
+    case 16: if (!g->twoball) { clear_bonus(g); start_two(g); } cfall(g); break;
     case 10: add_life(g); cfall(g); break;   /* v2 (item 61): the active bonus stays */
     case 12: clear_bonus(g); g->hold = 1; cfall(g); break;
     case 13: clear_bonus(g); g->autop = 1; cfall(g); break;
@@ -820,6 +826,13 @@ static void swap_balls(CgGame *g)
     t = g->bvx; g->bvx = g->b2vx; g->b2vx = (cg_s16)t;
     t = g->bvy; g->bvy = g->b2vy; g->b2vy = (cg_s16)t;
 }
+/* v2: the falling bonus touches a paddle that moved from MousX m0 to m1 since the last frame (any place it swept, as
+ * pad_hit), in screen pixels. The original compared half pixels, off-centre: up to 10 px of overlap at the right end missed */
+static int fall_hit(const CgGame *g, cg_s32 m0, cg_s32 m1)
+{
+    cg_s32 x = 2 * g->fh - 129 - FIELD_L;
+    return x + FALL_W - 1 >= mini(m0, m1) - FALL_TOL && x <= maxi(m0, m1) + PW[g->size] - 1 + FALL_TOL;
+}
 static void move_fspr(CgGame *g)
 {
     if (!g->fall) return;
@@ -827,12 +840,10 @@ static void move_fspr(CgGame *g)
     g->fcnt += g->fdir;
     if (g->fcnt == 10) g->fdir = -1;
     else if (g->fcnt == 0) g->fdir = 1;
-    if (!g->demo && g->fv > 222 && g->fv <= 234) {   /* v2: + 2, the paddle 2 px lower */
-        cg_s32 p = (((g->mous_x & 255) >> 1) + 74) & 255;
-        if (g->fh > p && g->fh <= p + TAB2[g->size]) { catch_bonus(g); return; }
-        if (g->twoschl) {
-            cg_s32 q = (((pad2(g, g->mous_x) & 255) >> 1) + 74) & 255;
-            if (g->fh > q && g->fh <= q + TAB2[g->size]) { catch_bonus(g); return; }
+    if (!g->demo && g->fv >= FALL_V0 && g->fv <= FALL_V1) {
+        cg_s32 m0 = g->mhist[(g->mh_i - 2) & 3];   /* MousX one frame ago, as check_pad */
+        if (fall_hit(g, m0, g->mous_x) || (g->twoschl && fall_hit(g, pad2(g, m0), pad2(g, g->mous_x)))) {
+            catch_bonus(g); return;
         }
     }
     if (g->fv > 240) { g->fall = 0; g->fh = 0; }

@@ -6,13 +6,15 @@ Falling bonuses (brick types 9..17, sprite 7 `fspr1`, catch -> `catchBonus()` in
 |---|---|---|
 | 9 | laser (paddle graphic 5, hold button/Enter = shots, `laserStep`) | ported 2026-11-15 |
 | 10 | extra life (`lives++`; v2: at most 5 lives = 4 spare icons; v2: keeps the active bonus) | ported 2026-11-17 |
-| 11 | enlarge paddle (no effect while the second paddle is active; v2: at the largest size the paddle stays as it is, the original shrinks it back to normal; v2 NORMAL / HARD: ends after 60 s, the power tower shows the time left) | ported |
+| 11 | enlarge paddle (no effect while the second paddle is active; v2: then the catch only scores; v2: at the largest size the paddle stays as it is, the original shrinks it back to normal; v2 NORMAL / HARD: ends after 60 s, the power tower shows the time left) | ported |
 | 12 | hold (ball sticks to the paddle on every hit until a button press + release; ball y=217 while held; lasts until the next ClearBonus: any bonus catch, lost ball, level change) | ported 2026-11-17 |
 | 13 | auto (paddle follows the ball until a mouse button is pressed) | ported 2026-11-15 |
 | 14 | clears the brick row (not a falling bonus) | ported |
 | 15 | door to the previous/next level (+ original slide-out animation); v2: next level only, a gate opens in the right bamboo, stays through other catches, closes on a lost life and, on NORMAL / HARD, after 60 s (item 46) | ported |
-| 16 | two balls | ported 2026-11-17 |
+| 16 | two balls (v2: with two balls in play the catch only scores) | ported 2026-11-17 |
 | 17 | reverse mouse OR second mirrored paddle (coin flip by MousX bit 0); v2: always the second paddle (item 32) | ported 2026-11-17 |
+
+v2 catch area (`move_fspr`, `fall_hit`, 2026-12-20): the 13 px wide bonus picture touches the paddle, or any place it swept since the last frame, with 3 px tolerance at each end, from the first touch (sprite y 213) until it is below the paddle (234). Before: up to 10 px of overlap at the right end missed, and only the last 6 frames counted. Every catch ends the fall. The HTML reference keeps the original check.
 
 Hold details (game.s `treffer` -> `Kept2=1, waitb=1` -> `WaitBall`): the ball keeps its bounced velocity, jumps to paddle left + 8 like at level start, waits up to 250 frames; a button already held when the ball is caught ends the wait at once. WaitBall blocks the main loop, so while a ball is held the falling bonus, drops, power tower and enemies stand still (checked in the source 2026-11-17, René accepted: MoveFSpr is only called from the main loop, line 253). Template: `held` flag (ball y stays as set by the paddle hit), `pressed=btn` in `checkBall`. Not ported: `alter` (a bonus caught in the same frame as the hold start ends the wait at once).
 

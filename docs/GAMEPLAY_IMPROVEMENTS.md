@@ -644,6 +644,16 @@ Done and closed items, by number.
   Test `difficulty_settings`.
 - Priority: done
 
+### 64. Catch area of the falling bonus
+- Area: Power-ups
+- Problem in the original: a bonus that visibly touched the paddle was often not caught: the check was off-centre (up
+  to 10 px of overlap at the right end missed) and counted only the last 6 frames, well after the first touch. Enlarge
+  with the second paddle and two balls with two in play fell through the paddle.
+- Done (v2, branch `feature/bonus-hitbox`, 2026-12-20): `cg_game.c move_fspr` / `fall_hit`: the 13 px wide picture
+  against the paddle in screen pixels, 3 px tolerance at each end, from the first touch until it is below the paddle,
+  including the paddle's movement in the frame. Every catch counts; one without a use only scores. Test
+  `bonus_caught_where_it_touches`. The HTML reference keeps the original check. Open: play it. Related: items 3, 7.
+
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,
   later on v2.)

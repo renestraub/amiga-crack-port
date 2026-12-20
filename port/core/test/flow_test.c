@@ -306,6 +306,70 @@ static void bonus_bricks_glint_in_turn(void)
  * 3.0 px per frame (René 2026-12-13: 2.55 was too easy), auto launch after 10 s, no enemies; NORMAL: size 3 (30 px), 3.0 px, 5 s, no enemies; HARD: size 4,
  * 3.4 px, 5 s, enemies. Speed: the ball's path over the first 10 frames after the launch (upward from the paddle,
  * below the lowest bricks: no reflection). */
+/* v2: the falling bonus is caught wherever it touches the paddle (13 px wide at screen x 2 * fh - 129, 3 px tolerance),
+ * from the first touch, also by a paddle passing over it, and by the second paddle */
+static int fall_at(int type, int fh, int fv)   /* one step with the bonus moving to fv; 1 = caught */
+{
+    g.fall = 1; g.bonus_type = (cg_s16)type; g.fcnt = 1; g.fdir = 1; g.fh = (cg_s16)fh; g.fv = (cg_s16)(fv - 2);
+    cg_step(&g);
+    return !g.fall;
+}
+static void bonus_caught_where_it_touches(void)
+{
+    static const int W[3] = {32, 30, 28};
+    int d, fh, fv, m, i, score, want, n, bad;
+    for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
+        CgOptions o = opts();
+        o.difficulty = (cg_u8)d;
+        game_new(&o);
+        CHECK(to_play(), "%d: level start not reached", d);
+        cg_pointer(&g, 120 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
+        for (i = 0; i < 6; i++) cg_step(&g);
+        CHECK(!g.kept, "%d: ball launched", d);
+        m = 32 + g.mous_x;
+        for (n = bad = 0, fh = 81; fh <= 161; fh++) {
+            CgGame save = g;
+            int x = 2 * fh - 129;
+            want = x + 12 >= m - 3 && x <= m + W[d] - 1 + 3;
+            if (fall_at(10, fh, 220) != want) bad++;
+            n += want;
+            g = save;
+        }
+        CHECK(!bad && n > 15, "%d: %d of 81 places wrong, %d catches", d, bad, n);
+        for (bad = 0, fv = 200; fv <= 238; fv += 2) {   /* the height: first touch at 214 (bottom row 182) */
+            CgGame save = g;
+            if (fall_at(10, (m + 8 + 129) / 2, fv) != (fv >= 214 && fv <= 234)) bad++;
+            g = save;
+        }
+        CHECK(!bad, "%d: %d heights wrong", d, bad);
+    }
+    {   /* a fast paddle passes over the bonus within one frame */
+        CgGame save = g;
+        int x0, x1;
+        cg_pointer(&g, 60 * CG_FIX); cg_step(&g); cg_step(&g);   /* from the left side: room to pass it */
+        x0 = 32 + g.mous_x;
+        fh = (x0 + 50 + 129) / 2;
+        cg_pointer_rel(&g, 110 * CG_FIX);
+        i = fall_at(10, fh, 220);
+        x1 = 32 + g.mous_x;
+        CHECK(x1 > 2 * fh - 129 + 12 + 3, "the paddle is past the bonus: %d -> %d", x0, x1);
+        CHECK(i, "caught by the passing paddle");
+        g = save;
+    }
+    {   /* no use for it: caught all the same, only the score changes */
+        CgGame save = g;
+        fh = (m + 8 + 129) / 2;
+        g.twoball = 1; g.b2x = g.bx; g.b2y = g.by; g.b2vx = (cg_s16)-g.bvx; g.b2vy = g.bvy; score = g.score;
+        CHECK(fall_at(16, fh, 220) && g.twoball && g.score == score + 10, "two balls with two in play");
+        g = save;
+        g.twoschl = 1; score = g.score; i = g.size;
+        CHECK(fall_at(11, fh, 220) && g.twoschl && g.size == i && g.score == score + 10, "enlarge with the second paddle");
+        g = save;
+        g.twoschl = 1;   /* the second paddle mirrors the first (150..152 - MousX) */
+        cg_pointer(&g, 60 * CG_FIX); cg_step(&g); cg_step(&g);
+        CHECK(fall_at(10, (32 + 152 - g.mous_x + 8 + 129) / 2, 220), "caught by the second paddle");
+    }
+}
 static void difficulty_settings(void)
 {
     static const int SIZE[3] = {2, 3, 4}, LAUNCH[3] = {501, 251, 251}, SPARE[3] = {4, 2, 2};
@@ -1293,6 +1357,7 @@ int main(void)
     T(row_clear_and_other_bricks);
     T(row_clear_and_lost_ball);
     T(difficulty_settings);
+    T(bonus_caught_where_it_touches);
     T(continue_after_game_over);
     T(blend_ends_are_the_two_steps);
     T(intro1_clicks_like_the_original);
