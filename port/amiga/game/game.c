@@ -413,6 +413,7 @@ static int brick_cell(int i, int shade)
 {
     int tt = g.z[14 + i] & 31, fk = g.fkeep[i];
     if (tt > 8) tt = 9;
+    else if (tt == 7) tt = cg_crack_tile[g.z[366 + i]];   /* v2: the grey brick's cracks are tiles 10..12 */
     if (tt == 0) fk = 0;
     int moved;
     if (tt == drawn_t[i] && fk == drawn_k[i]) return 0;
@@ -960,8 +961,9 @@ static cg_u32 bench_t[NSTAMP];
 static void bench_publish(int nb)
 {
     volatile cg_u32 *o = (volatile cg_u32 *)0x1c4;
+    const cg_u32 *t = bench_t;
     int k;
-    for (k = 0; k < NSTAMP; k++) o[k] = bench_t[k];
+    for (k = NSTAMP; k; k--) *o++ = *t++;   /* pointers: vbcc's index arithmetic is 32-bit */
     *(volatile cg_u32 *)0x1f0 = (cg_u32)nb;   /* after the stamps ($1C4 + 4 * NSTAMP) */
     ++*(volatile cg_u32 *)0x1c0;
 }
@@ -1311,13 +1313,16 @@ static void game_load(int stage)
  * the bonus is about to be caught; a click at frame 26 (after the start fade in) and every 300 frames (launch, release a held ball) */
 static void bench_input(cg_s32 f)
 {
-    static const int TAB2[6] = {19, 18, 17, 16, 15, 15}, OFF[5] = {0, 4, -4, 8, -8};
+    static const signed char TAB2[6] = {19, 18, 17, 16, 15, 15}, OFF[5] = {0, 4, -4, 8, -8};
+    static int c250, ph, c300;   /* f % 250 / 250 % 5 / f % 300 without a division (vbcc: 32-bit helper calls) */
     cg_s32 t;
     if (g.fall && g.fh > 0 && (CG_BALL_Y(&g) < 107 || (g.fv > 190 && CG_BALL_Y(&g) < 152))) t = 2 * (g.fh - 74) - TAB2[g.size];
-    else t = CG_BALL_X(&g) - 42 + OFF[(f / 250) % 5];
+    else t = CG_BALL_X(&g) - 42 + OFF[ph];
     cg_pointer(&g, (t + 46) * CG_FIX);
-    if (f == 26 || (f >= 300 && f % 300 == 0)) cg_button(&g, 1);
-    if (f == 28 || (f >= 302 && f % 300 == 2)) cg_button(&g, 0);
+    if (f == 26 || (f >= 300 && c300 == 0)) cg_button(&g, 1);
+    if (f == 28 || (f >= 302 && c300 == 2)) cg_button(&g, 0);
+    if (++c250 == 250) { c250 = 0; ph = ph == 4 ? 0 : ph + 1; }
+    if (++c300 == 300) c300 = 0;
 }
 #endif
 
@@ -1344,7 +1349,8 @@ static cg_u32 bench_now(void)
 {
     cg_u16 v1, h, v2;
     do { v1 = REG(VPOSR); h = REG(VHPOSR); v2 = REG(VPOSR); } while ((v1 ^ v2) & 1);
-    return (cg_u32)(((v1 & 1) << 8) | (h >> 8)) * 227 + (h & 0xff);
+    cg_u32 l = (cg_u32)(((v1 & 1) << 8) | (h >> 8));
+    return (l << 8) - (l << 5) + l + l + l + (h & 0xff);   /* l * 227 without a multiplication */
 }
 static void bench_micro(int k)
 {

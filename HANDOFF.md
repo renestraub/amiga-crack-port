@@ -17,7 +17,7 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   4. Amiga continue countdown flicker: `draw_continue` (`game.c`) redraws only the digit after the first draw. Cause is
      an estimate (whole prompt + shadow on the CPU > 50,000-cycle budget at each digit change), **not reproduced or
      measured**; build passes. René to check in vAmiga.
-- **`feature/easy-fewer-hits`** (from `v2`, 2026-12-20, item 62): on EASY a grey brick (type 7) needs half its hits, rounded up,
+- **Merged #35 (`feature/easy-fewer-hits`, 2026-12-20, item 62): on EASY a grey brick (type 7) needs half its hits, rounded up,
   at least 2 (2,3,4 -> 2; 5,6 -> 3; 7,8 -> 4): `cg_game.c load_level` rewrites the counter (cell bits 5..7, 0 = 8; each hit
   `-32` in `brick_hit`). Tested by René on the desktop (4-hit row: 2 hits on EASY, 4 on NORMAL); `make test` passes. The
   Amiga takes it from the core, not run there. Data: grey bricks over all stages need 2: 2349, 3: 1981, 4: 257, 5: 209,
@@ -71,9 +71,12 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   #19 difficulties, #18 music on the Amiga, #17 magnet on iOS device.
 
 ## Exact next step
-0. Cracks on the grey brick (René likes the idea, 2026-12-20): 3-4 crack stages by hits left (1: nearly broken, 2-3: large,
-   4-5: small, >5: intact), aligned to the difficulty's counts; draw in `cg_render.c` (`v->z` bits 5..7) **and** Amiga
-   `game.c` (brick redraw at line ~414; `make amiga-bench BASE=HEAD`). First look at the brick sheet for room.
+0. `feature/brick-cracks` (from `v2`, not committed; René: "works" on the desktop): cracks on the grey brick by the damage taken (item 62:
+   `brick_hit` stage in `z[366+cell]`, `cg_crack_tile`, tiles 10..12, no white shine on the grey brick any more (`create_flash`, `brick_hit`), Amiga `brick_cell`).
+   `make test`, desktop + Amiga build pass; not seen in vAmiga. **`BENCH=1` build is over the code limit by ~`$60`** (it was
+   exactly full before; normal build has `$1DC` spare): `make amiga-bench` fails the memmap check until ~100 bytes of bench-only
+   code are trimmed (already done: `bench_input` / `bench_now` without divide / multiply; idea: no `game_key` in the bench).
+   The drawing cost is unchanged (bench run before the damage logic: no difference).
 1. René checks in vAmiga / desktop: (a) the continue countdown no longer flickers (if it still does: ask whether at every
    digit change or always; profile `draw_continue` with the beam stamps), (b) song B continues from intro 2 into the menu
    without a restart or a stall during the menu load, (c) intro 1 copyright line.

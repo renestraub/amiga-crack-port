@@ -158,7 +158,7 @@ P.png('frame_index',open(src('data/frame_index.png'),'rb').read(),'frame_index.p
 # (16-bit), then the 32-bit offsets of the sections; words big-endian, pixels as colour indices (one byte each):
 #  0 frame picture 320x200 | 1 background pictures 8 x 208x194 | 2 their palettes 8 x 32 words | 3 initial colours
 #  32 words | 4 copper events: count, then line (word), register, tag (0, 1 = c1, 2 = c2), tag index, 0, value (word)
-#  | 5 colour cycling: n1, end1, n2, end2, list1, list2 (words) | 6 brick tiles 10 x 16x8 | 7 flash frames 7 + 7 x 16x8
+#  | 5 colour cycling: n1, end1, n2, end2, list1, list2 (words) | 6 brick tiles 13 x 16x8 (10 + 3 crack tiles of the grey brick) | 7 flash frames 7 + 7 x 16x8
 #  (6, 7: v2 widened, bricks.json)
 #  | 8 drops: mask right 15, left 14 words, textures right, left 5 planes x 47 words (v2: unused) | 9 paddles: colours, masks,
 #  shadows 6 sizes x 48x8 each | 10 life icon (v2 lives.json): colours, mask, shadow 32x9 | 11 explosion 18 x (colours, mask 48x16) | 12 falling
@@ -173,6 +173,17 @@ def bevel(t):
     return [e(i>>4,i&15,v) for i,v in enumerate(t)]
 bricks={'tiles':[bevel(widen(t)) for t in fd['tiles']],
         'flash':[bevel(widen(flash_frame(d))) for d in list(range(2,9))+list(range(150,157))]}
+# v2 (René 2026-12-20): cracks on the grey brick (type 7) by the hits it still needs: tiles 10..12 = tile 7 with a crack of
+# colour 7 (dark grey, the same in every level palette), growing: 1 = small, 2 = large, 3 = nearly broken. cg_game.h
+# cg_brick_tile picks the tile (hits left 1 -> 3, 2..3 -> 2, 4..5 -> 1, more -> tile 7).
+CRACK=[[(1,9),(2,8),(3,8),(4,7)],
+       [(4,6),(5,6),(6,5),(2,9),(3,10),(3,11)],
+       [(1,4),(2,4),(3,3),(4,9),(5,10),(6,10),(5,12),(4,12),(6,13)]]
+for k in range(3):
+    t=list(bricks['tiles'][7])
+    for pts in CRACK[:k+1]:
+        for r,c in pts: t[r*16+c]=7
+    bricks['tiles'].append(t)
 P.json('bricks',bricks)
 fi=art_png('game_frame.png',320,200)   # v2 frame (art/)
 bio=io.BytesIO(); Image.fromarray(fi,'L').save(bio,'PNG',optimize=True)
@@ -214,6 +225,6 @@ secs=[fi.tobytes(), np.vstack(rows_v2).astype(np.uint8).tobytes(), w16(v for p_ 
       bytes(v for k in ('col','mask','shadow') for sz in pad[k] for v in sz), bytes(lives['col']+lives['mask']+lives['shadow']),
       bytes(v for e in expl for v in e['col']+e['mask']), w16(v for fr in bframes for r in fr for v in r),
       bytes(v for fr in hole for v in fr), FONT, bytes(v for sz in padmag for v in sz)]
-assert len(secs[1])==8*194*208 and len(secs[6])==1280 and len(secs[13])==11*336
+assert len(secs[1])==8*194*208 and len(secs[6])==13*128 and len(secs[13])==11*336
 P._w('bin','gfx.bin',cgfx(secs))   # not in the manifest: the HTML page draws itself
 print(P.write())

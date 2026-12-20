@@ -120,7 +120,7 @@ def game_block():
     mem1 = fd['list1'] + fd['list2']
     e['cycle'] = words([len(mem1), fd['end1'], len(fd['list2']), fd['end2']]) + words(mem1) + words(fd['list2'])
     bk = json.load(open(f'{A}/data/bricks.json'))   # v2: bricks without the black column (make_game.py)
-    e['tiles'] = b''.join(cell_planes(t, 16, 8, 5) for t in bk['tiles'])                         # 10 x 80 bytes
+    e['tiles'] = b''.join(cell_planes(t, 16, 8, 5) for t in bk['tiles'])                         # 13 x 80 bytes
     e['flash'] = b''.join(cell_planes(t, 16, 8, 5) for t in bk['flash'])                          # 7 + 7 x 80 bytes
     pd = json.load(open(f'{A}/data/paddle.json'))
     # v2: the shadow 2 down right (as cg_render.c draw_paddle; the sheet's shadow is the one for 3): the mask shifted 2

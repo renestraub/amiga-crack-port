@@ -155,6 +155,8 @@ static void cycle(CgGame *g)
 }
 
 /* ---------------------------------------------------------------- level */
+/* v2: the tile of a grey brick (type 7) by its crack stage (0 = intact .. 3 = nearly broken; z[366 + cell], see brick_hit) */
+const cg_u8 cg_crack_tile[4] = { 7, 10, 11, 12 };
 static void load_level(CgGame *g)
 {
     const cg_u8 *lv = g->a->stages[g->stage] + (g->level_no - 1) * 190;
@@ -203,8 +205,7 @@ static void create_flash(CgGame *g)
     int i;
     for (i = 0; i < 176; i++) {
         int n = g->z[14 + i] & 15;
-        if (n == 7) { g->fl[i] = 1; g->fl_any = 1; }
-        else if (n == 8) { g->fl[i] = 149; g->fl_any = 1; }
+        if (n == 8) { g->fl[i] = 149; g->fl_any = 1; }   /* v2: only the indestructible brick shines (the grey one shows cracks) */
     }
 }
 static void level_change(CgGame *g, cg_s32 dir, int after_slide)
@@ -647,6 +648,11 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
         g->z[ci] = (cg_u8)v;
         dirty(g, ci - 14);
         if (v == 7) destroy = 1;
+        else {   /* v2: crack stage by the damage taken (z[ci + 176] = hits taken): 1 hit left = 3, else 1 while taken < left, then 2 */
+            cg_s32 left = v >> 5, n = ++g->z[ci + 176];
+            g->z[ci + 352] = (cg_u8)(left == 1 ? 3 : n < left ? 1 : 2);
+            g->bricks_dirty = 1;   /* the Amiga draws the dirty cells only when this is set (the flash used to set it) */
+        }
     } else destroy = 1;
     if (tt != 8) g->stuck = 0;   /* a brick changed (not an indestructible one): no loop */
     if (destroy) {
@@ -658,8 +664,7 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
         sfx(g, CG_SND_BRICK, 4, 0);
         return 1;
     }
-    g->fl[ci - 14] = tt == 8 ? 149 : 1;   /* not destroyed: flash */
-    g->fl_any = 1;
+    if (tt == 8) { g->fl[ci - 14] = 149; g->fl_any = 1; }   /* not destroyed: the indestructible brick flashes (v2: the grey one does not) */
     sfx(g, CG_SND_WALL, 2, 1);
     return 1;
 }
@@ -1207,7 +1212,10 @@ void cg_view(const CgGame *g, CgView *v)
     v->kept = g->kept; v->door_k = g->door_k; v->cont_n = g->cont_n;
     v->points = g->points; v->score = g->score; v->hi_score = g->hi_score; v->place = g->place;
     v->level_no = g->level_no; v->pic_no = g->pic_no;
-    for (i = 0; i < 176; i++) { v->z[i] = g->z[14 + i]; v->fkeep[i] = g->fkeep[i]; }
+    for (i = 0; i < 176; i++) {
+        v->z[i] = g->z[14 + i]; v->fkeep[i] = g->fkeep[i];
+        if ((v->z[i] & 31) == 7) v->z[i] = (cg_u8)(7 | (g->z[366 + i] << 5));   /* the grey brick: the crack stage, not the hits left */
+    }
 }
 #endif
 cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max)

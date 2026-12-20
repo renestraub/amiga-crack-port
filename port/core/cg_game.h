@@ -58,6 +58,11 @@ typedef struct {
  *   HARD   paddle size 4 (28 px), ball 3.4 px per frame, auto launch after 5 s, enemies */
 enum { CG_DIFF_EASY, CG_DIFF_NORMAL, CG_DIFF_HARD };
 
+/* v2: the grey brick (type 7) shows cracks by the damage it has taken: stage z[366 + cell] (0 intact, 1 small, 2 large, 3 nearly
+ * broken = 1 hit left; kept by brick_hit, the hits taken in z[190 + cell]); the tile to draw is cg_crack_tile[stage] (7, 10..12 =
+ * make_game.py CRACK). CgView.z holds the stage in bits 5..7 of a grey cell. */
+extern const cg_u8 cg_crack_tile[4];
+
 enum {
     CG_PLAY, CG_EXPLODE, CG_SLIDE, CG_FLASHALL, CG_PDOWN, CG_PRESTORE, CG_LFADE, CG_HELL, CG_GAMEOVER,
     CG_FADE, CG_BLACK,

@@ -589,8 +589,14 @@ Done and closed items, by number.
   NORMAL / HARD keep the original counts.
 - Done (v2, branch `feature/easy-fewer-hits`): `cg_game.c load_level` rewrites the hit counter (cell bits 5..7, 0 = 8) when
   the level is loaded; no change to `brick_hit`, the drawing or the number of `rnd()` calls. The Amiga needs nothing else.
-- Next: show the hits left as cracks on the grey brick (3-4 stages by hits left, aligned to the difficulty's counts).
-- Priority: done (hits); open (cracks)
+- Cracks (v2, branch `feature/brick-cracks`, René 2026-12-20): the grey brick shows the damage it has taken: intact (tile 7) until
+  the first hit, then small crack (tile 10) while hits taken < hits left, large crack (11), and nearly broken (12) with 1 hit left;
+  so a 2-hit brick goes intact -> nearly broken, an 8-hit brick through all of them. Tiles 10..12 = tile 7 plus a growing crack in
+  colour 7 (`make_game.py CRACK`, 13 brick tiles). Core: `brick_hit` keeps the hits taken (`z[190 + cell]`) and the stage
+  (`z[366 + cell]`, both unused z area), `cg_crack_tile[stage]`; `cg_view` passes the stage to `cg_render.c`; Amiga `game.c brick_cell`
+  uses the same table (one tile blit, drawing cost unchanged). The white shine (flash) is gone on the grey brick, at the level start and on a hit
+  (`create_flash`, `brick_hit`: only the indestructible type 8 still shines; René 2026-12-20). Checked headless (G 17, NORMAL): fresh bricks intact, hit ones cracked.
+- Priority: done
 
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,

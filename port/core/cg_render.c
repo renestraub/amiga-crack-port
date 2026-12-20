@@ -99,6 +99,7 @@ static void build_layer(CgRender *r, const CgView *v)
             const cg_u8 *tile;
             if (tt == 0) continue;
             if (tt > 8) tt = 9;
+            else if (tt == 7) tt = cg_crack_tile[v->z[rr * 11 + c] >> 5];
             if (fk) tile = fk >= 150 ? r->sec[S_FLASH] + (7 + fk - 150) * 128 : r->sec[S_FLASH] + (fk - 2) * 128;
             else tile = r->sec[S_TILES] + tt * 128;
             for (y = 0; y < 8; y++)
