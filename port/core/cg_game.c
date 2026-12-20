@@ -200,6 +200,7 @@ static void load_level(CgGame *g)
     for (i = 0; i < 176; i++) { g->fl[i] = 0; g->fkeep[i] = 0; }
     g->fl_any = 0;
     g->bfade_n = 0;
+    g->rub.on = 0;
     g->glint_k = g->glint_t = 0; g->glint_n = g->glint_i = 0;
     g->glint_now = g->glint_prev = 0; g->glint_at = CG_GLINT_MIN;   /* the first glint a second after the start */
     for (i = 0; i < 176; i++) if (CG_IS_BONUS(g->z[14 + i] & 31)) { g->glint_last[g->glint_n] = 0; g->glint_c[g->glint_n++] = (cg_u8)i; }
@@ -223,6 +224,107 @@ static void fade_step(CgGame *g)
         if (*f) { *d++ = (cg_u8)i; left++; }
     }
     g->bfade_n = (cg_u8)left;
+}
+/* the tile a brick of type tt in z index ci is drawn with */
+static int brick_tile(const CgGame *g, cg_s32 ci, cg_s32 tt)
+{
+    return tt <= 6 ? (int)tt : tt == 7 ? cg_crack_tile[g->z[ci + 352]] : CG_IS_BONUS(tt) ? (int)tt + CG_BONUS_TILE : 9;
+}
+/* ---- v2 item 39: the falling rubble of a cleared row (cg_game.h CgRubble) */
+int cg_row_clear(CgGame *g, int row, int col)
+{
+    CgRubble *r = &g->rub;
+    CgPiece *p;
+    int c, ci = 14 + (row << 3) + (row << 1) + row;
+    if (r->on) return 0;
+    r->on = 1; r->row = (cg_u8)row; r->hit = (cg_u8)col; r->h = 0; r->nchg = 0; r->snd = 0; r->turn = 0; r->air = 0;
+    for (c = 0; c < 11; c++, ci++) {
+        int z = g->z[ci], d = c < col ? col - c : c - col;
+        r->st[c] = z == 0 || z == 8 ? CG_RUB_GONE : CG_RUB_WAIT;
+        r->nx[c] = (cg_u8)(d << 1);
+        r->tile[c] = (cg_u8)brick_tile(g, ci, z & 31);
+        if (r->st[c] == CG_RUB_WAIT) g->z[ci] = 1;   /* neutral: no glint, no bonus, no hits */
+    }
+    for (c = CG_RUB_N, p = r->p; c; c--, p++) { p->live = 0; p->n = 0; }
+    return 1;
+}
+/* the next place of a piece in column c, and what is visible of it */
+static void piece_move(CgGame *g, CgPiece *p, int c)
+{
+    cg_s16 y = (cg_s16)(p->y + p->v), cy;
+    cg_u8 n = 4, skip = 0;
+    p->y = y; p->v = (cg_s16)(p->v + p->a);
+    y >>= 7;
+    cy = (cg_s16)(y - 7);
+    if (y >= CG_RUB_END) { n = 0; p->live = 0; g->rub.air--; }
+    else if (cy < 0) { skip = (cg_u8)-cy; n = (cg_u8)(4 + cy); }   /* the hop of the top row: behind the frame */
+    else if (cy < 16 * 8) {   /* the brick area: not over a brick, nor over one fading out */
+        cg_u16 i = (cg_u16)(cy >> 3), k = (cg_u16)(8 - (cy & 7));
+        const cg_u8 *z = g->z + 14 + (cg_u16)((i << 3) + (i << 1) + i + c);
+        if (k < 4) {   /* it lies in two cells */
+            if (i < 15 && (z[11] || z[539])) n = (cg_u8)k;
+            if (z[0] || z[528]) { skip = (cg_u8)k; n = (cg_u8)(n - k); }
+        } else if (z[0] || z[528]) n = 0;
+    }
+    p->top = (cg_u8)(y + skip); p->skip = skip; p->n = n;
+}
+/* column c breaks: the cell is empty now, its pieces start where the brick was */
+static void row_break(CgGame *g, int c)
+{
+    static const cg_u8 ACC[4] = {0, 8, 16, 24};   /* every brick's halves fall a little differently */
+    CgRubble *r = &g->rub;
+    CgPiece *p = r->p + c * CG_RUB_PER;
+    int n, ci = 14 + (r->row << 3) + (r->row << 1) + r->row + c, y = 7 + (r->row << 3);
+    g->z[ci] = 0;
+    g->fkeep[ci - 14] = 0;
+    r->air += CG_RUB_PER;
+    for (n = 0; n < CG_RUB_PER; n++, p++) {
+        int up = CG_RUB_UP(n) != 0, a = 133 + ACC[((c << 2) + c + n + CG_RUB_RIGHT(n)) & 3] + (up ? 0 : 36);   /* the upper ones never overtake the lower ones */
+        p->top = (cg_u8)(up ? y : y + 4); p->n = 4; p->skip = 0; p->live = 1;
+        p->y = (cg_s16)(p->top << 7);
+#if CG_RUB_WIDE   /* the same fall in steps of 3 frames: a * 9 / 4, the hop * 3 / 2 */
+        p->a = (cg_s16)((a << 1) + (a >> 2));
+        p->v = (cg_s16)((p->a >> 1) - (up ? 268 : 0));
+#else
+        p->a = (cg_s16)a;
+        p->v = (cg_s16)((a >> 1) - (up ? 179 : 0));   /* and hop up first */
+#endif
+    }
+}
+/* one frame of the effect, at the start of the step: first the pieces, then the bricks */
+static void row_step(CgGame *g)
+{
+    CgRubble *r = &g->rub;
+    CgPiece *p = r->p;
+    int c, n, d, k = 0, busy = r->air;
+    r->h++;
+    if (++r->turn == CG_RUB_EVERY) r->turn = 0;
+    if (busy)
+        for (c = 0; c < 11; c++) {   /* k = c % CG_RUB_EVERY */
+#if CG_RUB_WIDE
+            if (k == r->turn) for (n = 0; n < CG_RUB_PER; n++) if (p[n].live) piece_move(g, p + n, c);
+#else
+            for (n = 0; n < CG_RUB_PER; n++) if (p[n].live && ((n + k) & 1) == r->turn) piece_move(g, p + n, c);
+#endif
+            p += CG_RUB_PER;
+            if (++k == CG_RUB_EVERY) k = 0;
+        }
+    r->nchg = 0;
+    for (d = 0; d < 11; d++)   /* from the hit brick outwards */
+        for (n = 0; n < (d ? 2 : 1); n++) {
+            c = n ? r->hit - d : r->hit + d;
+            if (c < 0 || c > 10 || r->st[c] == CG_RUB_GONE) continue;
+            busy = 1;
+            if (r->nchg == 2 || r->nx[c] > r->h) continue;
+            r->chg[r->nchg++] = (cg_u8)c;
+            r->nx[c] = (cg_u8)(r->h + 2);
+            if (++r->st[c] == CG_RUB_GONE) row_break(g, c);
+            else if (r->st[c] == CG_RUB_WHITE && d > r->snd) {   /* the brick sound, lower with the distance, channels 0 and 1 in turn */
+                r->snd = (cg_u8)d;
+                sfx_period(g, CG_SND_BRICK, 8, d & 1, 180 + (d << 4));
+            }
+        }
+    if (!busy) r->on = 0;
 }
 /* z index ci: the brick of type tt is destroyed and fades out */
 static void fade_start(CgGame *g, cg_s32 ci, cg_s32 tt)
@@ -748,11 +850,20 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
     cell = g->z[ci];
     tt = cell & 31;
     if (tt == 0) return 0;
+    if (g->rub.on && row == g->rub.row && g->rub.st[col] != CG_RUB_GONE) return 0;   /* v2: a cleared row, its bricks are about to break */
     if (tt == 8) ;
     else if (tt <= 6) destroy = 1;
     else if (tt == 14) {
         int k;
         g->score += 10;
+        if (cg_row_clear(g, (int)row, (int)col)) {   /* v2 item 39: the rubble, from the next step on */
+            g->stuck = 0;
+            g->score += 5;
+            if (g->smash) return 2;
+            sfx(g, CG_SND_BRICK, 4, 0);
+            return 1;
+        }
+        /* a second row during the effect: at once, as the original */
         for (k = 0; k < 11; k++) {
             cg_s32 j = ci - col + k;
             if (g->z[j] != 8 && g->z[j] != 0) { g->z[j] = 0; dirty(g, j - 14); }
@@ -773,7 +884,7 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
     } else destroy = 1;
     if (tt != 8) g->stuck = 0;   /* a brick changed (not an indestructible one): no loop */
     if (destroy) {
-        if (tt != 14) fade_start(g, ci, tt);   /* v2: the brick fades out (a cleared row vanishes at once: too much to draw) */
+        if (tt != 14) fade_start(g, ci, tt);   /* v2: the brick fades out (a cleared row: the rubble) */
         g->z[ci] = 0;
         dirty(g, ci - 14);
         g->score += 5;
@@ -1064,8 +1175,13 @@ static void drops(CgGame *g)
 }
 static int bricks_left(const CgGame *g)
 {
-    int i;
-    for (i = 14; i < 190; i++) if (g->z[i] != 0 && (g->z[i] & 31) != 8) return 1;
+    int i, r = -1;
+    if (g->rub.on) r = 14 + (g->rub.row << 3) + (g->rub.row << 1) + g->rub.row;   /* v2: a row being cleared does not count */
+    for (i = 14; i < 190; i++) {
+        if (g->z[i] == 0 || (g->z[i] & 31) == 8) continue;
+        if (r >= 0 && i >= r && i < r + 11 && g->rub.st[i - r] != CG_RUB_GONE) continue;
+        return 1;
+    }
     return 0;
 }
 
@@ -1076,10 +1192,14 @@ void cg_step(CgGame *g)
     cycle(g);
     if (g->life_move && !(g->game_paused && g->phase == CG_PLAY)) g->life_move += g->life_move > 0 ? -1 : 1;
     update_score(g);
-    if (!(g->game_paused && g->phase == CG_PLAY)) gate_step(g);
+    if (!(g->game_paused && g->phase == CG_PLAY)) {
+        if (g->rub.on) row_step(g);   /* v2 item 39: in every phase (a ball lost meanwhile) */
+        gate_step(g);
+    }
     switch (g->phase) {
     case CG_PLAY:
         if (g->game_paused) { compose(g); break; }
+        if (CG_RUB_HALT(g)) { compose(g); break; }   /* v2 item 39: the last row: no ball can be lost any more */
         handle_schlaeger(g);
         g->pad_x = g->mous_x;
         g->dist = (cg_s16)(g->mous_x - g->mhist[g->mh_i]);   /* the movement over the last 4 frames */
@@ -1336,6 +1456,7 @@ void cg_view(const CgGame *g, CgView *v)
         v->z[i] = g->z[14 + i]; v->fkeep[i] = g->fkeep[i]; v->fade[i] = g->z[542 + i]; v->fade_t[i] = g->z[366 + i];
         if ((v->z[i] & 31) == 7) v->z[i] = (cg_u8)(7 | (g->z[366 + i] << 5));   /* the grey brick: the crack stage, not the hits left */
     }
+    v->rub = g->rub;
 }
 #endif
 cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max)

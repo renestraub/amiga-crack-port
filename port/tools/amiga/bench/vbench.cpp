@@ -97,7 +97,7 @@ int main(int argc, char **argv)
     std::vector<u32> tex((size_t)(Tex::width * Tex::height));
     long line = 0, red = -1, green = -1, last_cnt_f = -100, bad_stamps = 0, lost_stamps = 0;
     int draw = 0;
-    u32 cnt = 0;
+    u32 cnt = 0, rub_h = 0;
     char prev = '.';
     auto rd32 = [&](u32 a) { return (u32)v.mem.debugger.spypeek16(Accessor::CPU, a) << 16 | v.mem.debugger.spypeek16(Accessor::CPU, a + 2); };
     // VPOSR:VHPOSR -> colour clocks since line 0. Two races at a line change, seen in the stamps: at h = 0 / 1 the line
@@ -154,6 +154,11 @@ int main(int argc, char **argv)
         const u32 *t = v.videoPort.getTexture();
         std::copy(t, t + Tex::width * Tex::height, tex.begin());
         v.videoPort.unlockTexture();
+        if (rd32(0x240) == 0xBE4C0003u && rd32(0x244) < 2) {   // RUBBLE: pictures of the first run in the open field / over bricks
+            const u32 h = rd32(0x34c);
+            if (h && h != rub_h && h % 6 == 0) save_ppm(out + "/rubble" + std::to_string(rd32(0x244)) + "_" + std::to_string(h) + ".ppm", tex);
+            rub_h = h;
+        }
         if (std::find(snaps.begin(), snaps.end(), f) != snaps.end()) save_ppm(out + "/snap" + std::to_string(f) + ".ppm", tex);
         for (isize y = 0; y < Tex::height; y++, line++) {
             int sk = -1;
@@ -187,6 +192,19 @@ int main(int argc, char **argv)
                 std::printf("  %-36s %7.0f / %5.2f\n", N[k], c, c / 227.0);
             }
         }
+    }
+    if (rd32(0x240) == 0xBE4C0003u) {   // RUBBLE: the log of game.c (rub_timed)
+        double mx = 0; int over_r = 0;
+        std::printf("falling rubble (item 39): %u runs; the slowest drawing per frame of the effect (raster lines, limit %d):\n", rd32(0x244), LIMIT);
+        for (u32 h = 0; h < 64; h++) {
+            const u32 x = rd32(0x248 + 4 * h);
+            if (!x) continue;
+            const double l = (x & 0xffff) / (double)CLK;
+            mx = std::max(mx, l); over_r += l > LIMIT;
+            std::printf("  frame %2u: %5.1f  (%2u pieces moved, %2u in the air; logic %5.1f)\n", h, l, x >> 24, (x >> 16) & 0xff,
+                        ((rd32(0x360 + (2 * h & ~3u)) >> (h & 1 ? 0 : 16)) & 0xffff) / (double)CLK);
+        }
+        std::printf("  slowest %.1f lines, frames over the limit: %d; the logic (cg_step and the lists): at most %.1f lines\n", mx, over_r, rd32(0x348) / (double)CLK);
     }
     if (lost_stamps) std::printf("WARNING: %ld long drawings lost (an old bench disk with one stamp slot): its 95 %% / 99 %% / over values are too low\n", lost_stamps);
     // counters of game.c (BENCH): $1B8 frames with all balls drawn (2; BALL3 build: 3), $1BC palette rebuilds

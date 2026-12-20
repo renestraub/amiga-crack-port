@@ -62,7 +62,7 @@ enum { CG_DIFF_EASY, CG_DIFF_NORMAL, CG_DIFF_HARD };
  * broken = 1 hit left; kept by brick_hit, the hits taken in z[190 + cell]); the tile to draw is cg_crack_tile[stage] (7, 10..12 =
  * make_game.py CRACK). CgView.z holds the stage in bits 5..7 of a grey cell. */
 extern const cg_u8 cg_crack_tile[4];
-/* v2: a destroyed brick (not a row cleared by type 14) fades out over CG_FADE_F frames: z[542 + cell] counts down from CG_FADE_F
+/* v2: a destroyed brick (not a row cleared by type 14: the rubble below) fades out over CG_FADE_F frames: z[542 + cell] counts down from CG_FADE_F
  * (0 = no fade); the cell is empty (z = 0) for the game. It is drawn as its tile z[366 + cell] (grey: 12) with the pixels in cg_fade_mask[f - 1][(y + cell) & 7] (bit 15 - x set = kept;
  * f = (count + 1) >> 1 = 5..1; a random order of the pixels, the masks nest; the row shift makes the bricks differ); the rest
  * shows the picture. */
@@ -81,6 +81,53 @@ extern const cg_u16 cg_fade_mask[5][8];
 #define CG_GLINT_N 6
 #define CG_GLINT_F 2
 extern const cg_u16 cg_glint_mask[CG_GLINT_N + 1][8];
+
+/* v2 item 39 (René 2026-12-20): the falling rubble of a row cleared by type 14, while the game goes on. From the hit brick outwards
+ * every brick of the row turns white, cracks and breaks (state st[column], 2 frames each, at most two bricks change per frame) into
+ * pieces that fall straight down. For the game the row is gone at the hit (score, balls and shots pass); its cells stay in z as a
+ * neutral brick until they break. A piece is visible only over cells without a brick (it falls behind the others) and above row
+ * CG_RUB_END. Is the row the last of the level, the game waits for the end of the effect (CG_RUB_HALT).
+ * CG_RUB_WIDE 0: 4 pieces of 8 x 4 pixels per brick, each moving every 2nd frame; 1 (the Amiga: drawing time): 2 of 16 x 4, every 3rd
+ * frame. It changes CgGame: the same for all files of a program. Piece i: column CG_RUB_COL; the lower ones come first (the upper ones
+ * move into the rows they leave). */
+#ifndef CG_RUB_WIDE
+#if defined(__VBCC__) && defined(__M68K__)
+#define CG_RUB_WIDE 1
+#else
+#define CG_RUB_WIDE 0
+#endif
+#endif
+#if CG_RUB_WIDE
+#define CG_RUB_PER 2               /* pieces per brick */
+#define CG_RUB_W 16                /* their width */
+#define CG_RUB_EVERY 3             /* a piece moves every .. frames */
+#define CG_RUB_COL(i) ((i) >> 1)
+#define CG_RUB_UP(i) ((i) & 1)     /* the upper half of the brick */
+#define CG_RUB_RIGHT(i) 0          /* the right half */
+#else
+#define CG_RUB_PER 4
+#define CG_RUB_W 8
+#define CG_RUB_EVERY 2
+#define CG_RUB_COL(i) ((i) >> 2)
+#define CG_RUB_UP(i) ((i) & 2)
+#define CG_RUB_RIGHT(i) ((i) & 1)
+#endif
+#define CG_RUB_N (11 * CG_RUB_PER)
+#define CG_RUB_HALT(g) ((g)->rub.on && (g)->pending_next && (g)->phase == CG_PLAY)
+#define CG_RUB_END 176
+enum { CG_RUB_WAIT, CG_RUB_WHITE, CG_RUB_CRACK, CG_RUB_GONE };   /* GONE: broken, or no brick of the effect */
+typedef struct {
+    cg_s16 y, v, a;                /* the place (1/128 px), speed and acceleration per move (CG_RUB_EVERY frames) */
+    cg_u8 top, n, skip, live;      /* what is visible: n rows (0 = nothing) from screen row top on, the piece's rows from skip on */
+} CgPiece;
+typedef struct {
+    cg_u8 on, row, hit, snd;       /* snd: the last distance from the hit brick that sounded */
+    cg_u8 turn, air;               /* whose turn it is to move, 0 .. CG_RUB_EVERY - 1; pieces in the air */
+    cg_s16 h;                      /* frame of the effect, 0 = the step of the hit */
+    cg_u8 st[11], nx[11], tile[11];   /* per column: state, the frame of the next change, the brick's tile */
+    cg_u8 nchg, chg[2];            /* the columns whose state changed in this step */
+    CgPiece p[CG_RUB_N];
+} CgRubble;
 
 enum {
     CG_PLAY, CG_EXPLODE, CG_SLIDE, CG_FLASHALL, CG_PDOWN, CG_PRESTORE, CG_LFADE, CG_HELL, CG_GAMEOVER,
@@ -163,6 +210,7 @@ typedef struct {
     cg_s16 cont_n;                /* v2 item 23: the continue countdown digit (phase CG_CONTINUE) */
     cg_s32 points, score, hi_score, place;
     cg_u8 z[176], fkeep[176], fade[176], fade_t[176];   /* the brick cells (z[14..189] of CgGame), their kept flash frames, fade counters (z[542..]) and tiles (z[366..]) */
+    CgRubble rub;                  /* v2 item 39 */
 } CgView;
 
 typedef struct {
@@ -193,6 +241,7 @@ typedef struct {
     /* flash */
     cg_u8 fl[176], fkeep[176];
     cg_u8 bfade_n, fade_c[CG_FADE_MAX];   /* v2: the cells fading out (fade_step) */
+    CgRubble rub;                  /* v2 item 39: the row clear's falling rubble */
     cg_u8 fl_any;                  /* some fl[] entry may be set (flash_step skips the loop otherwise) */
     /* v2: the glint over the bonus bricks (glint_step): its step (0 = none) and the frames of the step; the bricks left (cells,
      * in order), when each glinted last, how many, which one is next; the clock (frames of play), the next start, the last start */
@@ -256,6 +305,7 @@ void cg_pointer(CgGame *g, cg_s32 gx);            /* absolute pointer, game pixe
 void cg_pointer_rel(CgGame *g, cg_s32 dx);        /* relative paddle movement, game pixels x CG_FIX */
 void cg_button(CgGame *g, int down);
 void cg_key(CgGame *g, int key);
+int cg_row_clear(CgGame *g, int row, int col);    /* v2 item 39: starts the rubble of a brick row (0..15) from column col; 0 = one is running */
 /* v2 (2026-12-18): the screen fades (hall of fame, menu, intro 2) work on the 4-bit colour components as the Amiga's colour
  * registers: in, every component rises by 1 per frame until it is its value (up = the frame: min(c, up)); out, every
  * component falls by 1 per frame to 0 (down = the frame: max(c - down, 0)); both when leaving during the fade in. This

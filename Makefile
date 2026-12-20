@@ -53,6 +53,7 @@
 ##   amiga-bench   frame bench: the BENCH disk in the vAmiga core (vbench), report of the drawing time per frame
 ##                 (needs Kickstarts/kick13.rom; vAmiga core built into .buildtools/ once) -> build/work/bench/
 ##                   BASE=<git ref>|<file.adf>   also run a base version, report side by side (e.g. BASE=v2)
+##                   RUBBLE=1  bench of the falling rubble (item 39)
 ##                   BALL3=1  dummy third ball   FRAMES=20000   SNAP=f1,f2 (snapshots)   KICK=<rom>
 ##
 ## iOS (macOS only)
@@ -132,7 +133,7 @@ amiga-loadtest:
 	KICK="$(KICK)" SPEED="$(SPEED)" FRAMES="$(FRAMES)" port/scripts/amiga_loadtest.sh
 
 amiga-bench:
-	FRAMES="$(FRAMES)" BALL3="$(BALL3)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
+	FRAMES="$(FRAMES)" BALL3="$(BALL3)" RUBBLE="$(RUBBLE)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
 
 ios-build:
 ifneq ($(DEVICE),)

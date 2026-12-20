@@ -89,9 +89,13 @@ static void build_base(CgRender *r, int level_no, int pic_no)
  * (original: bricks 4 by ShadowAll, paddle 3 from the Back sheet's shadow shape): the shape shifted, not on itself */
 enum { SHADOW_D = 2 };
 
+/* v2 item 39: what the rubble changes in the brick layer: k = 0..10 the columns' states, 11 the row */
+static cg_u8 rub_key(const CgView *v, int k) { return (cg_u8)(!v->rub.on ? 0xff : k < 11 ? v->rub.st[k] : v->rub.row); }
+
 static void build_layer(CgRender *r, const CgView *v)
 {
     int i, rr, c, y, x;
+    const cg_u8 *t7 = r->sec[S_TILES] + 7 * 128, *t11 = r->sec[S_TILES] + 11 * 128;
     for (i = 0; i < W * H; i++) r->layer[i] = r->base[i];
     for (rr = 0; rr < 16; rr++)
         for (c = 0; c < 11; c++) {
@@ -104,6 +108,17 @@ static void build_layer(CgRender *r, const CgView *v)
                 for (y = 0; y < 8; y++)
                     for (x = 0; x < 16; x++)
                         if ((cg_fade_mask[((fd + 1) >> 1) - 1][(y + sh) & 7] >> (15 - x)) & 1) r->layer[(7 + rr * 8 + y) * W + 32 + c * 16 + x] = tile[y * 16 + x];
+                continue;
+            }
+            if (v->rub.on && rr == v->rub.row && v->rub.st[c] != CG_RUB_GONE) {
+                /* v2 item 39: as it was, white (colour 1, without the light edge), then cracked: colour 0 where crack tile 11 differs from 7 */
+                int st = v->rub.st[c];
+                tile = r->sec[S_TILES] + v->rub.tile[c] * 128;
+                for (y = 0; y < 8; y++)
+                    for (x = 0; x < 16; x++) {
+                        int k = y * 16 + x;
+                        r->layer[(7 + rr * 8 + y) * W + 32 + c * 16 + x] = st == CG_RUB_WHITE ? (x && y ? 1 : tile[k]) : st == CG_RUB_CRACK && t7[k] != t11[k] ? 0 : tile[k];
+                    }
                 continue;
             }
             if (CG_IS_BONUS(tt)) {   /* v2: the bonus symbol, fk = the step of the glint over it (white) */
@@ -132,6 +147,7 @@ static void build_layer(CgRender *r, const CgView *v)
                 }
         }
     for (i = 0; i < 176; i++) { r->z[i] = v->z[i]; r->fkeep[i] = v->fkeep[i]; r->fade[i] = v->fade[i]; }
+    for (i = 0; i < 12; i++) r->rub[i] = rub_key(v, i);
     r->layer_ok = 1;
 }
 
@@ -316,6 +332,19 @@ static void print_text(CgRender *r, const char *s, int x, int y)
         }
 }
 
+/* v2 item 39: the falling pieces of a cleared row, on the picture (the shadow plane stays), behind everything that moves */
+static void draw_rubble(CgRender *r, const CgView *v)
+{
+    int i, x, y;
+    for (i = 0; i < CG_RUB_N; i++) {
+        const CgPiece *p = v->rub.p + i;
+        const cg_u8 *t = r->sec[S_TILES] + v->rub.tile[CG_RUB_COL(i)] * 128 + ((CG_RUB_UP(i) ? 0 : 4) + p->skip) * 16 + CG_RUB_RIGHT(i) * 8;
+        cg_u8 *d = r->idx + p->top * W + 32 + CG_RUB_COL(i) * 16 + CG_RUB_RIGHT(i) * 8;
+        for (y = 0; y < p->n; y++, t += 16, d += W)
+            for (x = 0; x < CG_RUB_W; x++) d[x] = (cg_u8)((d[x] & 32) | t[x]);
+    }
+}
+
 static void compose(CgRender *r, const CgGame *g, const CgView *v)
 {
     int i, rr, x, lfade_ok;
@@ -323,9 +352,11 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
     if (r->layer_ok) {   /* the bricks drawn last time: rebuilt only when a cell changed (Rust: bricks_dirty) */
         for (i = 0; i < 176 && r->z[i] == v->z[i] && r->fkeep[i] == v->fkeep[i] && r->fade[i] == v->fade[i]; i++) {}
         if (i < 176) r->layer_ok = 0;
+        for (i = 0; i < 12; i++) if (r->rub[i] != rub_key(v, i)) r->layer_ok = 0;
     }
     if (!r->layer_ok) build_layer(r, v);
     for (i = 0; i < W * H; i++) r->idx[i] = r->layer[i];
+    if (v->rub.on) draw_rubble(r, v);
     draw_hud(r, v);
     draw_hole(r, v);
     draw_gate(r, v->door_k);

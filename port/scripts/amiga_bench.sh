@@ -5,6 +5,7 @@
 # Options (environment, as make passes them):
 #   FRAMES=20000          frames to emulate (the game starts after about 400; 20,000 take about 20 s)
 #   BALL3=1               the dummy third ball (amiga.sh BALL3): build/amiga/crack_bench_ball3.adf
+#   RUBBLE=1              the bench of the falling rubble (item 39): its time per frame in summary.txt, rubble*.ppm
 #   SNAP=f1,f2,...        save these frames as <out>/snap<f>.ppm
 #   BASE=<git ref>        compare with that commit: built in a temporary worktree (build/work/bench-base-src, the
 #                         tools of .buildtools/ shared), with the same BALL3; e.g. BASE=v2, BASE=HEAD (the
@@ -19,6 +20,8 @@ cd "$(dirname "$0")/../.." # project root
 FRAMES=${FRAMES:-20000}
 BALL3=${BALL3:-}
 [[ $BALL3 == 0 ]] && BALL3=""
+RUBBLE=${RUBBLE:-}
+[[ $RUBBLE == 0 ]] && RUBBLE=""
 SNAP=${SNAP:-}
 BASE=${BASE:-}
 KICK=${KICK:-Kickstarts/kick13.rom}
@@ -27,13 +30,13 @@ PY=.buildtools/venv/bin/python
 
 [[ -f $KICK ]] || { echo "error: no Kickstart 1.3 at $KICK (git-ignored; put your kick13.rom there or set KICK=)" >&2; exit 1; }
 
-suffix=${BALL3:+_ball3}
+suffix=${BALL3:+_ball3}${RUBBLE:+_rubble}
 out=build/work/bench${suffix//_/-}
 adf=build/amiga/crack_bench$suffix.adf
 
 vbench=$(port/scripts/vamiga.sh | tail -1)   # builds the vAmiga core once (a few minutes), then only vbench
 echo "bench disk$( [[ $BALL3 ]] && echo ' (three balls)'): $adf"
-BENCH=1 BALL3=$BALL3 port/scripts/amiga.sh >/dev/null
+BENCH=1 BALL3=$BALL3 RUBBLE=$RUBBLE port/scripts/amiga.sh >/dev/null
 
 base_adf=""
 if [[ $BASE ]]; then

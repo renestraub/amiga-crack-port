@@ -457,6 +457,7 @@ static int brick_cell(int i, int shade)
     else if (tt == 7) tt = cg_crack_tile[g.z[366 + i]];   /* v2: the grey brick's cracks are tiles 10..12 */
     if (tt == 0) { fk = 0; if (g.z[542 + i]) { tt = 32 + ((g.z[542 + i] + 1) >> 1); fk = (i & 7) | (g.z[366 + i] << 3); } }   /* v2: fading out = 33..37, fk = row shift + 8 * tile */
     int moved;
+    if (g.rub.on && cell_r[i] == g.rub.row && g.rub.st[cell_c[i]] != CG_RUB_GONE) return 0;   /* v2 item 39: drawn by rub_draw */
     if (tt == drawn_t[i] && fk == drawn_k[i]) return 0;
     draw_cell(cell_r[i], cell_c[i], tt, fk);
     moved = (tt == 0) != (drawn_t[i] == 0);
@@ -484,6 +485,8 @@ static void draw_bricks(int all)
     g.dirty_all = 0;
 }
 
+#include "rubble.h"   /* v2 item 39: the falling rubble of a cleared row */
+
 /* paddle (DrawSchlaeger): 48 x 8 at x0, y PAD_Y, shadow on plane 6 (v2: 2 down right, original 3), clipped to x 32..207.
  * v2: y 181 (the original 179, René 2026-12-11: a little more time to react), the explosion with it; the shadow ends
  * at y 190, above the life icons (191..) */
@@ -494,7 +497,7 @@ static int pad_on, pad_x0, pad2_on, pad2_x0;
  * paddle is drawn at the newest MousX, one frame (20 ms) sooner than the step's pad_x; the ball waiting on it
  * (ready_step: rest_x) and the aim pointer follow. The logic still runs after the drawing, with the same input. Not
  * while paused (the paddle stands) nor in the other phases. */
-static int fresh_pad(void) { return g.phase == CG_PLAY && !g.game_paused; }
+static int fresh_pad(void) { return g.phase == CG_PLAY && !g.game_paused && !CG_RUB_HALT(&g); }
 static cg_s32 pad_now(void) { return fresh_pad() ? g.mous_x : g.pad_x; }
 static cg_s32 ball0_x(void) { return fresh_pad() && g.kept ? (g.mous_x & ~1) + 44 : CG_BALL_X(&g); }
 
@@ -1031,7 +1034,10 @@ static void update_display(cg_s32 lines)
     ball_on[0] = ball_on[1] = 0;
     SECTION(0xf0f, 1);
     if (g.level_no != scr_level || g.pic_no != scr_pic || g.stage != scr_stage) draw_screen();
-    else if (g.bricks_dirty) draw_bricks(0);
+    else {
+        if (g.bricks_dirty) draw_bricks(0);
+        if (rub_pend) rub_draw();
+    }
     if ((g.door_k >> 1) != gate_n || (g.door_k == CG_DOOR_OPEN) != gate_arrow) draw_gate();
     SECTION(0x00f, 2);
     /* restore the old places of paddles and explosion, then the things on the picture, then draw them anew */
@@ -1308,6 +1314,7 @@ static void game_init(const CgOptions *o, const cg_s32 *hiscores)
     snd_off();
     reset_display();
     build_copper();
+    rub_init();
     draw_screen();
     update_display(0);
 }
@@ -1464,7 +1471,11 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
 #endif
         if (pending) {
             if (show_time) REG(COLOR00) = 0xf00;   /* TIME: red while drawing */
+#ifdef RUBBLE
+            rub_timed(shown);
+#else
             update_display(shown);
+#endif
             dl = line() - start;
             if (dl < 0) dl += 313;
         }
@@ -1478,7 +1489,12 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         if (g.demo && b2 && !btn2) { cg_button(&g, 1); cg_button(&g, 0); }   /* demo: any mouse button ends it */
         btn2 = b2;
 #endif
+#ifdef RUBBLE
+        rub_logic();
+#else
         cg_step(&g);
+        rub_lists();   /* v2 item 39 */
+#endif
 #if defined(BENCH) || defined(TWOBALL)
         if (!g.demo) force_two();
 #endif
@@ -1495,6 +1511,9 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         if (lines < 0) lines += 313;
         if (lines > maxl) maxl = lines;
         if (dl > maxd) maxd = dl;
+#ifdef RUBBLE
+        if (g.rub.on && nframes == 49) nframes = 48;   /* no new time in the HUD during the effect: it would count as drawing */
+#endif
         if (++nframes == 50) { shown = maxd * 1000 + maxl; maxl = maxd = 0; nframes = 0; }
     }
     snd_off();

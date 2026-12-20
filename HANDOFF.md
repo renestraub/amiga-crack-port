@@ -7,6 +7,9 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
 - **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#42 merged (squash, last code
   commit `3f3734e`). New work on `feature/<name>` from `v2`, PR back (René merges). All merged feature branches are deleted.
   `stash@{0}` (`feature/music-fade`) is old; René can drop it.
+- **PR open, `feature/row-clear-rubble`: the row clear as falling rubble (item 39)** on all platforms, while ball and paddle move on (halt only
+  when the row was the last of the level). 4 small pieces per brick, on the Amiga 2 wide ones (`CG_RUB_WIDE`). `make test`, `make build` and both benches pass; details in `docs/GAMEPLAY_IMPROVEMENTS.md` item 39. Open: René merges;
+  pause during the effect on the Amiga and a real Amiga not tested. Note: `flow_test` blend check fails with assets built with `CRACK_TEST_BONUS` (glints), not a bug.
 - **#42 every destroyed brick fades out (item 62)**, not only the grey one; the row-clear type 14 still clears
   at once. `cg_game.c fade_start` / `fade_step` (a list of at most 8 cells, one redraw per frame, never on top of a hit), Amiga `draw_cell`
   tt 33..37 with the tile in fk. Bench against `7b2ebe4`, two balls: average +0.9 lines, over 112 0.13 % -> 0.04 %, longest whole
@@ -62,6 +65,7 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
 ## Not yet seen / confirmed by René
 - Fades by ear in vAmiga (menu, intro 2, hall of fame, game start) — he said "all good" for the desktop; intro 2
   clipping on the real blitter (12 of 160 frames match no old frame within ±3, probably timing).
+- The falling rubble of a cleared row and its sound (item 39), desktop and vAmiga; a pause during it on the Amiga.
 - The fade of the regular and bonus bricks (length `CG_FADE_F`, 10 frames), desktop and vAmiga.
 - The 4 life icons at the start of an EASY game (#41); in vAmiga: the grey brick's cracks, fade and flat look, the bonus symbols.
 - Menu with 200 rows and cheat key H in a game; #25 tower countdown, #26, #24, #23 cheat key P, #22 STAGE A..G,

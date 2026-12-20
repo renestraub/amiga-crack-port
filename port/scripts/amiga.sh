@@ -13,6 +13,7 @@
 #            in, the name is typed, he jumps away), again and again (main.c, HIDEMO; for pictures with vplay)
 #   BALL3=1: with BENCH=1 or TWOBALL=1, a dummy third ball drawn whenever two are (drawing load only, it hits
 #            nothing; game.c, BALL3): build/amiga/crack_bench_ball3.adf / crack_twoball_ball3.adf
+#   RUBBLE=1: with BENCH=1, the bench of the falling rubble (item 39, game/rubble.h): *_rubble.adf
 # Tools: vasm, vlink and vbcc, built from pinned sources into .buildtools/ by port/scripts/amiga_tools.sh (run here when
 # missing). Called by `make amiga-build`.
 set -euo pipefail
@@ -24,10 +25,13 @@ TWOBALL=${TWOBALL:-}
 [[ $TWOBALL == 0 ]] && TWOBALL=""
 BALL3=${BALL3:-}
 [[ $BALL3 == 0 ]] && BALL3=""
+RUBBLE=${RUBBLE:-}
+[[ $RUBBLE == 0 ]] && RUBBLE=""
+[[ -z $RUBBLE || $BENCH ]] || { echo "RUBBLE=1 needs BENCH=1" >&2; exit 1; }
 HIDEMO=${HIDEMO:-}
 [[ $HIDEMO == 0 ]] && HIDEMO=""
 [[ -z $BALL3 || $BENCH || $TWOBALL ]] || { echo "BALL3=1 needs BENCH=1 or TWOBALL=1" >&2; exit 1; }
-SUFFIX=${BENCH:+_bench}${TWOBALL:+_twoball}${HIDEMO:+_hidemo}${BALL3:+_ball3}   # ADF name and work folder of a test build
+SUFFIX=${BENCH:+_bench}${TWOBALL:+_twoball}${HIDEMO:+_hidemo}${BALL3:+_ball3}${RUBBLE:+_rubble}   # ADF name and work folder of a test build
 port/scripts/amiga_tools.sh >/dev/null
 port/scripts/web.sh --assets # build/assets (not in git): made or brought up to date first
 VBCC=.buildtools/amiga/vbccm68k
@@ -46,13 +50,14 @@ asm68() {
 cc68() {
     local base
     base=$(basename "$1" .c)
-    "$VBCC" -quiet -c99 -cpu=68000 -O=1 ${BENCH:+-DBENCH} ${TWOBALL:+-DTWOBALL} ${HIDEMO:+-DHIDEMO} ${BALL3:+-DBALL3} -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
+    "$VBCC" -quiet -c99 -cpu=68000 -O=1 ${BENCH:+-DBENCH} ${TWOBALL:+-DTWOBALL} ${HIDEMO:+-DHIDEMO} ${BALL3:+-DBALL3} ${RUBBLE:+-DRUBBLE} -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
     asm68 "$W/$base.s"
 }
 
 asm68 port/amiga/start.s
 asm68 port/amiga/runtime.s
 asm68 port/amiga/music_irq.s
+asm68 port/amiga/rubble.s
 cc68 port/amiga/test/colours.c
 # link with port/amiga/link.ld (code + data at MEM_CODE, BSS at $78000); rawbin1 pads up to the BSS: cut at the data end
 CODE=$(sed -n 's/^#define MEM_CODE \(0x[0-9a-f]*\).*/\1/p' port/amiga/game/memmap.h)
@@ -86,7 +91,7 @@ for f in ${screens[@]+"${screens[@]}"}; do
     cc68 "port/core/cg_$f.c"
     cobjs+=("$W/cg_$f.o")
 done
-link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" ${cobjs[@]+"${cobjs[@]}"} "$W/runtime.o" "$W/music_irq.o"
+link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" ${cobjs[@]+"${cobjs[@]}"} "$W/runtime.o" "$W/music_irq.o" "$W/rubble.o"
 printf 'code + data: $%X .. $%X (limit $%X, %d bytes free), BSS: $78000 .. $%X (limit $7BF00)\n' $((CODE)) $dend $((CODE_TOP)) $((CODE_TOP - dend)) $bend
 # every region of every screen against the built sizes (port/amiga/game/memmap.h) -> $W/memmap.txt
 "$PY" port/tools/amiga/check_memmap.py port/amiga/game/memmap.h "$W" $dend $bend

@@ -304,6 +304,7 @@ make amiga-bench                    # the current code
 make amiga-bench BASE=HEAD          # uncommitted changes vs the last commit, side by side with the difference
 make amiga-bench BASE=v2            # any git ref (built in a temporary worktree) or BASE=<file.adf>
 make amiga-bench BALL3=1            # with a dummy third ball (drawn only)
+make amiga-bench RUBBLE=1           # the falling rubble of a cleared row every 500 frames; its time per frame in summary.txt
 make amiga-bench FRAMES=5000 SNAP=1000,2000   # shorter; snapshots build/work/bench/snap<f>.ppm
 ```
 Output in `build/work/bench/` (`-ball3` with `BALL3=1`, the base in `...-base/`): `report.txt`, `summary.txt`

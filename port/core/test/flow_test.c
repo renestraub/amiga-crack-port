@@ -487,7 +487,7 @@ static void blend_ends_are_the_two_steps(void)
         cg_step(&g);
         c = &g.view;
         if (have && c->phase == CG_PLAY && pv.phase == CG_PLAY && !c->kept && !pv.kept && !c->en_on && !pv.en_on &&
-            !c->fall && !pv.fall && !c->twoball && c->score == sc && c->points == pt && c->lives == pv.lives &&
+            !c->rub.on && !pv.rub.on && !c->fall && !pv.fall && !c->twoball && c->score == sc && c->points == pt && c->lives == pv.lives &&
             !memcmp(c->z, g.prev.z, sizeof c->z) && !memcmp(c->fade, g.prev.fade, sizeof c->fade) && c->pad_x == g.prev.pad_x) {
             cg_render_at(&rnd_r, &g, 0, rnd_out);
             memcpy(idx_0, rnd_r.idx, sizeof idx_0);
@@ -501,6 +501,116 @@ static void blend_ends_are_the_two_steps(void)
     }
     CHECK(same > 100 && !diff && mid > same / 2, "a = 0 as the step before: %d same, %d different; half way moved: %d",
           same, diff, mid);
+}
+
+/* v2 item 39: the rubble of a cleared row clears the row (not the indestructible brick) and ends by itself; the game goes on */
+static void rubble_pieces_ok(int row, int f)
+{
+    int i, k;
+    for (i = 0; i < CG_RUB_N; i++) {
+        const CgPiece *p = g.rub.p + i;
+        for (k = 0; k < p->n; k++) {
+            int y = p->top + k - 7;
+            CHECK(y >= 0 && y < CG_RUB_END + 3 - 7 && p->skip + p->n <= 4 && (y >= 128 || !g.z[14 + (y >> 3) * 11 + CG_RUB_COL(i)]), "row %d frame %d piece %d: row %d", row, f, i, y);
+        }
+        if (CG_RUB_UP(i) && p->live && p[-CG_RUB_PER / 2].live) CHECK(p->y < p[-CG_RUB_PER / 2].y + 4 * 128, "row %d frame %d: piece %d overtakes", row, f, i);
+    }
+}
+static void row_clear_rubble(void)
+{
+    static const cg_u8 ROW[11] = {1, 8, 2 * 32 + 7, 0, 9, 14, 3, 4, 14, 5, 6};
+    CgOptions o = opts();
+    int i, row, f, moved;
+    CHECK(cg_render_init(&rnd_r, fd.gfx, fd.gfx_len), "gfx.bin");
+    for (row = 0; row < 16; row += 5) {
+        cg_s32 score, by;
+        game_new(&o);
+        CHECK(to_play(), "level start not reached");
+        for (i = 0; i < 176; i++) g.z[14 + i] = 0;
+        g.z[14 + (row ? 0 : 33)] = 3 * 32 + 7;            /* something is left, out of the way */
+        for (i = 0; i < 11; i++) g.z[14 + row * 11 + i] = ROW[i];
+        cg_button(&g, 1); cg_button(&g, 0);
+        for (i = 0; i < 4; i++) cg_step(&g);
+        score = g.score;
+        CHECK(!g.kept && cg_row_clear(&g, row, 5) && !cg_row_clear(&g, 0, 0), "row %d: start", row);
+        for (f = moved = 0; g.rub.on && f < 200; f++) {
+            by = g.by;
+            cg_step(&g);
+            if (g.by != by) moved++;
+            CHECK(g.rub.nchg <= 2, "row %d frame %d: %d bricks changed", row, f, g.rub.nchg);
+            rubble_pieces_ok(row, f);
+            if (f == 5) {
+                cg_key(&g, CG_KEY_PAUSE); i = g.rub.h; by = g.by; cg_step(&g);
+                CHECK(g.rub.h == i && g.by == by, "not paused"); cg_key(&g, CG_KEY_PAUSE);
+            }
+            cg_render(&rnd_r, &g, rnd_out);
+        }
+        CHECK(!g.rub.on && f > 25 && f < 70 && moved == f, "row %d: %d frames, the ball moved in %d", row, f, moved);
+        for (i = 0; i < 11; i++) CHECK(g.z[14 + row * 11 + i] == (ROW[i] == 8 ? 8 : 0), "row %d col %d: %d left", row, i, g.z[14 + row * 11 + i]);
+        CHECK(g.score == score && g.phase == CG_PLAY && !g.cleared, "score, phase or level changed");
+    }
+}
+/* through a hit of the ball: the score of the original; the last row of the level halts the game until the effect is over */
+static void row_clear_by_the_ball(void)
+{
+    CgOptions o = opts();
+    int i, f, halted = 0;
+    cg_s32 score, by = 0;
+    game_new(&o);
+    CHECK(to_play(), "level start not reached");
+    for (i = 0; i < 176; i++) g.z[14 + i] = 0;
+    for (i = 0; i < 11; i++) g.z[14 + 9 * 11 + i] = 14;
+    score = g.score;
+    cg_button(&g, 1); cg_button(&g, 0);
+    for (f = 0; f < 300 && !g.rub.on; f++) cg_step(&g);
+    CHECK(g.rub.on && g.cleared && g.pending_next && g.score == score + 15, "the hit: cleared %d, score + %d", g.cleared, (int)(g.score - score));
+    for (by = g.by; g.rub.on && halted < 200; halted++) {
+        cg_step(&g);
+        CHECK(!g.rub.on || (g.phase == CG_PLAY && g.by == by), "frame %d: not halted", halted);   /* (over: the level change starts in the same step) */
+    }
+    CHECK(halted > 25 && halted < 70, "%d frames", halted);
+    for (f = 0; f < 5 && g.phase == CG_PLAY; f++) cg_step(&g);
+    CHECK(g.phase != CG_PLAY, "no level change");
+}
+/* the ball flies through the row that is about to break; other bricks are hit as usual; a second row vanishes at once */
+static void row_clear_and_other_bricks(void)
+{
+    CgOptions o = opts();
+    int i, f, other = 0;
+    game_new(&o);
+    CHECK(to_play(), "level start not reached");
+    for (i = 0; i < 176; i++) g.z[14 + i] = 0;
+    for (i = 0; i < 11; i++) { g.z[14 + 12 * 11 + i] = 1; g.z[14 + 8 * 11 + i] = 14; g.z[14 + i] = 1; }
+    cg_button(&g, 1); cg_button(&g, 0);
+    cg_step(&g);
+    g.by = 112 * CG_FIX; g.bvy = (cg_s16)(g.bvy < 0 ? g.bvy : -g.bvy);   /* just below row 12 (y 103..110), upwards */
+    CHECK(cg_row_clear(&g, 12, 0), "start");
+    for (f = 0; f < 200 && g.rub.on; f++) {
+        cg_step(&g);
+        rubble_pieces_ok(12, f);
+        if (!other) { int n = 0; for (i = 0; i < 11; i++) n += g.z[14 + 8 * 11 + i] != 0; if (!n) other = f + 1; }
+    }
+    CHECK(!g.rub.on && other > 0 && other < 40, "the row above: hit at frame %d", other);
+    CHECK(!g.cleared && g.z[14] == 1, "the top row is left");
+}
+/* a ball lost during the effect: the rubble falls on, the level goes on afterwards */
+static void row_clear_and_lost_ball(void)
+{
+    CgOptions o = opts();
+    int i, f;
+    game_new(&o);
+    CHECK(to_play(), "level start not reached");
+    cg_button(&g, 1); cg_button(&g, 0);
+    for (i = 0; i < 4; i++) cg_step(&g);
+    for (i = 0; i < 11; i++) g.z[14 + 3 * 11 + i] = 2;
+    CHECK(cg_row_clear(&g, 3, 10), "start");
+    cg_step(&g);
+    cg_key(&g, CG_KEY_LOSELIFE);
+    CHECK(g.phase == CG_EXPLODE, "phase %d", g.phase);
+    for (f = 0; f < 100 && g.rub.on; f++) { cg_step(&g); rubble_pieces_ok(3, f); cg_render(&rnd_r, &g, rnd_out); }
+    CHECK(!g.rub.on && f < 70, "the rubble stopped");
+    for (i = 0; i < 11; i++) CHECK(!g.z[14 + 3 * 11 + i], "col %d left", i);
+    CHECK(to_play(), "no new ball");
 }
 
 /* v2: no coconut game: every level change goes straight to the next level with the next picture */
@@ -1149,6 +1259,10 @@ int main(void)
     T(relative_paddle_movement);
     T(ball_never_steeper_than_5_degrees);
     T(bonus_bricks_glint_in_turn);
+    T(row_clear_rubble);
+    T(row_clear_by_the_ball);
+    T(row_clear_and_other_bricks);
+    T(row_clear_and_lost_ball);
     T(difficulty_settings);
     T(continue_after_game_over);
     T(blend_ends_are_the_two_steps);
