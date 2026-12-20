@@ -153,7 +153,7 @@ Done and closed items, by number.
 - Improvement idea: make bonus fall speed independent of ball speed (slower, constant). René (2026-11-26): the fall must differ from the ball's movement so that a bonus can actually be caught without losing the ball.
 - Amiga cost/risk: low.
 - Analysis: `MoveFSpr` (game.s) moves the bonus sprite a constant 2 px per frame (vstart +2); the ball moves dy = 1..4 (5 after a paddle-speed rule) px per frame. The bonus starts at the brick the ball just hit, so it often reaches the paddle line around the time the ball comes down again. Ideas: slower fall (1 px/frame or sub-pixel), or a short hold before it falls, so the ball and the bonus arrive at different times.
-- Done (v2, branch `feature/bonus-fall`, René 2026-12-20): a bonus falls at half the vertical speed the ball has at the
+- Done (v2, PR #47, René 2026-12-20): a bonus falls at half the vertical speed the ball has at the
   hit (`cg_game.c begin`, 1/64 px; 0.75 .. 1.7 px per frame), unchanged during the fall. Hit from below, ball and coin start
   down together: the ball is played first, the coin arrives when the ball is about at the brick's height again. Not so
   when the brick is hit from above, or when the ball's angle changes a lot at the paddle. Two bonuses can fall at once
@@ -176,7 +176,7 @@ Done and closed items, by number.
 - Improvement idea: give every bonus type its own graphics (symbol and/or colour).
 - Amiga cost/risk: medium (more graphics in chip RAM, still small).
 - Dependency: item 37 (show the type already in the brick): done, its symbols (`make_game.py BONUS_SYM`) can be used here.
-- Done (v2, branch `feature/bonus-symbols`, René 2026-12-20): the falling bonus is a round 16 x 16 coin with the symbol of
+- Done (v2, PR #46, René 2026-12-20): the falling bonus is a round 16 x 16 coin with the symbol of
   its brick (item 37), exactly over the brick at the start: light face (colour 17, the same in every level), dark outline
   and symbol (colour 30), a thin ring in the cycling colour 31. It turns evenly all the time, half a turn in 40 frames
   (`CG_FALL_HALF`), starting with the face; the symbol narrows with the coin (`cg_game.c cg_fall_pic`: 5 widths per type,
@@ -666,7 +666,7 @@ Done and closed items, by number.
 - Problem in the original: a bonus that visibly touched the paddle was often not caught: the check was off-centre (up
   to 10 px of overlap at the right end missed) and counted only the last 6 frames, well after the first touch. Enlarge
   with the second paddle and two balls with two in play fell through the paddle.
-- Done (v2, branch `feature/bonus-hitbox`, 2026-12-20): `cg_game.c move_fspr` / `fall_hit`: the 13 px wide picture
+- Done (v2, PR #45, 2026-12-20): `cg_game.c move_fspr` / `fall_hit`: the 13 px wide picture
   against the paddle in screen pixels, 3 px tolerance at each end, from the first touch until it is below the paddle,
   including the paddle's movement in the frame. Every catch counts; one without a use only scores. Test
   `bonus_caught_where_it_touches`. The HTML reference keeps the original check. Open: play it. Related: items 3, 7.

@@ -1,12 +1,21 @@
-# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200 (#39); bonus brick symbols, flat grey brick (#40); EASY starts with 5 lives (#41); all bricks fade out (#42); row clear as falling rubble (#43); no ball during the door slide-out (#44))
+# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200 (#39); bonus brick symbols, flat grey brick (#40); EASY starts with 5 lives (#41); all bricks fade out (#42); row clear as falling rubble (#43); no ball during the door slide-out (#44); falling bonus: catch area (#45), symbol coin (#46), fall speed and two at once (#47))
 
 Per-PR detail of v2 (#1–#31): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show f331bc1:HANDOFF.md`).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#44 merged (squash, last code
-  commit `0d9c9bd`). New work on `feature/<name>` from `v2`, PR back (René merges). All merged feature branches are deleted.
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#47 merged (squash, last code
+  commit `f30cd08`). New work on `feature/<name>` from `v2`, PR back (René merges). All merged feature branches are deleted.
   `stash@{0}` (`feature/music-fade`) is old; René can drop it.
+- **#47 the bonus falls at half the ball's vertical speed at the hit, two at once (item 3):** `cg_game.c begin` / `move_fspr`, `CgFall fall[CG_FALLS]`;
+  the ball is played first, the coin arrives when the ball is up again (not after a hit from above). A third bonus is lost.
+  Amiga: sprites 4 / 5 and 0 / 1 as attached pairs (`fall_sprite`). Rejected (René): a coin waiting above the paddle, a
+  second coin that falls later. Bench: longest whole frame 307 of 313, two balls over 112 lines 0.02 %.
+- **#46 the falling bonus is a turning coin with its brick's symbol (item 7):** `make_game.py bonus_coin` (48 pictures, `gfx.bin` section 12),
+  `cg_fall_pic`, half a turn in 40 frames. Light face only possible with an attached pair (colours 17..31; 29 / 30 are dark in
+  every level). `MEM_G_TRACK` is now `$54000`, `MEM_G_NEXT` `$58000`. A rectangular tile was rejected (René).
+- **#45 catch area of the falling bonus (item 64):** `fall_hit`: any touch plus 3 px, from the first touch, with the paddle's movement
+  in the frame; before it was off-centre and late. Every catch counts. `make test` (79278 + 35 checks) passes with all three.
 - **#44 no ball while the paddle leaves through the door (item 46):** balls and shadows are drawn only in `CG_PLAY`, not in `CG_SLIDE`
   (`cg_render.c compose`, Amiga `update_display`; drawing only). Falling bonus, shot and enemy stay visible. `make test` (new test
   `no_ball_while_the_paddle_leaves`) and `make amiga-build` pass; bench not run (play draws the same), not seen in vAmiga.
@@ -41,7 +50,8 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   phase is intro 2 with 52 KB free, and none of it helps there).
 - **Memory map** (`port/amiga/game/memmap.h`, `check_memmap.py` → `build/work/amiga/memmap.txt`, diagram in
   `docs/C_CORE.md`): intro 1 89 % used (with the music preload staged), intro 2 88 %, menu 65 %, hall of fame 85 %, game 77 %.
-  (Percentages from before 2026-12-20.) Code + data `$1000..$13F74` (limit `$24000`), BSS `$78000..$7B998` (limit `$7BF00`). Packed loads read just below `$78000`.
+  (Percentages from before 2026-12-20.) Code + data `$1000..$15428` (limit `$24000`), BSS `$78000..$7BECC` (limit `$7BF00`):
+  **only 52 bytes of BSS left**, make room before adding variables (free: `$7BF18..$7C000`, `$7C600..$80000`; `TIMING` is at `$7BF00`). Packed loads read just below `$78000`.
   Only 512 KB chip RAM (`$0..$7FFFF`) are guaranteed on every target (not fast RAM, nothing above `$80000`).
 - **Fade sync:** colours are rewritten after the fixed `wait_line` (245 menu / hall of fame, 285 intro 2), before the
   next frame's top; the hall-of-fame list (about 335 colour events) takes about half a frame, ahead of the copper.
@@ -68,6 +78,8 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
 ## Not yet seen / confirmed by René
 - Fades by ear in vAmiga (menu, intro 2, hall of fame, game start) — he said "all good" for the desktop; intro 2
   clipping on the real blitter (12 of 160 frames match no old frame within ±3, probably timing).
+- The falling bonus (#45-#47), by playing: catch area, coin and turn, fall speed (slowest about 3 s from row 5 with a flat
+  ball), two coins; also in vAmiga and on a real Amiga.
 - The door slide-out without the ball (#44), in vAmiga (cheat, then the next-level key).
 - The falling rubble of a cleared row and its sound (item 39), desktop and vAmiga; a pause during it on the Amiga.
 - The fade of the regular and bonus bricks (length `CG_FADE_F`, 10 frames), desktop and vAmiga.
@@ -76,10 +88,10 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   #19 difficulties, #18 music on the Amiga, #17 magnet on iOS device.
 
 ## Exact next step
-0. Proposed next: item 7, the bonus symbols on the falling bonus (Amiga: hardware sprite, 16 x 13 pixels, 3 colours, 11 animation
-   frames today): a proposal with a mock-up first. Still open: the brick fade and the flat grey brick in vAmiga, a real Amiga.
+0. Nothing in work. The three bonus issues (catch area, type not visible, fall speed) are done (#45-#47); tune after playing if
+   needed: `CG_FALL_HALF` (turn), `begin` (fall speed). Still open: the brick fade and the flat grey brick in vAmiga, a real Amiga.
 1. Then René picks the next item: read it in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
-   Candidates: High 5, 7, 22; Medium 3, 6, 11; Low 53.
+   Candidates: High 5, 22; Medium 6, 11; Low 53. Show a proposal first, write code only after René's OK.
    Open in `docs/TODO.md`: raw writer for the hall of fame, one common loader buffer in the freed memory, disk layout for the
    fastest loading, remove the laser bonus, menu settings not saved, web sound hint.
 2. Any Amiga game drawing change: `make amiga-bench BASE=HEAD` before committing, headless renders, vAmiga.
