@@ -1,11 +1,11 @@
-# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200 (#39); bonus brick symbols, flat grey brick (#40))
+# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200 (#39); bonus brick symbols, flat grey brick (#40); EASY starts with 5 lives (#41))
 
 Per-PR detail of v2 (#1–#31): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
 the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show f331bc1:HANDOFF.md`).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#40 merged (squash, HEAD `6c11993`).
-  New work on `feature/<name>` from `v2`, PR back (René merges). `stash@{0}` (`feature/music-fade`) is old; René can drop it.
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#41 merged (squash, last code commit `7b3e1cb`).
+  New work on `feature/<name>` from `v2`, PR back (René merges). All merged feature branches are deleted (local and GitHub). `stash@{0}` (`feature/music-fade`) is old; René can drop it.
 - **Commits straight on `v2` after #34 (before #35, no PR), René to check in vAmiga / desktop:** (1) intro 1 shows intro 2's copyright
   text (`cg_intro1_render.c`, `make_gamedata.py`, HTML page; position OK), (2) `cg_intro2.c` without the comma operator (memory rule),
   (3) song B plays on from intro 2 into the menu (no stop, no volume fade): core `cg_intro2.c` (stop only if counter
@@ -47,6 +47,11 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   against `04d21b5`: drawing +0.1 lines on average, over 112 unchanged (0.11 %), longest whole frame 310 of 313 (285 before).
   Same PR: the grey brick (type 7) flat, face colour 14 `#AAB` (`make_game.py GREY`); only the tiles changed. Not looked at in vAmiga.
 
+- **EASY starts with 5 lives (item 63), PR #41, merged (2026-12-20):** `cg_game.c start_lives` (4 spare = 4 icons; NORMAL / HARD 3 lives,
+  demo 1). 5 is also the limit (item 57), so on EASY bonus 10 / the score thresholds add nothing until a life is lost; continue
+  (item 23) still gives 3 lives. `make test` (48388 + 35 checks) and `make amiga-build` pass; not looked at on screen.
+- List clean-up (2026-12-20, `docs/GAMEPLAY_IMPROVEMENTS.md`): item 46 (door gate) moved to Done, item 30 (CRT look) removed, not needed (René).
+
 ## Key technical findings (verified, do not re-investigate)
 - **Music file** (`converted/bin/Music.bin`, 112,640 bytes): still holds the original 68000 player (about 2.7 KB at
   `$2B8..$D6E`, not run; `cg_music.c` reads patterns / tables / samples by file offset). Samples `$19B4..$1B2F4`: 104.7
@@ -82,6 +87,7 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
 ## Not yet seen / confirmed by René
 - Fades by ear in vAmiga (menu, intro 2, hall of fame, game start) — he said "all good" for the desktop; intro 2
   clipping on the real blitter (12 of 160 frames match no old frame within ±3, probably timing).
+- The 4 life icons at the start of an EASY game (#41).
 - Menu with 200 rows and cheat key H in a game; #25 tower countdown, #26, #24, #23 cheat key P, #22 STAGE A..G,
   #19 difficulties, #18 music on the Amiga, #17 magnet on iOS device.
 
