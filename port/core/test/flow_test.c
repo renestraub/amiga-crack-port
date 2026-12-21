@@ -1149,7 +1149,7 @@ static void intro1_clicks_like_the_original(void)
     CHECK(black, "all black");
 }
 
-/* v2 menu (René 2026-12-12): START, HISCORE, (empty line), STAGE, DIFFICULTY, MUSIC, EFFECTS; the pointer selects by
+/* v2 menu (René 2026-12-12): START, HISCORE, (a gap), STAGE, DIFFICULTY, MUSIC, EFFECTS; the pointer selects by
  * line, the keys move over the six items, a click changes a value once, the keys left / right step it */
 static void click_item(CgMenu *m, int item, int button)
 {
@@ -1171,8 +1171,8 @@ static void menu_items_values_and_keys(void)
         cg_menu_pointer(&m, 100, cg_menu_item_y(k) + 4);
         CHECK(m.sel_pos == k, "item %d: selected %d", k, m.sel_pos);
     }
-    cg_menu_pointer(&m, 100, cg_menu_item_y(CG_MI_HISCORE) + 16);   /* the empty line: the selection stays */
-    CHECK(m.sel_pos == CG_MENU_ITEMS - 1, "empty line: %d", m.sel_pos);
+    cg_menu_pointer(&m, 100, cg_menu_item_y(CG_MI_HISCORE) + 16);   /* the gap: the selection stays */
+    CHECK(m.sel_pos == CG_MENU_ITEMS - 1, "the gap: %d", m.sel_pos);
     cg_menu_pointer(&m, 40, cg_menu_item_y(CG_MI_START) + 4);        /* beside the slab */
     CHECK(m.sel_pos == CG_MENU_ITEMS - 1, "beside the slab: %d", m.sel_pos);
     cg_menu_key(&m, CG_MK_DOWN);
@@ -1203,6 +1203,25 @@ static void menu_items_values_and_keys(void)
     CHECK(m.opt.stage == 'G' && !strcmp(cg_menu_value(&m, CG_MI_STAGE), "G"), "stage %c", m.opt.stage);
     cg_menu_key(&m, CG_MK_ENTER);
     CHECK(m.opt.stage == 'A', "Enter after G: %c", m.opt.stage);
+    /* v2 (René 2026-12-21): a click steps at once (left on, right back, going round); held it counts on after 20
+     * frames and stops at A / G */
+    click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
+    CHECK(m.opt.stage == 'B', "a short left click: %c", m.opt.stage);
+    click_item(&m, CG_MI_STAGE, CG_MB_RIGHT);
+    click_item(&m, CG_MI_STAGE, CG_MB_RIGHT);
+    CHECK(m.opt.stage == 'G', "right click back, round from A: %c", m.opt.stage);
+    click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
+    CHECK(m.opt.stage == 'A', "left click round from G: %c", m.opt.stage);
+    cg_menu_down(&m, CG_MB_LEFT, 100, cg_menu_item_y(CG_MI_STAGE) + 4);
+    for (k = 0; k < 19; k++) cg_menu_step(&m);
+    CHECK(m.opt.stage == 'B', "held: one step for 19 frames: %c", m.opt.stage);
+    cg_menu_step(&m);
+    CHECK(m.opt.stage == 'C', "held: on after 20 frames: %c", m.opt.stage);
+    for (k = 0; k < 100; k++) cg_menu_step(&m);
+    CHECK(m.opt.stage == 'G', "held: stops at G: %c", m.opt.stage);
+    cg_menu_up(&m, CG_MB_LEFT); cg_menu_step(&m);
+    click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
+    CHECK(m.opt.stage == 'A', "the next click goes round: %c", m.opt.stage);
     /* START ends the menu with the settings */
     cg_menu_select(&m, CG_MI_START);
     cg_menu_key(&m, CG_MK_ENTER);

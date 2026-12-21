@@ -9,7 +9,9 @@
  * pointer in white (the copper, per line, as the original highlight). Choosing: by pointer position (cg_menu_pointer)
  * or directly (cg_menu_select: the Amiga's mouse counter zones); the left button / Enter chooses: START and HISCORE end
  * the menu, DIFFICULTY / MUSIC / EFFECTS change their value (the right button / key left: DIFFICULTY backwards); on
- * STAGE the buttons held count the letter down / up (left / right, faster while held), the keys left / right step it.
+ * STAGE (v2, René 2026-12-21) a press steps the letter at once, the left button on, the right one back, going round;
+ * held, it counts on after 20 frames, faster and faster, stopping at A / G (the original: left down, right up, only
+ * while held); the keys left / right step it.
  * After 4800 frames without input: demo or hall of fame (MenuCnt). Leaving: the original's DelScrLine wipe (50 frames),
  * then the result. v2 (René 2026-12-18): no wipe, no opening of rows: the whole picture fades in from black (16 frames)
  * and out to black when leaving (16 frames, the music's fade; cg_fade_comp with cg_menu_fade_up / _down, which every target
@@ -31,13 +33,14 @@ enum { CG_MI_START, CG_MI_HISCORE, CG_MI_STAGE, CG_MI_DIFFICULTY, CG_MI_MUSIC, C
 #define CG_MENU_LABEL_X 74       /* the labels' left edge (pen position) */
 #define CG_MENU_VALUE_X 186      /* the values' column */
 #define CG_MENU_TEXT_Y 44        /* the letters' top row of line 0 */
-#define CG_MENU_LINE_H 16        /* rows per line */
+#define CG_MENU_LINE_H 20        /* rows per line (René 2026-12-21: 16 -> 20, a larger band to hit; the slab has the room) */
+#define CG_MENU_GAP 10           /* rows between HISCORE's line and STAGE's (René 2026-12-21: half a line, was a whole one) */
+#define CG_MENU_BAND_UP 5        /* a line's band starts this many rows above its letters (10 rows high): centred */
 #define CG_MENU_SLAB_X0 60       /* the pointer selects an item between these columns */
 #define CG_MENU_SLAB_X1 272
 #define CG_MENU_LABEL_COL 26     /* colour slots only the texts use (the copper sets them per line) */
 #define CG_MENU_VALUE_COL 29
 struct CgMenu;
-int cg_menu_item_line(int item);                 /* the line (0 = START): the empty line 2 makes STAGE line 3 */
 int cg_menu_item_y(int item);                    /* the letters' top row */
 int cg_menu_item_at(int x, int y);               /* the item at a menu pixel, -1 = none */
 const char *cg_menu_label(int item);

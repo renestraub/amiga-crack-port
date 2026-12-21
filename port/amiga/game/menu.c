@@ -8,10 +8,11 @@
  * original's highlight bars). The original copper list's other colour changes per line (colour 13) stay.
  * Mouse: the original took the item from the vertical mouse counter (zones of 32 counts, wrapping round after 256);
  * v2 (René 2026-12-21): a pointer (a stone hammer, sprites 6 + 7 attached; it fades with the copper's colours) moved
- * by both counters, 1 count = 1 pixel (a move of 6+ counts in a frame counts 1.5 times), held at the screen's edges;
+ * by both counters, held at the screen's edges; 2 counts = 1 pixel, the odd count carried over (René 2026-12-21: 1 count
+ * = 1 pixel was too fast to hit an item), a move of PTR_FAST+ counts in a frame counts twice (a flick still crosses the screen);
  * the core takes the item under it (cg_menu_pointer / cg_menu_down with the position, as on the desktop: a click
- * beside the items chooses nothing; the name entry test corner bottom right). Left / right button choose (DIFFICULTY: right = back; on STAGE they count the letter down / up,
- * faster while held).
+ * beside the items chooses nothing; the name entry test corner bottom right). Left / right button choose (DIFFICULTY, STAGE: right = back;
+ * STAGE steps at once and counts on while held, faster and faster).
  * Keys: Space = hall of fame (original), cursor up / down, cursor left / right = the value, Return = choose, N = name
  * entry test with the lowest score that makes the list (not in the original). After 4800 frames (96 s) without
  * input: demo and hall of fame in turns (MenuCnt, FromMenu). Leaving: the original's DelScrLine wipe (4 lines per
@@ -44,6 +45,7 @@ static cg_u16 *lab_col[CG_MENU_ITEMS], *val_col[CG_MENU_ITEMS];   /* the copper'
  * stone; not 13, 26..29: gradients and texts) and 20, 30, 31, unused by the picture: wood, outline, light wood.
  * K outline 30, L light stone 19, M stone 25, D dark stone 21, W wood 20, H light wood 31. */
 #define PTR_SPR 6                /* and 7 */
+#define PTR_FAST 10              /* counts per frame from which a move counts twice (2 counts = 1 pixel below) */
 #define PTR_OUT 0x000            /* colour 30 */
 #define PTR_LIGHT 0xdb8          /* colour 31 */
 #define PTR_WOOD 0x965           /* colour 20 */
@@ -220,7 +222,7 @@ int menu_run(MenuOpt *o, int *idle)
 {
     cg_u8 *pic;
     cg_u16 oldm;
-    int lmb, rmb, i, choice, lvl, flvl, px, py;
+    int lmb, rmb, i, choice, lvl, flvl, px, py, fx, fy, q;
     const char *shown[CG_MENU_ITEMS];
     CgMenuOpt mo, res;
     music_load(MEM_M_CLEAN);   /* (the track buffer: the clean picture is copied after the loads) */
@@ -243,6 +245,7 @@ int menu_run(MenuOpt *o, int *idle)
     flvl = 0; fade_set(0, 0);   /* v2: it fades in from black */
     oldm = REG(JOY0DAT);
     px = CG_MENU_LABEL_X + 16; py = cg_menu_item_y(CG_MI_START) + 4;   /* v2: the pointer starts on START */
+    fx = 0; fy = 0;   /* the counts not yet a pixel (-1..1) */
     ptr_init(); ptr_place(px, py, PTR_H);
     lmb = mouse_left(); rmb = mouse_right();   /* a button still held from the last screen does not count */
     wait_line(MWORK);
@@ -268,9 +271,11 @@ int menu_run(MenuOpt *o, int *idle)
             int dx = (j - oldm) & 0xff, dy = ((j >> 8) - (oldm >> 8)) & 0xff;
             if (dx >= 128) dx -= 256;
             if (dy >= 128) dy -= 256;
-            if (dx >= 6 || dx <= -6) dx += dx >> 1;   /* acceleration: fast moves count 1.5 times */
-            if (dy >= 6 || dy <= -6) dy += dy >> 1;
-            px += dx; py += dy;
+            if (dx >= PTR_FAST || dx <= -PTR_FAST) dx += dx;   /* acceleration: fast moves count twice */
+            if (dy >= PTR_FAST || dy <= -PTR_FAST) dy += dy;
+            fx += dx; fy += dy;   /* 2 counts = 1 pixel, the odd one kept (no division) */
+            q = fx >= 0 ? fx >> 1 : -((-fx) >> 1); px += q; fx -= q + q;
+            q = fy >= 0 ? fy >> 1 : -((-fy) >> 1); py += q; fy -= q + q;
             if (px < 0) px = 0; else if (px > CG_MENU_W - 1) px = CG_MENU_W - 1;
             if (py < 0) py = 0; else if (py > CG_MENU_H - 1) py = CG_MENU_H - 1;
             oldm = j;

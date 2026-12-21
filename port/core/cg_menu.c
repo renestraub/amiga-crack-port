@@ -2,13 +2,15 @@
 #include "cg_menu.h"
 
 /* ---------------------------------------------------------------- layout and texts */
-static const cg_u8 LINE[CG_MENU_ITEMS] = {0, 1, 3, 4, 5, 6};   /* line 2 stays empty */
 static const char *const LABEL[CG_MENU_ITEMS] = {"START", "HISCORE", "STAGE:", "DIFFICULTY:", "MUSIC:", "EFFECTS:"};
 static const char *const STAGES[CG_STAGES] = {"A", "B", "C", "D", "E", "F", "G"};
 static const char *const DIFF[3] = {"EASY", "NORMAL", "HARD"};
 
-int cg_menu_item_line(int item) { return item >= 0 && item < CG_MENU_ITEMS ? LINE[item] : 0; }
-int cg_menu_item_y(int item) { return CG_MENU_TEXT_Y + CG_MENU_LINE_H * cg_menu_item_line(item); }
+int cg_menu_item_y(int item)
+{   /* START, HISCORE, a gap of CG_MENU_GAP rows (before 2026-12-21 a whole empty line), STAGE .. EFFECTS */
+    if (item < 0 || item >= CG_MENU_ITEMS) item = 0;
+    return CG_MENU_TEXT_Y + CG_MENU_LINE_H * item + (item >= CG_MI_STAGE ? CG_MENU_GAP : 0);
+}
 const char *cg_menu_label(int item) { return item >= 0 && item < CG_MENU_ITEMS ? LABEL[item] : ""; }
 
 const char *cg_menu_value(const CgMenu *m, int item)
@@ -23,13 +25,13 @@ const char *cg_menu_value(const CgMenu *m, int item)
 }
 
 /* the item under the pointer, -1 = none (title, ground, beside the slab: the selection stays); a line's band starts
- * 3 rows above its letters (the outline and the room between the lines) */
+ * CG_MENU_BAND_UP rows above its letters (the outline and the room between the lines, the letters in its middle) */
 int cg_menu_item_at(int x, int y)
 {
     int k;
     if (x < CG_MENU_SLAB_X0 || x >= CG_MENU_SLAB_X1) return -1;
     for (k = 0; k < CG_MENU_ITEMS; k++) {
-        int y0 = cg_menu_item_y(k) - 3;
+        int y0 = cg_menu_item_y(k) - CG_MENU_BAND_UP;
         if (y >= y0 && y < y0 + CG_MENU_LINE_H) return k;
     }
     return -1;
@@ -66,19 +68,25 @@ static void report(CgMenu *m, int choice, int idle)
     m->res = m->opt;   /* the settings now (later changes do not count) */
 }
 
-/* a value one step on (dir +1) or back (-1): the stage stops at A / G, the others go round */
-static void change(CgMenu *m, int item, int dir)
+/* v2 (René 2026-12-21): a STAGE press steps at once (left button on, right back, going round as the other items);
+ * held, it repeats after STAGE_HOLD frames, faster and faster, and stops at A / G (the original's 'updown' loop: left
+ * back, right on, the first step only after 6 frames held, so a short click did nothing) */
+enum { STAGE_HOLD = 20, STAGE_VERZ = 5 };
+
+/* a value one step on (dir +1) or back (-1): the stage stops at A / G (round: goes round), the others go round */
+static void change_round(CgMenu *m, int item, int dir, int round)
 {
     switch (item) {
     case CG_MI_STAGE:
-        if (dir > 0 && m->opt.stage < CG_STAGE_LAST) m->opt.stage++;
-        if (dir < 0 && m->opt.stage > 'A') m->opt.stage--;
+        if (dir > 0) m->opt.stage = m->opt.stage < CG_STAGE_LAST ? (char)(m->opt.stage + 1) : round ? 'A' : m->opt.stage;
+        if (dir < 0) m->opt.stage = m->opt.stage > 'A' ? (char)(m->opt.stage - 1) : round ? CG_STAGE_LAST : m->opt.stage;
         break;
     case CG_MI_DIFFICULTY: m->opt.difficulty = (cg_u8)((m->opt.difficulty + (dir > 0 ? 1 : 2)) % 3); break;
     case CG_MI_MUSIC: m->opt.music = !m->opt.music; break;
     case CG_MI_EFFECTS: m->opt.effects = !m->opt.effects; break;
     }
 }
+static void change(CgMenu *m, int item, int dir) { change_round(m, item, dir, 0); }
 
 static void press(CgMenu *m, int button)
 {
@@ -86,8 +94,11 @@ static void press(CgMenu *m, int button)
     switch (m->mouse_pos) {
     case CG_MI_START: report(m, CG_M_START, 0); break;
     case CG_MI_HISCORE: report(m, CG_M_HISC, 0); break;
-    case CG_MI_STAGE:   /* the buttons held count the letter (cg_menu_step) */
-        if (!m->stage_active) { m->stage_active = 1; m->verz = 5; m->stage_timer = m->verz + 1; }
+    case CG_MI_STAGE:   /* one step now, the buttons held count on (cg_menu_step) */
+        if (!m->stage_active) {
+            change_round(m, CG_MI_STAGE, button == CG_MB_RIGHT ? -1 : 1, 1);
+            m->stage_active = 1; m->verz = STAGE_VERZ; m->stage_timer = STAGE_HOLD;
+        }
         break;
     default:            /* one change per press */
         if (!m->toggle_lock) { change(m, m->mouse_pos, button == CG_MB_RIGHT ? -1 : 1); m->toggle_lock = 1; }
@@ -174,12 +185,12 @@ void cg_menu_step(CgMenu *m)
     if (m->ended) return;
     m->mouse_pos = m->sel_pos;
     if (m->toggle_lock && !m->lmb && !m->rmb) m->toggle_lock = 0;
-    if (m->stage_active && --m->stage_timer <= 0) {   /* 'updown' loop of game.s: wait verz+1 frames, step, speed up */
+    if (m->stage_active && !m->lmb && !m->rmb) m->stage_active = 0;   /* let go: the next press steps at once */
+    else if (m->stage_active && --m->stage_timer <= 0) {   /* held ('updown' of game.s): step, wait verz+1 frames, faster */
         if (m->verz > 1) m->verz--;
-        if (m->lmb) change(m, CG_MI_STAGE, -1);
-        if (m->rmb) change(m, CG_MI_STAGE, 1);
+        if (m->lmb) change(m, CG_MI_STAGE, 1);
+        if (m->rmb) change(m, CG_MI_STAGE, -1);
         m->stage_timer = (cg_s16)(m->verz + 1);
-        if (!m->lmb && !m->rmb) m->stage_active = 0;
     }
 }
 

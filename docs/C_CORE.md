@@ -574,7 +574,9 @@ The tightest phase is intro 2 (music 110 KB + block 98 KB + pages 81 KB), then t
   doubled in x and y, colour 27).
 - Mouse as in game.s: the vertical mouse counter selects the item (8 zones of 32 counts from the start position,
   zone 7 = 6); left / right button choose (edges; a button held from the last screen does not count); on STAGE they
-  count the letter down / up, faster while held (`updown`). Keys: Space hall of fame, cursor up / down, Return,
+  count the letter down / up, faster while held (`updown`). v2: a pointer instead of the counter zones (#50; 2 counts
+  = 1 px, moves of 10+ counts per frame count twice, René 2026-12-21: 1 count = 1 px was too fast), and STAGE as the
+  other items: a press steps at once, left on, right back, going round; held it counts on, stopping at A / G. Keys: Space hall of fame, cursor up / down, Return,
   N name entry test. v2 (2026-12-18): the picture fades in from black (16 frames) and out when leaving (16 frames, the music fades with it) instead of the opening of rows and the DelScrLine wipe (4 lines per frame): `cg_menu_fade_up` / `_down` give the step (every 4-bit colour component rises / falls by 1 per frame, `cg_fade_comp` in `cg_game.c`: min(c, up), then minus down; this keeps the dithered colours apart), `fade_set` changes every colour move of the live copper list from `MEM_M_COPB` (the list at full brightness), no staging buffer; the desktop, iOS and web renderers fade the output the same way.
 - Music (2026-12-04, confirmed on vAmiga) as on the shipped disk; the 1995 source has it commented out (`;; jsr
   $20008` in Menu, `; jsr $2000c` in MenuInt). The shipped Game_code: clear the volumes, LoadSound (reads Music
