@@ -676,7 +676,7 @@ Done and closed items, by number.
 - Problem: on EASY a ball that misses the paddle by a few pixels is lost as on the other difficulties.
 - Improvement (René 2026-12-21): not a wider hit box, but a small visible pull of the paddle towards the ball, plus
   2 px more of the vertical window.
-- Done (v2, branch `feature/easy-paddle-nudge`): `cg_game.c pull_step` (before the step takes the paddle): a ball
+- Done (v2, PR #51, 2026-12-21): `cg_game.c pull_step` (before the step takes the paddle): a ball
   falling towards the paddle line within `PULL_AHEAD` = 6 frames (its landing worked out, side walls mirrored) that
   would miss the paddle by at most `PULL_MAX` = 4 px beyond the 2 px reach of its ends moves the paddle 1 px per
   frame towards it, at most 4 px from the hand; with no ball coming it goes back 1 px every 2nd frame. Two balls:
@@ -694,7 +694,7 @@ Done and closed items, by number.
   paddle in about 15 frames (0.3 s) when steep: very little time to move the paddle.
 - Improvement (René 2026-12-21): slow the ball when it turns at a low position, to give a little more time; EASY
   most, NORMAL a mild version, HARD not.
-- Done (v2, branch `feature/easy-paddle-nudge`, with item 65): `cg_game.c low_slow`, called after every reflection off
+- Done (v2, PR #51, with item 65): `cg_game.c low_slow`, called after every reflection off
   a brick (`bounced`) that leaves the ball moving down: it is slowed so that it needs at least `SLOW_T_*`
   frames to the paddle line, by at most `SLOW_MAX_*` eighths of a sub-step per frame: EASY 24 frames, at most 2 px per
   frame (8 of 24 eighths); NORMAL 18 frames, at most 2.5 px (4 of 24). A flat ball or one turned high up is not

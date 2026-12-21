@@ -1,14 +1,21 @@
-# Handoff (2026-12-21: Amiga mouse: vAmiga velocity 66 % + key T mouse display (#48); menu pointer, a stone hammer (#49 / #50))
+# Handoff (2026-12-21: Amiga mouse: vAmiga velocity 66 % + key T mouse display (#48); menu pointer, a stone hammer (#49 / #50); EASY paddle pull and slower low balls (#51))
 
 Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section), the done log in
 `docs/TODO.md`; earlier long forms of this file in git (`git show f331bc1:HANDOFF.md`, `git show 04ee97b:HANDOFF.md` for #35-#47).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#50 merged (squash, last
-  commit `9793e6e`). New work on `feature/<name>` from `v2`, PR back (René merges). `stash@{0}` (`feature/music-fade`) is old.
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#51 merged (squash, last
+  commit `a216fc9`). New work on `feature/<name>` from `v2`, PR back (René merges). `stash@{0}` (`feature/music-fade`) is old.
   All merged feature branches are deleted (local + origin).
   **Stacked PRs:** GitHub did not retarget #49 to `v2` after #48 was merged (it went into `feature/mouse-input`; #50 fixed it).
   Prefer one PR per branch from `v2`, or tell René to change the base before merging.
+- **#51 catch help (items 65, 66), logic only (`cg_game.c`):** EASY: `pull_step` moves the paddle up to 4 px (1 px per frame)
+  towards a ball that lands within 6 frames and would miss by at most 4 px, then back under the hand; `hand_x` = the hand,
+  `mous_x` = hand + `pull`, `dist` uses the hand only; hit window to y 183 (`PAD_Y1_EASY`). EASY / NORMAL: `low_slow` after a
+  brick reflection that turns the ball down: at least 24 / 18 frames to the paddle line, down to 2 / 2.5 px per frame (fewer
+  sub-steps, `slow` / `sacc` per ball); not after a side wall (René); back to full speed flying up. Tests `easy_paddle_pull`,
+  `low_ball_slowed`. René: the pull played on EASY (3 levels, not noticeable, as intended); the slowdown not played yet.
+  Tuning constants at the top of `cg_game.c` (`PULL_*`, `PAD_Y1_EASY`, `SLOW_*`).
 - **#48 paddle jumped the wrong way on fast moves (vAmiga):** `amiga_run.sh` writes `try mouse1 set VELOCITY ${MOUSEVEL:-66}`
   into the workspace (Makefile passes `MOUSEVEL`, `docs/BUILD.md`). René: 66 % feels right. Amiga game: key T cycles off /
   timing / mouse; mouse mode = POINTS `MMXXXWW` per second (frames with movement of 50, most counts in a frame, frames with
@@ -23,8 +30,8 @@ Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item 
   partly; tune `CG_FALL_HALF` (turn), `begin` (fall speed). **#35-#44:** grey brick (EASY hits, cracks, fade), OS gone after the
   boot (#39), bonus symbols (#40), EASY 5 lives (#41), all bricks fade (#42), row clear as rubble (#43), no ball in the door
   slide-out (#44): details in `docs/GAMEPLAY_IMPROVEMENTS.md` and the PRs.
-- **Build:** `make amiga-build` on `v2` passes: code + data `$1000..$15948` (limit `$24000`), BSS `$78000..$7BECC` (unchanged).
-  No bench run (no game drawing change). `make test` not re-run (core unchanged since #47).
+- **Build:** `make amiga-build` on `feature/easy-paddle-nudge` (= `v2` after #51) passes: code + data `$1000..$15DDC` (limit
+  `$24000`), BSS `$78000..$7BED8`. No bench run (no game drawing change). `make test` passes (79,296 + 35 checks).
 
 ## Key technical findings (verified, do not re-investigate)
 - **Music file** (`converted/bin/Music.bin`, 112,640 bytes): still holds the original 68000 player (about 2.7 KB at
@@ -34,8 +41,8 @@ Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item 
   phase is intro 2 with 52 KB free, and none of it helps there).
 - **Memory map** (`port/amiga/game/memmap.h`, `check_memmap.py` → `build/work/amiga/memmap.txt`, diagram in
   `docs/C_CORE.md`): intro 1 89 % used (with the music preload staged), intro 2 88 %, menu 65 %, hall of fame 85 %, game 77 %.
-  (Percentages from before 2026-12-20.) Code + data `$1000..$15948` (limit `$24000`), BSS `$78000..$7BECC` (limit `$7BF00`):
-  **only 52 bytes of BSS left**, make room before adding variables (free: `$7BF18..$7C000`, `$7C600..$80000`; `TIMING` is at `$7BF00`). Packed loads read just below `$78000`.
+  (Percentages from before 2026-12-20.) Code + data `$1000..$15DDC` (limit `$24000`), BSS `$78000..$7BED8` (limit `$7BF00`, after #51):
+  **only 40 bytes of BSS left**, make room before adding variables (free: `$7BF18..$7C000`, `$7C600..$80000`; `TIMING` is at `$7BF00`). Packed loads read just below `$78000`.
   Only 512 KB chip RAM (`$0..$7FFFF`) are guaranteed on every target (not fast RAM, nothing above `$80000`).
 - **Fade sync:** colours are rewritten after the fixed `wait_line` (245 menu / hall of fame, 285 intro 2), before the
   next frame's top; the hall-of-fame list (about 335 colour events) takes about half a frame, ahead of the copper.
@@ -70,6 +77,7 @@ Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item 
   has no shadow; vAmiga keeps disk writes in its own copy.
 
 ## Not yet seen / confirmed by René
+- The low-ball slowdown of #51 (EASY / NORMAL), the paddle pull on the Amiga.
 - Key T mouse display in a game; the hammer pointer and the falling bonus (#45-#47) on a real Amiga.
 - vAmiga: fades by ear (menu, intro 2, hall of fame, game start; desktop "all good"), the door slide-out without the ball
   (#44), the rubble of a cleared row and its sound (item 39, also a pause during it), the brick fade (`CG_FADE_F`), the grey
@@ -81,7 +89,9 @@ Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item 
 0. Nothing in work.
 1. René picks the next item: read it in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
    Candidates: High 5, 22; Medium 6, 11; Low 53. Show a proposal first, write code only after René's OK.
-   Open in `docs/TODO.md`: slow paddle moves feel imprecise in vAmiga (use key T mouse mode first), the hall of fame's mouse
+   Open in `docs/TODO.md` (new 2026-12-21): the auto bonus paddle shall glide, not jump (proposal written there, open:
+   also the way back under the pointer?); a drawing error in the hall of fame name entry (René to give details).
+   Also open: slow paddle moves feel imprecise in vAmiga (use key T mouse mode first), the hall of fame's mouse
    scrolling (vertical counter), raw writer for the hall of fame, common loader buffer, disk layout, improved laser bonus (several shots, full width on EASY),
    menu settings not saved, web sound hint.
 2. Any Amiga game drawing change: `make amiga-bench BASE=HEAD` before committing, headless renders, vAmiga.
