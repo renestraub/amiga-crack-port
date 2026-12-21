@@ -403,7 +403,7 @@ Done and closed items, by number.
   brick), channels 0 and 1 in turn.
 - Pieces (`CG_RUB_WIDE`, René 2026-12-20): desktop, web, iOS 4 of 8 x 4 pixels per brick, each moving every 2nd frame; Amiga 2 of 16 x 4, every
   3rd frame (4 small ones with the game running: up to 188 lines of drawing).
-- Drawing: `cg_render.c draw_rubble`; Amiga `game/rubble.h` + `rubble.s` (the CPU copies words; work arrays at `$7C000`). Bench
+- Drawing: `cg_render.c draw_rubble`; Amiga `game/rubble.h` + `rubble.s` (the CPU copies words; work arrays at `MEM_G_RUB`, `$7E000` since 2026-12-21). Bench
   (`RUBBLE=1 make amiga-bench`, two balls, every 500 frames a full row): mostly 85 to 109 of 112 lines at the slowest, single frames over
   (up to 151: together with a brick hit or HUD update). Normal bench against `7978cd7`: average 66.1 -> 66.3 lines with two balls, over 112
   0.04 % -> 0.06 %, max 241.8 -> 135.8 (the old one-frame row clear), longest whole frame 302 -> 301. Checked: the screen after the effect against

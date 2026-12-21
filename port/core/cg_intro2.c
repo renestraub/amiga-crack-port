@@ -82,7 +82,7 @@ static void hammer(CgIntro2 *s, int k)
     CgSound *e;
     if (s->nsnd >= CG_I2_MAXSND) return;
     e = &s->snd[s->nsnd++];
-    e->snd = 0; e->chan = (cg_u8)k; e->frames = 4; e->gain = 256; e->period = (cg_s16)(180 + 12 * k); e->looped = -1; e->offset = 0;
+    e->snd = 0; e->chan = (cg_u8)k; e->frames = 4; e->gain = 256; e->period = (cg_s16)(180 + 12 * k); e->looped = -1; e->pan = -1; e->offset = 0;
 }
 
 static int rnd16(CgIntro2 *s)   /* 0..255; xorshift (no multiplication: a 32-bit one on the 68000) */

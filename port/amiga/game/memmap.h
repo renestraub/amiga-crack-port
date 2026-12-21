@@ -24,8 +24,9 @@
 #define MEM_CODE 0x1000                 /* map all code: code + data (link.ld; the size from the link; until 2026-12-20 $11000) */
 #define MEM_CODE_TOP 0x24000            /* the screens' memory starts here: code + data must end below */
 #define MEM_BSS 0x78000                 /* map all bss: the BSS (link.ld; the size from the link) */
+#define MEM_BSS_TOP 0x7e000             /* the BSS must end below (link.ld; until 2026-12-21 $7BF00) */
 #define LOAD_TOP 0x78000                /* packed loads are read below this (the BSS lies above) */
-#define TIMING ((Timing *)0x7bf00)      /* map all 24: time measurement of the intros, [0] intro 1, [1] intro 2 */
+#define TIMING ((Timing *)0x7ff00)      /* map all 24: time measurement of the intros, [0] intro 1, [1] intro 2 */
 #define MEM_TOP 0x80000                 /* the end of the chip memory of a 512 KB machine */
 
 /* ---------------------------------------------------------------- the music (intro 2, menu, hall of fame) */
@@ -77,7 +78,7 @@
 #define MEM_G_PIC ((cg_u8 *)0x6e000)    /* map game 5*26*194: the current background picture (PICBUF) */
 #define MEM_G_TRACK ((cg_u8 *)0x54000)  /* map game 12800: track buffer of the own disk loader (rawdisk.c; level pictures) */
 #define MEM_G_NEXT ((cg_u8 *)0x58000)   /* map game 21504: the next level's packed picture, loaded in the background (bg_start) */
-#define MEM_G_RUB 0x7c000               /* map game 1536: v2 item 39, the work arrays of the falling rubble (rubble.h RubWork) */
+#define MEM_G_RUB 0x7e000               /* map game 1536: v2 item 39, the work arrays of the falling rubble (rubble.h RubWork) */
 /* load game game.pk -> GDATA keep */
 /* load game stage*.pk -> MEM_G_STAGE keep GDATA */
 /* load game pic*.pk -> MEM_G_PIC keep GDATA MEM_G_STAGE */

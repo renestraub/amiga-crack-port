@@ -62,6 +62,7 @@ cc68 port/amiga/test/colours.c
 # link with port/amiga/link.ld (code + data at MEM_CODE, BSS at $78000); rawbin1 pads up to the BSS: cut at the data end
 CODE=$(sed -n 's/^#define MEM_CODE \(0x[0-9a-f]*\).*/\1/p' port/amiga/game/memmap.h)
 CODE_TOP=$(sed -n 's/^#define MEM_CODE_TOP \(0x[0-9a-f]*\).*/\1/p' port/amiga/game/memmap.h)
+BSS_TOP=$(sed -n 's/^#define MEM_BSS_TOP \(0x[0-9a-f]*\).*/\1/p' port/amiga/game/memmap.h)
 link() {   # link <name> <objects...>: $W/<name>.bin, $W/<name>.map; sets dend / bend (ends of data and BSS)
     local n=$1; shift
     "$VLINK" -brawbin1 -T port/amiga/link.ld -M -o "$W/$n.full" "$@" > "$W/$n.map"
@@ -92,7 +93,7 @@ for f in ${screens[@]+"${screens[@]}"}; do
     cobjs+=("$W/cg_$f.o")
 done
 link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" ${cobjs[@]+"${cobjs[@]}"} "$W/runtime.o" "$W/music_irq.o" "$W/rubble.o"
-printf 'code + data: $%X .. $%X (limit $%X, %d bytes free), BSS: $78000 .. $%X (limit $7BF00)\n' $((CODE)) $dend $((CODE_TOP)) $((CODE_TOP - dend)) $bend
+printf 'code + data: $%X .. $%X (limit $%X, %d bytes free), BSS: $78000 .. $%X (limit $%X, %d bytes free)\n' $((CODE)) $dend $((CODE_TOP)) $((CODE_TOP - dend)) $bend $((BSS_TOP)) $((BSS_TOP - bend))
 # every region of every screen against the built sizes (port/amiga/game/memmap.h) -> $W/memmap.txt
 "$PY" port/tools/amiga/check_memmap.py port/amiga/game/memmap.h "$W" $dend $bend
 blobs=()

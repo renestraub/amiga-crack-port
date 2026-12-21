@@ -24,9 +24,9 @@ int main(void)
     intro1_run();
     intro2_run();
     return 0;
-#elif defined(HITEST)   /* emulator test of the name entry: the list preloaded at $7c000 */
+#elif defined(HITEST)   /* emulator test of the name entry: the list preloaded at $7e800 */
     int ch;
-    {   int i; for (i = 0; i < 128; i++) hilist[i] = ((HiEntry *)0x7c000)[i]; }
+    {   int i; for (i = 0; i < 128; i++) hilist[i] = ((HiEntry *)0x7e800)[i]; }
     hiscore_run(HI_NEW, hilist[98].score * 10, hilist, &ch);
     return 0;
 #elif defined(PROFILE)

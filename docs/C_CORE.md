@@ -244,7 +244,7 @@ René (intros 2026-12-04).
   load keeps clear of its read area below `LOAD_TOP`, code below $24000) and writes the map with the free gaps to
   `build/work/amiga*/memmap.txt`. The list below is the history; memmap.h is current.
 - Memory ($400..$7FFFF, the OS is gone): stack $400..$1000, code + data $1000..$13F74 (since 2026-12-20 from $1000, was $11000 and full; 64 KB free below the limit $24000, where
-  the screens' memory starts; until 2026-12-04 $20000, the fixed address of the music player); BSS $78000..$7B788 (`link.ld`, limit $7BF00: the time measurement lies above). Screen buffers and copper
+  the screens' memory starts; until 2026-12-04 $20000, the fixed address of the music player); BSS $78000..$7B788 (`link.ld`, limit $7BF00: the time measurement lay above; since 2026-12-21 limit $7E000 = `MEM_BSS_TOP`, the rubble work arrays at $7E000, the time measurement at $7FF00). Screen buffers and copper
   lists lie at fixed addresses per screen:
   - game: screen (6 planes x 8000) $24000, block $30000..$52F94 (GDATA, 2026-12-20 + 6 KB coin pictures, with the samples; 137 KB since the explosion frames were boxed, 2026-12-18), disk track buffer $54000, next picture $58000, the chosen stage file
     $6C400 (STAGEBUF, `amiga.sh` checks that the block ends below), the current picture $6E000..$74284 (PICBUF);
@@ -273,14 +273,14 @@ René (intros 2026-12-04).
   bus): when the drawing overran a frame, the logic steps twice, so the speed (and the intro 2 music tempo) stays
   right. With an exact line wait alone, one overrun cost a whole frame and intro 1 ran at 25 Hz.
 - Time measurement of the intros (`timing_end`, hw.c): in the main phase, per frame the raster lines from the
-  return of `wait_frame` to the end of the work (blitter idle), at $7BF00 (intro 1) and $7BF0C (intro 2): word
+  return of `wait_frame` to the end of the work (blitter idle), at $7BF00 (intro 1) and $7BF0C (intro 2; since 2026-12-21 $7FF00 / $7FF0C): word
   most lines, word overrun frames, long frames, long sum (313 lines = one PAL frame). Read them in the emulator's
-  memory view after the intros; the BSS must end below $7BF00 (`amiga.sh` checks). Measured on vAmiga 2026-12-04:
+  memory view after the intros; the BSS must end below `MEM_BSS_TOP` (`check_memmap.py` checks). Measured on vAmiga 2026-12-04:
   intro 1 at most 262 lines, no overruns; intro 2 before the changes below on average 368 lines (overran about
   every second frame, worst 1903 lines). After the scroller / stone blits (vAmiga, 2026-12-04): intro 1 332 frames,
   0 overruns, average 248, at most 262 lines; intro 2 3443 frames (about 69 s, including the song B init at counter
   1051), 0 overruns, average 119, at most 294 lines (19 lines = 6 % to spare in the worst frame). The 1903-line spike
-  is gone (it came with the overruns, not from the song B init alone). Kept for later checks: 24 bytes at $7BF00.
+  is gone (it came with the overruns, not from the song B init alone). Kept for later checks: 24 bytes at `TIMING` (memmap.h).
 
 ### Screens and memory per phase (2026-12-16; current: `port/amiga/game/memmap.h`, `build/work/amiga/memmap.txt`)
 Bytes = width / 8 x height x planes. "Shown" = what the display fetches / the window shows (DIW, DDF, the copper

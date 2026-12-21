@@ -145,11 +145,25 @@ static void sound(CgGame *g, int snd, int frames, int chan, cg_s32 offset, int g
     if (g->nsnd >= CG_MAXSND) return;
     s = &g->snd[g->nsnd++];
     s->snd = (cg_u8)snd; s->frames = (cg_s16)frames; s->chan = (cg_u8)chan; s->offset = offset;
-    s->gain = (cg_s16)gain; s->period = (cg_s16)period; s->looped = (cg_s16)looped;
+    s->gain = (cg_s16)gain; s->period = (cg_s16)period; s->looped = (cg_s16)looped; s->pan = -1;
 }
 static cg_s32 duck_gain(const CgGame *g);   /* v2: the effects get quieter while a timed bonus ticks */
-static void sfx(CgGame *g, int snd, int frames, int chan) { if (g->sound_on) sound(g, snd, frames, chan, 0, duck_gain(g), 180, -1); }
-static void sfx_period(CgGame *g, int snd, int frames, int chan, int period) { if (g->sound_on) sound(g, snd, frames, chan, 0, duck_gain(g), period, -1); }
+/* v2 (René 2026-12-21): an effect placed at screen x (pixels): pan 0 (left) .. 256 (right) over the field (176 px,
+ * * 93 >> 6 instead of a division); the channel stays the original one (it decides which effect restarts which) */
+static void sfx_at(CgGame *g, int snd, int frames, int chan, int period, cg_s32 x)
+{
+    int n = g->nsnd;
+    if (!g->sound_on) return;
+    sound(g, snd, frames, chan, 0, duck_gain(g), period, -1);
+    if (g->nsnd == n) return;
+    x = ((x - FIELD_L) * 93) >> 6;
+    if (x < 0) x = 0;
+    if (x > 256) x = 256;
+    g->snd[n].pan = (cg_s16)x;
+}
+#define BALL_MID(g) (CG_BALL_X(g) + 3)                                    /* the ball's centre (6 px wide) */
+#define PAD_MID(g) (2 * ((((g)->mous_x & 255) >> 1) + 84) - 129)          /* the paddle's centre (the laser shot) */
+#define COL_MID(c) (FIELD_L + 8 + ((c) << 4))                             /* brick column c's centre */
 static void sound_level_end(CgGame *g)
 {   /* NextLevel: Harve on all 4 channels (ch0/ch3 from byte 2000), one pass, gain 0.5 */
     if (!g->sound_on) return;
@@ -334,7 +348,7 @@ static void row_step(CgGame *g)
             if (++r->st[c] == CG_RUB_GONE) row_break(g, c);
             else if (r->st[c] == CG_RUB_WHITE && d > r->snd) {   /* the brick sound, lower with the distance, channels 0 and 1 in turn */
                 r->snd = (cg_u8)d;
-                sfx_period(g, CG_SND_BRICK, 8, d & 1, 180 + (d << 4));
+                sfx_at(g, CG_SND_BRICK, 8, d & 1, 180 + (d << 4), COL_MID(c));
             }
         }
     if (!busy) r->on = 0;
@@ -875,7 +889,7 @@ static void clear_bonus(CgGame *g)
     g->twoball = 0; g->smash = 0; g->hold = 0; g->ext = -1; g->laser = 0;   /* v2 (item 46): an open door stays */ g->autop = 0;
     g->big_n = 0; g->big_end = 0;
 }
-static void cfall(CgGame *g) { g->score += 10; sfx_period(g, CG_SND_FANFARE, 35, 2, 170); }   /* SoundOn7 */
+static void cfall(CgGame *g) { g->score += 10; sfx_at(g, CG_SND_FANFARE, 35, 2, 170, PAD_MID(g)); }   /* SoundOn7 */
 static void start_two(CgGame *g)
 {   /* the second ball at the first one's place, upward, to the other side, 10..47.5 deg from vertical */
     cg_s32 k = 4 + (rnd(g) & 15);
@@ -967,7 +981,7 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
             g->stuck = 0;
             g->score += 5;
             if (g->smash) return 2;
-            sfx(g, CG_SND_BRICK, 4, 0);
+            sfx_at(g, CG_SND_BRICK, 4, 0, 180, COL_MID(col));
             return 1;
         }
         /* a second row during the effect: at once, as the original */
@@ -997,11 +1011,11 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
         g->score += 5;
         g->bricks_dirty = 1;
         if (g->smash) return 2;
-        sfx(g, CG_SND_BRICK, 4, 0);
+        sfx_at(g, CG_SND_BRICK, 4, 0, 180, COL_MID(col));
         return 1;
     }
     if (tt == 8) { g->fl[ci - 14] = 149; g->fl_any = 1; }   /* not destroyed: the indestructible brick flashes (v2: the grey one does not) */
-    sfx(g, CG_SND_WALL, 2, 1);
+    sfx_at(g, CG_SND_WALL, 2, 1, 180, COL_MID(col));
     return 1;
 }
 /* v2 (René 2026-12-11: the ball could loop for ever between walls and indestructible bricks; only an enemy hit
@@ -1094,7 +1108,7 @@ static int check_pad(CgGame *g)
     k = ball_k(g, g->bvx);
     ball_dir(g, &g->bvx, &g->bvy, min_angle(k - d, d ? -d : k), 1);   /* d > 0 = paddle moving right: turns left */
     if (g->stuck < 2000) g->stuck++;   /* counts towards a loop, never nudged here */
-    sfx(g, CG_SND_PADDLE, 4, 0);
+    sfx_at(g, CG_SND_PADDLE, 4, 0, 180, BALL_MID(g));
     /* v2: the hold bonus catches only while the button is held (René 2026-12-11: otherwise the ball bounces as
      * usual); the held ball is aimed as at the start, the pointer from the angle it would leave at, and leaves with
      * the next click (pressed = 0: the button still down from the catch does not count). A second ball meeting the
@@ -1121,7 +1135,7 @@ static void move_ball(CgGame *g, int n)
         if (x != x0) {
             cg_s32 px = g->bvx > 0 ? x + 5 : x;
             if (x < FIELD_L || x + 5 >= FIELD_R) {
-                g->bx -= g->bvx; g->bvx = (cg_s16)-g->bvx; sfx(g, CG_SND_WALL, 2, 1); stuck_turn(g);
+                g->bx -= g->bvx; g->bvx = (cg_s16)-g->bvx; sfx_at(g, CG_SND_WALL, 2, 1, 180, BALL_MID(g)); stuck_turn(g);
             } else if (side_hit(g, px, y0, px, y0 + 5)) { g->bx -= g->bvx; g->bvx = (cg_s16)-g->bvx; bounced(g); }
             x = CG_BALL_X(g);
         }
@@ -1130,7 +1144,7 @@ static void move_ball(CgGame *g, int n)
         if (y != y0) {
             cg_s32 py = g->bvy > 0 ? y + 5 : y;
             if (y < FIELD_T) {
-                g->by -= g->bvy; g->bvy = (cg_s16)-g->bvy; sfx(g, CG_SND_WALL, 2, 1); stuck_turn(g);
+                g->by -= g->bvy; g->bvy = (cg_s16)-g->bvy; sfx_at(g, CG_SND_WALL, 2, 1, 180, BALL_MID(g)); stuck_turn(g);
             } else if (side_hit(g, x, py, x + 5, py)) { g->by -= g->bvy; g->bvy = (cg_s16)-g->bvy; bounced(g); }
             else if (check_pad(g) == 2) break;
         }
@@ -1164,7 +1178,7 @@ static void laser_step(CgGame *g)
     if (g->laser && g->size == 5 && g->btn && g->shot_v == 0) {
         g->shot_v = 226; g->shot_e = 231;   /* v2: + 2, the paddle 2 px lower */ g->shot_h = (((g->mous_x & 255) >> 1) + 84) & 255;
         g->power_soll += 5;
-        sfx(g, CG_SND_SHOT, 13, 3);
+        sfx_at(g, CG_SND_SHOT, 13, 3, 180, PAD_MID(g));
     }
     if (g->shot_v == 0) return;
     g->shot_v -= 6; g->shot_e -= 6;
@@ -1226,7 +1240,7 @@ static void move_f2spr(CgGame *g)
             g->power_soll += 30;
             g->en_on = 0;
             g->away = 0;
-            sfx_period(g, CG_SND_PLOPP, 8, 2, 120);   /* SoundOn6 */
+            sfx_at(g, CG_SND_PLOPP, 8, 2, 120, 2 * e->h - 121);   /* SoundOn6; the enemy's centre */
             clear_bonus(g);
         }
     }
@@ -1269,7 +1283,7 @@ static void check_coll(CgGame *g)
     ball_dir(g, &g->bvx, &g->bvy, r & 1 ? -k : k, 1);
     r = rnd(g); k = 4 + ((r >> 1) & 15);
     ball_dir(g, &g->b2vx, &g->b2vy, r & 1 ? -k : k, 1);
-    sfx(g, CG_SND_PLOPP, 15, 2);
+    sfx_at(g, CG_SND_PLOPP, 15, 2, 180, 2 * g->en.h - 121);   /* the enemy's centre */
     g->en_on = 0;
     g->away = 0;
 }
@@ -1278,8 +1292,8 @@ static void check_coll(CgGame *g)
 static void die(CgGame *g)
 {
     if (g->phase != CG_PLAY || g->game_paused) return;
-    sfx(g, CG_SND_EXPLOSION, 16, 0);
-    sfx(g, CG_SND_EXPLOSION, 16, 1);
+    sfx_at(g, CG_SND_EXPLOSION, 16, 0, 180, PAD_MID(g));   /* the paddle explodes */
+    sfx_at(g, CG_SND_EXPLOSION, 16, 1, 180, PAD_MID(g));
     no_fall(g); g->shot_v = 0;   /* v2: a falling bonus ends here (the original: only its sprite) */
     g->en_on = 0;   /* Explosion: clr.l fspr2 (Away stays set until WaitStart) */
     clear_bonus(g);

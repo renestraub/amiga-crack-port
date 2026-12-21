@@ -10,7 +10,7 @@ import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 W, T = f'{ROOT}/build/work/amiga/hitest', f'{ROOT}/.buildtools/amiga'
-LOAD, DATA, LIST, STACK, RET = 0x1000, 0x3FC00, 0x7C000, 0xF00, 0xF80   # DATA = HDATA (hiscore.c)
+LOAD, DATA, LIST, STACK, RET = 0x1000, 0x3FC00, 0x7E800, 0xF00, 0xF80   # DATA = HDATA (hiscore.c)
 PHASES = ['walk', 'name', 'wait', 'jump', 'list']
 
 
@@ -21,7 +21,7 @@ def run(cmd):
 def build(frames):
     os.makedirs(W, exist_ok=True)
     objs = []
-    for src in ['port/amiga/start.s', 'port/amiga/runtime.s', 'port/amiga/music_irq.s']:
+    for src in ['port/amiga/start.s', 'port/amiga/runtime.s', 'port/amiga/music_irq.s', 'port/amiga/rubble.s']:
         o = f'{W}/{os.path.basename(src)[:-2]}.o'
         run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
         objs.append(o)

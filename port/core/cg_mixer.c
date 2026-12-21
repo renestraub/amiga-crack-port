@@ -4,6 +4,20 @@
 #define PAL_CLOCK 3546895.0   /* Paula's clock (PAL): a sample byte lasts `period` clocks */
 #define BASE 0x20000          /* the address the original music file's pointers are for */
 #define FOREVER 0xFFFFFFFFFFFFFFFFull
+/* master gain of the whole mix (desktop, iOS, web): music and effects reach full scale (the 8-bit samples use their
+ * whole range), much louder than other apps' audio at the same device volume; 0.2 = about -14 dB (-10 dB was still
+ * too loud on the iPad, René 2026-12-21) */
+#define MASTER_GAIN 0.2f
+/* v2 (René 2026-12-21): Paula's channels are hard left / right; each side gets a part of the other (as emulators do),
+ * an effect placed by the game (CgSound.pan) moves within the same range: left = SIDE_NEAR / SIDE_FAR */
+#define SIDE_NEAR 0.75f
+#define SIDE_FAR (1.0f - SIDE_NEAR)
+static void place(CgVoice *v, int chan, int pan)
+{
+    float p = pan < 0 ? (chan == 0 || chan == 3 ? 0.0f : 1.0f) : (float)pan / 256.0f;   /* 0 = left .. 1 = right */
+    v->pr = SIDE_FAR + (SIDE_NEAR - SIDE_FAR) * p;
+    v->pl = 1.0f - v->pr;
+}
 
 /* ---------------------------------------------------------------- WAV (8-bit PCM: chunk 'fmt ' rate, 'data') */
 static cg_u32 le32(const cg_u8 *p) { return (cg_u32)p[0] | (cg_u32)p[1] << 8 | (cg_u32)p[2] << 16 | (cg_u32)p[3] << 24; }
@@ -142,6 +156,7 @@ void cg_mixer_play(CgMixer *m, const CgSound *ev)
         for (i = m->nv - 1; i >= 0; i--) if (m->v[i].chan == chan) remove_voice(m, i);
         v.chan = chan; v.snd = snd; v.pos = pos; v.step = step; v.left = FOREVER; v.gain = (float)ev->gain / 256.0f;
         v.loop_start = pos; v.looping = 1;
+        place(&v, chan, ev->pan);
         push_voice(m, &v);
         return;
     }
@@ -151,6 +166,7 @@ void cg_mixer_play(CgMixer *m, const CgSound *ev)
     v.step = rate / m->out_rate * 180.0 / (double)(ev->period < 1 ? 1 : ev->period);
     v.gain = (float)ev->gain / 256.0f;
     v.loop_start = 0.0; v.looping = 0;
+    place(&v, chan, ev->pan);
     for (i = m->nv - 1; i >= 0; i--) if (m->v[i].chan == chan) remove_voice(m, i);   /* a new effect restarts the channel */
     push_voice(m, &v);
 }
@@ -172,7 +188,7 @@ static void music_frame(CgMixer *m, float *l, float *r)
         if (!c->on || c->per == 0) continue;
         at = c->ptr + (cg_u32)c->pos;
         s = (at < m->music_len ? (float)(signed char)m->music[at] / 128.0f : 0.0f) * (float)c->vol / 64.0f * 0.5f;
-        if (k == 0 || k == 3) *l += s; else *r += s;
+        if (k == 0 || k == 3) { *l += s * SIDE_NEAR; *r += s * SIDE_FAR; } else { *l += s * SIDE_FAR; *r += s * SIDE_NEAR; }
         c->pos += PAL_CLOCK / (double)c->per / m->out_rate;
         if (c->pos >= (double)c->rem) {
             double over = c->pos - (double)c->rem, lim;
@@ -201,11 +217,11 @@ void cg_mixer_render(CgMixer *m, float *l, float *r, int n)
             j = (cg_u32)v->pos;
             if (v->pos >= (double)len) { v->left = 0; continue; }
             s = ((float)m->smp[v->snd][j] - 128.0f) / 128.0f * v->gain * 0.6f;
-            if (v->chan == 0 || v->chan == 3) ml += s; else mr += s;
+            ml += s * v->pl; mr += s * v->pr;
             v->pos += v->step;
             v->left--;
         }
-        l[i] = ml; r[i] = mr;
+        l[i] = ml * MASTER_GAIN; r[i] = mr * MASTER_GAIN;
     }
     for (k = m->nv - 1; k >= 0; k--) if (m->v[k].left == 0) remove_voice(m, k);
 }

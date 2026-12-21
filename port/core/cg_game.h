@@ -173,6 +173,8 @@ typedef struct {
     cg_s16 gain;     /* 256 = 1.0 */
     cg_s16 period;   /* Paula period of a one-shot effect (180 = sample rate) */
     cg_s16 looped;
+    cg_s16 pan;      /* v2: the place on the screen, 0 = left .. 256 = right; -1 = the channel's side (0/3 left,
+                      * 1/2 right). For the mixer of desktop, iOS and web; the Amiga plays the channel (Paula) */
     cg_s32 offset;   /* start offset in sample bytes */
 } CgSound;
 

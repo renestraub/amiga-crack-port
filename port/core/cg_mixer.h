@@ -1,5 +1,5 @@
 /* The sound output of the desktop, iOS and web versions (not the Amiga, which has Paula): Paula-like effect voices
- * (4 channels, 0/3 left, 1/2 right, 8-bit samples, cut after N frames, a new effect on a channel restarts it, the
+ * (4 channels, 0/3 left, 1/2 right (v2: softened, effects placed by CgSound.pan), 8-bit samples, cut after N frames, a new effect on a channel restarts it, the
  * looping score sound) plus the music: the C music player (cg_music.c) on a model of Paula that plays its register
  * writes and raises the audio interrupt (cm_audio_irq), ticked every 1/50 s of output. Port of the former Rust
  * mixer.rs / music.rs, the same floating point operations in the same order (compile with -ffp-contract=off).
@@ -16,6 +16,7 @@ typedef struct {
     double pos, step, loop_start;
     unsigned long long left;   /* output samples until the voice is cut */
     float gain;
+    float pl, pr;              /* v2: its share of the left / right output (place in cg_mixer.c) */
     cg_u8 looping;
 } CgVoice;
 

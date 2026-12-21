@@ -3,7 +3,7 @@
 
 Reads the `map` and `load` annotations of memmap.h (format: see the header), takes the sizes of the built blocks and
 packed files from the work folder and the code / BSS ends from the link, then checks:
-  - every region inside MEM_LOW..MEM_TOP, code + data below MEM_CODE_TOP;
+  - every region inside MEM_LOW..MEM_TOP, code + data below MEM_CODE_TOP, the BSS below MEM_BSS_TOP;
   - per phase: no two regions overlap (regions of phase `all` belong to every phase);
   - per load: the destination region ends below LOAD_TOP, and the read area of the packed file (LOAD_TOP minus its
     size .. LOAD_TOP) misses every region the load keeps and every region of phase `all`.
@@ -68,6 +68,8 @@ def main():
     low, top, load_top = consts['MEM_LOW'], consts['MEM_TOP'], consts['LOAD_TOP']
     if code_end > consts['MEM_CODE_TOP']:
         errors.append(f'code + data end at ${code_end:X}, beyond MEM_CODE_TOP ${consts["MEM_CODE_TOP"]:X}')
+    if bss_end > consts['MEM_BSS_TOP']:
+        errors.append(f'the BSS ends at ${bss_end:X}, beyond MEM_BSS_TOP ${consts["MEM_BSS_TOP"]:X}')
     for name, (a, n, _, _) in regions.items():
         if a < low or a + n > top:
             errors.append(f'{name} ${a:X}..${a + n:X} outside ${low:X}..${top:X}')
