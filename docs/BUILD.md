@@ -212,7 +212,9 @@ a vAmiga workspace `build/amiga/crack.vamiga` (a folder: `config.retrosh` with t
 512 KB chip RAM, no slow or fast RAM, PAL — plus `rom.bin` and `df0.adf`) and opens it. The workspace is written
 fresh every time, so the disk starts as built; a running vAmiga is quit first (one instance at a time). The drive
 runs in vAmiga's turbo mode (`paula dc set SPEED $-1`: the screens load about 3 times as fast); `FASTDISK=0` gives the
-real drive timing, e.g. to judge the load times of a real Amiga. Saved
+real drive timing, e.g. to judge the load times of a real Amiga. The mouse velocity is set to 66 % (`MOUSEVEL=<n>`,
+vAmiga's own default 100): vAmiga adds the host's movement, after macOS's acceleration, to the Amiga's 8-bit mouse
+counter at once, and a fast sweep of over 127 counts in one frame wraps, so the paddle jumped the wrong way. Saved
 workspaces (`*.vamiga/`) are git-ignored: they contain the ROM.
 
 ### Edited graphics (`custom/`) and the original version

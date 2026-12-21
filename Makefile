@@ -46,6 +46,7 @@
 ##                   KICK=<rom>       Kickstart (default Kickstarts/kick13.rom)
 ##                   ADF=<file.adf>   run that disk, no build (amiga-run only)
 ##                   FASTDISK=0       real drive timing (amiga-run; default: vAmiga's turbo drive, loads ~3x faster)
+##                   MOUSEVEL=<n>     vAmiga mouse velocity in % (amiga-run; default 66: no wrong-way paddle on fast moves)
 ##                   TWOBALL=1        test disk: a second ball whenever one flies -> crack_twoball.adf
 ##                   BALL3=1          with TWOBALL=1: a dummy third ball (drawn only)
 ##   amiga-loadtest  test of the own disk loader (rawdisk.c) in vAmiga at real drive speed -> build/amiga/loadtest.adf
@@ -126,7 +127,7 @@ amiga-build:
 	TWOBALL="$(TWOBALL)" BALL3="$(BALL3)" port/scripts/amiga.sh
 
 amiga-run:
-	MODEL="$(MODEL)" KICK="$(KICK)" ADF="$(ADF)" FASTDISK="$(FASTDISK)" TWOBALL="$(TWOBALL)" BALL3="$(BALL3)" \
+	MODEL="$(MODEL)" KICK="$(KICK)" ADF="$(ADF)" FASTDISK="$(FASTDISK)" MOUSEVEL="$(MOUSEVEL)" TWOBALL="$(TWOBALL)" BALL3="$(BALL3)" \
 		port/scripts/amiga_run.sh
 
 amiga-loadtest:

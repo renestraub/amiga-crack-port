@@ -967,7 +967,10 @@ static void draw_screen(void)
     scr_level = g.level_no; scr_pic = g.pic_no; scr_stage = g.stage;
 }
 
-static int show_time;   /* key T: time measurement on (red border while working, POINTS = raster lines) */
+/* key T: 1 = time measurement (red border while working, POINTS = raster lines); v2: 2 = mouse counts (POINTS = MMXXXWW
+ * per second: MM frames with movement of 50, XXX the most counts in one frame, WW frames with 100+ counts, near the
+ * counter's wrap at 128) */
+static int show_time;
 
 /* At most one changed field per frame: a brick hit changes points, score and hi score at once, about 20 raster lines
  * of digits in one frame; the others follow in the next frames (round robin from the field after the last one). */
@@ -984,7 +987,7 @@ static void draw_hud(cg_s32 lines)
         hud_v[i] = v[i];
         next = (i + 1) & 3;
         if (i == 3) { num(s, v[i], 2); font_digits(BASE[i], s, 2, hud_s[i]); }
-        else if (i == 0 && show_time) { num(s, lines, 7); font_digits(BASE[i], s, 7, hud_s[i]); }   /* raster lines */
+        else if (i == 0 && show_time) { num(s, lines, 7); font_digits(BASE[i], s, 7, hud_s[i]); }   /* raster lines / mouse */
         else { num(s, v[i], 6); s[6] = '0'; font_digits(BASE[i], s, 7, hud_s[i]); }
         return;
     }
@@ -1303,7 +1306,7 @@ static void game_key(int k)
     case 0x25: cg_key(&g, CG_KEY_HISCORE); break;     /* H: v2, cheat mode: the score makes a place in the hall of fame */
     case 0x21: cg_key(&g, CG_KEY_SOUND); break;       /* S */
     case 0x13: cg_key(&g, CG_KEY_RESTART); break;     /* R */
-    case 0x14: show_time = !show_time; break;         /* T: time measurement (not in the original) */
+    case 0x14: show_time = show_time == 2 ? 0 : show_time + 1; break;   /* T: off / time / mouse (not in the original) */
     case 0x4e: if (snd_vol <= 63) snd_vol++; break;   /* cursor right / left: volume (vol1, 0..64) */
     case 0x4f: if (snd_vol > 0) snd_vol--; break;
     }
@@ -1456,6 +1459,9 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
 #endif
     cg_s32 lines = 0, maxl = 0, maxd = 0, shown = 0, nframes = 0;
     int oldx, btn, btn2, res, finished, pending = 0;
+#ifndef BENCH
+    int mmov = 0, mmax = 0, mfix = 0;   /* v2: key T mode 2 statistics of the mouse counts */
+#endif
     {   unsigned st = (unsigned char)(o->stage - 'A');
         game_load(st >= CG_STAGES ? CG_STAGES - 1 : (int)st); }
     game_init(o, hiscores);
@@ -1483,12 +1489,21 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
 #ifndef BENCH
         x = REG(JOY0DAT) & 0xff;   /* v2: before the drawing, so the paddle is drawn at it (pad_now) */
         {   int dx = (x - oldx) & 0xff; if (dx >= 128) dx -= 256; oldx = x;
-            if (dx) cg_pointer_rel(&g, dx * (CG_FIX / 2)); }   /* 2 mouse counts = 1 paddle pixel (MouseHandler) */
+            /* the 8-bit counter cannot tell +140 counts in a frame from -116 (vAmiga adds the host's movement at once,
+             * after macOS's acceleration); guessing from the last frame flipped real fast turns at the edge (René
+             * 2026-12-21), so a reading of 100+ counts is only counted (key T mode 2: WW) */
+            if (dx >= 100 || dx <= -100) mfix++;
+            if (dx) {
+                cg_pointer_rel(&g, dx * (CG_FIX / 2));   /* 2 mouse counts = 1 paddle pixel (MouseHandler) */
+                mmov++;
+                if (dx < 0) dx = -dx;
+                if (dx > mmax) mmax = dx;
+            } }
         {   cg_s32 aim = cg_aim(&g);   /* the aim pointer of the list starting at the next vertical blank: at the ball */
             if (aim != CG_AIM_OFF && aim == spr_shot_k[cop_front]) aim_place(spr_shot[cop_front], aim, ball0_x()); }
 #endif
         if (pending) {
-            if (show_time) REG(COLOR00) = 0xf00;   /* TIME: red while drawing */
+            if (show_time == 1) REG(COLOR00) = 0xf00;   /* TIME: red while drawing */
 #ifdef RUBBLE
             rub_timed(shown);
 #else
@@ -1497,7 +1512,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
             dl = line() - start;
             if (dl < 0) dl += 313;
         }
-        if (show_time) REG(COLOR00) = 0x0f0;   /* TIME: green during the logic */
+        if (show_time == 1) REG(COLOR00) = 0x0f0;   /* TIME: green during the logic */
         while ((k = read_key()) >= 0) if (!(k & 0x80)) game_key(k);
 #ifdef BENCH
         bench_input(bench_f++);   /* the test bench: no mouse, the program steers */
@@ -1524,7 +1539,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         update_copper();   /* v2: colours + sprites of this step into the back list, shown from the next frame on */
         pending = 1;       /* the bitplanes: drawn at the start of the next frame */
         end = line();
-        if (show_time) REG(COLOR00) = st[0];
+        if (show_time) REG(COLOR00) = st[0];   /* also in mode 2: T may switch from 1 during this frame */
         lines = end - start;
         if (lines < 0) lines += 313;
         if (lines > maxl) maxl = lines;
@@ -1532,7 +1547,13 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
 #ifdef RUBBLE
         if (g.rub.on && nframes == 49) nframes = 48;   /* no new time in the HUD during the effect: it would count as drawing */
 #endif
-        if (++nframes == 50) { shown = maxd * 1000 + maxl; maxl = maxd = 0; nframes = 0; }
+        if (++nframes == 50) {
+            shown = maxd * 1000 + maxl; maxl = maxd = 0; nframes = 0;
+#ifndef BENCH
+            if (show_time == 2) shown = (cg_s32)(mmov > 99 ? 99 : mmov) * 100000 + mmax * 100 + (mfix > 99 ? 99 : mfix);   /* key T: mouse */
+            mmov = 0; mmax = 0; mfix = 0;
+#endif
+        }
     }
     snd_off();
     return res;

@@ -11,6 +11,9 @@
 #                    takes no time, a screen change loads about 3x as fast; measured 2026-12-12: boot to the menu
 #                    with the drive on for 287 frames instead of 821; the loads go through trackdisk.device, which
 #                    copes with it. The drive mechanics setting changes nothing: trackdisk times its steps itself)
+#   MOUSEVEL=<n>     vAmiga's mouse velocity in % (default 66, vAmiga's own 100): vAmiga adds the host's movement (after
+#                    macOS's acceleration) to the 8-bit mouse counter at once; a fast sweep over 127 counts in a frame
+#                    wraps and the paddle jumps the wrong way. 66 (René 2026-12-21) also makes slow moves finer
 # A workspace is a folder: config.retrosh (a RetroShell script vAmiga runs when it opens the workspace), rom.bin and
 # df0.adf. It is written fresh on every run, so the disk starts as built (vAmiga keeps hall-of-fame writes in its copy
 # until then). A running vAmiga is quit first: one instance at a time.
@@ -72,6 +75,7 @@ try mem set SLOW_RAM 0
 try mem set FAST_RAM 0
 try mem load rom rom.bin
 try paula dc set SPEED $speed
+try mouse1 set VELOCITY ${MOUSEVEL:-66}
 try df0 set CONNECT true
 try df0 insert df0.adf
 try df0 unprotect
