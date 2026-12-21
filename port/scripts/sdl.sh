@@ -32,8 +32,15 @@ jobs=$( (sysctl -n hw.ncpu || nproc) 2>/dev/null || echo 4)
 echo "building SDL $SDL_VERSION (a few minutes; log: $src/sdl2-build.log) ..."
 (
     cd "$work/SDL2-$SDL_VERSION"
-    # PKG_CONFIG=false: no libraries found through a package manager's pkg-config (Homebrew), only the system's
-    PKG_CONFIG=false ./configure --prefix="$prefix" --disable-shared --enable-static
+    # macOS: PKG_CONFIG=false, no libraries found through a package manager's pkg-config (Homebrew), only the
+    # system's. Linux: pkg-config finds the Wayland / PulseAudio / PipeWire headers (without it SDL builds without
+    # them); SDL loads X11, Wayland and the sound libraries at run time (dlopen), so the program also starts where
+    # one of them is missing.
+    if [[ $(uname -s) == Darwin ]]; then
+        PKG_CONFIG=false ./configure --prefix="$prefix" --disable-shared --enable-static
+    else
+        ./configure --prefix="$prefix" --disable-shared --enable-static
+    fi
     make -j"$jobs"
     rm -rf "$prefix"
     make install

@@ -73,7 +73,12 @@ static void hall_of_fame_round_trip_as_json(void)
     crack_step(f);
     s = crack_take_saved(f);
     CHECK(s != NULL, "saved");
-    if (s) { saved = strdup(s); crack_string_free(s); }
+    if (s) {   /* a copy without strdup: POSIX, not C99 (glibc does not declare it under -std=c99) */
+        size_t n = strlen(s) + 1;
+        saved = malloc(n);
+        if (saved) memcpy(saved, s, n);
+        crack_string_free(s);
+    }
     CHECK(crack_take_saved(f) == NULL, "taken once");
     crack_free(f);
     CHECK(saved && !strncmp(saved, "[[\"RENE....\",", 13), "json %.40s", saved ? saved : "(none)");

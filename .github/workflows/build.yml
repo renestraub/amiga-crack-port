@@ -4,10 +4,12 @@
 #                       app, Amiga disk, iOS simulator app
 #   make test           the C core's host tests
 #   make check-assets   the original version's assets match tools/assets/original.sha256
+# Next to it the Linux desktop app (job "linux", in a Debian 12 container) and a start test of it on Debian, Fedora
+# and Ubuntu (job "linux-test").
 # Runs on pushes to main, on pull requests and by hand (Actions tab -> Build -> Run workflow). macOS minutes count
 # ten times against a private repo's allowance; a run takes a few minutes.
 # Versions (port/scripts/version.sh): a release is a tag vMAJOR.MINOR.PATCH; pushing it builds as above and then
-# publishes a GitHub release with the Amiga disk, the web build and the macOS desktop app (job "release").
+# publishes a GitHub release with the Amiga disk, the web build, the macOS and the Linux desktop app (job "release").
 name: Build
 
 on:
@@ -93,9 +95,112 @@ jobs:
           retention-days: 14
           path: dist/*
 
+  # the desktop app for Linux (x86_64), built in a Debian 12 container: the program needs the glibc it was built with
+  # (2.36) or a newer one, so it runs on Debian 12+, Fedora 37+, Ubuntu 23.04+ (a build on the runner's Ubuntu 24.04
+  # would need glibc 2.39: not Debian 12). python:3.13-bookworm = Debian 12 with the generators' Python.
+  # SDL2 is linked statically; it loads X11 / Wayland and the sound libraries of the system at run time.
+  linux:
+    runs-on: ubuntu-24.04
+    container: python:3.13-bookworm
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # the headers SDL's build looks for (only for building: none of these is needed to run the program)
+      - name: Packages
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev \
+            libwayland-dev wayland-protocols libxkbcommon-dev libegl-dev libdecor-0-dev libdrm-dev libgbm-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the version comes from git
+
+      - name: Versions
+        id: version
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE" # the checkout belongs to another user
+          cc --version | sed -n 1p
+          ldd --version | sed -n 1p
+          python3 --version
+          v=$(port/scripts/version.sh)
+          echo "Crack $v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      # SDL built for Debian 12; the key also changes with this file (the package list above)
+      - uses: actions/cache@v6
+        with:
+          path: |
+            .buildtools
+            !.buildtools/venv
+          key: buildtools-debian12-${{ runner.arch }}-${{ hashFiles('port/scripts/sdl.sh', '.github/workflows/build.yml') }}
+
+      - name: Build
+        run: |
+          port/scripts/web.sh --setup
+          make desktop-build
+
+      - name: make test
+        run: make test
+
+      # the newest glibc version the program asks for (must be <= 2.36) and what it links
+      - name: Check
+        run: |
+          objdump -T build/linux/crack | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+          ldd build/linux/crack
+
+      - name: Package
+        run: |
+          v=${{ steps.version.outputs.version }}
+          mkdir -p dist
+          tar -czf "dist/crack-$v-linux-x86_64.tar.gz" -C build/linux crack
+          ls -l dist
+
+      - name: Keep the results
+        uses: actions/upload-artifact@v7
+        with:
+          name: crack-${{ steps.version.outputs.version }}-linux
+          retention-days: 14
+          path: dist/*
+
+      # the bare program for the start test (the images there may lack tar)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-test-binary
+          retention-days: 1
+          path: build/linux/crack
+
+  # the Linux program starts on other distributions: the demo runs 10 s with SDL's dummy video and sound drivers
+  # (no screen, no sound card) and is still running when timeout ends it
+  linux-test:
+    needs: linux
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "fedora:latest", "ubuntu:24.04"]
+    container: ${{ matrix.image }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-test-binary
+      - name: Start
+        shell: bash
+        run: |
+          chmod +x crack # an artifact loses the executable bit
+          ./crack --version
+          s=0
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 10 ./crack --start demo || s=$?
+          if [[ $s != 124 ]]; then echo "::error::crack ended after less than 10 s (exit $s)"; exit 1; fi
+          echo "ran 10 s"
+
   # a pushed version tag: the GitHub release with the packaged results (on Linux: cheaper, nothing is built here)
   release:
-    needs: macos
+    needs: [macos, linux, linux-test]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -103,7 +208,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          name: crack-${{ needs.macos.outputs.version }}
+          pattern: crack-${{ needs.macos.outputs.version }}* # the macOS job's results and the Linux tarball
+          merge-multiple: true
           path: dist
       - name: Release
         env:

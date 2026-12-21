@@ -44,9 +44,15 @@ make setup
 - generates the Xcode project `port/ios/Crack.xcodeproj`.
 
 ### Linux (desktop app only; Windows: not yet)
-- `cc`, `make`, `python3` and the development headers SDL needs, e.g. `sudo apt install build-essential
-  libasound2-dev libpulse-dev libx11-dev libxext-dev libwayland-dev libxkbcommon-dev` (Debian/Ubuntu).
+- `cc`, `make`, `python3` and the development headers SDL needs (Debian/Ubuntu; the list the GitHub workflow uses):
+  `sudo apt install build-essential pkg-config libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev
+  libxss-dev libxfixes-dev libwayland-dev wayland-protocols libxkbcommon-dev libegl-dev libdecor-0-dev libdrm-dev
+  libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev`. Install them before the first build: SDL leaves out
+  what it does not find (no window without X11 / Wayland), and the built SDL stays in `.buildtools/` (delete
+  `.buildtools/sdl2-*` to build it again).
 - `make setup` is macOS only. On Linux, `make desktop-build` builds SDL2 on its first run.
+- The GitHub workflow (job `linux`) builds the Linux app in a Debian 12 container (glibc 2.36): it runs on Debian 12+,
+  Fedora 37+, Ubuntu 23.04+ (job `linux-test` starts it on Debian 12, Fedora and Ubuntu 24.04). x86_64 only.
 
 ### HTML version (optional)
 - Python 3. That is enough to serve the pages.
@@ -282,7 +288,7 @@ git tag -a v0.2.0 -m "Crack 0.2.0"
 git push origin v0.2.0
 ```
 The GitHub workflow builds and tests the tag and publishes a GitHub release with `crack-0.2.0.adf`,
-`crack-0.2.0-web.zip` and `crack-0.2.0-macos.zip`. Releases so far: `v0.1.0`, `v1.0.0` (baseline, 2026-12-09).
+`crack-0.2.0-web.zip`, `crack-0.2.0-macos.zip` and `crack-0.2.0-linux-x86_64.tar.gz`. Releases so far: `v0.1.0`, `v1.0.0` (baseline, 2026-12-09).
 
 The desktop app is not signed or notarized, so macOS 15 blocks its first start ("cannot be opened"); right
 click -> Open no longer helps there. Either allow it once in System Settings -> Privacy & Security -> "Open
