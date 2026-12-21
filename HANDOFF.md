@@ -1,14 +1,20 @@
-# Handoff (2026-12-21: Amiga mouse: vAmiga velocity 66 % + key T mouse display (#48); menu pointer, a stone hammer (#49 / #50); EASY paddle pull and slower low balls (#51))
+# Handoff (2026-12-21: Amiga mouse: vAmiga velocity 66 % + key T mouse display (#48); menu pointer, a stone hammer (#49 / #50); EASY paddle pull and slower low balls (#51); menu pointer speed, STAGE buttons, spacing (#52))
 
 Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section), the done log in
 `docs/TODO.md`; earlier long forms of this file in git (`git show f331bc1:HANDOFF.md`, `git show 04ee97b:HANDOFF.md` for #35-#47).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#51 merged (squash, last
-  commit `a216fc9`). New work on `feature/<name>` from `v2`, PR back (René merges). `stash@{0}` (`feature/music-fade`) is old.
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#52 merged (squash, last
+  commit `138934b`). New work on `feature/<name>` from `v2`, PR back (René merges). `stash@{0}` (`feature/music-fade`) is old.
   All merged feature branches are deleted (local + origin).
   **Stacked PRs:** GitHub did not retarget #49 to `v2` after #48 was merged (it went into `feature/mouse-input`; #50 fixed it).
   Prefer one PR per branch from `v2`, or tell René to change the base before merging.
+- **#52 menu easier to use (René 2026-12-21):** Amiga pointer 2 counts = 1 px (odd count carried), 2× from `PTR_FAST` = 10
+  counts per frame (`menu.c`; was 1 count = 1 px, 1.5× from 6). STAGE (core `cg_menu.c`, all targets): a press steps at once,
+  left on / right back, going round; held: on after 20 frames (`STAGE_HOLD`), faster, stops at A / G (before: left back, and a
+  click under 6 frames did nothing). Layout: lines 20 px apart (`CG_MENU_LINE_H`), bands centred (`CG_MENU_BAND_UP` 5), gap
+  before STAGE 10 px (`CG_MENU_GAP`, was an empty line); iOS STAGE tap area y 89..<109 (`GameView.swift`, hard-coded).
+  Checked in a desktop render; not yet in vAmiga, iOS not built.
 - **#51 catch help (items 65, 66), logic only (`cg_game.c`):** EASY: `pull_step` moves the paddle up to 4 px (1 px per frame)
   towards a ball that lands within 6 frames and would miss by at most 4 px, then back under the hand; `hand_x` = the hand,
   `mous_x` = hand + `pull`, `dist` uses the hand only; hit window to y 183 (`PAD_Y1_EASY`). EASY / NORMAL: `low_slow` after a
@@ -20,8 +26,7 @@ Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item 
   into the workspace (Makefile passes `MOUSEVEL`, `docs/BUILD.md`). René: 66 % feels right. Amiga game: key T cycles off /
   timing / mouse; mouse mode = POINTS `MMXXXWW` per second (frames with movement of 50, most counts in a frame, frames with
   100+ counts). The mouse display is not yet used by René; the slow-move imprecision (b) was not analysed further.
-- **#50 (= #49) Amiga menu pointer:** `menu.c`: `px, py` from both counters (signed 8-bit deltas), 1 count = 1 px, × 1.5 from 6
-  counts per frame, clamped to 320 × 200; `cg_menu_pointer` / `cg_menu_down(px, py)` as the desktop (click beside the items =
+- **#50 (= #49) Amiga menu pointer:** `menu.c`: `px, py` from both counters (signed 8-bit deltas; speed since #52 above), clamped to 320 × 200; `cg_menu_pointer` / `cg_menu_down(px, py)` as the desktop (click beside the items =
   nothing); cursor up / down = `CG_MK_UP` / `DOWN`; the zone code (`suber`, `cg_menu_select`) is gone. Pointer = a stone hammer
   (`PTR_ART`, 16 × 15, `PTR_FLIP 1` = head top left, hot spot the head's tip `PTR_HX` / `PTR_HY`), sprites 6 + 7 attached at
   `MEM_M_PTR` `$4E410` (136 bytes); colours 19 / 25 / 21 (picture) + 20 / 30 / 31 (unused by the picture, set in the copper).
@@ -30,8 +35,8 @@ Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item 
   partly; tune `CG_FALL_HALF` (turn), `begin` (fall speed). **#35-#44:** grey brick (EASY hits, cracks, fade), OS gone after the
   boot (#39), bonus symbols (#40), EASY 5 lives (#41), all bricks fade (#42), row clear as rubble (#43), no ball in the door
   slide-out (#44): details in `docs/GAMEPLAY_IMPROVEMENTS.md` and the PRs.
-- **Build:** `make amiga-build` on `feature/easy-paddle-nudge` (= `v2` after #51) passes: code + data `$1000..$15DDC` (limit
-  `$24000`), BSS `$78000..$7BED8`. No bench run (no game drawing change). `make test` passes (79,296 + 35 checks).
+- **Build:** `make amiga-build` on `feature/menu-pointer-stage` (= `v2` after #52) passes: code + data `$1000..$15EC8` (limit
+  `$24000`), BSS `$78000..$7BED8`. No bench run (no game drawing change). `make test` passes (79,303 + 35 checks).
 
 ## Key technical findings (verified, do not re-investigate)
 - **Music file** (`converted/bin/Music.bin`, 112,640 bytes): still holds the original 68000 player (about 2.7 KB at
@@ -41,7 +46,7 @@ Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item 
   phase is intro 2 with 52 KB free, and none of it helps there).
 - **Memory map** (`port/amiga/game/memmap.h`, `check_memmap.py` → `build/work/amiga/memmap.txt`, diagram in
   `docs/C_CORE.md`): intro 1 89 % used (with the music preload staged), intro 2 88 %, menu 65 %, hall of fame 85 %, game 77 %.
-  (Percentages from before 2026-12-20.) Code + data `$1000..$15DDC` (limit `$24000`), BSS `$78000..$7BED8` (limit `$7BF00`, after #51):
+  (Percentages from before 2026-12-20.) Code + data `$1000..$15EC8` (limit `$24000`), BSS `$78000..$7BED8` (limit `$7BF00`, after #52):
   **only 40 bytes of BSS left**, make room before adding variables (free: `$7BF18..$7C000`, `$7C600..$80000`; `TIMING` is at `$7BF00`). Packed loads read just below `$78000`.
   Only 512 KB chip RAM (`$0..$7FFFF`) are guaranteed on every target (not fast RAM, nothing above `$80000`).
 - **Fade sync:** colours are rewritten after the fixed `wait_line` (245 menu / hall of fame, 285 intro 2), before the
@@ -78,6 +83,7 @@ Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item 
 
 ## Not yet seen / confirmed by René
 - The low-ball slowdown of #51 (EASY / NORMAL), the paddle pull on the Amiga.
+- #52 in vAmiga: the menu pointer's new speed, STAGE clicks, the new spacing; the iOS build with the moved STAGE tap area.
 - Key T mouse display in a game; the hammer pointer and the falling bonus (#45-#47) on a real Amiga.
 - vAmiga: fades by ear (menu, intro 2, hall of fame, game start; desktop "all good"), the door slide-out without the ball
   (#44), the rubble of a cleared row and its sound (item 39, also a pause during it), the brick fade (`CG_FADE_F`), the grey
