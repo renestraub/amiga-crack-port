@@ -806,6 +806,7 @@ static void start_ready(CgGame *g)
     g->dist = 0; g->mh_i = 0; g->mhist[0] = g->mhist[1] = g->mhist[2] = g->mhist[3] = g->hand_x;
     aim_start(g, LAUNCH_K);
     g->stuck = 0;
+    g->pad_k = -1;   /* no paddle hit yet: the first one starts the loop count anew */
 }
 /* v2 (beta tester, René 2026-12-11): the player picks the start angle. A pointer above the waiting ball swings from
  * side to side; the click launches the ball at its angle (frozen while the button is held). Not the demo / Auto
@@ -1106,8 +1107,14 @@ static int check_pad(CgGame *g)
     if (d < -SPIN_MAX) d = -SPIN_MAX;
     g->by = PAD_TOP * CG_FIX;
     k = ball_k(g, g->bvx);
-    ball_dir(g, &g->bvx, &g->bvy, min_angle(k - d, d ? -d : k), 1);   /* d > 0 = paddle moving right: turns left */
-    if (g->stuck < 2000) g->stuck++;   /* counts towards a loop, never nudged here */
+    k = min_angle(k - d, d ? -d : k);   /* d > 0 = paddle moving right: turns left */
+    ball_dir(g, &g->bvx, &g->bvy, k, 1);
+    /* the loop count (stuck_turn), never nudged here. René 2026-12-21: a paddle hit that sends the ball off at another
+     * angle (size, the sign is only the direction) than the last paddle hit ends a loop: the player aimed. A paddle
+     * standing still under a looping ball gives the same angle again: that hit counts on. */
+    if (k < 0) k = -k;
+    if (k != g->pad_k) { g->stuck = 0; g->pad_k = (cg_s16)k; }
+    else if (g->stuck < 2000) g->stuck++;
     sfx_at(g, CG_SND_PADDLE, 4, 0, 180, BALL_MID(g));
     /* v2: the hold bonus catches only while the button is held (René 2026-12-11: otherwise the ball bounces as
      * usual); the held ball is aimed as at the start, the pointer from the angle it would leave at, and leaves with

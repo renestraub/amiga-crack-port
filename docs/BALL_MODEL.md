@@ -177,6 +177,15 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
   start. After `STUCK_N` = 20, every further reflection off a wall or a brick (not the paddle: the player's aim
   stays) turns the ball by 1..a angle steps, left or right at random, a = 1 growing by 1 every 8 reflections up to
   `NUDGE_MAX` = 4 (10°); one `rnd()` call per nudge, no division.
+- Paddle reset (René 2026-12-21: in levels full of indestructible bricks the ball bounces 10-20 times per second, so
+  every bounce was turned after 1-2 s, hard to play): a paddle hit that sends the ball off at another angle (size,
+  `pad_k`) than the last paddle hit resets `stuck` (the player aimed: not a loop); the same angle again (a paddle
+  standing still under a looping ball) counts on. `pad_k` = −1 at every start.
+  Checked (scratch harness, 40 runs × 30,000 frames, NORMAL, levels 1-20 of stage A, cheat; half a player following
+  the ball with a random offset after each paddle hit, half the same player freezing the paddle after a hit once a
+  ball has flown 1000 frames): nudges 10,738 → 2,840, frames with the breaker active 214,945 → 46,925 (levels 13-15:
+  7-25× less), frames in exact loops 513 → 88, no run ends in a loop, brick changes 9,333 → 9,494; `emu_compare.py`
+  identical.
 - Checked: 40 runs × 30,000 frames with a paddle standing still half of the time: frames in exact loops (the ball
   state repeating with no brick change) 66,442 -> 11,611, runs ending in a loop 4 -> 0. Invariants (walls, bricks,
   speed) unchanged; `emu_compare.py` identical.

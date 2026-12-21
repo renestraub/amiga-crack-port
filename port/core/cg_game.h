@@ -274,7 +274,9 @@ typedef struct {
     cg_s16 pull, pull_prev;        /* v2 EASY: the paddle's pull towards a ball about to miss (px, signed), and its
                                     * value one frame ago (pull_step in cg_game.c) */
     cg_s16 aim_k, aim_d, aim_t, aim_mx;   /* v2 start aim: signed angle index, swing direction, frame count, MousX seen */
-    cg_s16 stuck;   /* v2: reflections since a brick last changed (a loop: the ball is nudged, STUCK_N in cg_game.c) */    cg_s32 raw_x, gx;              /* CG_FIX units */
+    cg_s16 stuck;   /* v2: reflections since a brick last changed (a loop: the ball is nudged, STUCK_N in cg_game.c) */
+    cg_s16 pad_k;   /* v2: the angle (size, 0..24) the last paddle hit sent the ball off at; another one resets stuck */
+    cg_s32 raw_x, gx;              /* CG_FIX units */
     cg_u8 door;
     cg_s16 door_n, door_f;         /* v2 item 46: the timed door (NORMAL / HARD), as big_n / big_f; 0 = no limit */
     /* ball (v2 ball model, docs/BALL_MODEL.md): bx, by = the visible ball's top-left screen pixel in CG_FIX units
