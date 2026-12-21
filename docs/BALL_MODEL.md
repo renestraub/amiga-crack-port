@@ -170,25 +170,42 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
   hit a row-clear brick on its path. Fix with item 39 (the row breaks brick by brick) or by postponing brick redraws
   past a budget.
 
-## Loops (René 2026-12-11)
+## Loops (René 2026-12-11, reworked 2026-12-21)
 - The angle only changes at the paddle (and an enemy hit), so the ball could loop for ever between walls and
-  indestructible bricks, or through a paddle standing still. `stuck` counts reflections (walls, bricks, paddle)
-  since a brick last changed (destroyed, or a multi-hit brick hit; not an indestructible one) and is reset at every
-  start. After `STUCK_N` = 20, every further reflection off a wall or a brick (not the paddle: the player's aim
-  stays) turns the ball by 1..a angle steps, left or right at random, a = 1 growing by 1 every 8 reflections up to
-  `NUDGE_MAX` = 4 (10°); one `rnd()` call per nudge, no division.
-- Paddle reset (René 2026-12-21: in levels full of indestructible bricks the ball bounces 10-20 times per second, so
-  every bounce was turned after 1-2 s, hard to play): a paddle hit that sends the ball off at another angle (size,
-  `pad_k`) than the last paddle hit resets `stuck` (the player aimed: not a loop); the same angle again (a paddle
-  standing still under a looping ball) counts on. `pad_k` = −1 at every start.
-  Checked (scratch harness, 40 runs × 30,000 frames, NORMAL, levels 1-20 of stage A, cheat; half a player following
-  the ball with a random offset after each paddle hit, half the same player freezing the paddle after a hit once a
-  ball has flown 1000 frames): nudges 10,738 → 2,840, frames with the breaker active 214,945 → 46,925 (levels 13-15:
-  7-25× less), frames in exact loops 513 → 88, no run ends in a loop, brick changes 9,333 → 9,494; `emu_compare.py`
-  identical.
-- Checked: 40 runs × 30,000 frames with a paddle standing still half of the time: frames in exact loops (the ball
-  state repeating with no brick change) 66,442 -> 11,611, runs ending in a loop 4 -> 0. Invariants (walls, bricks,
-  speed) unchanged; `emu_compare.py` identical.
+  indestructible bricks, or through a paddle standing still.
+- First version (2026-12-11): `stuck` counted reflections since a brick last changed; after 20, every further wall /
+  brick reflection turned the ball. René 2026-12-21: in levels full of indestructible bricks the ball bounces 10-20
+  times per second, so after 1-2 s every bounce turned, also while no loop existed: hard to play.
+- Now (`loop_turn`, `loop_reset` in `cg_game.c`; state `loop_t`, `loop_w`, `loop_i`, `loop_n`, `loop_h[]`, `pad_k`):
+  - **Real loops are detected.** The v2 ball model is exact (fixed point), so a loop repeats the ball's state
+    (position, velocity) exactly. A hash of it (shifts and xor) is kept for the last `CG_LOOP_RING` = 32 wall /
+    brick reflections; one seen again = a loop: the ball turns once and the ring starts anew. A path that does not
+    repeat (a dense level) is never turned. A rare false hash match only turns the ball once.
+  - **Time fallback** (loops longer than 32 reflections, long hunts): after `LOOP_T` = 750 frames (15 s) of play
+    without progress, at most one turn every `LOOP_GAP` = 50 frames (1 s).
+  - **Progress** (`loop_reset`): a brick changed (destroyed, a multi-hit brick hit, a row clear; not an
+    indestructible one), a paddle hit sending the ball off at another angle size than the last paddle hit (`pad_k`:
+    the player aimed; a paddle standing still under a loop gives the same angle and the loop stays watched), a start.
+  - **A turn:** 1..a angle steps (2.5° each), left or right at random, a = 1 growing every 4 turns since the progress
+    up to `NUDGE_MAX` = 4 (10°); never at the paddle (the player's aim stays). One `rnd()` call per turn.
+  - Cost on the 68000: 32 compares per wall / brick reflection, about +170 cycles per frame on average
+    (`emu_compare.py`; the logic may run during the picture); BSS +132 bytes.
+- Checked (scratch harness, not in the repo: 40 runs × 30,000 frames, NORMAL, levels 1-20 of stage A, cheat; half a
+  player following the ball with a random offset after each paddle hit, half the same player freezing the paddle
+  after a hit once a ball has flown 1000 frames):
+
+  | | first version | + paddle reset (6d7f8e2) | loop detection + time |
+  |---|---|---|---|
+  | turns | 10,738 | 2,840 | 544 |
+  | turns, levels 12-15 per run | 90-1,496 | 2-303 | 7-33 |
+  | frames in exact loops | 513 | 88 | 176 |
+  | runs ending in a loop | 0 | 0 | 0 |
+  | brick changes | 9,333 | 9,494 | 9,332 |
+
+  (A loop is now turned when it repeats, so its first round counts as loop frames.) `make test`, `emu_compare.py`
+  (scripts 0-2, level 14) identical.
+- The first version, 2026-12-11: 40 runs × 30,000 frames with a paddle standing still half of the time: frames in
+  exact loops 66,442 -> 11,611, runs ending in a loop 4 -> 0.
 
 ## Open
 - Start aim pointer colour (René 2026-12-11: not sure about the colour cycling): check later.

@@ -85,6 +85,7 @@ extern const cg_u16 cg_fade_mask[5][8];
 /* v2 (item 3, René 2026-12-20): up to two fall at once; a coin falls at half the vertical speed the ball had at the hit, so
  * it arrives about when the ball, played meanwhile, is up at the brick again */
 #define CG_FALLS 2
+#define CG_LOOP_RING 32   /* v2 loop breaker: ball states kept (reflections; a power of 2) */
 typedef struct {
     cg_s16 type, h, v;             /* bonus type (0 = no coin), sprite coordinates */
     cg_s16 y, dy;                  /* v and the speed per frame, in 1/64 px */
@@ -274,8 +275,14 @@ typedef struct {
     cg_s16 pull, pull_prev;        /* v2 EASY: the paddle's pull towards a ball about to miss (px, signed), and its
                                     * value one frame ago (pull_step in cg_game.c) */
     cg_s16 aim_k, aim_d, aim_t, aim_mx;   /* v2 start aim: signed angle index, swing direction, frame count, MousX seen */
-    cg_s16 stuck;   /* v2: reflections since a brick last changed (a loop: the ball is nudged, STUCK_N in cg_game.c) */
-    cg_s16 pad_k;   /* v2: the angle (size, 0..24) the last paddle hit sent the ball off at; another one resets stuck */
+    /* v2 loop breaker (loop_turn in cg_game.c): frames of play since the last progress (a brick changed, an aimed
+     * paddle hit, a start) and frames until the time fallback may turn again; the ring's next slot and the turns since
+     * the progress; the ball states at the last CG_LOOP_RING wall / brick reflections (0 = empty); the angle (size,
+     * 0..24) the last paddle hit sent the ball off at (another one is progress) */
+    cg_u16 loop_t, loop_w;
+    cg_u8 loop_i, loop_n;
+    cg_u32 loop_h[CG_LOOP_RING];
+    cg_s16 pad_k;
     cg_s32 raw_x, gx;              /* CG_FIX units */
     cg_u8 door;
     cg_s16 door_n, door_f;         /* v2 item 46: the timed door (NORMAL / HARD), as big_n / big_f; 0 = no limit */

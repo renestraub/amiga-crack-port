@@ -304,6 +304,9 @@ Done and closed items, by number.
 - Dependency: related to items 2, 8 and 12.
 - v2 (René 2026-12-11: the ball got stuck in loops, especially in levels with indestructible bricks; only an enemy
   hit broke them, and the enemies may go): loop nudge, see `docs/BALL_MODEL.md` (Loops). It breaks exact loops.
+  Reworked 2026-12-21 (René: in levels full of indestructible bricks it turned every bounce after 1-2 s): an aimed
+  paddle hit is progress; a turn only when the ball's state repeats (a real loop, ring of 32 reflections) or, as a
+  fallback, at most once per second after 15 s without progress. Turns in 40 test runs 10,738 → 544.
 - Done (v2, PR #9 ball model; René 2026-12-12: the slow hunts for the last bricks without a loop are fine with the
   ball model and the sticky bend of PR #14).
 

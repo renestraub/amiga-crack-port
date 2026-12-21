@@ -52,8 +52,9 @@ enum {
      * is below the paddle; sprite y = screen y + 44. The original: only the last 6 frames */
     FALL_V0 = 210, FALL_V1 = 234,
     FALL_W = 16, FALL_TOL = 3,                  /* the bonus picture's width; px beyond each paddle end that still count */
-    STUCK_N = 20,                               /* reflections without a brick change before the ball is nudged */
-    NUDGE_MAX = 4,                              /* the nudge: up to 4 angle steps (10 deg), growing every 8 reflections */
+    LOOP_T = 750,                               /* loop breaker fallback: 15 s of play without progress, then ... */
+    LOOP_GAP = 50,                              /* ... at most one turn per second */
+    NUDGE_MAX = 4,                              /* a turn: up to 4 angle steps (10 deg), growing every 4 turns */
     SPARE_MAX = 4,                              /* v2 item 57: at most 5 lives = 4 spare ones (life icons) */
     SPARE_START = 2,                            /* a game starts with 3 lives, */
     SPARE_EASY = SPARE_MAX,                     /* v2 item 63: on EASY with 5 */
@@ -116,6 +117,7 @@ static void compose_view(CgGame *g)
 static void die(CgGame *g);
 static void start_slide(CgGame *g);
 static void set_raw(CgGame *g, cg_s32 v);
+static void loop_reset(CgGame *g);
 static void start_ready(CgGame *g);
 static void aim_start(CgGame *g, cg_s32 k);
 static void load_level(CgGame *g);
@@ -805,8 +807,8 @@ static void start_ready(CgGame *g)
     g->bx = rest_x(g);
     g->dist = 0; g->mh_i = 0; g->mhist[0] = g->mhist[1] = g->mhist[2] = g->mhist[3] = g->hand_x;
     aim_start(g, LAUNCH_K);
-    g->stuck = 0;
-    g->pad_k = -1;   /* no paddle hit yet: the first one starts the loop count anew */
+    loop_reset(g);
+    g->pad_k = -1;   /* no paddle hit yet: the first one is progress */
 }
 /* v2 (beta tester, René 2026-12-11): the player picks the start angle. A pointer above the waiting ball swings from
  * side to side; the click launches the ball at its angle (frozen while the button is held). Not the demo / Auto
@@ -979,7 +981,7 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
         int k;
         g->score += 10;
         if (cg_row_clear(g, (int)row, (int)col)) {   /* v2 item 39: the rubble, from the next step on */
-            g->stuck = 0;
+            loop_reset(g);
             g->score += 5;
             if (g->smash) return 2;
             sfx_at(g, CG_SND_BRICK, 4, 0, 180, COL_MID(col));
@@ -1004,7 +1006,7 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
             g->bricks_dirty = 1;   /* the Amiga draws the dirty cells only when this is set (the flash used to set it) */
         }
     } else destroy = 1;
-    if (tt != 8) g->stuck = 0;   /* a brick changed (not an indestructible one): no loop */
+    if (tt != 8) loop_reset(g);   /* a brick changed (not an indestructible one): no loop */
     if (destroy) {
         if (tt != 14) fade_start(g, ci, tt);   /* v2: the brick fades out (a cleared row: the rubble) */
         g->z[ci] = 0;
@@ -1019,19 +1021,48 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
     sfx_at(g, CG_SND_WALL, 2, 1, 180, COL_MID(col));
     return 1;
 }
-/* v2 (René 2026-12-11: the ball could loop for ever between walls and indestructible bricks; only an enemy hit
- * changed its angle, and the enemies may go): after STUCK_N reflections without a brick changing (paddle hits count
- * too), every further reflection off a wall or a brick turns the ball by 1..a angle steps (2.5 deg each), left or
- * right at random, a growing from 1 to NUDGE_MAX, until a brick changes. Not at the paddle (the player's aim stays).
- * Called after the reflection (the component negated). In 40 test runs with a paddle standing still half of the
- * time: frames in exact loops 66,442 -> 12,064, runs ending in a loop 4 -> 0. */
-static void stuck_turn(CgGame *g)
+/* v2 loop breaker (René 2026-12-11: the ball could loop for ever between walls and indestructible bricks; only an
+ * enemy hit changed its angle, and the enemies may go). René 2026-12-21: the first version turned every reflection
+ * after 20 without a brick change, in levels full of indestructible bricks (10-20 reflections per second) after 1-2 s,
+ * although the ball was in no loop. Now:
+ * - a real loop: the v2 ball model is exact (fixed point), so a loop repeats the ball's state (position, velocity)
+ *   exactly. The states at the last CG_LOOP_RING wall / brick reflections are kept; one seen again = a loop: one turn.
+ * - the time fallback (a loop longer than the ring, a long hunt): after LOOP_T frames of play without progress, at
+ *   most one turn every LOOP_GAP frames.
+ * Progress (loop_reset): a brick changed (destroyed, a multi-hit brick hit, a row clear; not an indestructible one), a
+ * paddle hit that sent the ball off at another angle than the last one (the player aimed), a start. A turn: 1..a angle
+ * steps (2.5 deg each), left or right at random, a = 1 growing every 4 turns since the progress up to NUDGE_MAX; never
+ * at the paddle (the player's aim stays). One rnd() call per turn, none otherwise. */
+static void loop_reset(CgGame *g)
+{
+    int i;
+    g->loop_t = 0; g->loop_w = 0; g->loop_n = 0; g->loop_i = 0;
+    for (i = 0; i < CG_LOOP_RING; i++) g->loop_h[i] = 0;
+}
+/* the ball's state as one number (shifts and xor: no multiplication on the 68000); a rare false match only turns the
+ * ball once */
+static cg_u32 loop_hash(const CgGame *g)
+{
+    cg_u32 h = (cg_u32)g->bx ^ ((cg_u32)g->by << 15) ^ ((cg_u32)(cg_u16)g->bvx << 7) ^ ((cg_u32)(cg_u16)g->bvy << 22);
+    return h ? h : 1;
+}
+/* after a wall / brick reflection (the component negated) */
+static void loop_turn(CgGame *g)
 {
     cg_s32 k, a, r;
-    if (g->stuck < 2000) g->stuck++;
-    if (g->stuck <= STUCK_N) return;
-    a = 1 + ((g->stuck - STUCK_N) >> 3);   /* the largest step: 1, growing by 1 every 8 reflections, NUDGE_MAX */
+    cg_u32 h = loop_hash(g);
+    int i, turn = 0;
+    for (i = 0; i < CG_LOOP_RING; i++) if (g->loop_h[i] == h) turn = 1;
+    if (!turn && g->loop_t >= LOOP_T && g->loop_w == 0) { turn = 1; g->loop_w = LOOP_GAP; }
+    if (!turn) {
+        g->loop_h[g->loop_i] = h;
+        g->loop_i = (cg_u8)((g->loop_i + 1) & (CG_LOOP_RING - 1));
+        return;
+    }
+    for (i = 0; i < CG_LOOP_RING; i++) g->loop_h[i] = 0;   /* a new path: watch it anew */
+    a = 1 + (g->loop_n >> 2);   /* the largest step: 1, growing by 1 every 4 turns, NUDGE_MAX */
     if (a > NUDGE_MAX) a = NUDGE_MAX;
+    if (g->loop_n < 255) g->loop_n++;
     r = rnd(g);
     k = (r >> 1) & 3;                        /* the step: 1..a (no division on the 68000) */
     if (k >= a) k = a - 1;
@@ -1063,7 +1094,7 @@ static void low_slow(CgGame *g)
     for (s = 0; s < m && need < 0; s++) need += tb;   /* one eighth less */
     if (s > g->slow) g->slow = (cg_u8)s;
 }
-static void bounced(CgGame *g) { stuck_turn(g); low_slow(g); }   /* after a brick reflection (walls: stuck_turn) */
+static void bounced(CgGame *g) { loop_turn(g); low_slow(g); }   /* after a brick reflection (walls: loop_turn) */
 /* the brick at screen pixel (px, py) */
 static int cell_hit(CgGame *g, cg_s32 px, cg_s32 py)
 {
@@ -1109,12 +1140,11 @@ static int check_pad(CgGame *g)
     k = ball_k(g, g->bvx);
     k = min_angle(k - d, d ? -d : k);   /* d > 0 = paddle moving right: turns left */
     ball_dir(g, &g->bvx, &g->bvy, k, 1);
-    /* the loop count (stuck_turn), never nudged here. René 2026-12-21: a paddle hit that sends the ball off at another
-     * angle (size, the sign is only the direction) than the last paddle hit ends a loop: the player aimed. A paddle
-     * standing still under a looping ball gives the same angle again: that hit counts on. */
+    /* the loop breaker (loop_turn), never turned here. René 2026-12-21: a paddle hit that sends the ball off at another
+     * angle (size, the sign is only the direction) than the last paddle hit is progress: the player aimed. A paddle
+     * standing still under a looping ball gives the same angle again: the loop stays watched. */
     if (k < 0) k = -k;
-    if (k != g->pad_k) { g->stuck = 0; g->pad_k = (cg_s16)k; }
-    else if (g->stuck < 2000) g->stuck++;
+    if (k != g->pad_k) { loop_reset(g); g->pad_k = (cg_s16)k; }
     sfx_at(g, CG_SND_PADDLE, 4, 0, 180, BALL_MID(g));
     /* v2: the hold bonus catches only while the button is held (René 2026-12-11: otherwise the ball bounces as
      * usual); the held ball is aimed as at the start, the pointer from the angle it would leave at, and leaves with
@@ -1142,7 +1172,7 @@ static void move_ball(CgGame *g, int n)
         if (x != x0) {
             cg_s32 px = g->bvx > 0 ? x + 5 : x;
             if (x < FIELD_L || x + 5 >= FIELD_R) {
-                g->bx -= g->bvx; g->bvx = (cg_s16)-g->bvx; sfx_at(g, CG_SND_WALL, 2, 1, 180, BALL_MID(g)); stuck_turn(g);
+                g->bx -= g->bvx; g->bvx = (cg_s16)-g->bvx; sfx_at(g, CG_SND_WALL, 2, 1, 180, BALL_MID(g)); loop_turn(g);
             } else if (side_hit(g, px, y0, px, y0 + 5)) { g->bx -= g->bvx; g->bvx = (cg_s16)-g->bvx; bounced(g); }
             x = CG_BALL_X(g);
         }
@@ -1151,7 +1181,7 @@ static void move_ball(CgGame *g, int n)
         if (y != y0) {
             cg_s32 py = g->bvy > 0 ? y + 5 : y;
             if (y < FIELD_T) {
-                g->by -= g->bvy; g->bvy = (cg_s16)-g->bvy; sfx_at(g, CG_SND_WALL, 2, 1, 180, BALL_MID(g)); stuck_turn(g);
+                g->by -= g->bvy; g->bvy = (cg_s16)-g->bvy; sfx_at(g, CG_SND_WALL, 2, 1, 180, BALL_MID(g)); loop_turn(g);
             } else if (side_hit(g, x, py, x + 5, py)) { g->by -= g->bvy; g->bvy = (cg_s16)-g->bvy; bounced(g); }
             else if (check_pad(g) == 2) break;
         }
@@ -1169,6 +1199,8 @@ static void move_ball(CgGame *g, int n)
  * (the held one) and the other one flies on as ball 2 (before: the game stopped with ball 2 frozen in the air) */
 static void ball_step(CgGame *g, int held)
 {
+    if (g->loop_t < 65535) g->loop_t++;   /* the loop breaker's clock (loop_turn) */
+    if (g->loop_w) g->loop_w--;
     if (!held) move_ball(g, 1);
     if (g->twoball && (held || !g->kept)) {
         swap_balls(g); move_ball(g, 2);
