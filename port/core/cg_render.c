@@ -135,8 +135,9 @@ static void build_layer(CgRender *r, const CgView *v)
             for (y = 0; y < 8; y++)
                 for (x = 0; x < 16; x++) r->layer[(7 + rr * 8 + y) * W + 32 + c * 16 + x] = tile[y * 16 + x];
         }
-    /* the brick shadows (ShadowAll: brick rows 0..13 only, nothing right of x 207, not on bricks) */
-    for (rr = 0; rr < 14; rr++)
+    /* the brick shadows: nothing right of x 207, not on bricks. v2 (René 2026-12-21): all 16 brick rows cast one (the
+     * original's ShadowAll only rows 0..13, so the low bricks of many levels had none); row 15's falls on y 135..136 */
+    for (rr = 0; rr < 16; rr++)
         for (c = 0; c < 11; c++) {
             if (!v->z[rr * 11 + c] && !v->fade[rr * 11 + c]) continue;
             for (y = 0; y < 8; y++)

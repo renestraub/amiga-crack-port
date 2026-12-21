@@ -396,9 +396,10 @@ static cg_u8 cell_r[176], cell_c[176];   /* row / column of a cell (no division)
 /* v2 (René 2026-12-11): the brick shadows 2 pixels down right on plane 6, as build_layer of port/core/cg_render.c
  * (the original's ShadowAll / Shadow: 4 pixels). Only an empty cell holds shadow bits, and only from its upper-left,
  * upper and left neighbours: rows 0..1 = 2 bits from the upper left (x 0..1) | 14 bits from the upper one (x 2..15),
- * rows 2..7 = 2 bits from the left one; bricks of rows 14 and 15 cast none (as ShadowAll). shade_cell writes the
- * 8 words of cell i (0 for a brick). */
-#define CASTS(j) ((j) < 154 && g.z[14 + (j)] != 0)   /* brick rows 0..13 cast a shadow */
+ * rows 2..7 = 2 bits from the left one. shade_cell writes the 8 words of cell i (0 for a brick). v2 (René 2026-12-21):
+ * all 16 rows cast one (the original's ShadowAll only rows 0..13); row 15's lies below the brick area, on the 2 lines
+ * y 135..136 that no cell covers: shade_low. */
+#define CASTS(j) (g.z[14 + (j)] != 0)
 
 static void shade_cell(int i)
 {
@@ -414,6 +415,16 @@ static void shade_cell(int i)
     for (y = 2, d += 40; y < 8; y++, d += 20) *d = side;
 }
 
+/* the shadow of row 15 below the brick area in column c: y 135..136, 2 bits from the brick upper left, 14 from the one
+ * above (as rows 0..1 of shade_cell) */
+static void shade_low(int c)
+{
+    cg_u16 top = 0, *d = (cg_u16 *)(SCREEN + 5 * PLANE + 135 * 40) + 2 + c;
+    if (c > 0 && CASTS(164 + c)) top = 0xc000;
+    if (CASTS(165 + c)) top |= 0x3fff;
+    d[0] = top; d[20] = top;
+}
+
 /* cell i changed between empty and brick: its own words and those of the cells its shadow falls on */
 static void shade_around(int i)
 {
@@ -421,6 +432,7 @@ static void shade_around(int i)
     shade_cell(i);
     if (c < 10) shade_cell(i + 1);
     if (i < 165) { shade_cell(i + 11); if (c < 10) shade_cell(i + 12); }
+    else { shade_low(c); if (c < 10) shade_low(c + 1); }   /* row 15: the strip below the bricks */
 }
 
 /* all brick shadows anew (as shade_cell for every cell, without calls and index math): plane 6 of the brick area
@@ -429,22 +441,28 @@ static void shade_all(void)
 {
     const cg_u8 *p = g.z + 14;
     cg_u16 *row = (cg_u16 *)(SCREEN + 5 * PLANE + 280) + 2, *d;
-    int r, c, up, left;
+    int r, c;
     cg_u16 top, side;
-    clear6(7, 135, 2, 12);
+    clear6(7, 137, 2, 12);   /* v2: with the 2 lines below row 15 (shade_low) */
     BWAIT();
     for (r = 0; r < 16; r++, row += 160) {
-        up = r > 0 && r < 15;   /* the row above casts (rows 0..13) */
-        left = r < 14;          /* this row casts */
         for (c = 0, d = row; c < 11; c++, p++, d++) {
             if (*p) continue;
             top = 0; side = 0;
-            if (up) { if (c && p[-12]) top = 0xc000; if (p[-11]) top |= 0x3fff; }
-            if (left && c && p[-1]) side = 0xc000;
+            if (r) { if (c && p[-12]) top = 0xc000; if (p[-11]) top |= 0x3fff; }
+            if (c && p[-1]) side = 0xc000;
             if (!(top | side)) continue;
             d[0] = top; d[20] = top;
             d[40] = side; d[60] = side; d[80] = side; d[100] = side; d[120] = side; d[140] = side;
         }
+    }
+    /* row now at y 135, p past the last cell: the strip below row 15 (p - 11 = column 0 of row 15) */
+    for (c = 0, d = row, p -= 11; c < 11; c++, p++, d++) {
+        top = 0;
+        if (c && p[-1]) top = 0xc000;
+        if (*p) top |= 0x3fff;
+        if (!top) continue;
+        d[0] = top; d[20] = top;
     }
 }
 
