@@ -6,8 +6,12 @@
  * the values in colour 29. A value that changes is drawn again on its box restored from a copy of the empty picture
  * (MEM_M_CLEAN). The copper sets colours 26 / 29 per item line: white on the item under the pointer (as the
  * original's highlight bars). The original copper list's other colour changes per line (colour 13) stay.
- * Mouse as in the original: the vertical mouse counter selects the item (zones of 32 counts: 0..5, 6 and 7 = 5),
- * left / right button choose (DIFFICULTY: right = back; on STAGE they count the letter down / up, faster while held).
+ * Mouse: the original took the item from the vertical mouse counter (zones of 32 counts, wrapping round after 256);
+ * v2 (René 2026-12-21): a pointer (a stone hammer, sprites 6 + 7 attached; it fades with the copper's colours) moved
+ * by both counters, 1 count = 1 pixel (a move of 6+ counts in a frame counts 1.5 times), held at the screen's edges;
+ * the core takes the item under it (cg_menu_pointer / cg_menu_down with the position, as on the desktop: a click
+ * beside the items chooses nothing; the name entry test corner bottom right). Left / right button choose (DIFFICULTY: right = back; on STAGE they count the letter down / up,
+ * faster while held).
  * Keys: Space = hall of fame (original), cursor up / down, cursor left / right = the value, Return = choose, N = name
  * entry test with the lowest score that makes the list (not in the original). After 4800 frames (96 s) without
  * input: demo and hall of fame in turns (MenuCnt, FromMenu). Leaving: the original's DelScrLine wipe (4 lines per
@@ -35,6 +39,78 @@ static CgMenuFont ft;
 #define mcopb MEM_M_COPB
 static cg_u16 *lab_col[CG_MENU_ITEMS], *val_col[CG_MENU_ITEMS];   /* the copper's COLOR26 / COLOR29 values per item */
 
+/* v2 (René 2026-12-21): the mouse pointer is a stone hammer, sprites 6 + 7 attached (colour 16 + a 4-bit index), hot
+ * spot = the head's top tip. Colours of the picture the copper never changes per line (19 / 25 / 21 the
+ * stone; not 13, 26..29: gradients and texts) and 20, 30, 31, unused by the picture: wood, outline, light wood.
+ * K outline 30, L light stone 19, M stone 25, D dark stone 21, W wood 20, H light wood 31. */
+#define PTR_SPR 6                /* and 7 */
+#define PTR_OUT 0x000            /* colour 30 */
+#define PTR_LIGHT 0xdb8          /* colour 31 */
+#define PTR_WOOD 0x965           /* colour 20 */
+#define PTR_H 15
+#define PTR_FLIP 1               /* 1: mirrored (handle to the bottom right, head on the left) */
+#define PTR_HX (PTR_FLIP ? 15 - 8 : 8)   /* the hot spot: the head's top tip (column 8, row 1 of PTR_ART) */
+#define PTR_HY 1
+#define PTR_WORDS (4 + 2 * PTR_H)   /* one sprite: control words, rows, end */
+static const char *const PTR_ART[PTR_H] = {
+    "      KKKK",
+    "     KKLLKK",
+    "    KKMMMLKK",
+    "    KDMMMLLKK",
+    "    KDDMMMLMKK",
+    "    KKDDMMMLLKK",
+    "     KKDDMMMLLK",
+    "    KKHWDDMMMKK",
+    "   KKHWWKDDMKK",
+    "  KKHWWKKKDKK",
+    " KKHWWKK KKK",
+    "KKHWWKK",
+    "KHWWKK",
+    "KKWKK",
+    " KKK" };
+static int ptr_index(char c)
+{
+    switch (c) {
+    case 'K': return 30 - 16;
+    case 'L': return 19 - 16;
+    case 'M': return 25 - 16;
+    case 'D': return 21 - 16;
+    case 'W': return 20 - 16;
+    case 'H': return 31 - 16;
+    }
+    return 0;
+}
+static void ptr_init(void)
+{
+    cg_u16 *s = MEM_M_PTR, *t = MEM_M_PTR + PTR_WORDS;   /* sprite 6: index bits 0, 1; sprite 7: bits 2, 3 */
+    int r, c;
+    for (r = 0; r < PTR_H; r++) {
+        cg_u16 p0 = 0, p1 = 0, p2 = 0, p3 = 0;
+        for (c = 0; PTR_ART[r][c]; c++) {
+            cg_u16 bit = (cg_u16)(PTR_FLIP ? 0x8000 >> (15 - c) : 0x8000 >> c);
+            int i = ptr_index(PTR_ART[r][c]);
+            if (i & 1) p0 |= bit;
+            if (i & 2) p1 |= bit;
+            if (i & 4) p2 |= bit;
+            if (i & 8) p3 |= bit;
+        }
+        s[2 + 2 * r] = p0; s[3 + 2 * r] = p1; t[2 + 2 * r] = p2; t[3 + 2 * r] = p3;
+    }
+    s[0] = s[1] = t[0] = t[1] = 0;
+    s[2 + 2 * PTR_H] = s[3 + 2 * PTR_H] = t[2 + 2 * PTR_H] = t[3 + 2 * PTR_H] = 0;
+}
+/* the pointer's hot spot at menu pixel (x, y) (as the game's sprites: h = x + 129, half pixel in word 1), both sprites
+ * of the pair at the same place, the odd one attached; rows 0 = hidden */
+static void ptr_place(int x, int y, int rows)
+{
+    cg_s32 hx = x - PTR_HX + 129;
+    cg_u16 *s = MEM_M_PTR, *t = MEM_M_PTR + PTR_WORDS;
+    spr_pos(s, y - PTR_HY + 0x2c, hx >> 1, rows);
+    if (rows) s[1] |= (cg_u16)(hx & 1);
+    t[0] = s[0];
+    t[1] = rows ? (cg_u16)(s[1] | 0x80) : 0;
+}
+
 static int row40(int y) { return (y << 5) + (y << 3); }   /* y * 40 without a multiplication */
 
 static cg_u16 *cwait(cg_u16 *p, int ln) { p[0] = (cg_u16)(((0x2c + ln) << 8) | 0x07); p[1] = 0xfffe; return p + 2; }
@@ -51,12 +127,13 @@ static void menu_copper(cg_u8 *pic)
         cg_u32 a = (cg_u32)(pic + i * MPLANE);
         p = cmove(p, BPL1PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, BPL1PTH + 4 * i + 2, (cg_u16)a);
     }
-    for (i = 0; i < 8; i++) {   /* no sprites */
-        cg_u32 a = (cg_u32)spr_null;
+    for (i = 0; i < 8; i++) {   /* v2: sprites 6 + 7 the pointer, no others */
+        cg_u32 a = i == PTR_SPR ? (cg_u32)MEM_M_PTR : i == PTR_SPR + 1 ? (cg_u32)(MEM_M_PTR + PTR_WORDS) : (cg_u32)spr_null;
         p = cmove(p, SPR0PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)a);
     }
     for (i = 0; i < 32; i++)
-        p = cmove(p, COLOR00 + 2 * i, i == CG_MENU_LABEL_COL ? ft.col_label : i == CG_MENU_VALUE_COL ? ft.col_value : pal[i]);
+        p = cmove(p, COLOR00 + 2 * i, i == CG_MENU_LABEL_COL ? ft.col_label : i == CG_MENU_VALUE_COL ? ft.col_value
+                                      : i == 20 ? PTR_WOOD : i == 30 ? PTR_OUT : i == 31 ? PTR_LIGHT : pal[i]);
     while (k < n && (cg_s16)c[1 + 4 * k] < 0) k++;   /* the initial block: the palette above */
     for (ln = 0; ln < CG_MENU_H; ln++) {   /* per line: the item's text colours, the original's other colour changes */
         int waited = 0, ty = item < CG_MENU_ITEMS ? cg_menu_item_y(item) - ft.oy : -1;
@@ -69,6 +146,7 @@ static void menu_copper(cg_u8 *pic)
         for (; k < n && (cg_s16)c[1 + 4 * k] == ln; k++) {
             const cg_u16 *e = c + 1 + 4 * k;   /* line, register, colour, label */
             if (e[3] <= 10) continue;            /* the original's item highlights (much..CCNoff): v2 texts instead */
+            if ((e[1] & 31) >= 30) continue;     /* v2: 30 / 31 are the pointer's (the original set 31 at lines 56 / 128) */
             if (!waited) { p = cwait(p, ln); waited = 1; }
             p = cmove(p, COLOR00 + 2 * (e[1] & 31), e[3] == 11 ? pal[13] : e[2]);
         }
@@ -141,8 +219,8 @@ static CgMenu m;
 int menu_run(MenuOpt *o, int *idle)
 {
     cg_u8 *pic;
-    cg_u16 suber, oldm;
-    int lmb, rmb, i, choice, lvl, flvl;
+    cg_u16 oldm;
+    int lmb, rmb, i, choice, lvl, flvl, px, py;
     const char *shown[CG_MENU_ITEMS];
     CgMenuOpt mo, res;
     music_load(MEM_M_CLEAN);   /* (the track buffer: the clean picture is copied after the loads) */
@@ -164,7 +242,8 @@ int menu_run(MenuOpt *o, int *idle)
     }
     flvl = 0; fade_set(0, 0);   /* v2: it fades in from black */
     oldm = REG(JOY0DAT);
-    suber = (cg_u16)(oldm - 64);   /* the start position is zone 0 */
+    px = CG_MENU_LABEL_X + 16; py = cg_menu_item_y(CG_MI_START) + 4;   /* v2: the pointer starts on START */
+    ptr_init(); ptr_place(px, py, PTR_H);
     lmb = mouse_left(); rmb = mouse_right();   /* a button still held from the last screen does not count */
     wait_line(MWORK);
     set_copper(mcop);
@@ -177,22 +256,30 @@ int menu_run(MenuOpt *o, int *idle)
         while ((k = read_key()) >= 0) {
             if (k & 0x80) continue;
             if (k == 0x40) cg_menu_key(&m, CG_MK_HISC);                     /* Space: hall of fame */
-            else if (k == 0x4c) { suber = (cg_u16)(suber + 0x2000); cg_menu_pointer(&m, -1, -1); }   /* cursor up: a zone up */
-            else if (k == 0x4d) { suber = (cg_u16)(suber - 0x2000); cg_menu_pointer(&m, -1, -1); }   /* cursor down */
+            else if (k == 0x4c) { cg_menu_key(&m, CG_MK_UP); cg_menu_pointer(&m, -1, -1); }     /* cursor up */
+            else if (k == 0x4d) { cg_menu_key(&m, CG_MK_DOWN); cg_menu_pointer(&m, -1, -1); }   /* cursor down */
             else if (k == 0x4f) cg_menu_key(&m, CG_MK_LEFT);                /* cursor left / right: the value */
             else if (k == 0x4e) cg_menu_key(&m, CG_MK_RIGHT);
             else if (k == 0x44 || k == 0x43) cg_menu_key(&m, CG_MK_ENTER);  /* Return / Enter */
             else if (k == 0x36) cg_menu_key(&m, CG_MK_HITEST);              /* N: name entry test (not in the original) */
         }
         j = REG(JOY0DAT);
-        if (j != oldm) { cg_menu_pointer(&m, -1, -1); oldm = j; }   /* moved: MenuCnt from 0 (no position) */
-        l = mouse_left(); r = mouse_right();
-        if (!m.stage_active) {   /* the zone of the vertical mouse counter (8 of 32 counts; 6, 7 = the last item) */
-            int z = (cg_u16)(j - suber) >> 13;
-            cg_menu_select(&m, z >= CG_MENU_ITEMS ? CG_MENU_ITEMS - 1 : z);
+        if (j != oldm) {   /* v2: the pointer moved by both counters' changes (8 bits each, signed), held at the edges */
+            int dx = (j - oldm) & 0xff, dy = ((j >> 8) - (oldm >> 8)) & 0xff;
+            if (dx >= 128) dx -= 256;
+            if (dy >= 128) dy -= 256;
+            if (dx >= 6 || dx <= -6) dx += dx >> 1;   /* acceleration: fast moves count 1.5 times */
+            if (dy >= 6 || dy <= -6) dy += dy >> 1;
+            px += dx; py += dy;
+            if (px < 0) px = 0; else if (px > CG_MENU_W - 1) px = CG_MENU_W - 1;
+            if (py < 0) py = 0; else if (py > CG_MENU_H - 1) py = CG_MENU_H - 1;
+            oldm = j;
+            /* MenuCnt from 0; the item under the pointer (not while STAGE counts with a button held) */
+            if (m.stage_active) cg_menu_pointer(&m, -1, -1); else cg_menu_pointer(&m, px, py);
         }
-        if (l && !lmb) cg_menu_down(&m, CG_MB_LEFT, -1, -1);
-        if (r && !rmb) cg_menu_down(&m, CG_MB_RIGHT, -1, -1);
+        l = mouse_left(); r = mouse_right();
+        if (l && !lmb) cg_menu_down(&m, CG_MB_LEFT, px, py);
+        if (r && !rmb) cg_menu_down(&m, CG_MB_RIGHT, px, py);
         if (!l && lmb) cg_menu_up(&m, CG_MB_LEFT);
         if (!r && rmb) cg_menu_up(&m, CG_MB_RIGHT);
         lmb = l; rmb = r;
@@ -202,6 +289,7 @@ int menu_run(MenuOpt *o, int *idle)
         }
         lvl = (cg_menu_fade_up(&m) << 6) + cg_menu_fade_down(&m);   /* v2: the fade in / out */
         if (lvl != flvl) { fade_set(cg_menu_fade_up(&m), cg_menu_fade_down(&m)); flvl = lvl; }
+        ptr_place(px, py, m.wipe >= 0 ? 0 : PTR_H);   /* v2: hidden while leaving */
         if (m.wipe >= 0) {   /* leaving: the picture and the music fade out */
             int vol = cg_menu_music_volume(&m);   /* v2: the music fades out with the picture */
             if (vol >= 0) music_volume(vol);

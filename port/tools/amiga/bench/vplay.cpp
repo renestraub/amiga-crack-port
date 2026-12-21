@@ -1,7 +1,8 @@
 // Scripted play of a disk in the vAmiga core (real drive speed): mouse clicks and keys at given frames, pictures at
 // given frames, memory words at the end. For checks that need the real program, e.g. the own disk loader in the game.
 //   vplay <kick13.rom> <disk.adf> <frames> <out dir> <script> [snapshots] [peek addresses]
-//   script:    "f:click" (left button), "f:rclick", "f:key:<raw keycode>" (pressed 8 frames), comma separated
+//   script:    "f:click" (left button), "f:rclick", "f:key:<raw keycode>" (pressed 8 frames), "f:move:<dx>:<dy>"
+//              (the mouse moved by dx / dy counts in that frame, signed), comma separated
 //              (Amiga raw codes: C $33, X $32, Esc $45, Space $40)
 //   snapshots: "f1,f2,..." -> <out dir>/snap<f>.ppm        peek: "addr,addr,..." (hex): the words at the end
 #include "VAmiga.h"
@@ -22,7 +23,7 @@ int main(int argc, char **argv)
     if (argc < 6) { std::fprintf(stderr, "usage: vplay <kick13.rom> <disk.adf> <frames> <out dir> <script> [snapshots] [peek]\n"); return 2; }
     long frames = std::atol(argv[3]);
     std::string out = argv[4];
-    struct Act { long f; std::string what; long key; };
+    struct Act { long f; std::string what; long key, dy; };
     std::vector<Act> acts;
     std::vector<long> snaps;
     std::vector<u32> peeks;
@@ -32,8 +33,12 @@ int main(int argc, char **argv)
             if (it.empty()) continue;
             long f = std::atol(it.c_str());
             std::string rest = it.substr(it.find(':') + 1);
-            if (rest.rfind("key:", 0) == 0) acts.push_back({f, "key", std::strtol(rest.c_str() + 4, nullptr, 0)});
-            else acts.push_back({f, rest, 0});
+            if (rest.rfind("key:", 0) == 0) acts.push_back({f, "key", std::strtol(rest.c_str() + 4, nullptr, 0), 0});
+            else if (rest.rfind("move:", 0) == 0) {
+                char *e;
+                long dx = std::strtol(rest.c_str() + 5, &e, 0);
+                acts.push_back({f, "move", dx, *e == ':' ? std::strtol(e + 1, nullptr, 0) : 0});
+            } else acts.push_back({f, rest, 0, 0});
         }
     }
     if (argc > 6) { std::stringstream ss(argv[6]); std::string it; while (std::getline(ss, it, ',')) if (!it.empty()) snaps.push_back(std::atol(it.c_str())); }
@@ -78,6 +83,8 @@ int main(int argc, char **argv)
                 bool r = a.what == "rclick";
                 if (f == a.f) m.trigger(r ? GamePadAction::PRESS_RIGHT : GamePadAction::PRESS_LEFT);
                 if (f == a.f + 2) m.trigger(r ? GamePadAction::RELEASE_RIGHT : GamePadAction::RELEASE_LEFT);
+            } else if (a.what == "move") {
+                if (f == a.f) v.controlPort1.mouse.setDxDy((double)a.key, (double)a.dy);
             } else if (a.what == "key") {
                 if (f == a.f) v.keyboard.press((KeyCode)a.key);
                 if (f == a.f + 8) v.keyboard.release((KeyCode)a.key);

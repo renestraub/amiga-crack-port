@@ -55,6 +55,7 @@
 /* ---------------------------------------------------------------- menu */
 #define MEM_M_DATA ((cg_u8 *)0x40000)   /* map menu menu.bin: the menu block (its picture is the screen) */
 #define MEM_M_COP ((cg_u16 *)0x4e000)   /* map menu 2*520: copper list (MCOP_N words; v2 after the larger block) */
+#define MEM_M_PTR ((cg_u16 *)0x4e410)   /* map menu 2*2*34: v2, sprites 6 + 7: the mouse pointer (menu.c PTR_WORDS each: control words, 15 rows, end) */
 #define MEM_M_COPB ((cg_u16 *)0x4e800)  /* map menu 2*520: v2, the copper list at full brightness (menu.c: the fade in / out scales its colours from it) */
 #define MEM_M_CLEAN ((cg_u8 *)0x4f000)  /* map menu 5*8000: the empty picture (menu.c: values drawn again from it) */
 /* load menu music.pk -> MUSIC keep */
