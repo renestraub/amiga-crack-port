@@ -154,6 +154,14 @@ int cg_flow_ball_in_play(const CgFlow *f)
     const CgGame *g = &f->game;
     return f->screen == S_GAME && g->phase == CG_PLAY && !(g->kept && !g->held);
 }
+/* v2 (René 2026-12-21): a ball waits on the paddle for the player's launch, with the aim pointer (as aiming() in
+ * cg_game.c: at the start, after a lost life, at the next level, held by the magnet; not the demo or the auto
+ * paddle). iOS: the paddle finger is the held button then: down freezes the aim, up launches */
+int cg_flow_aiming(const CgFlow *f)
+{
+    const CgGame *g = &f->game;
+    return f->screen == S_GAME && g->phase == CG_PLAY && g->kept && !g->demo && !g->autop;
+}
 /* v2 item 50: the hold (magnet) bonus is on in the game (not the demo): iOS shows the zone for the second finger,
  * which holds the button (arms the magnet) */
 int cg_flow_magnet_on(const CgFlow *f)

@@ -507,7 +507,9 @@ Done and closed items, by number.
   bonus (René 2026-12-11): the pointer starts at the angle it would leave at; the magnet catches only while the
   button is held at the paddle (else the ball bounces), the next click launches; while the bonus is on, the
   paddle's ends are blue (left) and red (right). Test: in cheat mode (C) the key M turns
-  the hold bonus on (all ports and the Amiga).
+  the hold bonus on (all ports and the Amiga). Touch (iOS, René 2026-12-21): while a ball waits, the paddle finger
+  is the held button: touching freezes the aim, the paddle still follows the finger, lifting launches
+  (`crack_aiming`, `GameView.swift`); before, a tap was press + release at once, so the aim never stopped.
 - Amiga cost/risk: none in the drawing (sprite 6, written in the logic phase).
 - Status: done (2026-12-11), on `feature/ball-model`.
 - Open (René 2026-12-11): check the pointer's colour later: the colour cycling (colour 31) may not be the right
@@ -544,7 +546,7 @@ Done and closed items, by number.
   the magnet practically never caught on iOS). Now a second finger arms it: while the bonus is on, a magnet zone
   with the label "Arm Magnet" fades in on the side opposite the paddle pad (right-handed: the left margin and left
   frame; left-handed: over the score panel); a finger resting there holds the button, a tap there is a click. iPad
-  (no pad): a second finger anywhere. Left-handed switch in the Settings app (item 28).
+  (René 2026-12-21): pad and zone drawn over the full-size picture, same places. Left-handed switch in the Settings app (item 28).
 
 ### 54. Main menu: dither the background gradient as the hall of fame's sky
 - Area: Intro/Presentation, Platform

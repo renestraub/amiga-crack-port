@@ -112,12 +112,18 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
   over the score panel: it is bright while the ball is not in play (waiting on the paddle at the start, after a lost life, at the next
   level) and while paused, faint while the ball is in play. The paddle moves 1.6
   times as far as the finger. Swipes above or beside the pad work too, but touches that start in the bottom 60 points
-  are ignored, because swipes there can open the app switcher. The iPad has no pad: the finger can be anywhere (1:1).
-  In the menu, the finger points at the entries. A short tap is a click: it launches the ball, fires the laser
+  are ignored, because swipes there can open the app switcher. The iPad has the same pad, drawn over the score panel
+  of the full-size picture (below the SCORE label; bright = dark with a white frame); a full sweep of the paddle
+  takes about 160 points of finger travel (about 3 cm; `ipadSweep`).
+  While the ball waits on the paddle (the aim pointer swings), touching stops the pointer; the paddle still follows
+  the finger, and lifting the finger launches the ball.
+  In the menu, the finger points at the entries. A short tap is a click: it fires the laser
   and picks menu entries. In the hall of fame, swipe up and down on the list to scroll it.
 - Magnet (hold bonus): while it is on, an "Arm Magnet" zone appears on the other side (iPhone: left of the picture;
-  iPad: a second finger anywhere). A second finger resting there holds the button: the magnet catches only then
-  (the paddle's ends pulse). A tap there or anywhere launches a caught ball.
+  iPad: over the left frame). A second finger resting there holds the button: the magnet catches only then
+  (the paddle's ends pulse; the zone fills blue). A tap there or anywhere launches a caught ball. Both zones share
+  one look (white frame, bright while the ball waits or paused, faint in play) and a two-line label
+  ("Move Paddle" while the pad is bright, "Arm Magnet").
 - Left-handed: Settings app → Crack → Left-handed: the pad on the left, the magnet zone over the score panel.
 - Test launch argument `--magnet` (with `--start game`): cheat mode + the magnet bonus at once, to see the zone
   (`make ios-run START=game` passes only `--start`; use `xcrun simctl launch <device> <bundle id> --start game --magnet`).

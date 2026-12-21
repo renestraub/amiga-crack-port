@@ -101,7 +101,7 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
   paddle; otherwise the ball bounces as usual. A caught ball leaves with the next click (letting go of the button
   held for the catch does not launch it), or by the auto launch. On touch (iOS, René 2026-12-13) a second finger is
   the held button: while the bonus is on, a magnet zone appears on the side opposite the paddle pad (`GameView.swift`,
-  `crack_magnet_on`; iPad: a second finger anywhere); a finger resting there holds the button. (Before: the paddle
+  `crack_magnet_on`; iPad: drawn over the picture, René 2026-12-21); a finger resting there holds the button. (Before: the paddle
   finger never holds the button, a tap is a click, so the magnet practically never caught on touch.)
 - Magnet indicator (René 2026-12-11): while the hold bonus is on, the paddle's ends are blue (left) and red
   (right), as on a magnet: each end with its ring in a light and a dark shade (`make_game.py magnet_paddle`). Colours

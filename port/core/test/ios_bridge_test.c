@@ -192,6 +192,27 @@ static void ball_in_play_after_a_lost_life(void)
     crack_free(f);
 }
 
+/* crack_aiming (iOS: the paddle finger is the held button): true while the ball waits at the start; a press freezes
+ * the aim and keeps the ball on the paddle while the pointer moves, the release launches; false in play; the demo
+ * never aims */
+static void aiming_press_holds_release_launches(void)
+{
+    CrackFlow *f = crack_new(1, CRACK_START_GAME, NULL), *d = crack_new(1, CRACK_START_DEMO, NULL);
+    int n;
+    crack_set_viewport(f, 844.0, 390.0);
+    for (n = 0; !crack_aiming(f) && n < 100; n++) crack_step(f);
+    CHECK(crack_aiming(f), "aims at the start (%d frames)", n);
+    crack_button(f, CRACK_BUTTON_LEFT, true);
+    for (n = 0; n < 50; n++) { crack_pointer_move(f, n & 8 ? -20.0 : 20.0); crack_step(f); }
+    CHECK(crack_aiming(f) && !crack_ball_in_play(f), "held: still waiting while the paddle moves");
+    crack_button(f, CRACK_BUTTON_LEFT, false);
+    crack_step(f);
+    CHECK(!crack_aiming(f) && crack_ball_in_play(f), "the release launches");
+    steps(d, 100);
+    CHECK(!crack_aiming(d), "never in the demo");
+    crack_free(f); crack_free(d);
+}
+
 /* crack_magnet_on (iOS: the magnet zone for the second finger): off at the start, on with the hold bonus (cheat C,
  * then M), off again after a lost life; the demo never shows it */
 static void magnet_zone_follows_the_hold_bonus(void)
@@ -249,6 +270,7 @@ int main(void)
     T(menu_test_area_name_entry);
     T(pause_sticks_and_a_tap_resumes);
     T(ball_in_play_after_a_lost_life);
+    T(aiming_press_holds_release_launches);
     T(magnet_zone_follows_the_hold_bonus);
     T(smoke);
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "all ok", checks, fails);
