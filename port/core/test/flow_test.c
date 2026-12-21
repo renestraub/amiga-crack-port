@@ -158,6 +158,85 @@ static void waiting_ball_follows_pointer_and_tap_launches(void)
     CHECK(!g.kept, "tap launched the ball");
 }
 
+/* v2 EASY (René 2026-12-21): the paddle pulls towards a ball that would miss it by at most 4 px (beyond the 2 px
+ * reach of its ends), the hand does not move; the pull is no paddle movement (dist) and goes back afterwards. A ball
+ * 2 px deeper in the paddle still counts. NORMAL: neither. */
+static int pull_try(int d, int miss, int y0)
+{   /* a ball falling straight down at x = the paddle's right reach + miss px, top at y0: 1 = bounced, 0 = lost */
+    static const int W[6] = {36, 34, 32, 30, 28, 28};
+    CgOptions o = opts();
+    int f;
+    o.difficulty = (cg_u8)d;
+    game_new(&o);
+    if (!to_play()) return -1;
+    cg_pointer(&g, 100 * CG_FIX); cg_step(&g);
+    cg_button(&g, 1); cg_button(&g, 0);
+    for (f = 0; f < 5; f++) cg_step(&g);   /* the hand's move to x 100 out of dist */
+    g.bx = (32 + g.mous_x + W[g.size] + 1 + miss) * CG_FIX; g.by = y0 * CG_FIX; g.bvx = 0; g.bvy = g.vel[0][1];
+    for (f = 0; f < 40; f++) {
+        cg_step(&g);
+        if (g.bvy < 0) {
+            CHECK(g.dist == 0, "%d %d: the pull bent the ball (dist %d)", d, miss, g.dist);
+            return 1;
+        }
+        if (g.phase != CG_PLAY) return 0;
+    }
+    return 0;
+}
+static void easy_paddle_pull(void)
+{
+    int f;
+    CHECK(pull_try(CG_DIFF_EASY, 0, 150) == 1 && pull_try(CG_DIFF_NORMAL, 0, 150) == 1, "the reach of the ends");
+    CHECK(pull_try(CG_DIFF_EASY, 4, 150) == 1, "EASY: a ball 4 px past the reach is pulled for");
+    CHECK(g.pull == 4 && g.hand_x == g.mous_x - 4, "pull %d, hand %d, paddle %d", g.pull, g.hand_x, g.mous_x);
+    for (f = 0; f < 12 && g.pull; f++) cg_step(&g);
+    CHECK(!g.pull && g.mous_x == g.hand_x, "back under the hand after %d frames: pull %d", f, g.pull);
+    CHECK(pull_try(CG_DIFF_NORMAL, 1, 150) == 0, "NORMAL: no pull");
+    CHECK(pull_try(CG_DIFF_EASY, 6, 150) == 0 && g.pull == 0, "EASY: a ball 6 px past is lost, no pull");
+    CHECK(pull_try(CG_DIFF_EASY, -8, 182) == 1 && pull_try(CG_DIFF_NORMAL, -8, 182) == 0, "EASY: 2 px deeper still hits");
+}
+
+/* v2 (René 2026-12-21): a ball turned towards the paddle low in the field by a brick is slowed (EASY to at least 24
+ * frames to the paddle line, at most to 2 px per frame; NORMAL 18 frames, 2.5 px; HARD not), not by a side wall; it
+ * gets its speed back flying up */
+static int slow_try(int d, int row, int wall)
+{   /* a steep ball (10 deg) turned down at the bottom of brick row `row` (column 5; wall: the left wall at that
+     * height instead, no bricks), the paddle far right: frames from the turn to the paddle line */
+    CgOptions o = opts();
+    int f, y0 = 6 + 8 * row + 8;
+    o.difficulty = (cg_u8)d;
+    game_new(&o);
+    if (!to_play()) return -1;
+    cg_pointer(&g, 200 * CG_FIX); cg_step(&g);
+    cg_button(&g, 1); cg_button(&g, 0);
+    for (f = 0; f < 5; f++) cg_step(&g);
+    for (f = 0; f < 176; f++) g.z[14 + f] = 0;
+    g.z[14 + 175] = 1;   /* one far brick keeps the level */
+    if (wall) { g.bx = 32 * CG_FIX; g.by = y0 * CG_FIX; g.bvx = (cg_s16)-g.vel[4][0]; g.bvy = g.vel[4][1]; }
+    else {   /* just below the brick, flying up into it */
+        g.z[14 + 11 * row + 5] = 1;
+        g.bx = (32 + 16 * 5 + 5) * CG_FIX; g.by = y0 * CG_FIX; g.bvx = g.vel[4][0]; g.bvy = (cg_s16)-g.vel[4][1];
+    }
+    for (f = 1; f < 200; f++) { cg_step(&g); if (CG_BALL_Y(&g) >= 178) return f; }
+    return 0;
+}
+static void low_ball_slowed(void)
+{
+    int f, e = slow_try(CG_DIFF_EASY, 15, 0), n = slow_try(CG_DIFF_NORMAL, 15, 0), h = slow_try(CG_DIFF_HARD, 15, 0);
+    CHECK(e >= 21 && e <= 23, "EASY: %d frames from the lowest row (2 px per frame)", e);
+    CHECK(n >= 17 && n <= 19, "NORMAL: %d frames (2.5 px per frame)", n);
+    CHECK(h >= 13 && h <= 14, "HARD: %d frames (not slowed)", h);
+    f = slow_try(CG_DIFF_EASY, 15, 1);
+    CHECK(f >= 14 && f <= 16 && !g.slow, "EASY: a side wall does not slow (%d frames, slow %d)", f, g.slow);
+    slow_try(CG_DIFF_EASY, 15, 0);
+    CHECK(g.slow == 8, "EASY: slowed by %d eighths", g.slow);
+    g.by = 120 * CG_FIX; g.bvy = (cg_s16)-g.bvy;   /* flying up: back to full speed, 1 eighth per frame */
+    for (f = 0; f < 10 && g.slow; f++) cg_step(&g);
+    CHECK(!g.slow && f == 8, "full speed after %d frames (slow %d)", f, g.slow);
+    f = slow_try(CG_DIFF_EASY, 2, 0);
+    CHECK(f >= 51 && f <= 52 && !g.slow, "EASY: a ball turned high is not slowed (%d frames, slow %d)", f, g.slow);
+}
+
 /* relative paddle control (iOS touch): the paddle moves by the finger's movement; overshooting the edge has no dead
  * zone on the way back */
 static void relative_paddle_movement(void)
@@ -1469,6 +1548,8 @@ int main(void)
     T(hall_of_fame_list_follows_a_drag);
     T(hall_of_fame_attract_scrolls_then_wipes);
     T(relative_paddle_movement);
+    T(easy_paddle_pull);
+    T(low_ball_slowed);
     T(ball_never_steeper_than_5_degrees);
     T(bonus_bricks_glint_in_turn);
     T(row_clear_rubble);

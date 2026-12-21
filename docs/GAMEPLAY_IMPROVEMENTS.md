@@ -20,7 +20,7 @@ section; move an item by moving its block.
 ## Priority
 
 Next up. Also open in `docs/TODO.md` (René 2026-12-12): nudge a ball running straight up / down
-along a side wall, remove the laser bonus, three difficulties for the menu's DIFFICULTY, remember the menu settings,
+along a side wall, an improved laser bonus (kept, René 2026-12-21: more shots at once, no narrower paddle on EASY), three difficulties for the menu's DIFFICULTY, remember the menu settings,
 a better sound hint in the web app.
 
 ## High
@@ -670,6 +670,42 @@ Done and closed items, by number.
   against the paddle in screen pixels, 3 px tolerance at each end, from the first touch until it is below the paddle,
   including the paddle's movement in the frame. Every catch counts; one without a use only scores. Test
   `bonus_caught_where_it_touches`. The HTML reference keeps the original check. Open: play it. Related: items 3, 7.
+
+### 65. EASY: the paddle pulls towards the ball
+- Area: Difficulty
+- Problem: on EASY a ball that misses the paddle by a few pixels is lost as on the other difficulties.
+- Improvement (René 2026-12-21): not a wider hit box, but a small visible pull of the paddle towards the ball, plus
+  2 px more of the vertical window.
+- Done (v2, branch `feature/easy-paddle-nudge`): `cg_game.c pull_step` (before the step takes the paddle): a ball
+  falling towards the paddle line within `PULL_AHEAD` = 6 frames (its landing worked out, side walls mirrored) that
+  would miss the paddle by at most `PULL_MAX` = 4 px beyond the 2 px reach of its ends moves the paddle 1 px per
+  frame towards it, at most 4 px from the hand; with no ball coming it goes back 1 px every 2nd frame. Two balls:
+  the one landing first; off with the second paddle (bonus 17), in the demo and with the auto paddle. `hand_x` = the
+  hand's position, `mous_x` = hand + `pull` (so drawing, laser, bonus catch, enemy, Amiga `pad_now` see the pulled
+  paddle); `mhist` / `dist` keep the hand's, so the pull never bends the ball. Vertical: `PAD_Y1_EASY` = 183 (NORMAL /
+  HARD 181). No `rnd()` calls; NORMAL / HARD unchanged. Test `easy_paddle_pull`. Logic only, no drawing cost on the
+  Amiga (6 bytes more BSS: $7BED4 of $7BF00). Played (René 2026-12-21, 3 levels): looks fine, the pull is not
+  noticed, as intended. Open: tune the four numbers if needed.
+- Priority: done
+
+### 66. A ball turned low is slowed (EASY, NORMAL)
+- Area: Ball / Difficulty
+- Problem: a ball falling from a low brick (the lowest row ends at y 134, the paddle line is y 178) reaches the
+  paddle in about 15 frames (0.3 s) when steep: very little time to move the paddle.
+- Improvement (René 2026-12-21): slow the ball when it turns at a low position, to give a little more time; EASY
+  most, NORMAL a mild version, HARD not.
+- Done (v2, branch `feature/easy-paddle-nudge`, with item 65): `cg_game.c low_slow`, called after every reflection off
+  a brick (`bounced`) that leaves the ball moving down: it is slowed so that it needs at least `SLOW_T_*`
+  frames to the paddle line, by at most `SLOW_MAX_*` eighths of a sub-step per frame: EASY 24 frames, at most 2 px per
+  frame (8 of 24 eighths); NORMAL 18 frames, at most 2.5 px (4 of 24). A flat ball or one turned high up is not
+  slowed. Not after a side wall (René 2026-12-21: a ball coming down along the wall is easy to catch, the paddle
+  stops at the wall; a slowing from a brick before stays). Speed = fewer sub-steps per frame (`move_ball`: `(ball_sub * 8 − slow) / 8`, the eighths carried over in
+  `sacc`): the velocity table, angles and the swept collision stay the same. Flying up it gets its speed back, 1 eighth
+  per frame (EASY: 8 frames). Per ball (`slow`, `sacc`, `b2slow`, `b2acc`, swapped with the ball); the paddle pull
+  (item 65) predicts with it; the falling bonus keeps the full speed. No `rnd()` calls, no division (the slowing grows
+  one eighth at a time). Test `low_ball_slowed` (steep, from the lowest row: EASY 22 frames, NORMAL 18, HARD 14; the side wall at that height 15). Logic only;
+  BSS $7BED8 of $7BF00. Open: play it, tune the four numbers.
+- Priority: done
 
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,

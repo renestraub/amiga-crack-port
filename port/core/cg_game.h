@@ -267,7 +267,10 @@ typedef struct {
     cg_s16 fa_k;
     /* paddle / mouse */
     cg_s16 size, mous_x, pad_x, ext, ex_cnt, slide_x, slide_k, door_k;
-    cg_s16 dist, mhist[4], mh_i;   /* paddle movement over the last 4 frames (MousX now - 4 frames ago, > 0 = right) */
+    cg_s16 dist, mhist[4], mh_i;   /* hand movement over the last 4 frames (hand_x now - 4 frames ago, > 0 = right) */
+    cg_s16 hand_x;                 /* v2: the paddle where the hand puts it; mous_x = hand_x + pull (clamped) */
+    cg_s16 pull, pull_prev;        /* v2 EASY: the paddle's pull towards a ball about to miss (px, signed), and its
+                                    * value one frame ago (pull_step in cg_game.c) */
     cg_s16 aim_k, aim_d, aim_t, aim_mx;   /* v2 start aim: signed angle index, swing direction, frame count, MousX seen */
     cg_s16 stuck;   /* v2: reflections since a brick last changed (a loop: the ball is nudged, STUCK_N in cg_game.c) */    cg_s32 raw_x, gx;              /* CG_FIX units */
     cg_u8 door;
@@ -276,6 +279,8 @@ typedef struct {
      * (CG_BALL_X / CG_BALL_Y: whole pixels); bvx, bvy = velocity per sub-step (CG_BALL_SUB sub-steps per frame) */
     cg_s32 bx, by;
     cg_s16 bvx, bvy, demo_rnd, pw_cnt2;
+    cg_u8 slow, sacc, b2slow, b2acc;   /* v2: a ball turned low is slowed by slow / 8 sub-steps per frame (sacc: the
+                                    * eighths carried over), ball 2 the same (low_slow in cg_game.c) */
     cg_s32 waiter;                 /* counts while the button is held: keep the full range */
     cg_u8 kept, demo, pressed, btn, lost, held;
     cg_u8 mag_t;                   /* v2 item 50: frames the magnet has been armed, 1..32 cycling (0 = not armed) */

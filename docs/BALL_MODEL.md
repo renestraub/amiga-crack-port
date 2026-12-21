@@ -29,6 +29,10 @@ the original's typical 3.6); walls at the field edges; a leading side on two bri
   `g->vel` each. EASY and NORMAL: `CG_BALL_SUB` (3) × 1 px (`VEL`) = 3.0 px per frame (150 px/s; EASY at 2.55 px was too easy,
   René 2026-12-13); HARD: 4 × 0.85 px (`VEL85`, 218/256) = 3.4 px. To tune it, change the sub-steps or scale a table (its comment has
   the one-line generator); every sub-step stays ≤ 1 px and the x components distinct and rising (`ball_k`).
+- Exception (René 2026-12-21, item 66 of GAMEPLAY_IMPROVEMENTS.md): on EASY and NORMAL a ball turned towards the
+  paddle low in the field by a brick (not a side wall) is slowed (`low_slow`): fewer sub-steps per frame, `(ball_sub * 8 − slow) / 8` on average,
+  so that it needs at least 24 (EASY) / 18 (NORMAL) frames to the paddle line, down to 2 / 2.5 px per frame at most;
+  flying up it gets the full speed back, 1 eighth of a sub-step per frame.
 - Directions: `VEL[k] = {vx, vy}` per sub-step for k × 2.5°, k = 0..24 (0..60° from vertical; sign = direction,
   so 49 directions). The ball is never flatter than 30° from horizontal.
 - **Never (nearly) vertical** (René 2026-12-12): at least `K_MIN` = 2 steps (5°) from vertical, so 45 directions are
@@ -66,6 +70,9 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
   jump over the ball). René 2026-12-11 (in vAmiga the ball was sometimes hard to hit: short moves too short or
   overshooting); the original and the first v2 version: the paddle now, at least 2 px overlap. The ball is put at
   y 176 (on the paddle).
+- EASY (René 2026-12-21, item 65 of GAMEPLAY_IMPROVEMENTS.md): the window reaches y 183 (`PAD_Y1_EASY`), and the
+  paddle pulls up to 4 px towards a ball that would just miss it, 1 px per frame in the last 6 frames before the
+  landing, then goes back under the hand (`pull_step`; `mous_x` = hand + pull, `dist` = the hand's movement only).
 - Amiga input delay (same report): the mouse is read just before the drawing and the paddle (and the ball waiting
   on it, and the aim pointer) is drawn at that newest MousX (`pad_now`, `ball0_x` in `game.c`): 1 frame less from
   the hand to the screen (about 1.6 -> 0.6 frames plus the display); the logic uses the same input as before.

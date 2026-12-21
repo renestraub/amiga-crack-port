@@ -1,46 +1,30 @@
-# Handoff (2026-12-20: grey brick work (item 62) merged on `v2`: #35 EASY hits, #36 cracks, #38 fade-out; bench repaired, fade on the blitter, OS gone after the boot, A1200 (#39); bonus brick symbols, flat grey brick (#40); EASY starts with 5 lives (#41); all bricks fade out (#42); row clear as falling rubble (#43); no ball during the door slide-out (#44); falling bonus: catch area (#45), symbol coin (#46), fall speed and two at once (#47))
+# Handoff (2026-12-21: Amiga mouse: vAmiga velocity 66 % + key T mouse display (#48); menu pointer, a stone hammer (#49 / #50))
 
-Per-PR detail of v2 (#1–#31): the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section),
-the done log in `docs/TODO.md`; earlier long forms of this file in git (`git show f331bc1:HANDOFF.md`).
+Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section), the done log in
+`docs/TODO.md`; earlier long forms of this file in git (`git show f331bc1:HANDOFF.md`, `git show 04ee97b:HANDOFF.md` for #35-#47).
 
 ## Current status
-- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#47 merged (squash, last code
-  commit `f30cd08`). New work on `feature/<name>` from `v2`, PR back (René merges). All merged feature branches are deleted.
-  `stash@{0}` (`feature/music-fade`) is old; René can drop it.
-- **#47 the bonus falls at half the ball's vertical speed at the hit, two at once (item 3):** `cg_game.c begin` / `move_fspr`, `CgFall fall[CG_FALLS]`;
-  the ball is played first, the coin arrives when the ball is up again (not after a hit from above). A third bonus is lost.
-  Amiga: sprites 4 / 5 and 0 / 1 as attached pairs (`fall_sprite`). Rejected (René): a coin waiting above the paddle, a
-  second coin that falls later. Bench: longest whole frame 307 of 313, two balls over 112 lines 0.02 %.
-- **#46 the falling bonus is a turning coin with its brick's symbol (item 7):** `make_game.py bonus_coin` (48 pictures, `gfx.bin` section 12),
-  `cg_fall_pic`, half a turn in 40 frames. Light face only possible with an attached pair (colours 17..31; 29 / 30 are dark in
-  every level). `MEM_G_TRACK` is now `$54000`, `MEM_G_NEXT` `$58000`. A rectangular tile was rejected (René).
-- **#45 catch area of the falling bonus (item 64):** `fall_hit`: any touch plus 3 px, from the first touch, with the paddle's movement
-  in the frame; before it was off-centre and late. Every catch counts. `make test` (79278 + 35 checks) passes with all three.
-- **#44 no ball while the paddle leaves through the door (item 46):** balls and shadows are drawn only in `CG_PLAY`, not in `CG_SLIDE`
-  (`cg_render.c compose`, Amiga `update_display`; drawing only). Falling bonus, shot and enemy stay visible. `make test` (new test
-  `no_ball_while_the_paddle_leaves`) and `make amiga-build` pass; bench not run (play draws the same), not seen in vAmiga.
-- **#43 the row clear as falling rubble (item 39)** on all platforms, while ball and paddle move on (halt only
-  when the row was the last of the level). 4 small pieces per brick, on the Amiga 2 wide ones (`CG_RUB_WIDE`). `make test`, `make build` and both benches pass; details in `docs/GAMEPLAY_IMPROVEMENTS.md` item 39. Pause during the
-  effect on the Amiga and a real Amiga not tested. Work arrays at `$7C000` (1.5 KB of the free 16 KB). Note: `flow_test` blend check fails with assets built with `CRACK_TEST_BONUS` (glints), not a bug.
-- **#42 every destroyed brick fades out (item 62)**, not only the grey one; the row-clear type 14 has its
-  own effect since #43. `cg_game.c fade_start` / `fade_step` (a list of at most 8 cells, one redraw per frame, never on top of a hit), Amiga `draw_cell`
-  tt 33..37 with the tile in fk. Bench against `7b2ebe4`, two balls: average +0.9 lines, over 112 0.13 % -> 0.04 %, longest whole
-  frame 302 of 313 (310 before). `make test` and `make amiga-build` pass.
-- **#41 EASY starts with 5 lives (item 63):** `cg_game.c start_lives`. 5 is also the limit (item 57); continue (item 23) still gives 3.
-  `make test` (48388 + 35 checks) and `make amiga-build` pass. Same day: item 46 to Done, item 30 (CRT look) removed (René).
-- **#40 bonus brick symbols + glint (items 37 / 38), flat grey brick:** `glint_step`, `make_game.py BONUS_SYM` / `GREY`, Amiga
-  `draw_cell` tt 13..21 (fade codes now 33..37). Bench against `04d21b5`: drawing +0.1 lines on average, over 112 unchanged
-  (0.11 %), longest whole frame 310 of 313 (285 before).
-- **#35 / #36 / #38 grey brick (item 62):** EASY halves the hits, cracks by the damage taken, random fade-out; details in
-  `docs/GAMEPLAY_IMPROVEMENTS.md`. `brick_hit` must set `bricks_dirty` (the Amiga's `draw_bricks` only runs then). René: works on the desktop.
-- **#39 OS shut down in the bootblock**, program at `$1000`, about 64 KB free for code and 16 KB at `$7BF18..$80000`; the bootblock's
-  trackdisk read is all that is left of the OS (`docs/C_CORE.md` "Boot"). René: music fine in vAmiga. Same PR: the `BENCH=1` build
-  links only the game, bench stamps in two slots, the fade on the blitter (a cell 10 lines instead of 23).
-- **#33 own disk loader** (`rawdisk.c`): every Amiga disk access, no OS fallback; hall of fame save removed until there is a raw
-  writer (old code in `2e5178f`). Full run and `make amiga-loadtest` verified in vAmiga; not a damaged disk.
-- **Straight on `v2` after #34 (no PR), builds pass, not heard / seen:** intro 1 shows intro 2's copyright text; song B plays on from
-  intro 2 into the menu (`cg_intro2.c`, `cg_flow.c`; Amiga `hw.c music_continue_irq`); the Amiga continue countdown redraws only
-  the digit (`draw_continue`; the flicker's cause is an estimate, never reproduced or measured).
+- **`main`** = faithful version, released `v1.0.0` (fixes only). **`v2`** = improved version; PRs #1-#50 merged (squash, last
+  commit `9793e6e`). New work on `feature/<name>` from `v2`, PR back (René merges). `stash@{0}` (`feature/music-fade`) is old.
+  All merged feature branches are deleted (local + origin).
+  **Stacked PRs:** GitHub did not retarget #49 to `v2` after #48 was merged (it went into `feature/mouse-input`; #50 fixed it).
+  Prefer one PR per branch from `v2`, or tell René to change the base before merging.
+- **#48 paddle jumped the wrong way on fast moves (vAmiga):** `amiga_run.sh` writes `try mouse1 set VELOCITY ${MOUSEVEL:-66}`
+  into the workspace (Makefile passes `MOUSEVEL`, `docs/BUILD.md`). René: 66 % feels right. Amiga game: key T cycles off /
+  timing / mouse; mouse mode = POINTS `MMXXXWW` per second (frames with movement of 50, most counts in a frame, frames with
+  100+ counts). The mouse display is not yet used by René; the slow-move imprecision (b) was not analysed further.
+- **#50 (= #49) Amiga menu pointer:** `menu.c`: `px, py` from both counters (signed 8-bit deltas), 1 count = 1 px, × 1.5 from 6
+  counts per frame, clamped to 320 × 200; `cg_menu_pointer` / `cg_menu_down(px, py)` as the desktop (click beside the items =
+  nothing); cursor up / down = `CG_MK_UP` / `DOWN`; the zone code (`suber`, `cg_menu_select`) is gone. Pointer = a stone hammer
+  (`PTR_ART`, 16 × 15, `PTR_FLIP 1` = head top left, hot spot the head's tip `PTR_HX` / `PTR_HY`), sprites 6 + 7 attached at
+  `MEM_M_PTR` `$4E410` (136 bytes); colours 19 / 25 / 21 (picture) + 20 / 30 / 31 (unused by the picture, set in the copper).
+  René: look (mirrored) and speed OK in vAmiga. `vplay` script action `f:move:<dx>:<dy>`.
+- **#45-#47 falling bonus** (catch area, turning symbol coin, half the ball's vertical speed, two at once): played by René only
+  partly; tune `CG_FALL_HALF` (turn), `begin` (fall speed). **#35-#44:** grey brick (EASY hits, cracks, fade), OS gone after the
+  boot (#39), bonus symbols (#40), EASY 5 lives (#41), all bricks fade (#42), row clear as rubble (#43), no ball in the door
+  slide-out (#44): details in `docs/GAMEPLAY_IMPROVEMENTS.md` and the PRs.
+- **Build:** `make amiga-build` on `v2` passes: code + data `$1000..$15948` (limit `$24000`), BSS `$78000..$7BECC` (unchanged).
+  No bench run (no game drawing change). `make test` not re-run (core unchanged since #47).
 
 ## Key technical findings (verified, do not re-investigate)
 - **Music file** (`converted/bin/Music.bin`, 112,640 bytes): still holds the original 68000 player (about 2.7 KB at
@@ -50,7 +34,7 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   phase is intro 2 with 52 KB free, and none of it helps there).
 - **Memory map** (`port/amiga/game/memmap.h`, `check_memmap.py` → `build/work/amiga/memmap.txt`, diagram in
   `docs/C_CORE.md`): intro 1 89 % used (with the music preload staged), intro 2 88 %, menu 65 %, hall of fame 85 %, game 77 %.
-  (Percentages from before 2026-12-20.) Code + data `$1000..$15428` (limit `$24000`), BSS `$78000..$7BECC` (limit `$7BF00`):
+  (Percentages from before 2026-12-20.) Code + data `$1000..$15948` (limit `$24000`), BSS `$78000..$7BECC` (limit `$7BF00`):
   **only 52 bytes of BSS left**, make room before adding variables (free: `$7BF18..$7C000`, `$7C600..$80000`; `TIMING` is at `$7BF00`). Packed loads read just below `$78000`.
   Only 512 KB chip RAM (`$0..$7FFFF`) are guaranteed on every target (not fast RAM, nothing above `$80000`).
 - **Fade sync:** colours are rewritten after the fixed `wait_line` (245 menu / hall of fame, 285 intro 2), before the
@@ -69,6 +53,16 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   Grey brick load: `CRACK_TEST_BONUS="0:39,1:39,...,10:39"` (39 = type 7 with one hit) for the bench: max 127, one frame
   over 112 of 5,149 (without fade 3, CPU fade 5). vbench runs in warp mode (snapshots refresh every ~17 frames); consecutive real
   frames: `VPLAY_REALTIME=1 vplay`.
+- **Amiga mouse in vAmiga** (pinned source `.buildtools/vamiga-6691bdd`, `Mouse.cpp` / `ControlPort.cpp`): each host mouse event adds
+  `delta × MOUSE.VELOCITY/100` to the counter at once, no limit; the game reads `JOY0DAT` once per frame, so > 127 counts in a
+  frame wrap (8 bits) and reverse the move. Reading more often does not help (one jump per event). Guessing the direction from
+  the last frame was tried and rejected: it flips real fast turns (push against an edge, then sweep back). RetroShell:
+  `mouse1 set VELOCITY <n>`. Real Amiga: needs about 80 cm/s, practically never.
+- **Menu copper (Amiga):** colour 13 and **27** carry the side gradients (44 / 41 moves per frame), 28 changes 5 times, 26 / 29 are
+  the item texts; the original also set 31 at lines 56 / 128 (now dropped). Free and constant for sprites: 20, 30, 31 (unused by
+  `art/menu_stone.png`). Sprite position as the game: `h = x + 129` (half pixel in word 1), `v = y + $2C`.
+- **Checking the Amiga menu without René:** `vplay` with `"600:click,1000:click,2200:click"` reaches the menu by frame ~2850;
+  then `f:move:dx:dy`, `f:click`, snapshots (texture 1824 px wide: crop x 560..1500, stretch y × 4). vplay runs at velocity 100.
 - **Dead ends:** `port/amiga/test/profile_game.py` no longer links (pre-existing, helper name collisions, verified
   again by stashing). `ctool.sh` may not rebuild after `git stash` round trips (touch the source). vbench with
   `VBENCH_CLICK` does not reliably reach a game; check games in vAmiga by hand.
@@ -76,22 +70,18 @@ the done log in `docs/TODO.md`; earlier long forms of this file in git (`git sho
   has no shadow; vAmiga keeps disk writes in its own copy.
 
 ## Not yet seen / confirmed by René
-- Fades by ear in vAmiga (menu, intro 2, hall of fame, game start) — he said "all good" for the desktop; intro 2
-  clipping on the real blitter (12 of 160 frames match no old frame within ±3, probably timing).
-- The falling bonus (#45-#47), by playing: catch area, coin and turn, fall speed (slowest about 3 s from row 5 with a flat
-  ball), two coins; also in vAmiga and on a real Amiga.
-- The door slide-out without the ball (#44), in vAmiga (cheat, then the next-level key).
-- The falling rubble of a cleared row and its sound (item 39), desktop and vAmiga; a pause during it on the Amiga.
-- The fade of the regular and bonus bricks (length `CG_FADE_F`, 10 frames), desktop and vAmiga.
-- The 4 life icons at the start of an EASY game (#41); in vAmiga: the grey brick's cracks, fade and flat look, the bonus symbols.
-- Menu with 200 rows and cheat key H in a game; #25 tower countdown, #26, #24, #23 cheat key P, #22 STAGE A..G,
-  #19 difficulties, #18 music on the Amiga, #17 magnet on iOS device.
+- Key T mouse display in a game; the hammer pointer and the falling bonus (#45-#47) on a real Amiga.
+- vAmiga: fades by ear (menu, intro 2, hall of fame, game start; desktop "all good"), the door slide-out without the ball
+  (#44), the rubble of a cleared row and its sound (item 39, also a pause during it), the brick fade (`CG_FADE_F`), the grey
+  brick's cracks / fade / flat look, the bonus symbols, the 4 life icons of an EASY start (#41).
+- Older: menu with 200 rows, cheat key H, #25 tower countdown, #26, #24, #23 cheat key P, #22 STAGE A..G, #19 difficulties,
+  #18 music on the Amiga, #17 magnet on an iOS device.
 
 ## Exact next step
-0. Nothing in work. The three bonus issues (catch area, type not visible, fall speed) are done (#45-#47); tune after playing if
-   needed: `CG_FALL_HALF` (turn), `begin` (fall speed). Still open: the brick fade and the flat grey brick in vAmiga, a real Amiga.
-1. Then René picks the next item: read it in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
+0. Nothing in work.
+1. René picks the next item: read it in `docs/GAMEPLAY_IMPROVEMENTS.md`, `git switch -c feature/<name>` from `v2`.
    Candidates: High 5, 22; Medium 6, 11; Low 53. Show a proposal first, write code only after René's OK.
-   Open in `docs/TODO.md`: raw writer for the hall of fame, one common loader buffer in the freed memory, disk layout for the
-   fastest loading, remove the laser bonus, menu settings not saved, web sound hint.
+   Open in `docs/TODO.md`: slow paddle moves feel imprecise in vAmiga (use key T mouse mode first), the hall of fame's mouse
+   scrolling (vertical counter), raw writer for the hall of fame, common loader buffer, disk layout, improved laser bonus (several shots, full width on EASY),
+   menu settings not saved, web sound hint.
 2. Any Amiga game drawing change: `make amiga-bench BASE=HEAD` before committing, headless renders, vAmiga.
