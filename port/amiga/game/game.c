@@ -232,6 +232,7 @@ static void load_pic(void)
         if (load_packed(PICBUF, pic_disk[(g.pic_no - 1) & 7], MEM_G_TRACK)) halt(0xf00);   /* the blocking load, with retries */
         set_copper(cop[cop_front]);   /* it showed the black copper list */
     }
+    disk_idle();   /* the last load of a game start or level change (the motor ran on from the block and the stage) */
 }
 
 /* Blitter cost (CLAUDE.md "Amiga frame budget"): the setup costs the 68000 more than most of these small blits take.

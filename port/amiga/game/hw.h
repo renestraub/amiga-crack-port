@@ -91,6 +91,12 @@ int wait_frame(int y);                  /* wait_line, returns the frames since t
  * return of wait_frame to the end of the work (313 = one PAL frame) */
 typedef struct { cg_u16 max, over; cg_u32 frames, sum; } Timing;   /* most lines, overrun frames, frames, sum */
 void timing_end(Timing *t, int n);      /* after the frame's work (blitter idle); n = wait_frame's result */
+/* the blocking disk loads (load_packed, disk_read; read them in the emulator's memory view or with vplay): per load
+ * the disk offset and the raster lines from the start of the read to the end of the unpacking (313 = one PAL frame,
+ * spin-up and seeks included); the last LOADLOG_N loads, entry n & (LOADLOG_N - 1) */
+#define LOADLOG_N 16                    /* a power of 2 (n & (LOADLOG_N - 1)) */
+#define LOADLOG_BG 0x40000000L          /* in the offset: a background load, the lines = bg_finish's wait + unpacking */
+typedef struct { cg_u16 n, spare; cg_u32 e[2 * LOADLOG_N]; } LoadLog;   /* loads so far, then (offset, lines) pairs */
 int read_key(void);                     /* raw key code, bit 7 = released; -1 = nothing */
 int mouse_left(void);
 int mouse_right(void);
@@ -123,6 +129,8 @@ void bg_start_ex(cg_u8 *buf, long offset, cg_u8 *track, long max, cg_u32 umax); 
 int bg_poll(void);
 int bg_finish(cg_u8 *dst);
 void bg_abort(void);
+void disk_idle(void);   /* after a screen's last blocking load: the motor off (blocking loads leave it on), unless a
+                           background load runs */
 void lz_unpack(const cg_u8 *s, cg_u8 *d, const cg_u8 *end);   /* lzpack.py format */
 /* the music (intro 2, menu, hall of fame): the C player (port/core/cg_music.c, music_player) on the music file at
  * MUSIC (the original file unchanged, made for $20000: cm_init gets MUSIC_BASE; the player reads its patterns, lists,

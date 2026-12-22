@@ -24,7 +24,8 @@
 #define RD_E_DATA 4          /* a sector missing or a checksum wrong after the retries; rd_info() tells which track */
 
 void rd_init(void *trackbuf, int cyl);             /* the buffer, and the cylinder the head is at (-1: unknown, the first read
-                                                      calibrates); the motor is started by the first read */
+                                                      calibrates); a read starts the motor if it is off; it stays on until
+                                                      rd_off (also across rd_init); clears the one-track cache */
 void rd_park(int cyl);                             /* blocking: the head to cylinder cyl (after a read, motor on or off); use it to leave
                                                       the head where the OS's trackdisk believes it is */
 int rd_start(void *dst, long offset, long length); /* dst even address; 0 or RD_E_BUSY */

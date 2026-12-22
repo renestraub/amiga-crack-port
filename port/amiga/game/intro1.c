@@ -202,6 +202,7 @@ void intro1_run(void)
     set_copper(cop1);
     TIMING[0].max = TIMING[0].over = 0; TIMING[0].frames = TIMING[0].sum = 0;
     music_preload();   /* intro 2's music is read in the background (own loader) while this intro plays; intro2_run unpacks it */
+    disk_idle();       /* (the motor runs on from the block for the background load, which switches it off) */
     wait_frame(WORK);
     while (s.phase != CG_I1_DONE) {
         int l, n, n0, key = 0;

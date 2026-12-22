@@ -257,6 +257,7 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     music_load(MEM_H_SCREEN);   /* (the track buffer: the screen is drawn after the loads) */
 #endif
     if (load_block(HDATA, HISC_DISK, hd, HD_COUNT, MEM_H_SCREEN)) halt(0xf00);
+    disk_idle();
     base = (cg_u8 *)hd[HD_PIC]; font = hd[HD_FONT]; mask = hd[HD_MASK]; bobs = hd[HD_BOBS];
     cg_hiscore_init(&h, hd[HD_ANIM], list, md, shown, ((cg_u32)REG(VHPOSR) << 16 | REG(VPOSR)) | 1);
     for (k = 0; k < 8; k++) sign_drawn[k] = 0;   /* the sign and the text page: drawn by the first hi_display */
