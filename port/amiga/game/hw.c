@@ -156,6 +156,8 @@ static int music_res;        /* the music file lies at MUSIC */
 cg_u8 sound_music = 1, sound_effects = 1;
 
 static int pre_on;           /* music_preload started a background load that music_load has not taken over */
+static cg_u8 bg_keep;        /* the background load leaves the motor on when it ends (the music's: intro 2 loads its block
+                                right after it, without a spin-up of 500 ms; intro 2's disk_idle switches it off) */
 
 void music_load(void)   /* the file from disk unless it is there */
 {
@@ -179,6 +181,7 @@ void music_gone(void) { music_res = 0; }
 void music_preload(void)
 {
     if (music_res || pre_on) return;
+    bg_keep = 1;
     bg_start_ex(MEM_PRE_BUF, MUSIC_DISK, MEM_PRE_SIZE, MUSIC_LEN);
     pre_on = 1;
 }
@@ -286,7 +289,7 @@ static void raw_abort(void)   /* stop a running background load */
 static void bg_end(int err)
 {
     raw_cyl = err ? -1 : rd_cyl();
-    rd_off();
+    if (err || !bg_keep) rd_off();   /* (after an error always off) */
     if (err) { raw_fail++; raw_err = (cg_u16)err; bg_state = BG_FAIL; }
     else { raw_ok++; bg_state = BG_DONE; }
 }
@@ -309,6 +312,7 @@ void bg_start_ex(cg_u8 *buf, long offset, long max, cg_u32 umax)
 
 void bg_start(cg_u8 *buf, long offset)   /* the level pictures (game.c) */
 {
+    bg_keep = 0;   /* the game plays on after it: the motor off */
     bg_start_ex(buf, offset, BG_MAX, 5 * 26 * 194);
 }
 
@@ -382,7 +386,8 @@ static void raw_finish(int err)   /* after a blocking read: the motor stays on (
     if (err) { rd_off(); raw_fail++; raw_err = (cg_u16)err; } else raw_ok++;
 }
 
-void disk_idle(void)   /* the loads of a screen are done: the motor off, unless a background load runs (bg_end does it) */
+void disk_idle(void)   /* the loads of a screen are done: the motor off, unless a background load runs (bg_end does it,
+                          except the music's: bg_keep) */
 {
     if (bg_state != BG_HEAD && bg_state != BG_BODY) rd_off();
 }
