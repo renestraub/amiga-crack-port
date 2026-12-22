@@ -646,6 +646,9 @@ game 6.25 -> 5.80 s, music 5.79 -> 5.35 s, intro 2 3.87 -> 3.57 s, menu 2.55 -> 
 load in intro 1: the decoder waits there for free time in the frames (6.8 s of 10.9 s were spent waiting with
 the drive idle); now the drive reads on meanwhile, and the wait after a full intro 1 went from 2.27 s to 1.02 s
 (mostly the 0.8 s unpacking). Intro 1's frame budget: at most 304 lines (302 before), 0 overruns.
+The music's background load leaves the motor on when it ends (`bg_keep`, since 2026-12-22; the level pictures' load
+switches it off, the game plays on): intro 2 reads its block right after it without the 500 ms spin-up (3.57 -> 3.06 s);
+intro 2's `disk_idle` switches it off. If the music was read long before intro 1 ends, the motor runs until then.
 
 ### What is loaded when, and what is preloaded (state 2026-12-19; the track buffer column until 2026-12-22, since then `MEM_TRACKS` for all)
 | When | File (packed) | How | Track buffer | Preload? |
