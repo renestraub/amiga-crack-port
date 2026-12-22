@@ -52,7 +52,8 @@ make setup
   `.buildtools/sdl2-*` to build it again).
 - `make setup` is macOS only. On Linux, `make desktop-build` builds SDL2 on its first run.
 - The GitHub workflow (job `linux`) builds the Linux app in a Debian 12 container (glibc 2.36): it runs on Debian 12+,
-  Fedora 37+, Ubuntu 23.04+ (job `linux-test` starts it on Debian 12, Fedora and Ubuntu 24.04). x86_64 only.
+  Fedora 37+, Ubuntu 23.04+ (job `linux-test` starts it on Debian 12, Fedora and Ubuntu 24.04), for x86_64 and arm64
+  (aarch64; GitHub's `ubuntu-24.04-arm` runner).
 
 ### HTML version (optional)
 - Python 3. That is enough to serve the pages.
@@ -289,7 +290,8 @@ git tag -a v0.2.0 -m "Crack 0.2.0"
 git push origin v0.2.0
 ```
 The GitHub workflow builds and tests the tag and publishes a GitHub release with `crack-0.2.0.adf`,
-`crack-0.2.0-web.zip`, `crack-0.2.0-macos.zip` and `crack-0.2.0-linux-x86_64.tar.gz`. Releases so far: `v0.1.0`, `v1.0.0` (baseline, 2026-12-09).
+`crack-0.2.0-web.zip`, `crack-0.2.0-macos.zip`, `crack-0.2.0-linux-x86_64.tar.gz` and
+`crack-0.2.0-linux-arm64.tar.gz`. Releases so far: `v0.1.0`, `v1.0.0` (baseline, 2026-12-09).
 
 The desktop app is not signed or notarized, so macOS 15 blocks its first start ("cannot be opened"); right
 click -> Open no longer helps there. Either allow it once in System Settings -> Privacy & Security -> "Open

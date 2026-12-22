@@ -4,8 +4,8 @@
 #                       app, Amiga disk, iOS simulator app
 #   make test           the C core's host tests
 #   make check-assets   the original version's assets match tools/assets/original.sha256
-# Next to it the Linux desktop app (job "linux", in a Debian 12 container) and a start test of it on Debian, Fedora
-# and Ubuntu (job "linux-test").
+# Next to it the Linux desktop app for x86_64 and arm64 (job "linux", in a Debian 12 container) and a start test of
+# it on Debian, Fedora and Ubuntu (job "linux-test").
 # When it runs: see "on:" below (pull requests; a merge only when it changes a cache key; tags; by hand). macOS minutes
 # count ten times against a private repo's allowance; a run takes a few minutes.
 # Versions (port/scripts/version.sh): a release is a tag vMAJOR.MINOR.PATCH; pushing it builds as above and then
@@ -115,12 +115,20 @@ jobs:
           retention-days: 14
           path: dist/*
 
-  # the desktop app for Linux (x86_64), built in a Debian 12 container: the program needs the glibc it was built with
+  # the desktop app for Linux (x86_64 and arm64 = aarch64, each on a runner of its own: no cross-compiling), built in a
+  # Debian 12 container: the program needs the glibc it was built with
   # (2.36) or a newer one, so it runs on Debian 12+, Fedora 37+, Ubuntu 23.04+ (a build on the runner's Ubuntu 24.04
   # would need glibc 2.39: not Debian 12). python:3.13-bookworm = Debian 12 with the generators' Python.
   # SDL2 is linked statically; it loads X11 / Wayland and the sound libraries of the system at run time.
+  # ubuntu-24.04-arm: GitHub's arm64 runner (free for public repos); the python image exists for both.
   linux:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     container: python:3.13-bookworm
     timeout-minutes: 30
     outputs:
@@ -176,42 +184,47 @@ jobs:
         run: |
           v=${{ steps.version.outputs.version }}
           mkdir -p dist
-          tar -czf "dist/crack-$v-linux-x86_64.tar.gz" -C build/linux crack
+          tar -czf "dist/crack-$v-linux-${{ matrix.arch }}.tar.gz" -C build/linux crack
           ls -l dist
 
       - name: Keep the results
         uses: actions/upload-artifact@v7
         with:
-          name: crack-${{ steps.version.outputs.version }}-linux
+          name: crack-${{ steps.version.outputs.version }}-linux-${{ matrix.arch }}
           retention-days: 14
           path: dist/*
 
       # the bare program for the start test (the images there may lack tar)
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-test-binary
+          name: linux-test-binary-${{ matrix.arch }}
           retention-days: 1
           path: build/linux/crack
 
   # the Linux program starts on other distributions: the demo runs 10 s with SDL's dummy video and sound drivers
-  # (no screen, no sound card) and is still running when timeout ends it
+  # (no screen, no sound card) and is still running when timeout ends it; each architecture on its own runner
   linux-test:
     needs: linux
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         image: ["debian:12", "fedora:latest", "ubuntu:24.04"]
+        arch: [x86_64, arm64]
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
     container: ${{ matrix.image }}
     timeout-minutes: 5
     steps:
       - uses: actions/download-artifact@v7
         with:
-          name: linux-test-binary
+          name: linux-test-binary-${{ matrix.arch }}
       - name: Start
         shell: bash
         run: |
           chmod +x crack # an artifact loses the executable bit
+          uname -m
           ./crack --version
           s=0
           SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 10 ./crack --start demo || s=$?
@@ -228,7 +241,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          pattern: crack-${{ needs.macos.outputs.version }}* # the macOS job's results and the Linux tarball
+          pattern: crack-${{ needs.macos.outputs.version }}* # the macOS job's results and the Linux tarballs
           merge-multiple: true
           path: dist
       - name: Release
