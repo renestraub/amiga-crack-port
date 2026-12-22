@@ -19,7 +19,7 @@ section; move an item by moving its block.
 
 ## Priority
 
-Next up. Also open in `docs/TODO.md` (René 2026-12-12): nudge a ball running straight up / down
+Next up. Also open (René 2026-12-12): nudge a ball running straight up / down
 along a side wall, an improved laser bonus (kept, René 2026-12-21: more shots at once, no narrower paddle on EASY), three difficulties for the menu's DIFFICULTY, remember the menu settings,
 a better sound hint in the web app.
 
@@ -323,7 +323,7 @@ Done and closed items, by number.
 
 ### 31. Music in the menu
 - Area: Audio
-- Problem in the ports: the original plays the intro 2 songs in the menu; not ported yet (open item in `TODO.md`, faithful port).
+- Problem in the ports: the original plays the intro 2 songs in the menu; not ported yet (open item, faithful port).
 - Improvement idea: port it; optionally also music during the game (the original has none).
 - Done (faithful port, 2026-12-05): song B of the intro 2 player in the menu and the hall of fame, on all platforms
   (`cg_flow.c`; Amiga `menu.c` / `hiscore.c`). v2 (PR #12): the menu's MUSIC ON / OFF. Music during the game: item 51.

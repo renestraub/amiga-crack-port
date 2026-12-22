@@ -4,7 +4,7 @@ Port of René Straub's 1986 Amiga game **Crack** (68000 asm, Arkanoid clone, her
 runs every target: desktop (C + SDL2), iOS (Swift), web (WebAssembly) and a new Amiga version. The HTML pages
 (`port/web/<page>/`) are the hand-ported reference of the original. Current status and next steps: `HANDOFF.md`.
 Deeper docs: `docs/C_CORE.md` (core + Amiga version), `docs/BUILD.md`, `docs/PROJECT_STRUCTURE.md`,
-`docs/game_analysis.md`, `docs/GAMEPLAY_IMPROVEMENTS.md` (v2 ideas), `docs/TODO.md`.
+`docs/game_analysis.md`, `docs/GAMEPLAY_IMPROVEMENTS.md` (v2 ideas), `TODO.md` (top folder, not in git).
 
 ## Working rules
 - **Git: do not commit or push unless René asks.** Otherwise give a commit message draft ending with the
@@ -18,7 +18,7 @@ Deeper docs: `docs/C_CORE.md` (core + Amiga version), `docs/BUILD.md`, `docs/PRO
 - **Branches:** `main` = faithful version (baseline `v1.0.0`, fixes only); `v2` = improved version; work on
   `feature/<name>` from `v2`, merged back by PR. Faithful-first applies to `main`; on `v2` René decides.
 - Faithful first (main): keep the original behaviour (`amiga/source/game.s`, 1995 state). When source and René's
-  observation disagree, follow the observation, note the question in `docs/TODO.md`. René's memory is not always
+  observation disagree, follow the observation, note the question in `TODO.md`. René's memory is not always
   reliable: check the source.
 - Never hand-edit generated files: `converted/` (make converted; edits go to `custom/`), `build/` (incl.
   `build/assets`), the generated Xcode project. Change generators / page sources, then rebuild.

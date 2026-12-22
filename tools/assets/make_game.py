@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build build/assets/game/ (data, img, sound, stages) and common/bin/font.bin from converted/data/frame_data.json + frame_index.png (made by tools/convert/render_game.py, options: docs/PROJECT_STATE.md).
+"""Build build/assets/game/ (data, img, sound, stages) and common/bin/font.bin from converted/data/frame_data.json + frame_index.png (made by tools/convert/render_game.py).
 Every input through src(): converted/<path>, or its edited copy custom/<path>."""
 import os, sys, json, re, io, struct
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -62,7 +62,7 @@ FONT=open(src('data/font.bin'),'rb').read()
 P.bin('font',FONT,'font.bin',component='common')
 
 # --- stage files A..O (32 levels x 190 bytes + 64), converted/stages = amiga/data/Stages (Stage_A, _N, _O recovered from the ADF; F/G are
-# the 1995 levels, the ADF has filler there, see PROJECT_STATE)
+# the 1995 levels, the ADF has filler there)
 for L in 'ABCDEFGHIJKLMNO':
     sb=bytearray(open(src(f'stages/Stage_{L}.raw'),'rb').read())
     tbonus=os.environ.get('CRACK_TEST_BONUS')   # bonus tests only, default = original ADF data

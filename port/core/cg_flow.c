@@ -284,7 +284,7 @@ int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start
     /* idle menu: demo first, then hall of fame, in turns (web/index.html: idleNext 'DEMO') */
     f->menu_opt.stage = opt->stage;
     f->menu_opt.difficulty = opt->difficulty <= CG_DIFF_HARD ? opt->difficulty : CG_DIFF_NORMAL;   /* the start value */
-    f->menu_opt.music = 1; f->menu_opt.effects = 1;   /* v2: not saved yet (docs/TODO.md) */
+    f->menu_opt.music = 1; f->menu_opt.effects = 1;   /* v2: not saved yet */
     f->menu_opt.idle_next = CG_M_DEMO; f->menu_opt.idle_frames = CG_MENU_IDLE;
     if (stored) { for (i = 0; i < 100; i++) f->stored[i] = stored[i]; f->has_stored = 1; }
     f->hi_level = 1;

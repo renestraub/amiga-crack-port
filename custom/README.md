@@ -32,5 +32,4 @@ the apps from it. Commit the copy.
   the sprites come from `tables/game.json`).
 - **Music:** a copy of `bin/Music.bin` also needs `sound/music_songA.mp3` and `music_songB.mp3` (the HTML pages
   play those; render them as `tools/convert/encode_music.py` does).
-- An edit that needs other program logic (e.g. a different menu entry) also needs the code change; see
-  `docs/TODO.md`.
+- An edit that needs other program logic (e.g. a different menu entry) also needs the code change.

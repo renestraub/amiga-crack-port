@@ -237,8 +237,8 @@ René (intros 2026-12-04).
   137 KB. Since 2026-12-19 every transfer is the own loader's (`rawdisk.c`, no OS, retries): see "Own disk loader".
 - Hall of fame list: 128 x 12 bytes at disk offset $23400 (until 2026-12-20 $13400; format of the original `Hiscore` file: 8 name
   characters, score / 10), read at the start (LoadHiScore, own loader). NOT written back since 2026-12-19 (SaveHiScore
-  went with the OS: new names stay in memory until a reset; `docs/TODO.md` "Amiga: OS-free" describes what the old
-  trackdisk write did and what a raw writer needs). `port/scripts/amiga.sh` writes the default list into `crack.adf`.
+  went with the OS: new names stay in memory until a reset; an open item: a raw track writer instead of the old
+  trackdisk write). `port/scripts/amiga.sh` writes the default list into `crack.adf`.
 - Memory map: every fixed address is in `port/amiga/game/memmap.h` (since 2026-12-10), with per-phase annotations;
   `port/scripts/amiga.sh` checks it with `port/tools/amiga/check_memmap.py` (no overlaps within a phase, the regions a
   load keeps clear of its read area below `LOAD_TOP`, code below $24000) and writes the map with the free gaps to
@@ -553,7 +553,7 @@ The tightest phase is intro 2 (music 110 KB + block 98 KB + pages 81 KB), then t
   DIW $2881..$28c1, DDF $38..$d0; colours 28..31 cycle (waterfall). Sprites 2/3 (colour 21) = the time as a
   scrolling digit strip at x 11 / 23, sprites 4/5 (colour 25) = the coconut counter at x 211 / 223, y 8. As in the
   original copper list colours 21 / 25 are $fff and 27 $00c from line $10, 21 / 25 = $666 / $ddd from line $40
-  (the Rust and HTML ports draw the digits in the palette colours, see TODO.md).
+  (the Rust and HTML ports draw the digits in the palette colours).
 - Bobs as DrawBobs2: blitter cookie cut, A = mask, B = image, both shifted by x & 15, no extra word. Double-buffered;
   each page restores its bob areas from the background (the original saved the background under each bob).
 - Block `ccn.bin` (192 KB, 65 KB packed): background in the page layout (the restore source), Herby 26 x 112 x 57,
@@ -618,7 +618,7 @@ decodes the MFM sectors and checks both checksums, 3 retries per track (the seco
 - `bg_start` / `bg_start_ex`, `bg_poll`, `bg_finish`: a packed file in the background, advanced once per frame (at most
   about 3 ms: one sector decode or one track scan), unpacked at the end.
 - `track` = a 12.8 KB buffer outside the destination and the read area. There is no common one: every call site passes
-  memory that is free at that moment (table below; `docs/TODO.md` has the plan for one common buffer).
+  memory that is free at that moment (table below; one common buffer is an open item).
 
 ### What is loaded when, and what is preloaded (state 2026-12-19)
 | When | File (packed) | How | Track buffer | Preload? |
@@ -691,7 +691,7 @@ load every frame in the logic part (no line check, the bench is unchanged).
   partial). Our `Kick20.rom` does not start in vAmiga even with a blank disk. Not tested: a real Amiga, 68030 / 68040.
 - Removed with the OS: every OS read, `sys_release`, `td_*`, `disk_keep`, `gfx_open`, `forbid`, `get_vbr`, `exec_base`, the OS
   vertical blank server for the music, and the hall of fame save (`disk_write`: new names stay in memory until a reset; the
-  old code is in `2e5178f`, the notes for a raw writer and a common track buffer are in `docs/TODO.md`, "Amiga: OS-free").
+  old code is in `2e5178f`; a raw writer and a common track buffer are open items).
   `rd_park` in `rawdisk.c` is unused now.
 - vAmiga note: an Xcode update can remove the SDK the cached CMake configuration points to; `vamiga.sh` configures again.
 
@@ -741,7 +741,7 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   channels (0 and 3 from byte 2000), runs to its end. Score count: ScoreSound loops on channels 0 and 1 (from byte
   500) with the changing period until period 0. Volume `vol1` = 60 on all channels every frame, cursor right / left
   change it (0..64) as in the original. Cost: about 1,800 CPU cycles per frame. The core plays the caught falling
-  bonus (SoundOn7) with period 170 as the original (the Rust and HTML ports still use 180, see TODO.md).
+  bonus (SoundOn7) with period 170 as the original (the Rust and HTML ports still use 180).
 - `port/amiga/test/profile_game.py [--frames N --slow [cycles] --lose F --door F]`: the game built with
   `-DPROFILE=N` (no OS, data preloaded, the mouse follows the ball, `--lose F`: from frame F the paddle stays left ->
   game over, restart; `--door F`: at frame F the door opens and the paddle goes left -> slide-out)

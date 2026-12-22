@@ -205,7 +205,8 @@ The desktop, iOS, Amiga and test builds run it too (`web.sh --assets`), so each 
 There is no target to force all assets: the hash covers every input; if something ever looks stale, `make clean`.
 
 The game page takes URL parameters, e.g. http://localhost:8000/game/game_demo.html?stage=A&level=1&seed=7 (all
-parameters: `docs/PROJECT_STATE.md`). The pages need http; `file://` does not work.
+parameters: `stage=A..O`, `level=1..32`, `pic=1..8`, `coconut=0|1`, `cheat=1`, `demo=1`, `sound=0`, `pan=0`,
+`seed=N`; default A, 1, 1, coconut on). The pages need http; `file://` does not work.
 
 Bonus test row in Stage A level 1: `CRACK_TEST_BONUS=all make web-build` (back to the original: `make web-build`).
 The desktop and iOS apps embed the assets, so rebuild them afterwards (`make desktop-build`, `make ios-build`).

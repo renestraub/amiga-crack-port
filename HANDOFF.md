@@ -1,7 +1,7 @@
 # Handoff (2026-12-21: iPad touch (#53); audio: quieter, softer stereo, effects placed by position, Amiga BSS to $7E000 (#54); Linux desktop app in CI (#55); Actions budget used up)
 
 Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item numbers, Done section), the done log in
-`docs/TODO.md`; earlier long forms of this file in git (`git show 790c9b5:HANDOFF.md` for #48-#52, `git show f331bc1:HANDOFF.md`,
+`TODO.md`; earlier long forms of this file in git (`git show 790c9b5:HANDOFF.md` for #48-#52, `git show f331bc1:HANDOFF.md`,
 `git show 04ee97b:HANDOFF.md` for #35-#47).
 
 ## Current status
@@ -13,7 +13,7 @@ Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item 
 - **GitHub Actions budget used up (René 2026-12-21, private repo):** about 40 runs on 2026-12-20/21 (each PR + again on
   the merge into `v2`; macOS counts 10×). Since 2026-12-21: docs-only PRs start no run, a merge into `v2` only when it changes a tool script or `build.yml` (cache keys). Proposed cuts and the public-repo
   alternative (needs a history cleanup: René's 1995 address in the source headers, AmigaOS files in old `disk9/`,
-  `disk10/`, commit emails): `docs/TODO.md`, Build and tools. Nothing decided, nothing changed.
+  `disk10/`, commit emails): `TODO.md`, Build and tools. Nothing decided, nothing changed.
 - **#55 Linux desktop app** (merged): built in a Debian 12 container in CI (glibc 2.34 needed, runs on Debian 12+, Fedora,
   Ubuntu 22.04+), start test (demo 10 s, SDL dummy drivers) on Debian 12 / Fedora / Ubuntu 24.04 passed; the tarball goes
   into releases. Not yet started on a real Linux desktop. Fix found by it: `ios_bridge_test.c` used `strdup` (not C99).
@@ -31,7 +31,7 @@ Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item 
     `test_hiscore.py --frames 400` reaches the name entry.
   - **Not heard yet:** the gain on the iPad, the stereo by ear on any target.
 - **#53 iPad touch** (merged): pad over the score panel, gain from the play field width (`ipadSweep`), the paddle finger holds
-  the launch while the ball waits. René to confirm on the iPad (`docs/TODO.md`, iOS app).
+  the launch while the ball waits. René to confirm on the iPad (`TODO.md`, iOS app).
 
 ## Key technical findings (verified, do not re-investigate)
 - **Audio levels:** before #54 effects were 0.6 × full scale each, music 0.5 per Paula channel (two per side → 1.0): the mix
@@ -64,16 +64,16 @@ Per-PR detail of v2: the PR descriptions, `docs/GAMEPLAY_IMPROVEMENTS.md` (item 
 - #54: gain on the iPad, stereo / effect placement by ear (headphones: wall hit follows the ball).
 - #55: the Linux app on a real Linux desktop (window, sound, resize).
 - #53 iPad touch; #52 in vAmiga (pointer speed, STAGE clicks, spacing) and the iOS STAGE tap area; #51 low-ball slowdown.
-- Key T mouse display; the hammer pointer and the falling bonus (#45-#47) on a real Amiga; older items in `docs/TODO.md`.
+- Key T mouse display; the hammer pointer and the falling bonus (#45-#47) on a real Amiga; older items in `TODO.md`.
 
 ## Exact next step
-1. René decides on GitHub Actions (budget used up): the last cut in `docs/TODO.md` (Build and tools: macOS job only on tags / by
+1. René decides on GitHub Actions (budget used up): the last cut in `TODO.md` (Build and tools: macOS job only on tags / by
    hand; docs skip and merge runs done) and / or making the repo public after the history cleanup
    (option A `git filter-repo` or B a separate public repo). Docs-only pushes are free since the `paths-ignore` change.
 2. René listens to #54 (merged): `make ios-run DEVICE=1` (iPad, low volume) and `make desktop-run START=game`
    (headphones). Tune in `port/core/cg_mixer.c`: `MASTER_GAIN` (0.13 / 0.1 quieter, 0.45 louder), `SIDE_NEAR` (0.65
    narrower, 0.85 wider), on a new `feature/` branch.
-3. Then René picks the next item (`docs/GAMEPLAY_IMPROVEMENTS.md`; open list in `docs/TODO.md`, e.g. the auto bonus paddle
+3. Then René picks the next item (`docs/GAMEPLAY_IMPROVEMENTS.md`; open list in `TODO.md`, e.g. the auto bonus paddle
    glide, the hall of fame name entry drawing error, laser bonus improvements). `git switch -c feature/<name> origin/v2`,
    show a proposal first, code only after René's OK.
 4. Any Amiga game drawing change: `make amiga-bench BASE=HEAD` before committing.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The tables of the 68000 sources as JSON in converted/tables (step 3 of the plan in docs/TODO.md: the generators read
+"""The tables of the 68000 sources as JSON in converted/tables (the generators read
 converted/ only). The values are as in the sources (labels, numbers); what the ports make of them (e.g. the shipped
 enemy colours) stays in the generators. The parsing code was moved here from tools/assets/make_*.py (2026-12-08).
 

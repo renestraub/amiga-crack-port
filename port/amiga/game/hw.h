@@ -111,7 +111,7 @@ void sys_takeover(void);                /* no interrupts, no DMA except the blit
  * load_packed: a packed file to dst, unpacked in place; the black copper list shows meanwhile (it overwrites memory
  * the shown screen may use). load_block: a data block (make_gamedata.py: table of (offset, length), then the entries)
  * to dst, n entries; tbl gets the address of every entry. disk_read: plain blocks of 512 bytes, the screen stays.
- * 0 = ok. (No write: the hall of fame is not saved, docs/TODO.md.) */
+ * 0 = ok. (No write: the hall of fame is not saved.) */
 int disk_read(void *buf, long offset, long length, cg_u8 *track);
 int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n, cg_u8 *track);
 int load_packed(cg_u8 *dst, long offset, cg_u8 *track);

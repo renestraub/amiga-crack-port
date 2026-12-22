@@ -1,4 +1,4 @@
-# Bonus status (2026-11-17; supersedes the bonus lists in PROJECT_STATE.md)
+# Bonus status (2026-11-17)
 
 Falling bonuses (brick types 9..17, sprite 7 `fspr1`, catch -> `catchBonus()` in `port/web/game/game_demo.html`; every catch first runs `clearBonus()` (v2: except 10): smash, hold, level, laser, auto, twoball, twoschl, revers off, extend=-1, PowerSoll halved, +10 score, SoundOn7).
 
@@ -24,7 +24,7 @@ Bonus 17 (game.s ~3077-3095, MouseHandler 5726/5796, DrawSchlaeger, checkball, M
 
 Test brick (patch in `tools/assets/make_game.py`, marked TEST René 2026-11-17): Stage A level 1, lowest row 5, column 5 = 17 (reverse / second paddle) only; which of the two you get depends on MousX parity at the catch. The earlier test bricks (9 laser, 10 life, 11 enlarge, 12 hold, 13 auto, 15 door, 16 two balls) are no longer in the patch; change the patch to test them again. The ADF stage file is untouched; remove the patch when the real Stage A is wanted.
 Verified headless 2026-11-17 (life, hold, two balls, 17: odd -> reverse with mirrored pointer mapping and reset by another bonus, even -> second paddle drawn, ball bounce on paddle 2, bonus caught by paddle 2, bonus 11 without effect). Not compared with vAmiga.
-Details: see `docs/TODO.md` entries of 2026-11-14/15/17 and the "Falling bonuses" section of `docs/PROJECT_STATE.md` (that section predates 9, 10, 12, 13, 16 and 17; this table is current). All eleven falling bonuses of the original (9-17) are now ported; open: compare with vAmiga, enemies.
+All eleven falling bonuses of the original (9-17) are now ported; open: compare with vAmiga, enemies.
 
 
 ## Rust vs HTML check of all bonuses (2026-11-18)

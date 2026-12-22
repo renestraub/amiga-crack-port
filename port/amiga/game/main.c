@@ -5,7 +5,7 @@
  * makes the list) -> menu.
  * An idle menu shows the demo and the hall of fame in turns. Each screen loads its data block from disk when it
  * starts (the own loader, the screen is black meanwhile), as the original loaded its parts from floppy. A new name in
- * the hall of fame is NOT written back to the disk (SaveHiScore) since the OS reads and writes no more (docs/TODO.md).
+ * the hall of fame is NOT written back to the disk (SaveHiScore) since the OS reads and writes no more.
  * v2: no coconut game (the original: every 3rd level change when the menu's coconut switch is on). */
 #include "hw.h"
 
@@ -96,7 +96,7 @@ int main(void)
         }
         case S_HISC: {
             int ch = 0;
-            hiscore_run(hmode, score, hilist, &ch);   /* SaveHiScore: not on the Amiga yet (docs/TODO.md), the list stays in memory */
+            hiscore_run(hmode, score, hilist, &ch);   /* SaveHiScore: not on the Amiga yet, the list stays in memory */
             if (ch) cheat = 1;   /* the name AMIGA 88 */
             next = S_MENU;
             break;
