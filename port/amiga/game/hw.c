@@ -176,6 +176,9 @@ void music_gone(void) { music_res = 0; }
 void music_preload(void)
 {
     if (music_res || pre_on) return;
+#ifdef PROFILE   /* the tests preload the data (no disk: a background load would never end) */
+    return;
+#endif
     bg_start_ex(MEM_PRE_BUF, MUSIC_DISK, MEM_PRE_TRACK, MEM_PRE_SIZE, MUSIC_LEN);
     pre_on = 1;
 }
