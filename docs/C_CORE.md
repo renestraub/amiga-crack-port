@@ -637,8 +637,8 @@ decodes the MFM sectors and checks both checksums, 3 retries per track (the seco
 |---|---|---|---|---|
 | program start | hall of fame list, 1.5 KB at $23400 | `disk_read` | `MEM_PRE_TRACK` $54400 | no |
 | intro 1 start | `intro1.pk` 15.8 KB | `load_block` | `MEM_PRE_TRACK` | no |
-| **during intro 1** | `music.pk` 92.9 KB | `music_preload` (`bg_start_ex`: staged in `MEM_PRE_BUF` $57600), polled once per frame | `MEM_PRE_TRACK` | **yes** |
-| intro 2 start | `music.pk` | `music_load`: `bg_finish` unpacks the staged file to `MUSIC` $24000; if the background load failed or was cut off, the blocking `load_packed` | `MEM_I2_PAGES` $59000 | (the result of the preload) |
+| **during intro 1** | `music.pk` 92.9 KB | `music_preload` (`bg_start_ex`: staged in `MEM_PRE_BUF` $57600), polled in each frame until line `PRE_LINES` (since 2026-12-22; before once per frame) | `MEM_PRE_TRACK` | **yes** |
+| intro 1 end (since 2026-12-22; before: intro 2 start) | `music.pk` | `music_load`: `bg_finish` waits for the rest (the loading text meanwhile) and unpacks the staged file to `MUSIC` $24000; if the background load failed or was cut off, the blocking `load_packed` | `MEM_PRE_TRACK` | (the result of the preload) |
 | intro 2 start | `intro2.pk` 58.4 KB | `load_block` | `MEM_I2_PAGES` | no (does not fit with the music) |
 | menu start | `menu.pk` 34.2 KB; `music.pk` only when it is not in memory (after a game) | `load_block`, `music_load` | `MEM_M_CLEAN` $4F000 | no |
 | hall of fame start | `hisc.pk` 37.0 KB; `music.pk` when not in memory | `load_block`, `music_load` | `MEM_H_SCREEN` $56800 | no |
@@ -656,12 +656,24 @@ path if load times matter again. The hall of fame block from the menu was tried 
 the hall of fame, and with only 28 KB left a 9.7 KB head had to be read when wanted (about 0.4 s saved; most of the
 black screen there is the screen set-up).
 
-**Polling budget.** `music_preload_poll` runs after `i1_draw_page` only in a frame whose work ended before line 150
-after `wait_frame` (`PRE_LINES`): a poll takes up to 47 lines and intro 1's drawing takes up to 263 of 313. Measured
-(`TIMING[0]`, 332 main-phase frames): no check 352 lines at most and 13 overruns; limit 240: 335 / 4; 200: 301 / 0; 150:
-264 / 0 (without the preload 263 / 0). The load is done after 900..1200 of the about 1900 frames; a click through intro 1
-makes `music_load` wait for the rest (intro 2 appears at about frame 1480 instead of 1600). The game polls the picture
-load every frame in the logic part (no line check, the bench is unchanged).
+**Polling budget.** `music_preload_poll` runs after `i1_draw_page` in a frame whose work ended before line `PRE_LINES`
+after `wait_frame`: a poll takes up to 47 lines (one sector decode; a track scan more) and intro 1's drawing takes up to
+263 of 313. Measured (`TIMING[0]`, 332 main-phase frames, one poll per frame): no check 352 lines at most and 13
+overruns; limit 240: 335 / 4; 200: 301 / 0; 150: 264 / 0 (without the preload 263 / 0). The game polls the picture load
+every frame in the logic part (no line check, the bench is unchanged).
+
+**Intro 1 ends with the music in memory (v2, René 2026-12-22, `feature/intro1-loading`).** Intro 2 cannot start without
+the music, and its unpacking overwrites intro 1's block and pages (`MUSIC` $24000..$3F800), so it is done at the end of
+`intro1_run` (`music_load`; intro 2's call then finds it there). If the background load still reads then (a click ended
+the intro early, or the reading was too slow), `i1_loading` shows LOADING. PLEASE WAIT (the game font, block entry
+`I1_LOADING`, made by `make_gamedata.py font_bitmap`; copied with its own copper list to `MEM_I1_LOAD` $6E600, outside the
+music's memory) until the music is unpacked; else a black screen (`screen_black`). Measured 2026-12-22 (vAmiga):
+- one poll per frame (before): about half the file was still unread at the end of a full intro 1 (about 460 frames;
+  the main phase's drawing averages 248 lines, so almost no frame ended before line 150): 2.7 s of reading + 0.8 s of
+  unpacking at the start of intro 2;
+- the polls now repeat until the limit (several sector decodes per frame), and the limit is 200 (`PRE_LINES`; 220 gave an
+  overrun): `TIMING[0]` at most 302 lines, 0 overruns; the wait at the end of a full intro 1: 2.3 s (1.5 s of reading +
+  0.8 s of unpacking), so the text shows then too; after two clicks in intro 1: 1.65 s.
 
 ### Tests and results
 - `make amiga-loadtest` (`port/scripts/amiga_loadtest.sh`): disk `build/amiga/loadtest.adf` (pattern from `$10000` to the
@@ -702,8 +714,9 @@ Measured in vAmiga (`vplay`, no input but a click that ends intro 2; the load lo
 What is left is mostly the data (game block 19 tracks, music 17, intro 2 11) and the CPU: the MFM decode runs between
 the track reads, and the unpacking after them (the game block: about 4.1 s of reads in 6.3 s). Next: the second track
 buffer (decode while the next track is read; "Own disk loader, performance" in TODO). Also seen: at the change from
-intro 1 to intro 2 `music_load` waits 3.5 s for the rest of the background music load and its unpacking when intro 1
-ends early (here: no click, the full intro 1).
+intro 1 to intro 2 `music_load` waited 3.5 s after a full intro 1 (2.7 s of reading the rest of the background music
+load + 0.8 s of unpacking); since 2026-12-22 intro 1 ends with the music in memory and polls more ("Intro 1 ends with
+the music in memory" above).
 
 **Load log** (`hw.c load_log`, `LOADLOG` $7FF18, `hw.h LoadLog`, kept like `TIMING`): per blocking load (`load_packed`,
 `disk_read`) and per `bg_finish` (offset with bit 30 set: the wait for the rest of a background load + the unpacking) the

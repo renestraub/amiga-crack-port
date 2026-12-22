@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run intro 1 and intro 2 (port/amiga/game/intro1.c, intro2.c) in the machine68k 68000 emulator: built with
 -DPROFILE -DINTROTEST (no OS, no blitter, no raster beam), the data preloaded (intro 1 at the start, the music when the program
-enters intro2_run, intro 2's block at its load_block). Prints the phases and counters; a left click ends intro 2 at --click.
+enters music_load at intro 1's end, intro 2's block at its load_block). Prints the phases and counters; a left click ends intro 2 at --click.
 Checks the logic and that nothing hangs (no picture).
 
     .buildtools/venv/bin/python port/amiga/test/test_intros.py --click 1300
@@ -57,14 +57,14 @@ def main():
     mem.w32(STACK, RET)
     cpu.w_reg(R.A7, STACK)
     cpu.w_pc(LOAD)
-    i2, lb, last, halt, steps = syms['_intro2_run'], syms['_load_block'], -1, syms['_halt'], 0
+    i2, lb, last, halt, steps = syms['_music_load'], syms['_load_block'], -1, syms['_halt'], 0
     loaded = 0   # 1: the music preloaded, 2: intro 2's block too
     while cpu.r_pc() != RET:
-        fine = loaded < 2 and mem.r32(0x104) >= 5   # intro 1 fades out: one instruction at a time (catch intro2_run)
+        fine = loaded < 2 and mem.r32(0x104) >= 5   # intro 1 fades out: one instruction at a time (catch music_load)
         cpu.execute(1 if fine else 100)
         steps += 1
         pc = cpu.r_pc()
-        if loaded == 0 and pc == i2:   # the music (the original file; its pointers are for $20000)
+        if loaded == 0 and pc == i2:   # the music when intro 1's end sets it up (the original file; its pointers are for $20000)
             mem.w_block(MUSIC, open(f'{ROOT}/build/work/amiga/music.bin', 'rb').read())
             loaded = 1
         elif loaded == 1 and pc == lb:   # the block when it is loaded (as the program does)

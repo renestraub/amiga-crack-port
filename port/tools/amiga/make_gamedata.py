@@ -25,7 +25,7 @@ A =f'{ASSETS}/game'
 # entry order: keep in step with port/amiga/game/gamedata.h
 GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'sound', 'bahn',
         'enemy', 'hiscore', 'bonus', 'icon', 'expl', 'hole', 'padmag']   # v2: no drops; magnet paddles
-INTRO1 = ['page', 'herby', 'logo', 'text', 'tables']
+INTRO1 = ['page', 'herby', 'logo', 'text', 'tables', 'loading']
 INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim', 'sky', 'hammer']
 MENU = ['pic', 'pal', 'copper', 'font']
 HISC = ['pic', 'init', 'events', 'mask', 'font', 'bobs', 'anim']
@@ -214,6 +214,21 @@ def topaz_bitmap(text, wbytes, x0, top):
     return np.packbits(bm, axis=1).tobytes()
 
 
+def font_bitmap(text, wbytes):
+    """a line in the game's font (common/bin/font.bin: 8 x 10 glyphs from ASCII 32 to 'Z', as the hall of fame):
+    lores 1-plane bitmap of wbytes x 10 rows, the text centred"""
+    font = open(f'{ASSETS}/common/bin/font.bin', 'rb').read()
+    bm = np.zeros((10, wbytes * 8), dtype=np.uint8)
+    x0 = (wbytes * 8 - 8 * len(text)) // 2
+    for i, ch in enumerate(text):
+        g = font[(ord(ch) - 32) * 10:(ord(ch) - 32) * 10 + 10]
+        for r, bits in enumerate(g):
+            for c in range(8):
+                if (bits >> (7 - c)) & 1:
+                    bm[r, x0 + 8 * i + c] = 1
+    return np.packbits(bm, axis=1).tobytes()
+
+
 def sheet(path, fw, nf):
     """RGBA index sheet (index in R, alpha = mask) of nf frames fw px wide -> per frame 5 planes + mask"""
     im = np.array(Image.open(path).convert('RGBA'))
@@ -290,7 +305,8 @@ def intro1_block():
          'herby': box_sheet(f'{I}/img/herby_sheet.png', 96, 16, 5, 9, 53),                        # 16 x 6 x 53 x 10
          'logo': box_sheet(f'{I}/img/logo.png', 176, 1, 10, 4, 42),                               # 6 x 42 x 20
          # Text() at Move(421, 10): glyph rows 4..11 (v2: the text of intro 2)
-         'text': topaz_bitmap('   \u00a9 1988-95 by Ren\u00e9 Straub', 100, 421, 4)}
+         'text': topaz_bitmap('   \u00a9 1988-95 by Ren\u00e9 Straub', 100, 421, 4),
+         'loading': font_bitmap('LOADING. PLEASE WAIT', 40)}   # v2: shown after intro 1 while the music is still read
     tb = b''.join(words(r) for r in t['o1']) + b''.join(words(r) for r in t['c5'])
     tb += words([len(t['stars'])]) + b''.join(words(r) for r in t['stars'])
     tb += b''.join(words(r) for r in t['stern'])                                                 # 8 x 25 words
