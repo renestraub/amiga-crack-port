@@ -3,7 +3,7 @@
 Screenshots: `docs/screenshots/intro1/000-004.png`.
 
 ## What the player sees (matches the screenshots)
-1. Dark screen, a large magenta/pink calligraphic **"L"** (Linel) is already drawn (`Intro1_Gfx`, 512x230, 5 planes). The text line "© 1988 by LINEL Switzerland" sits bottom right (the 1995 source prints "© 1988-95 by René Straub" instead – the screenshots show the original disk version).
+1. Dark screen, a large magenta/pink calligraphic **"L"** (Linel) is already drawn (`Intro1_Gfx`, 512x230, 5 planes). The text line "© 1988 by LINEL Switzerland" sits bottom right (the 1995 source prints "© 1988-95 by René Straub" instead – the screenshots show the original disk version; in them the line was replaced on 2026-12-22 by intro 2's "(c) by Rene Straub 1988", copied from `docs/screenshots/intro2/007.png`).
 2. **Sparkle stars** (a hardware sprite, 25 lines high, 9 animation phases) flash one after another on points of the L at fixed frames: 10, 40, 80, 100, 120, 190, 210, 230, 280 (`Starlist`: frame, x, y).
 3. Around frame ~50 a **Herby Stone bob** (Intro1_Bobs, 96x72) pushes the **"LinEL" logo bob** (172x50) in from the left edge. Herby cycles through walk frames 0-12 five times, then a push/stop sequence (frames 13-15).
 4. At frame 332 (or mouse button) the main loop ends, the word **"PRESENTS"** fades in (`FadeInLogo`, 10 colour steps, `c5` table), 2 s delay (`ShortDelay`), wait max 250 frames or left mouse button, then all 32 colours fade to $222 (`FadeOut`, 25 steps) and the program exits. Total about 15 s with the default waits (30 + 331 + 10 + 100 + 250 + 25 frames at 50 Hz); a mouse click shortens the wait phases.
