@@ -19,6 +19,10 @@ name: Build
 #   already checked the content, but a PR may only read the caches of its base branch, not write them, so a new key
 #   must be filled by a run on the branch itself (else every PR would build all tools again);
 # - a version tag always (GitHub does not apply path filters to tags); by hand (Actions tab -> Build -> Run workflow).
+# The macOS job does not run for pull requests (René 2026-12-22): since the repo is public its runner waited 4..30+
+# minutes in GitHub's queue, and it repeats the checks run on the Mac before every push (CLAUDE.md: make clean, build,
+# test, check-assets). PRs get the Linux jobs; the macOS job runs for tags (the release), pushes to main / v2 that
+# change a cache key (the caches for the tag builds) and by hand.
 on:
   push:
     branches: [main, v2] # main = the faithful version, v2 = the improved version (feature branches: pull requests)
@@ -42,6 +46,7 @@ concurrency: # a newer push cancels the running build of the same branch
 
 jobs:
   macos:
+    if: github.event_name != 'pull_request' # see "When it runs" above
     runs-on: macos-15
     timeout-minutes: 45
     outputs:
