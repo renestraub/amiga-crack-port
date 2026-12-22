@@ -1265,7 +1265,7 @@ static void frame_dims(int *w, int *h, int *xd) { cg_flow_frame(&f, w, h, xd); }
 static void intro2_fades_in_and_out(void)
 {
     static CgIntro2 s;
-    static const cg_u8 anim[2] = {0, 0};
+    static const cg_u8 anim[14] = {0};   /* 7 empty lists (3 sequences, 4 paths; mk_bob reads them all) */
     int i, v, last = 0;
     cg_intro2_init(&s, anim, anim, anim);
     CHECK(cg_fade_comp(15, cg_intro2_fade_up(&s), cg_intro2_fade_down(&s)) == 0, "boot: black");

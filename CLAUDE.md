@@ -10,6 +10,11 @@ Deeper docs: `docs/C_CORE.md` (core + Amiga version), `docs/BUILD.md`, `docs/PRO
 - **Git: do not commit or push unless René asks.** Otherwise give a commit message draft ending with the
   Co-Authored-By line. Version tags `vX.Y.Z` (they publish a GitHub release) only when René asks; versions come from
   git tags (`port/scripts/version.sh`).
+- **Before pushing a PR branch / opening a PR:** build from a clean state and run the GitHub workflow's checks
+  locally (`.github/workflows/build.yml`, macOS job): `make clean && make build && make test && make check-assets`.
+  All must pass. Every push to an open PR costs a CI run (GitHub Actions minutes), so no "fix the CI" pushes. If
+  generated assets change on purpose, `port/scripts/check_assets.sh --update-original` and commit
+  `tools/assets/original.sha256` with the change.
 - **Branches:** `main` = faithful version (baseline `v1.0.0`, fixes only); `v2` = improved version; work on
   `feature/<name>` from `v2`, merged back by PR. Faithful-first applies to `main`; on `v2` René decides.
 - Faithful first (main): keep the original behaviour (`amiga/source/game.s`, 1995 state). When source and René's
