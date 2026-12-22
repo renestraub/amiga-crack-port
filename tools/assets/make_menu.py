@@ -114,13 +114,17 @@ MFONT = menu_font()
 P._w('bin', 'pic.bin', STONE.tobytes())     # for the Amiga menu block (port/tools/amiga/make_gamedata.py)
 P._w('bin', 'menufont.bin', MFONT)
 # for the C core's menu renderer (port/core/cg_menu_render.c), not in the manifest: 0 picture 320 x 200 colour indices (v2; the HTML pages' menu_index.png stays 320 x 256),
-# 1 palette 32 words, 2 copper events: count, then line (signed), register, colour, label (the list below, 255 = none)
-# as words, 3 font (big-endian words), 4 the menu font (above); v2: 0 = art/menu_stone.png (the HTML pages keep the
-# original picture), its copper events with the softened gradient (gradient_events)
-LABELS=['much','much1','much2','much3','much4','much5','stagecol','mouse','Joystick','CCNon','CCNoff','rightcol']
+# 1 palette 32 words, 2 copper events: count, then line, register, colour as words, 3 font (big-endian words), 4 the
+# menu font (above); v2: 0 = art/menu_stone.png (the HTML pages keep the original picture), 2 = only what the v2 menu
+# uses: the softened gradient (gradient_events) and colour 13 back to the palette at the ground (the original's
+# 'rightcol'). Not written: the original's initial block (line < 0; the palette is set from section 1) and its item
+# highlights for the texts in the picture (much..much5, stagecol, CCNon / CCNoff, mouse / Joystick of PLAYER TWO;
+# v2 draws its own texts) and colour 31 (the v2 pointer's)
 w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
-gev=gradient_events()
-copb=w16([len(gev)])+b''.join(w16([e['line'],e['reg'],e['color'],LABELS.index(e['label']) if e['label'] in LABELS else 255]) for e in gev)
+gev=[e for e in gradient_events() if 0 <= e['line'] < GRAD_ROWS and e['reg'] in GRAD_COLS]
+gev.append({'line': GRAD_ROWS, 'reg': 13, 'color': cop['palette'][13]})
+assert any(e['line'] == GRAD_ROWS and e['reg'] == 13 and e['label'] == 'rightcol' for e in ev), 'the ground reset moved'
+copb=w16([len(gev)])+b''.join(w16([e['line'],e['reg'],e['color']]) for e in gev)
 P._w('bin', 'copper.bin', copb)     # for the Amiga menu block, as pic.bin
 P._w('bin','menu.bin',cgfx([STONE.tobytes(),w16(cop['palette']),copb,FONT,MFONT]))
 print(P.write())

@@ -1,8 +1,8 @@
 /* Software renderer of the main menu (desktop, iOS, web): the picture with the copper colour changes per line, then the
  * texts in the menu font. v2 menu (René 2026-12-12): the picture is the empty stone (art/menu_stone.png, section 0);
- * the copper events of the original's item highlights (labels much..CCNoff) are skipped, the other per-line colours
- * (colour 13, rightcol) kept; all texts (cg_menu.h) are drawn from the menu font (section 4): labels, values, the item
- * under the pointer in white (as the original's copper highlight).
+ * the copper events hold only what v2 uses (make_menu.py: the softened gradient and colour 13 back at the ground); all
+ * texts (cg_menu.h) are drawn from the menu font (section 4): labels, values, the item under the pointer in white (as
+ * the original's copper highlight).
  * Data: build/assets/menu/bin/menu.bin (make_menu.py). Output: 320 x 200 pixels 0x00RRGGBB
  * (CG_MENU_H: the picture has 200 rows, v2), faded in / out (cg_menu_fade_up / _down). */
 #include "cg_menu_render.h"
@@ -44,15 +44,12 @@ void cg_menu_render(const CgMenu *m, const cg_u8 *bin, cg_u32 *out)
     cg_s32 st[32];
     int i, n = rdu16(cop), k = 0, y, x, up, down;
     for (i = 0; i < 32; i++) st[i] = rdu16(pal + 2 * i);
-    while (k < n && (cg_s16)rdu16(cop + 2 + 8 * k) < 0) k++;   /* the initial block: only the labelled text registers */
-    for (y = 0; y < CG_MENU_H; y++) {
+    for (y = 0; y < CG_MENU_H; y++) {   /* the copper events (line, register, colour; make_menu.py) */
         cg_u32 p[32];
-        while (k < n && (cg_s16)rdu16(cop + 2 + 8 * k) <= y) {
-            const cg_u8 *e = cop + 2 + 8 * k;
-            int label = rdu16(e + 6);
+        while (k < n && rdu16(cop + 2 + 6 * k) <= y) {
+            const cg_u8 *e = cop + 2 + 6 * k;
             k++;
-            if (label <= 10) continue;   /* the original's item highlights (much..CCNoff): v2 draws its own texts */
-            st[rdu16(e + 2) & 31] = label == 11 ? rdu16(pal + 2 * 13) : rdu16(e + 4);   /* rightcol: colour 13 */
+            st[rdu16(e + 2) & 31] = rdu16(e + 4);
         }
         for (i = 0; i < 32; i++) p[i] = rgb(st[i]);
         for (x = 0; x < CG_MENU_W; x++) out[y * CG_MENU_W + x] = p[pic[y * CG_MENU_W + x] & 31];
