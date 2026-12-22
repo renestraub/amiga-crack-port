@@ -28,8 +28,15 @@ def build(frames, opt, lose=0, door=0):
     for src in ['port/amiga/game/main.c', 'port/amiga/game/hw.c', 'port/amiga/game/game.c', 'port/amiga/game/menu.c',
                 'port/amiga/game/hiscore.c', 'port/amiga/game/intro1.c', 'port/amiga/game/rawdisk.c',
                 'port/amiga/game/intro2.c', 'port/core/cg_game.c', 'port/core/cg_music.c', 'port/core/cg_menu.c', 'port/core/cg_intro1.c', 'port/core/cg_intro2.c', 'port/core/cg_hiscore.c']:
-        base = f'{W}/{os.path.basename(src)[:-2]}'
-        txt = re.sub(r'^static ((const )?[A-Za-z0-9_ ]+\*? *[a-z0-9_]+\()', r'\1', open(f'{ROOT}/{src}').read(), flags=re.M)
+        mod = os.path.basename(src)[:-2]
+        base = f'{W}/{mod}'
+        txt = open(f'{ROOT}/{src}').read()
+        static = set(re.findall(r'^static [^(=;\n]*?\b([A-Za-z_]\w*)\(', txt, flags=re.M))   # the static functions
+        static -= set(re.findall(r'^#define (\w+)', txt, flags=re.M))   # a macro of that name (cg_hiscore.c compose)
+        txt = re.sub(r'^static ((const )?[A-Za-z0-9_ ]+\*? *[a-z0-9_]+\()', r'\1', txt, flags=re.M)
+        # global now: the module as prefix, as modules share static names (fadec, rdw, div10, ...); by the preprocessor,
+        # so the headers the file includes are renamed too (rubble.h calls game.c's shade_around)
+        txt = ''.join(f'#define {n} {mod}__{n}\n' for n in sorted(static)) + txt
         open(f'{base}.c', 'w').write(txt)
         run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', f'-O={opt}', f'-DPROFILE={frames}', *([f'-DPROFILE_LOSE={lose}'] if lose else []), *([f'-DPROFILE_DOOR={door}'] if door else []), '-Iport/core',
              '-Iport/amiga/game', '-Ibuild/work/amiga', f'{base}.c', f'-o={base}.s'])
