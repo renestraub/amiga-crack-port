@@ -176,9 +176,6 @@ void music_gone(void) { music_res = 0; }
 void music_preload(void)
 {
     if (music_res || pre_on) return;
-#ifdef PROFILE   /* the tests preload the data (no disk: a background load would never end) */
-    return;
-#endif
     bg_start_ex(MEM_PRE_BUF, MUSIC_DISK, MEM_PRE_TRACK, MEM_PRE_SIZE, MUSIC_LEN);
     pre_on = 1;
 }
@@ -292,6 +289,11 @@ void bg_start_ex(cg_u8 *buf, long offset, cg_u8 *track, long max, cg_u32 umax)
 {
     int err;
     if (bg_state == BG_HEAD || bg_state == BG_BODY) raw_abort();
+#ifdef PROFILE   /* the emulator tests have no disk (a load would never end): nothing starts, bg_finish fails and its caller's
+                  * load_packed returns at once (the tests preload the data) */
+    bg_state = BG_FAIL;
+    return;
+#endif
     bg_buf = buf; bg_off = offset; bg_track = track; bg_max = max; bg_umax = umax;
     rd_init(track, raw_cyl);
     err = rd_start(buf, offset, 512);
