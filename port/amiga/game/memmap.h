@@ -42,6 +42,7 @@
 #define MEM_PRE_TRACK ((cg_u8 *)0x54400) /* map intro1 12800: track buffer of the music's background load (hw.c music_preload) */
 #define MEM_PRE_BUF ((cg_u8 *)0x57600)  /* map intro1 94208: the packed music file (music.pk) read while intro 1 plays */
 #define MEM_PRE_SIZE 94208L             /* 184 blocks: music.pk is 92,914 bytes */
+#define MEM_I1_LOAD ((cg_u8 *)0x6e600)  /* map intro1 1024: v2, after intro 1 while the music is still read: the text (400 bytes) and its copper list (from +512), outside the music's memory */
 /* load intro1 intro1.pk -> DATA keep */
 
 /* ---------------------------------------------------------------- intro 2 */

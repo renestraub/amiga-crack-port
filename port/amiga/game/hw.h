@@ -104,6 +104,7 @@ cg_u16 *cmove(cg_u16 *p, cg_u16 reg, cg_u16 val);
 void spr_pos(cg_u16 *s, cg_s32 v, cg_s32 h, cg_s32 rows);   /* sprite control words (rows 0 = off) */
 extern cg_u16 spr_null[4];
 void set_copper(cg_u16 *list);          /* copper list on (and display DMA) */
+void screen_black(void);                /* the black copper list (no bitplanes, empty sprites) */
 void halt(cg_u16 colour);
 /* after building a copper list into the array list: p = the end word; a list longer than the array has overwritten
  * the data behind it, so stop with a magenta screen */
@@ -149,7 +150,8 @@ void music_continue_irq(void);  /* a hand-ticked music goes on under the interru
 void music_start_irq(int song);  /* music_start, then ticked by a vertical blank interrupt of our own: goes on during loads and set-up (menu, hall of fame; intro 2 ticks by hand from its counter) */
 void music_load(cg_u8 *track);   /* track: a 12.8 KB buffer for the own loader */
 void music_preload(void);        /* intro 1: read the music file in the background (own loader), music_load then only unpacks it */
-int music_preload_poll(void);    /* once per frame; 1 = still running */
+int music_preload_poll(void);    /* once per frame (repeats until line PRE_LINES after wait_frame); 1 = still running */
+int music_preload_busy(void);    /* the background music load still reads (intro 1's end: show the loading text) */
 void music_gone(void);
 void music_start(int song);
 void music_song(int song);

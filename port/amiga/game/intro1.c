@@ -165,6 +165,33 @@ static void i1_show(void)   /* palette, copyright colours, the page drawn last, 
     }
 }
 
+/* v2: LOADING. PLEASE WAIT (the game font, I1_LOADING) in the middle of a black screen: a copy of the text and a copper
+ * list of its own in MEM_I1_LOAD, outside the music's memory (the unpacking overwrites the block) */
+#define LOAD_TXT MEM_I1_LOAD
+#define LOAD_COP ((cg_u16 *)(MEM_I1_LOAD + 512))
+#define LOAD_COP_N 128
+#define LOAD_Y 0x8c                 /* the first line of the text (10 lines) */
+static void i1_loading(void)
+{
+    const cg_u8 *t = d1[I1_LOADING];
+    cg_u16 *p = LOAD_COP;
+    int i;
+    for (i = 0; i < 40 * 10; i++) LOAD_TXT[i] = t[i];
+    for (i = 0; i < 8; i++) {
+        p = cmove(p, SPR0PTH + 4 * i, (cg_u16)((cg_u32)spr_null >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)(cg_u32)spr_null);
+    }
+    p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0x2cc1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
+    p = cmove(p, BPLCON1, 0); p = cmove(p, BPLCON2, 0); p = cmove(p, BPL1MOD, 0);
+    p = cmove(p, BPLCON0, 0x0200); p = cmove(p, COLOR00, 0); p = cmove(p, COLOR01, 0x0aaf);
+    p[0] = (cg_u16)((LOAD_Y << 8) | 0x21); p[1] = 0xfffe; p += 2;   /* lores, 1 plane: the text */
+    p = cmove(p, BPL1PTH, (cg_u16)((cg_u32)LOAD_TXT >> 16)); p = cmove(p, BPL1PTH + 2, (cg_u16)(cg_u32)LOAD_TXT);
+    p = cmove(p, BPLCON0, 0x1200);
+    p[0] = (cg_u16)(((LOAD_Y + 10) << 8) | 0x21); p[1] = 0xfffe; p += 2;
+    p = cmove(p, BPLCON0, 0x0200);
+    COP_END(p, LOAD_COP, LOAD_COP_N);
+    set_copper(LOAD_COP);
+}
+
 static void i1_set_star(void)
 {
     const cg_u16 *st = (const cg_u16 *)cg_intro1_star(&s);   /* the pattern shown (big-endian words = native here) */
@@ -225,4 +252,9 @@ void intro1_run(void)
 #endif
     }
     wait_line(WORK);
+    /* v2 (René 2026-12-22): intro 2 needs the music, so it is in memory when this intro returns. Its unpacking overwrites
+     * this intro's block and pages (MUSIC $24000..$3F800): a black screen, or the loading text while the background
+     * load still reads (a click ended the intro early); intro 2's music_load then finds it there */
+    if (music_preload_busy()) i1_loading(); else screen_black();
+    music_load(MEM_PRE_TRACK);
 }

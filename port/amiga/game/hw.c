@@ -120,6 +120,8 @@ void set_copper(cg_u16 *list)
 
 void halt(cg_u16 colour) { for (;;) REG(COLOR00) = colour; }
 
+void screen_black(void) { set_copper(cop_black); }
+
 void blit_clear(cg_u8 *d, int rows, int words, int mod)
 {
     bwait();
@@ -181,18 +183,22 @@ void music_preload(void)
     pre_on = 1;
 }
 
-/* A background poll only in a frame whose work ended early: one call takes up to about 3 ms (47 lines), and a frame with
- * the bobs drawn is busy for up to 263 of 313 lines. Measured in vAmiga (TIMING[0], 332 frames of intro 1's main phase):
- * no check: at most 352 lines, 13 overruns; PRE_LINES 240: 335 / 4; 200: 301 / 0; 150: 264 / 0 (as without the preload:
- * 263 / 0). The music load is done after 900..1200 of the about 1900 frames. */
-#define PRE_LINES 150
+/* Background polls only in the part of a frame its work leaves free: one call takes up to about 3 ms (47 lines), and a
+ * frame with the bobs drawn is busy for up to 263 of 313 lines. Measured in vAmiga (TIMING[0], 332 frames of intro 1's
+ * main phase, one poll per frame): no check: at most 352 lines, 13 overruns; PRE_LINES 240: 335 / 4; 200: 301 / 0;
+ * 150: 264 / 0 (as without the preload: 263 / 0). One poll per frame left most of the file unread at the end of intro 1
+ * (about 460 frames; a poll decodes one sector, so a track took 11 frames of polls; measured 2026-12-22: 2.7 s still to
+ * read); since 2026-12-22 the polls repeat until line PRE_LINES (several sectors per frame). */
+#define PRE_LINES 200
 static int bg_poll_idle(void)
 {
-    if (((tod() - tod_last) & 0xffffff) > PRE_LINES) return 1;
-    return bg_poll();
+    int r = 1;
+    while (((tod() - tod_last) & 0xffffff) <= PRE_LINES && (r = bg_poll()) != 0) ;
+    return r;
 }
 
 int music_preload_poll(void) { return pre_on ? bg_poll_idle() : 0; }
+
 
 void music_start(int song)
 {
@@ -348,6 +354,8 @@ int bg_finish(cg_u8 *dst)
 }
 
 void bg_abort(void) { raw_abort(); bg_state = BG_IDLE; }
+
+int music_preload_busy(void) { return pre_on && (bg_state == BG_HEAD || bg_state == BG_BODY); }
 
 /* The own loader, blocking (the machine stays ours: no black copper list, no OS). A playing music (menu <-> hall of
  * fame: it plays on) is ticked once per frame while the loader waits and between the pieces of the unpacking; the OS

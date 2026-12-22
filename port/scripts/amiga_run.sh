@@ -7,10 +7,13 @@
 #   KICK=<rom>       Kickstart (default Kickstarts/kick13.rom, A1200: Kickstarts/kick31.ROM; git-ignored, not in the repository)
 #   ADF=<file.adf>   run this disk instead of building one (e.g. ADF=amiga/disk/Crack.adf, the original)
 #   TWOBALL=1, BALL3=1, BENCH=1   build and run that test disk (as port/scripts/amiga.sh)
-#   FASTDISK=0       real drive timing (default: vAmiga's turbo drive, `paula dc set SPEED $-1`: a disk transfer
-#                    takes no time, a screen change loads about 3x as fast; measured 2026-12-12: boot to the menu
-#                    with the drive on for 287 frames instead of 821; the loads go through trackdisk.device, which
-#                    copes with it. The drive mechanics setting changes nothing: trackdisk times its steps itself)
+#   FASTDISK=0       real drive timing, `paula dc set SPEED 1` (default: vAmiga's turbo drive, `paula dc set SPEED $-1`:
+#                    a disk transfer takes no time). Use it to judge load times: since 2026-12-19 every load goes
+#                    through the own loader (port/amiga/game/rawdisk.c, disk DMA, no trackdisk.device), which times
+#                    spin-up, steps and settle itself; the turbo drive only shortens the DMA, so turbo load times say
+#                    nothing about a real drive. (Measured 2026-12-12, still with trackdisk.device: boot to the menu
+#                    with the drive on for 287 frames in turbo instead of 821.) The load times in docs/C_CORE.md are
+#                    measured at real speed (vplay, DC_SPEED 1)
 #   MOUSEVEL=<n>     vAmiga's mouse velocity in % (default 66, vAmiga's own 100): vAmiga adds the host's movement (after
 #                    macOS's acceleration) to the 8-bit mouse counter at once; a fast sweep over 127 counts in a frame
 #                    wraps and the paddle jumps the wrong way. 66 (René 2026-12-21) also makes slow moves finer

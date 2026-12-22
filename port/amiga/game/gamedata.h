@@ -32,6 +32,7 @@ enum {           /* intro 1 block */
     I1_LOGO,     /* (5 planes + mask) x 42 rows (4..45) x 10 words */
     I1_TEXT,     /* 100 x 20 bytes: hires bitmap of the copyright line */
     I1_TABLES,   /* o1 (15 x 8 colours), c5 (10 x 3), stars (n, n x (frame, x, y)), stern (8 x 25 words) */
+    I1_LOADING,  /* v2: 40 x 10 bytes: lores bitmap of LOADING. PLEASE WAIT in the game font, centred */
     I1_COUNT
 };
 
