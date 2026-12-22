@@ -1,6 +1,7 @@
-# Handoff (2026-12-22: Amiga loading-time work #4-#8, emulator tests fixed #1-#3, CI: no macOS for PRs #5, Linux arm64 #9)
+# Handoff (2026-12-22: Amiga loading-time work #4-#8, emulator tests fixed #1-#3, CI: no macOS for PRs #5, Linux arm64 #9,
+  hall of fame edge bars #10)
 
-Per-PR detail: the PR descriptions (new repo `renestraub/amiga-crack-port`, PRs #1-#9; old repo `amiga-crack-port-private`,
+Per-PR detail: the PR descriptions (new repo `renestraub/amiga-crack-port`, PRs #1-#10; old repo `amiga-crack-port-private`,
 PRs #1-#60), `docs/GAMEPLAY_IMPROVEMENTS.md`, the done log in `TODO.md` (top folder, git-ignored). The previous long form
 of this file (history rewrite, folder swap, going public, grey brick cracks, loop breaker): `git show 747de73:HANDOFF.md`.
 
@@ -8,7 +9,7 @@ of this file (history rewrite, folder swap, going public, grey brick cracks, loo
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   (no force-push / deletion) and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
   `#nn` in commit subjects before `747de73` refer to the old repo; PR numbers restarted at #1.
-- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved version, `origin/v2` = `v2` = `69abef8`, clean, no other
+- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved version, `origin/v2` = `v2` = `dd0e3b9`, clean, no other
   local branches. New work: `feature/<name>` from `v2`, one PR each, base `v2` (no stacked PRs).
 - **Merged in the new repo (all on `v2`):**
   - #1 `36cf9fd` Intro 2 at 25 Hz on purpose while the logo is chipped (0 overruns, music ticks in pairs).
@@ -24,7 +25,10 @@ of this file (history rewrite, folder swap, going public, grey brick cracks, loo
   - #9 `69abef8` CI: Linux desktop app also for arm64 (`ubuntu-24.04-arm` matrix in jobs `linux` / `linux-test`;
     release tarball `crack-<v>-linux-arm64.tar.gz`). CI build passed; René ran it: **extremely slow** (see TODO.md,
     Build and tools: VM vs general problem, unclear).
-- **Last local checks** (2026-12-22, before #9): `make clean && make build && make test && make check-assets` all pass.
+  - #10 `dd0e3b9` Hall of fame name entry: no yellow bars beside the new row. The sign → list row copy (`DrawBobs`)
+    took sign x 32..111 incl. the board's edges (plane 3 set); now only the name x 40..103 → 184..247
+    (`cg_hiscore_render.c` loop x 8..71; Amiga `hi_overlay` BLTAFWM $00FF / BLTALWM $FF00). René checked it in vAmiga.
+- **Last local checks** (2026-12-22, before #10): `make clean && make build && make test && make check-assets` all pass.
 
 ## Key technical findings (verified, do not re-investigate)
 - **Loading times** (vAmiga, real drive speed): a track read ≈ 215 ms however few sectors, a step 4 ms → count tracks.
@@ -44,6 +48,9 @@ of this file (history rewrite, folder swap, going public, grey brick cracks, loo
   0.12 % over 112. vbench runs in warp (snapshots every ~17 frames); real frames: `VPLAY_REALTIME=1 vplay`.
 - **vAmiga:** > 127 mouse counts per frame wrap; `amiga_run.sh` sets velocity 66. Menu check without René:
   `vplay "600:click,1000:click,2200:click"` → menu by ~2850.
+- **Headless hall of fame:** `ctool.sh headless --run --screen hiscore --score 50000 --frames ... --events
+  "300:key:R,340:key:Backspace,..."` renders the name entry (entry opens ~frame 262); PIL is in `.buildtools/venv`.
+  Backspace writing ',' (looks like '_') is the kept original quirk, not a bug.
 - **Dead ends:** `ctool.sh` may not rebuild after `git stash` (touch the source); vbench `VBENCH_CLICK` does not reliably
   reach a game.
 
