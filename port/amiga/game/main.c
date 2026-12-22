@@ -36,7 +36,7 @@ int main(void)
     int ch = 0;
     sys_init();
     sys_takeover();
-    if (disk_read(hilist, HILIST_DISK, HILIST_BYTES, MEM_PRE_TRACK)) halt(0xf00);
+    if (disk_read(hilist, HILIST_DISK, HILIST_BYTES)) halt(0xf00);
     for (;;) hiscore_run(HI_NEW, hilist[98].score * 10, hilist, &ch);
     return 0;
 #elif defined(BENCH)   /* the test bench (make amiga-bench): straight into the game, the paddle steered by game.c */
@@ -45,7 +45,7 @@ int main(void)
     int i;
     sys_init();
     sys_takeover();
-    if (disk_read(hilist, HILIST_DISK, HILIST_BYTES, MEM_PRE_TRACK)) halt(0xf00);
+    if (disk_read(hilist, HILIST_DISK, HILIST_BYTES)) halt(0xf00);
     for (i = 0; i < 100; i++) hiscores[i] = hilist[i].score;
     for (;;) {   /* cheat mode: no game over; a game that ends anyway starts again, always the same (fixed seed) */
         o.stage = 'A'; o.level = 1; o.pic = 1; o.cheat = 1; o.demo = 0;
@@ -63,7 +63,7 @@ int main(void)
     cg_u32 games = 0;
     sys_init();
     sys_takeover();   /* the machine is ours from here on: no OS access any more */
-    if (disk_read(hilist, HILIST_DISK, HILIST_BYTES, MEM_PRE_TRACK)) halt(0xf00);   /* LoadHiScore */
+    if (disk_read(hilist, HILIST_DISK, HILIST_BYTES)) halt(0xf00);   /* LoadHiScore */
     intro1_run();
     intro2_run();
     mo.stage = 'A'; mo.difficulty = CG_DIFF_NORMAL; mo.music = 1; mo.effects = 1; mo.idle_demo = 1;

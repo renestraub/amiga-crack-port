@@ -2,7 +2,8 @@
  *
  * All of it is chip memory (A500, 512 KB: $0..$7FFFF is all a program can count on). The OS is gone since the bootblock
  * (boot/boot.s): everything above the exception vectors ($0..$3FF) is ours. Code + data are linked to $1000 (limit
- * MEM_CODE_TOP), the BSS to $78000 (port/amiga/link.ld). Each screen (phase) uses the memory between them as it likes:
+ * MEM_CODE_TOP, then the loader's track buffers up to $24000), the BSS to $78000 (port/amiga/link.ld). Each screen
+ * (phase) uses the memory between $24000 and the BSS as it likes:
  * the regions of one phase must not overlap, the regions of different phases may (a phase loads or draws everything
  * it needs again). Packed files are read just below MEM_LOAD_TOP and unpacked in place downwards (hw.c read_packed),
  * so a load overwrites the memory below MEM_LOAD_TOP for the packed size; the regions that must survive a load are
@@ -22,7 +23,8 @@
 #define MEM_LOW 0x400                   /* the first byte after the exception vectors */
 #define MEM_STACK 0x400                 /* map all 3072: the stack, down from $1000 (make_adf.py, boot.s; filled with $A5) */
 #define MEM_CODE 0x1000                 /* map all code: code + data (link.ld; the size from the link; until 2026-12-20 $11000) */
-#define MEM_CODE_TOP 0x24000            /* the screens' memory starts here: code + data must end below */
+#define MEM_CODE_TOP 0x1dc00            /* code + data must end below (until 2026-12-22 $24000) */
+#define MEM_TRACKS ((cg_u8 *)0x1dc00)   /* map all 25600: the own disk loader's two track buffers (rawdisk.c, RD_BUFS_SIZE; v2 since 2026-12-22, before one buffer per screen) */
 #define MEM_BSS 0x78000                 /* map all bss: the BSS (link.ld; the size from the link) */
 #define MEM_BSS_TOP 0x7e000             /* the BSS must end below (link.ld; until 2026-12-21 $7BF00) */
 #define LOAD_TOP 0x78000                /* packed loads are read below this (the BSS lies above) */
@@ -39,7 +41,6 @@
 #define MEM_I1_PAGES ((cg_u8 *)0x3e000) /* map intro1 2*5*44*207: two pages (5 planes x 44 x 207, what is shown) */
 #define MEM_I1_COP ((cg_u16 *)0x77400)  /* map intro1 2*260: copper list (COP1_N words) */
 #define MEM_I1_STAR ((cg_u16 *)0x77620) /* map intro1 2*54: star sprite (2 + 2 x 25 + 2 words) */
-#define MEM_PRE_TRACK ((cg_u8 *)0x54400) /* map intro1 12800: track buffer of the music's background load (hw.c music_preload) */
 #define MEM_PRE_BUF ((cg_u8 *)0x57600)  /* map intro1 94208: the packed music file (music.pk) read while intro 1 plays */
 #define MEM_PRE_SIZE 94208L             /* 184 blocks: music.pk is 92,914 bytes */
 #define MEM_I1_LOAD ((cg_u8 *)0x6e600)  /* map intro1 1024: v2, after intro 1 while the music is still read: the text (400 bytes) and its copper list (from +512), outside the music's memory */
@@ -78,7 +79,6 @@
 #define GDATA ((cg_u8 *)0x30000)        /* map game game.bin: the game block (with the samples) */
 #define MEM_G_STAGE ((cg_u8 *)0x6c400)  /* map game 6144: the chosen stage file (STAGEBUF) */
 #define MEM_G_PIC ((cg_u8 *)0x6e000)    /* map game 5*26*194: the current background picture (PICBUF) */
-#define MEM_G_TRACK ((cg_u8 *)0x54000)  /* map game 12800: track buffer of the own disk loader (rawdisk.c; level pictures) */
 #define MEM_G_NEXT ((cg_u8 *)0x58000)   /* map game 21504: the next level's packed picture, loaded in the background (bg_start) */
 #define MEM_G_RUB 0x7e000               /* map game 1536: v2 item 39, the work arrays of the falling rubble (rubble.h RubWork) */
 /* load game game.pk -> GDATA keep */

@@ -157,7 +157,7 @@ cg_u8 sound_music = 1, sound_effects = 1;
 
 static int pre_on;           /* music_preload started a background load that music_load has not taken over */
 
-void music_load(cg_u8 *track)   /* the file from disk unless it is there; track: a 12.8 KB buffer for the loader */
+void music_load(void)   /* the file from disk unless it is there */
 {
     int ok = 0;
     if (music_res) return;
@@ -165,7 +165,7 @@ void music_load(cg_u8 *track)   /* the file from disk unless it is there; track:
         pre_on = 0;
         ok = bg_finish(MUSIC) == 0;
     }
-    if (!ok && load_packed(MUSIC, MUSIC_DISK, track)) halt(0xf00);
+    if (!ok && load_packed(MUSIC, MUSIC_DISK)) halt(0xf00);
     cm_init(&music_player, MUSIC, MUSIC_LEN, MUSIC_BASE, 0, 0);   /* the original file: its pointers are for $20000 */
     music_res = 1;
 }
@@ -179,7 +179,7 @@ void music_gone(void) { music_res = 0; }
 void music_preload(void)
 {
     if (music_res || pre_on) return;
-    bg_start_ex(MEM_PRE_BUF, MUSIC_DISK, MEM_PRE_TRACK, MEM_PRE_SIZE, MUSIC_LEN);
+    bg_start_ex(MEM_PRE_BUF, MUSIC_DISK, MEM_PRE_SIZE, MUSIC_LEN);
     pre_on = 1;
 }
 
@@ -273,7 +273,6 @@ static cg_u8 bg_state;              /* BG_IDLE .. BG_FAIL */
 static cg_u8 *bg_buf;
 static long bg_off;
 static void load_log(long offset, cg_u32 t0);
-static cg_u8 *bg_track;             /* the loader's track buffer (RD_BUF_SIZE) */
 static long bg_max;                 /* largest packed file (bytes, rounded to blocks) that fits the buffer */
 static cg_u32 bg_umax;              /* largest unpacked size the destination takes */
 enum { BG_IDLE, BG_HEAD, BG_BODY, BG_DONE, BG_FAIL };
@@ -292,8 +291,8 @@ static void bg_end(int err)
     else { raw_ok++; bg_state = BG_DONE; }
 }
 
-/* the general form: a packed file of at most `max` bytes in buf, unpacked size at most `umax`, own track buffer */
-void bg_start_ex(cg_u8 *buf, long offset, cg_u8 *track, long max, cg_u32 umax)
+/* the general form: a packed file of at most `max` bytes in buf, unpacked size at most `umax` */
+void bg_start_ex(cg_u8 *buf, long offset, long max, cg_u32 umax)
 {
     int err;
     if (bg_state == BG_HEAD || bg_state == BG_BODY) raw_abort();
@@ -302,15 +301,15 @@ void bg_start_ex(cg_u8 *buf, long offset, cg_u8 *track, long max, cg_u32 umax)
     bg_state = BG_FAIL;
     return;
 #endif
-    bg_buf = buf; bg_off = offset; bg_track = track; bg_max = max; bg_umax = umax;
-    rd_init(track, raw_cyl);
+    bg_buf = buf; bg_off = offset; bg_max = max; bg_umax = umax;
+    rd_init(MEM_TRACKS, raw_cyl);
     err = rd_start(buf, offset, 512);
     if (err) bg_end(err); else bg_state = BG_HEAD;
 }
 
 void bg_start(cg_u8 *buf, long offset)   /* the level pictures (game.c) */
 {
-    bg_start_ex(buf, offset, MEM_G_TRACK, BG_MAX, 5 * 26 * 194);
+    bg_start_ex(buf, offset, BG_MAX, 5 * 26 * 194);
 }
 
 int bg_poll(void)   /* 1 = running, 0 = nothing running (finished, failed or not started) */
@@ -370,10 +369,10 @@ static int raw_read(void *d, long offset, long length)
     return r;
 }
 
-static void raw_begin(cg_u8 *track)
+static void raw_begin(void)
 {
     if (bg_state == BG_HEAD || bg_state == BG_BODY) raw_abort();
-    rd_init(track, raw_cyl);
+    rd_init(MEM_TRACKS, raw_cyl);
 }
 
 static void raw_finish(int err)   /* after a blocking read: the motor stays on (the next load of the screen starts at once,
@@ -390,19 +389,17 @@ void disk_idle(void)   /* the loads of a screen are done: the motor off, unless 
 
 /* One try of a packed file with the own loader: the header, then the file to the top of the memory (LOAD_TOP minus its
  * size) and unpacked in place (the packer checked that the output never overtakes the input when the packed data lies at
- * least `need` above dst). `track` = a 12.8 KB buffer that overlaps neither the read area nor the destination. */
-static int raw_try_packed(cg_u8 *dst, long offset, cg_u8 *track, cg_u32 *usize)
+ * least `need` above dst). The track buffers (MEM_TRACKS) lie below the screens' memory: never in the way. */
+static int raw_try_packed(cg_u8 *dst, long offset, cg_u32 *usize)
 {
-    cg_u32 total, i, tr = (cg_u32)track;
+    cg_u32 total, i;
     cg_u8 *src;
     int err;
-    raw_begin(track);
+    raw_begin();
     err = raw_read(lzhead, offset, 512);
     total = (12 + lzhead[1] + 511) & ~511u;
     src = (cg_u8 *)(LOAD_TOP - total);
     if (!err && (dst + lzhead[0] > (cg_u8 *)LOAD_TOP || (cg_u32)(src - dst) < lzhead[2])) err = 98;   /* does not fit */
-    if (!err && tr < LOAD_TOP && tr + RD_BUF_SIZE > (cg_u32)src) err = 97;                            /* the track buffer in the way */
-    if (!err && tr < (cg_u32)(dst + lzhead[0]) && tr + RD_BUF_SIZE > (cg_u32)dst) err = 97;
     if (!err) {
         for (i = 0; i < 128; i++) ((cg_u32 *)src)[i] = lzhead[i];
         if (total > 512) err = raw_read(src + 512, offset + 512, (long)(total - 512));
@@ -426,7 +423,7 @@ static void load_log(long offset, cg_u32 t0)   /* hw.h LoadLog: one blocking loa
 
 /* A packed file to dst, blocking (the machine stays ours; the black copper list shows meanwhile, the load overwrites
  * memory the shown screen may use). Returns 0, or the error after the retries (the callers stop with a red screen). */
-int load_packed(cg_u8 *dst, long offset, cg_u8 *track)
+int load_packed(cg_u8 *dst, long offset)
 {
     cg_u32 n, t0;
     int err, i;
@@ -437,15 +434,15 @@ int load_packed(cg_u8 *dst, long offset, cg_u8 *track)
     set_copper(cop_black);
     t0 = tod();
     for (i = 0; ; i++) {
-        err = raw_try_packed(dst, offset, track, &n);
+        err = raw_try_packed(dst, offset, &n);
         if (!err) load_log(offset, t0);
-        if (!err || err >= 97 || i == RAW_RETRIES) return err;   /* 97 / 98: the buffers do not fit, a retry cannot help */
+        if (!err || err >= 98 || i == RAW_RETRIES) return err;   /* 98: the file does not fit, a retry cannot help */
         raw_retries++;
     }
 }
 
 /* plain data (blocks of 512 bytes), same retries; the machine must be ours (sys_takeover), the screen is not touched */
-int disk_read(void *buf, long offset, long length, cg_u8 *track)
+int disk_read(void *buf, long offset, long length)
 {
     int err, i;
     cg_u32 t0;
@@ -454,7 +451,7 @@ int disk_read(void *buf, long offset, long length, cg_u8 *track)
 #endif
     t0 = tod();
     for (i = 0; ; i++) {
-        raw_begin(track);
+        raw_begin();
         err = raw_read(buf, offset, length);
         raw_finish(err);
         if (!err) load_log(offset, t0);
@@ -472,8 +469,8 @@ static int block_table(cg_u8 *dst, const cg_u8 **tbl, int n)   /* the entry tabl
     return 0;
 }
 
-int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n, cg_u8 *track)
+int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n)
 {
-    int err = load_packed(dst, offset, track);
+    int err = load_packed(dst, offset);
     return err ? err : block_table(dst, tbl, n);
 }

@@ -207,7 +207,7 @@ void intro1_run(void)
 {
     int i, k;
     music_gone();
-    if (load_block(DATA, INTRO1_DISK, d1, I1_COUNT, MEM_PRE_TRACK)) halt(0xf00);
+    if (load_block(DATA, INTRO1_DISK, d1, I1_COUNT)) halt(0xf00);
     page[0] = PAGE0; page[1] = PAGE1;
     for (k = 0; k < 2; k++) {   /* both pages: the picture (the 22 words and 207 rows shown) */
         for (i = 0; i < 5; i++) {
@@ -256,5 +256,5 @@ void intro1_run(void)
      * this intro's block and pages (MUSIC $24000..$3F800): a black screen, or the loading text while the background
      * load still reads (a click ended the intro early); intro 2's music_load then finds it there */
     if (music_preload_busy()) i1_loading(); else screen_black();
-    music_load(MEM_PRE_TRACK);
+    music_load();
 }

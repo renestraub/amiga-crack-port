@@ -113,20 +113,19 @@ void sys_init(void);                    /* once: the black copper list, the exce
 void sys_takeover(void);                /* no interrupts, no DMA except the blitter */
 /* disk: every read is the own loader's (rawdisk.c): the machine stays ours, no OS. A failed read is tried again up to 3
  * times (the head is calibrated again), then the function returns the error: the callers stop with a red screen (halt).
- * `track` = a 12.8 KB buffer of the loader that overlaps neither the destination nor the packed file's read area
- * (the top of the memory below LOAD_TOP, its size). The machine must be taken over (sys_takeover, main).
+ * The loader's two track buffers are MEM_TRACKS (memmap.h, every phase, below the screens' memory). The machine must be taken over (sys_takeover, main).
  * load_packed: a packed file to dst, unpacked in place; the black copper list shows meanwhile (it overwrites memory
  * the shown screen may use). load_block: a data block (make_gamedata.py: table of (offset, length), then the entries)
  * to dst, n entries; tbl gets the address of every entry. disk_read: plain blocks of 512 bytes, the screen stays.
  * 0 = ok. (No write: the hall of fame is not saved.) */
-int disk_read(void *buf, long offset, long length, cg_u8 *track);
-int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n, cg_u8 *track);
-int load_packed(cg_u8 *dst, long offset, cg_u8 *track);
+int disk_read(void *buf, long offset, long length);
+int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n);
+int load_packed(cg_u8 *dst, long offset);
 /* the own disk loader (rawdisk.c, hw.c): a packed file in the background, the machine stays ours. bg_start (packed file
  * into buf, MEM_G_NEXT), bg_poll once per frame (1 = running), bg_finish waits and unpacks to dst (0 = ok; else use
  * load_packed), bg_abort stops it. The hall of fame save (disk_write) stops a running load by itself. */
 void bg_start(cg_u8 *buf, long offset);
-void bg_start_ex(cg_u8 *buf, long offset, cg_u8 *track, long max, cg_u32 umax);   /* buffer, track buffer, size limits */
+void bg_start_ex(cg_u8 *buf, long offset, long max, cg_u32 umax);   /* buffer, size limits */
 int bg_poll(void);
 int bg_finish(cg_u8 *dst);
 void bg_abort(void);
@@ -148,7 +147,7 @@ void music_tick_irq(void);                /* hw.c: what it calls */
 void music_level4(void);                 /* runtime.s: the level 4 interrupt handler (vector $70) */
 void music_continue_irq(void);  /* a hand-ticked music goes on under the interrupt (intro 2 -> menu) */
 void music_start_irq(int song);  /* music_start, then ticked by a vertical blank interrupt of our own: goes on during loads and set-up (menu, hall of fame; intro 2 ticks by hand from its counter) */
-void music_load(cg_u8 *track);   /* track: a 12.8 KB buffer for the own loader */
+void music_load(void);
 void music_preload(void);        /* intro 1: read the music file in the background (own loader), music_load then only unpacks it */
 int music_preload_poll(void);    /* once per frame (repeats until line PRE_LINES after wait_frame); 1 = still running */
 int music_preload_busy(void);    /* the background music load still reads (intro 1's end: show the loading text) */

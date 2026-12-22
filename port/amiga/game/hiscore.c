@@ -254,9 +254,9 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     int i, k, p, lmb, rmb, flvl, lvl;
     cg_u16 oldy;
 #ifndef HITEST   /* (the emulator test has no music player) */
-    music_load(MEM_H_SCREEN);   /* (the track buffer: the screen is drawn after the loads) */
+    music_load();
 #endif
-    if (load_block(HDATA, HISC_DISK, hd, HD_COUNT, MEM_H_SCREEN)) halt(0xf00);
+    if (load_block(HDATA, HISC_DISK, hd, HD_COUNT)) halt(0xf00);
     disk_idle();
     base = (cg_u8 *)hd[HD_PIC]; font = hd[HD_FONT]; mask = hd[HD_MASK]; bobs = hd[HD_BOBS];
     cg_hiscore_init(&h, hd[HD_ANIM], list, md, shown, ((cg_u32)REG(VHPOSR) << 16 | REG(VPOSR)) | 1);

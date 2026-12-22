@@ -246,7 +246,7 @@ René (intros 2026-12-04).
 - Memory ($400..$7FFFF, the OS is gone): stack $400..$1000, code + data $1000..$13F74 (since 2026-12-20 from $1000, was $11000 and full; 64 KB free below the limit $24000, where
   the screens' memory starts; until 2026-12-04 $20000, the fixed address of the music player); BSS $78000..$7B788 (`link.ld`, limit $7BF00: the time measurement lay above; since 2026-12-21 limit $7E000 = `MEM_BSS_TOP`, the rubble work arrays at $7E000, the time measurement at $7FF00). Screen buffers and copper
   lists lie at fixed addresses per screen:
-  - game: screen (6 planes x 8000) $24000, block $30000..$52F94 (GDATA, 2026-12-20 + 6 KB coin pictures, with the samples; 137 KB since the explosion frames were boxed, 2026-12-18), disk track buffer $54000, next picture $58000, the chosen stage file
+  - game: screen (6 planes x 8000) $24000, block $30000..$52F94 (GDATA, 2026-12-20 + 6 KB coin pictures, with the samples; 137 KB since the explosion frames were boxed, 2026-12-18), disk track buffer $54000 (since 2026-12-22 the common `MEM_TRACKS` $1DC00), next picture $58000, the chosen stage file
     $6C400 (STAGEBUF, `amiga.sh` checks that the block ends below), the current picture $6E000..$74284 (PICBUF);
     a packed file is read just below $78000 before it is unpacked, so nothing that must survive a load lies there
     (the bonus screen band $76000 is built after the loads);
@@ -620,19 +620,34 @@ No OS for disk access: the machine stays ours during a load, the music goes on. 
 from the drive: CIA-B for motor / step / side, one disk DMA per track (12.8 KB buffer, WORDSYNC `$4489`), the CPU
 decodes the MFM sectors and checks both checksums, 3 retries per track (the second recalibrates). Asynchronous:
 `rd_start`, `rd_poll` (a call takes about 3 ms at most), delays with CIA-B timer B, no interrupt. Read only.
+Two track buffers (since 2026-12-22): while the CPU decodes one track, the head steps to the next track of the request
+and its DMA runs into the other buffer (`rd_poll` advances the drive first, then the decoder: a scan or one sector).
+A decode failure stops the running DMA (a step's or the settling's delay runs on) and reads the track again.
 `hw.c` builds the load functions on it (all return 0 or an error; the callers stop with a red screen, `halt(0xf00)`):
-- `load_packed(dst, offset, track)`: a packed file (LZ, `port/tools/amiga/lzpack.py`): header, then the file to the top of
+- `load_packed(dst, offset)`: a packed file (LZ, `port/tools/amiga/lzpack.py`): header, then the file to the top of
   the memory (`LOAD_TOP` $78000 minus its size), unpacked in place downwards. The black copper list shows meanwhile
-  (the unpacking overwrites memory the shown screen may use). `load_block(dst, offset, tbl, n, track)`: the same for a
-  data block with its entry table. `disk_read(buf, offset, length, track)`: plain blocks, the screen stays.
-- A failed load is tried again up to 3 times (`RAW_RETRIES`, the head calibrated again; errors 97 / 98 = the buffers do
+  (the unpacking overwrites memory the shown screen may use). `load_block(dst, offset, tbl, n)`: the same for a
+  data block with its entry table. `disk_read(buf, offset, length)`: plain blocks, the screen stays.
+- A failed load is tried again up to 3 times (`RAW_RETRIES`, the head calibrated again; error 98 = the file does
   not fit: no retry), counters `raw_ok`, `raw_fail`, `raw_err`, `raw_retries` (BSS, read from the map by the tests).
 - `bg_start` / `bg_start_ex`, `bg_poll`, `bg_finish`: a packed file in the background, advanced once per frame (at most
   about 3 ms: one sector decode or one track scan), unpacked at the end.
-- `track` = a 12.8 KB buffer outside the destination and the read area. There is no common one: every call site passes
-  memory that is free at that moment (table below; one common buffer is an open item).
+- The two track buffers are one region for every phase: `MEM_TRACKS` $1DC00..$24000 (25.6 KB, `RD_BUFS_SIZE`), between
+  the code (limit `MEM_CODE_TOP` $1DC00) and the screens' memory. Until 2026-12-22 every call passed one 12.8 KB buffer
+  in memory that was free at that moment (`MEM_PRE_TRACK` $54400, `MEM_I2_PAGES`, `MEM_M_CLEAN`, `MEM_H_SCREEN`,
+  `MEM_G_TRACK` $54000).
 
-### What is loaded when, and what is preloaded (state 2026-12-19)
+**Two buffers, measured** (2026-12-22, vAmiga at real drive speed, before the change per state of the loader): a track's
+DMA takes 190-200 ms (one revolution), its decoding about 30 ms (11 sectors x 2.7 ms), the scan under 1 ms, stepping
+and settling about 10 ms per track on average, the spin-up 500 ms per screen; the unpacking 0.5-0.8 s for the large
+files. So the second buffer hides the decoding (about 10 % of a blocking load), not more. Load log one buffer -> two:
+game 6.25 -> 5.80 s, music 5.79 -> 5.35 s, intro 2 3.87 -> 3.57 s, menu 2.55 -> 2.41 s, hall of fame 2.86 -> 2.70 s;
+`make amiga-loadtest` 100 KB read 276 -> 232 frames, polled read 218 -> 177. The big gain is the music's background
+load in intro 1: the decoder waits there for free time in the frames (6.8 s of 10.9 s were spent waiting with
+the drive idle); now the drive reads on meanwhile, and the wait after a full intro 1 went from 2.27 s to 1.02 s
+(mostly the 0.8 s unpacking). Intro 1's frame budget: at most 304 lines (302 before), 0 overruns.
+
+### What is loaded when, and what is preloaded (state 2026-12-19; the track buffer column until 2026-12-22, since then `MEM_TRACKS` for all)
 | When | File (packed) | How | Track buffer | Preload? |
 |---|---|---|---|---|
 | program start | hall of fame list, 1.5 KB at $23400 | `disk_read` | `MEM_PRE_TRACK` $54400 | no |

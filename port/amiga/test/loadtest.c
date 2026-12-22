@@ -20,7 +20,7 @@ typedef unsigned short u16;
 #define CHECK (*(volatile u32 *)0xf0)   /* checkpoint number, polled by vload every frame */
 
 #define BUF ((u32 *)0x40000)       /* destination of the reads (up to 100 KB) */
-#define TRACKBUF ((void *)0x60000) /* RD_BUF_SIZE bytes */
+#define TRACKBUF ((void *)0x60000) /* RD_BUFS_SIZE bytes (two track buffers) */
 #define RES ((volatile u32 *)0x100)
 #define BASE 0x10000L              /* the pattern starts here on the disk */
 
