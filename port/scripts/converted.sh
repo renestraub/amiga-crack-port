@@ -12,7 +12,7 @@
 #   cut_sounds.py       converted/sound/*.wav                            (SoundFX, the ds.b sizes of game.s)
 #   encode_music.py     converted/sound/music_song{A,B}.mp3              (Music.bin; only when it changed: ffmpeg)
 # then the checks: the PNGs, copies and WAVs give back the original data. Edited versions of these files go to
-# custom/ (docs/TODO.md, step 6), never into converted/.
+# custom/, never into converted/.
 set -euo pipefail
 cd "$(dirname "$0")/../.." # project root
 port/scripts/web.sh --setup >/dev/null   # the Python environment with the pinned packages

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds Crack signed for a connected iPhone/iPad, installs and launches it.
 #   port/scripts/ios_device.sh                    the first paired iOS device (USB or Wi-Fi)
-#   DEVICE="René's iPhone" scripts/ios_device.sh
+#   DEVICE="My iPhone" scripts/ios_device.sh
 #   port/scripts/ios_device.sh --start demo       arguments go to the app
 # Needs: Apple ID in Xcode (Settings -> Apple Accounts), ios/Local.xcconfig (team + app ID, see
 # Local.xcconfig.example), the device paired ("Trust this computer") with Developer Mode on.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The sound effects as WAV files in converted/sound (step 4 of the plan in docs/TODO.md), cut from the sample bank
+"""The sound effects as WAV files in converted/sound, cut from the sample bank
 amiga/data/Sound/SoundFX: the game loads that file to BallStein, so the samples are the ds.b buffers of game.s from
 BallStein on, in their order and sizes (BallStein, BallHolz, BallStock, StockZerfall, Schuss, SpritePlopp,
 ScoreSound, Harve, NussFangen = 67584 bytes = the file).

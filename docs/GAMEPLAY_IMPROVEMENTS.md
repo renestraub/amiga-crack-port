@@ -222,7 +222,7 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 
 ### 31. Music in the menu
 - Area: Audio
-- Problem in the ports: the original plays the intro 2 songs in the menu; not ported yet (open item in `TODO.md`, faithful port).
+- Problem in the ports: the original plays the intro 2 songs in the menu; not ported yet (open item, faithful port).
 - Improvement idea: port it; optionally also music during the game (the original has none).
 - Priority: (later)
 

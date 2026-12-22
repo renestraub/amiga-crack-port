@@ -83,4 +83,30 @@ Two crunchers are used:
 ### Stage format
 Each `Stage_x` file is 6144 bytes = ~32 levels of 190 bytes (95 words; `HtoZ` copies one level to `ZSpeicher`, `Stufe2` = offset).
 Per level: word 0 = header, words 1-6 = the six block colours ($0RGB, copied by `SetBlockCols`), bytes 14.. = block grid, 11 columns x 15 rows (one byte per block, 0 = empty).
-# amiga-crack-port
+
+## Credits
+
+The original game (1988, published by Linel Software, Switzerland), as listed in its own intro:
+
+| | |
+|---|---|
+| Programming | R. Straub, Ch. Haller, Ch. Weber |
+| Graphics | O. Petermann, M. Grimmer, R. Straub |
+| Music | H. Melcher |
+| Sound | W. Trumler |
+| Concept | R. Straub, M. Grimmer, Reto Straub, René Straub |
+| Starring | Herbie Stone |
+
+The coconut game (`amiga/source/coconut_game/`) is by Christian Haller, with graphics by Orlando; the
+"Bob Master Routine" in it and in intro 1 ("Chris") is by Christian Haller as well. The 2026 port (C core, desktop,
+iOS, web and the new Amiga version) is by René Straub.
+
+## License
+
+- **The port** (everything outside `amiga/`, `converted/` and `custom/`: the C core, the apps, the tools, the
+  scripts, the docs): [MIT License](LICENSE).
+- **The original game** (`amiga/`: the 68000 sources, graphics, sounds, music, stages, the disk image; and the
+  data derived from it in `converted/` and `custom/`): © 1988 René Straub and the contributors above. Linel Software
+  no longer exists; the game is treated as abandonware and published here for preservation and non-commercial use.
+  The MIT License does not apply to it.
+- Kickstart ROMs are not part of this repository.

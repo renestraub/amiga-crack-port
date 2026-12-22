@@ -15,4 +15,4 @@ René asked on 2026-11-15 to "look for the coconut game now" (it was ignored bef
 - Bonus screen text positions come from the hiscore copper list (plane pointer Page1+8, 48 bytes per row): text at byte 15 / row 73 -> x=56, score at byte 25 / row 98 -> x=136.
 
 **Next steps**: René to verify feel/timing against vAmiga; flow entry works from the menu flag; remaining: nothing known.
-Rust port (desktop, iOS): `port/rust/crack-core/src/coconut.rs`, done 2026-11-24, see `RUST_PORT.md` and `TODO.md`.
+Rust port (desktop, iOS): `port/rust/crack-core/src/coconut.rs`, done 2026-11-24, see `RUST_PORT.md`.

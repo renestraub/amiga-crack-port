@@ -473,7 +473,7 @@ René (intros 2026-12-04).
   DIW $2881..$28c1, DDF $38..$d0; colours 28..31 cycle (waterfall). Sprites 2/3 (colour 21) = the time as a
   scrolling digit strip at x 11 / 23, sprites 4/5 (colour 25) = the coconut counter at x 211 / 223, y 8. As in the
   original copper list colours 21 / 25 are $fff and 27 $00c from line $10, 21 / 25 = $666 / $ddd from line $40
-  (the Rust and HTML ports draw the digits in the palette colours, see TODO.md).
+  (the Rust and HTML ports draw the digits in the palette colours).
 - Bobs as DrawBobs2: blitter cookie cut, A = mask, B = image, both shifted by x & 15, no extra word. Double-buffered;
   each page restores its bob areas from the background (the original saved the background under each bob).
 - Block `ccn.bin` (192 KB, 65 KB packed): background in the page layout (the restore source), Herby 26 x 112 x 57,
@@ -562,7 +562,7 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   channels (0 and 3 from byte 2000), runs to its end. Score count: ScoreSound loops on channels 0 and 1 (from byte
   500) with the changing period until period 0. Volume `vol1` = 60 on all channels every frame, cursor right / left
   change it (0..64) as in the original. Cost: about 1,800 CPU cycles per frame. The core plays the caught falling
-  bonus (SoundOn7) with period 170 as the original (the Rust and HTML ports still use 180, see TODO.md).
+  bonus (SoundOn7) with period 170 as the original (the Rust and HTML ports still use 180).
 - `port/amiga/test/profile_game.py [--frames N --slow [cycles] --lose F --door F]`: the game built with
   `-DPROFILE=N` (no OS, data preloaded, the mouse follows the ball, `--lose F`: from frame F the paddle stays left ->
   game over, restart; `--door F`: at frame F the door opens and the paddle goes left -> slide-out)

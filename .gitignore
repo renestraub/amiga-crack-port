@@ -40,3 +40,7 @@ port/ios/Local.xcconfig
 
 # the downloaded and built third-party tools (make setup: SDL2, wasi-sdk, vasm/vlink/vbcc, XcodeGen, Python venv)
 .buildtools/
+
+# Working notes, local only (not published)
+/TODO.md
+/PROJECT_STATE.md

@@ -99,7 +99,7 @@ build packs it; each of these builds brings the assets up to date first (`port/s
 | `amiga/source/boot_block.S`, `amiga/source/linel2.S` | boot block, Linel logo helper | old |
 
 Apart from the recovered and new files below, these files are unchanged since the project's first commits. `game.s` is the 1995 state with some
-debug leftovers; the shipped disk may differ (`docs/TODO.md`).
+debug leftovers; the shipped disk may differ.
 
 ### Recovered files, to recreate an Amiga version
 Everything the sources include or load is now in `amiga/`:
@@ -127,7 +127,7 @@ Everything the sources include or load is now in `amiga/`:
 ### Data
 | Path | Content |
 |---|---|
-| `amiga/disk/Crack.adf` | disk image of the game, as spread by a cracker group (with their intro on blocks 2-21) |
+| `amiga/disk/Crack.adf` | disk image of the game, as spread by a cracker group (with their intro on blocks 2-21); hall of fame names (blocks 185-187) neutralised to ` CRACK  ` on 2026-12-22, as in `amiga/data/Datas/Hiscore` |
 | `amiga/data/Gfx/` | graphics as the game loads them: planar Amiga bitmaps, mostly crunched |
 | `amiga/data/Sound/SoundFX` | sound effects, one bank of 8 bit samples |
 | `amiga/data/Sound/Music`, `Intro2_Song` | music with its 68000 player (both the same file, loaded at $20000). **Recovered** from the disk |
@@ -276,4 +276,4 @@ The HTML version was made first from the assembly source and is the reference; t
 
 ## More
 Build and run: [BUILD.md](BUILD.md). Disk layout and file formats: [../README.md](../README.md),
-[game_analysis.md](game_analysis.md). C core: [C_CORE.md](C_CORE.md); the former Rust port: [RUST_PORT.md](RUST_PORT.md). Open work: [TODO.md](TODO.md).
+[game_analysis.md](game_analysis.md). C core: [C_CORE.md](C_CORE.md); the former Rust port: [RUST_PORT.md](RUST_PORT.md).

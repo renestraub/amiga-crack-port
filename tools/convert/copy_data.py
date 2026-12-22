@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The game's data files that need no conversion, copied unchanged from amiga/data into converted/ (step 2 of the plan
-in docs/TODO.md: the generators shall read converted/ only):
+"""The game's data files that need no conversion, copied unchanged from amiga/data into converted/ (the generators
+read converted/ only):
 
     converted/stages/Stage_A.raw .. Stage_O.raw   the 15 stage files (32 levels x 190 bytes + 64; A, N, O recovered
                                                   from the ADF, F / G the 1995 levels)
