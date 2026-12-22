@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 DISK_SIZE = 80 * 2 * 11 * 512            # DD floppy: 80 cylinders, 2 heads, 11 sectors of 512 bytes
 LOADADR = 0x1000                         # link.ld, MEM_CODE in memmap.h; over the memory of the OS (until 2026-12-20 $11000)
 STACKLO, STACKTOP = 0x400, 0x1000        # MEM_STACK in memmap.h
-PROGMAX = 0x23000                        # $1000 .. $24000 (MEM_CODE_TOP); the disk has the same room (make_gamedata.py)
+PROGMAX = 0x23000                        # $1000 .. $24000 on the disk (make_gamedata.py); the code limit is MEM_CODE_TOP (memmap.h)
 OFFSET = 2 * 512                         # program from block 2, right after the bootblock
 
 

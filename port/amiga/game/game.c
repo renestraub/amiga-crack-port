@@ -229,7 +229,7 @@ static void load_pic(void)
     if (bg_pic != g.pic_no) bg_begin(g.pic_no);
     bg_pic = 0;
     if (bg_finish(PICBUF)) {
-        if (load_packed(PICBUF, pic_disk[(g.pic_no - 1) & 7], MEM_G_TRACK)) halt(0xf00);   /* the blocking load, with retries */
+        if (load_packed(PICBUF, pic_disk[(g.pic_no - 1) & 7])) halt(0xf00);   /* the blocking load, with retries */
         set_copper(cop[cop_front]);   /* it showed the black copper list */
     }
     disk_idle();   /* the last load of a game start or level change (the motor ran on from the block and the stage) */
@@ -1394,8 +1394,8 @@ static void game_load(int stage)
 {
     static const long stage_disk[] = STAGE_DISK;
     music_gone();   /* the screen covers the music player */
-    if (load_block(GDATA, GAME_DISK, gdp, GD_COUNT, MEM_G_TRACK)) halt(0xf00);
-    if (load_packed(STAGEBUF, stage_disk[stage], MEM_G_TRACK)) halt(0xf00);
+    if (load_block(GDATA, GAME_DISK, gdp, GD_COUNT)) halt(0xf00);
+    if (load_packed(STAGEBUF, stage_disk[stage])) halt(0xf00);
 }
 
 

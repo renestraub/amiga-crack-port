@@ -1,4 +1,5 @@
-/* Own floppy loader (see rawdisk.h): drive control through CIA-B, one disk DMA per track, MFM decoding by the CPU.
+/* Own floppy loader (see rawdisk.h): drive control through CIA-B, one disk DMA per track, MFM decoding by the CPU,
+ * two track buffers (the next track's DMA runs while the CPU decodes the last one).
  *
  * Disk format read (AmigaDOS / ADF, per track 11 sectors of 1088 bytes, MFM, 2 us per bit):
  *   $AAAA $AAAA | $4489 $4489 | info (odd, even long: $FF, track, sector, sectors to the gap) | label (4 + 4 longs) |
@@ -39,22 +40,28 @@ typedef unsigned long u32;
 #define M 0x55555555UL
 #define TICKS_MS 710          /* ticks per millisecond (709379 Hz) */
 
-enum { ST_IDLE, ST_SPIN, ST_SPIN2, ST_CAL, ST_SEEK, ST_GO, ST_DMA, ST_SCAN, ST_DEC };
+/* Two track buffers: the drive reads the next track of a request into one while the CPU decodes the other (the head
+ * steps and settles meanwhile, the DMA runs by itself). rd_poll advances both parts: first the drive (cheap: a check, a
+ * step pulse, the start of a DMA), then the decoder (the scan of a full buffer or one sector). */
+enum { ST_IDLE, ST_SPIN, ST_SPIN2, ST_CAL, ST_SEEK, ST_GO, ST_DMA, ST_FULL };   /* the drive; ST_FULL: buffer rb holds track rtrk */
 
-static u8 *tbuf;
-static u8 state, motor, calibrated, cyl, prb, side_now, stepped, steps;
+static u8 *bufs[2];
+static u8 active;             /* a request runs */
+static u8 dstate, motor, calibrated, cyl, prb, side_now, stepped, steps;
+static u8 rtrk, rlast, rb;    /* the drive: the track it reads (or reads next), the request's last track, its buffer */
+static u8 dec_run, db;        /* the decoder: decodes track trk from buffer db (0: waits for the drive) */
 static u8 *dst, *tdst;        /* the next sector's place after this request's finished tracks / this track's start */
 static u16 sec_left;          /* sectors of the request not yet finished */
 static u8 trk, s_lo, s_hi, s_cur, retry;
-static u16 have;              /* bit s: sector s found in the buffer */
-static u8 cache_ok, cache_trk; /* one-track cache: tbuf holds track cache_trk, scanned (a packed load reads its header
-                                  sector, then the rest of the file: its first track is read once) */
-static const u32 *secp[11];
+static u8 cache_ok[2], cache_trk[2]; /* buffer i holds track cache_trk[i], scanned (a packed load reads its header sector,
+                                        then the rest of the file: its first track is read once) */
+static const u32 *secp[2][11];/* per buffer: where the sectors' data begins (after the sync run) */
+static u16 have[2];           /* per buffer: bit s = sector s found */
 static u32 dly_left;
 static long info;
 static int result;
 
-long rd_tracks, rd_retries;   /* statistics: tracks read, tracks read again */
+long rd_tracks, rd_retries;   /* statistics: tracks decoded, tracks read again */
 
 /* ---------------------------------------------------------------- timer */
 static void dly_chunk(void)
@@ -107,7 +114,7 @@ void rd_off(void)
     PRB = 0xf7;                       /* motor bit high, latched by selecting DF0: motor off */
     PRB = 0xff;
     motor = 0;
-    if (state != ST_IDLE) { dma_stop(); dly_stop(); state = ST_IDLE; }
+    if (active) { dma_stop(); dly_stop(); active = 0; dstate = ST_IDLE; dec_run = 0; }
 }
 
 static void step(int out)             /* one step pulse; the head needs 4 ms before the next one */
@@ -129,9 +136,10 @@ static void set_side(int side)
 }
 
 /* ---------------------------------------------------------------- disk DMA */
-static void dma_start(void)
+static void dma_start(void)           /* track rtrk into buffer rb */
 {
-    cache_ok = 0;                     /* the buffer is overwritten */
+    u8 *tbuf = bufs[rb];
+    cache_ok[rb] = 0;                 /* the buffer is overwritten */
     REG(DMACON) = 0x0010;             /* disk DMA off */
     REG(INTREQ) = 0x0002;
     REG(ADKCON) = 0x7f00;
@@ -152,11 +160,12 @@ static void dma_stop(void)
     REG(INTREQ) = 0x0002;
 }
 
-/* the sectors of the buffer: where their data begins (after the sync run), by the header's sector number */
-static void scan(void)
+/* the sectors of buffer b (track trk): where their data begins (after the sync run), by the header's sector number */
+static void scan(u8 b)
 {
-    const u16 *w = (const u16 *)tbuf, *end = w + WORDS;
-    have = 0;
+    const u16 *w = (const u16 *)bufs[b], *end = w + WORDS;
+    const u32 **sp = secp[b];
+    u16 h = 0;
     while (w < end) {
         const u32 *p;
         u32 x, c, inf;
@@ -169,10 +178,11 @@ static void scan(void)
         if ((inf >> 24) != 0xff || (u8)(inf >> 16) != trk || (u8)(inf >> 8) >= 11) continue;
         for (x = 0, k = 0; k < 10; k++) x ^= p[k];
         if ((x & M) != (((p[10] & M) << 1) | (p[11] & M))) continue;   /* header checksum */
-        secp[(u8)(inf >> 8)] = p;
-        have |= (u16)(1 << (u8)(inf >> 8));
+        sp[(u8)(inf >> 8)] = p;
+        h |= (u16)(1 << (u8)(inf >> 8));
         w += 540;
     }
+    have[b] = h;
 }
 
 /* one sector's 512 data bytes to d; 0 = the data checksum matches */
@@ -191,19 +201,21 @@ static int decode(const u32 *p, u32 *d)
 }
 
 /* ---------------------------------------------------------------- the request */
-void rd_init(void *trackbuf, int c)
+void rd_init(void *trackbufs, int c)
 {
-    tbuf = (u8 *)trackbuf;
-    cache_ok = 0;                     /* another buffer, or someone else's data in it since */
-    state = ST_IDLE; calibrated = c >= 0; cyl = (u8)(c >= 0 ? c : 0); stepped = 0; dly_left = 0;   /* the motor keeps its
-                                                                       state: on after a read until rd_off */
+    bufs[0] = (u8 *)trackbufs;
+    bufs[1] = (u8 *)trackbufs + RD_BUF_SIZE;
+    cache_ok[0] = cache_ok[1] = 0;    /* other buffers, or someone else's data in them since */
+    active = 0; dstate = ST_IDLE; dec_run = 0;
+    calibrated = c >= 0; cyl = (u8)(c >= 0 ? c : 0); stepped = 0; dly_left = 0;   /* the motor keeps its state: on after
+                                                                                     a read until rd_off */
     rd_tracks = rd_retries = 0;
     CRB = 0x08;
 }
 
 void rd_park(int target)
 {
-    if (state != ST_IDLE) return;
+    if (active) return;
     if (!motor) {                      /* select the drive without starting the motor */
         DDRB = 0xff;
         PRB = 0xff;
@@ -230,14 +242,24 @@ void rd_park(int target)
     REG(ADKCON) = 0x7f00;              /* the disk bits of ADKCON back (the audio bits are not touched) */
 }
 
-int rd_busy(void) { return state != ST_IDLE; }
+int rd_busy(void) { return active; }
 int rd_cyl(void) { return calibrated ? cyl : -1; }
 long rd_info(void) { return info; }
+
+static void drive_next(void)           /* the drive to track rtrk (into buffer rb), if the request has it */
+{
+    if (rtrk > rlast) { dstate = ST_IDLE; return; }
+    if (!motor) {
+        motor_on();
+        dly_start(500L * TICKS_MS);
+        dstate = ST_SPIN;
+    } else dstate = ST_SEEK;
+}
 
 int rd_start(void *d, long offset, long length)
 {
     long a;
-    if (state != ST_IDLE) return RD_E_BUSY;
+    if (active) return RD_E_BUSY;
     if ((offset | length) & 511 || offset < 0 || length <= 0 || offset + length > 901120L || ((u32)d & 1)) return RD_E_BUSY;
     a = offset >> 9;
     trk = 0;
@@ -245,19 +267,24 @@ int rd_start(void *d, long offset, long length)
     s_lo = (u8)a;
     sec_left = (u16)(length >> 9);
     s_hi = (u8)(s_lo + sec_left - 1 > 10 ? 10 : s_lo + sec_left - 1);
+    a = (offset + length - 1) >> 9;
+    rlast = 0;
+    while (a >= 11) { a -= 11; rlast++; }
     dst = (u8 *)d;
     retry = 0; info = 0;
-    if (motor && cache_ok && trk == cache_trk) {   /* the track is in the buffer: no seek, no read */
+    active = 1;
+    rtrk = trk;
+    rb = 0;
+    dec_run = 0;
+    if (motor && (cache_ok[0] && cache_trk[0] == trk || cache_ok[1] && cache_trk[1] == trk)) {
+        db = cache_ok[0] && cache_trk[0] == trk ? 0 : 1;   /* the track is in a buffer: no seek, no read */
+        dec_run = 1;
         tdst = dst;
         s_cur = s_lo;
-        state = ST_DEC;
-        return 0;
+        rtrk++;
+        rb = (u8)(db ^ 1);
     }
-    if (!motor) {
-        motor_on();
-        dly_start(500L * TICKS_MS);
-        state = ST_SPIN;
-    } else state = ST_SEEK;
+    drive_next();
     return 0;
 }
 
@@ -265,43 +292,41 @@ static int fail(int code)              /* the request ends with an error */
 {
     dma_stop();
     dly_stop();
-    state = ST_IDLE;
+    active = 0; dstate = ST_IDLE; dec_run = 0;
     return result = code;
 }
 
-static int track_failed(int code)      /* read again (the second time after a recalibration) or give up */
+static int again(int code, u8 t)       /* the drive reads track t again (the second time after a recalibration) or gives up */
 {
-    dma_stop();
-    dly_stop();
     retry++;
     rd_retries++;
-    info = (long)trk * 256 + retry;
+    info = (long)t * 256 + retry;
     if (retry > 3) return fail(code);
-    if (retry == 2) { calibrated = 0; steps = 0; state = ST_CAL; } else state = ST_GO;
+    rtrk = t;
+    if (retry == 2) { calibrated = 0; steps = 0; dstate = ST_CAL; } else dstate = ST_SEEK;
     return RD_BUSY;
 }
 
-int rd_poll(void)
+/* the drive's part of a poll: RD_BUSY, or the error the request ended with */
+static int drive(void)
 {
-    switch (state) {
-    case ST_IDLE:
-        return result;
+    switch (dstate) {
     case ST_SPIN:
         if (!dly_done()) return RD_BUSY;
         dly_start(1500L * TICKS_MS);   /* up to 1.5 s more for /RDY */
-        state = ST_SPIN2;
+        dstate = ST_SPIN2;
         return RD_BUSY;
     case ST_SPIN2:
         if (PRA_A & 0x20 && !dly_done()) return RD_BUSY;   /* /RDY is low when the drive is ready */
         dly_stop();
         motor = 1;
-        if (!calibrated) { steps = 0; state = ST_CAL; } else state = ST_SEEK;
+        if (!calibrated) { steps = 0; dstate = ST_CAL; } else dstate = ST_SEEK;
         return RD_BUSY;
     case ST_CAL:                       /* towards track 0 until /TK0 */
         if (!dly_done()) return RD_BUSY;
         if (!(PRA_A & 0x10)) {
             cyl = 0; calibrated = 1; stepped = 1;
-            state = ST_SEEK;
+            dstate = ST_SEEK;
             return RD_BUSY;
         }
         if (steps++ >= 90) return fail(RD_E_NODISK);
@@ -309,7 +334,7 @@ int rd_poll(void)
         dly_start(4L * TICKS_MS);
         return RD_BUSY;
     case ST_SEEK: {
-        u8 want = (u8)(trk >> 1);
+        u8 want = (u8)(rtrk >> 1);
         if (!dly_done()) return RD_BUSY;
         if (cyl != want) {
             step(cyl > want);
@@ -318,50 +343,72 @@ int rd_poll(void)
             dly_start(4L * TICKS_MS);
             return RD_BUSY;
         }
-        if ((trk & 1) != side_now) { set_side(trk & 1); dly_start(1L * TICKS_MS); }
+        if ((rtrk & 1) != side_now) { set_side(rtrk & 1); dly_start(1L * TICKS_MS); }
         if (stepped) { dly_start(20L * TICKS_MS); stepped = 0; }   /* the head settles */
-        state = ST_GO;
+        dstate = ST_GO;
         return RD_BUSY;
     }
     case ST_GO:
         if (!dly_done()) return RD_BUSY;
-        tdst = dst;
         dma_start();
         dly_start(600L * TICKS_MS);    /* a revolution is 200 ms, plus the wait for the first sync */
-        state = ST_DMA;
+        dstate = ST_DMA;
         return RD_BUSY;
     case ST_DMA:
         if (REG(INTREQR) & 2) {
             dma_stop();
             dly_stop();
-            state = ST_SCAN;
+            dstate = ST_FULL;
             return RD_BUSY;
         }
-        if (dly_done()) return track_failed(RD_E_SYNC);
-        return RD_BUSY;
-    case ST_SCAN:
-        scan();
-        cache_ok = 1; cache_trk = trk;
-        s_cur = s_lo;
-        state = ST_DEC;
-        return RD_BUSY;
-    case ST_DEC:
-        if (!(have & (1 << s_cur)) || decode(secp[s_cur], (u32 *)(tdst + ((u16)(s_cur - s_lo) << 9)))) return track_failed(RD_E_DATA);
-        if (++s_cur <= s_hi) return RD_BUSY;
-        rd_tracks++;
-        {   u16 n = (u16)(s_hi - s_lo + 1);
-            dst += (u32)n << 9;
-            sec_left -= n;
-        }
-        if (!sec_left) { state = ST_IDLE; return result = RD_OK; }
-        trk++;
-        s_lo = 0;
-        s_hi = (u8)(sec_left > 11 ? 10 : sec_left - 1);
-        retry = 0;
-        state = ST_SEEK;
+        if (dly_done()) { dma_stop(); return again(RD_E_SYNC, rtrk); }
         return RD_BUSY;
     }
-    return result;
+    return RD_BUSY;                    /* ST_IDLE, ST_FULL: waits for the decoder */
+}
+
+static int data_failed(void)           /* a sector of track trk missing or wrong: read it again */
+{
+    if (dstate == ST_DMA) { dma_stop(); dly_stop(); }   /* the next track's read stops; a step's or the settling's delay
+                                                           runs on (the head needs it) */
+    cache_ok[0] = cache_ok[1] = 0;
+    dec_run = 0;
+    return again(RD_E_DATA, trk);
+}
+
+int rd_poll(void)
+{
+    int r;
+    if (!active) return result;
+    r = drive();
+    if (r != RD_BUSY) return r;
+    if (!dec_run) {                    /* the decoder waits for track trk (the drive reads it: rtrk == trk) */
+        if (dstate != ST_FULL) return RD_BUSY;
+        db = rb;
+        scan(db);
+        cache_ok[db] = 1; cache_trk[db] = trk;
+        tdst = dst;
+        s_cur = s_lo;
+        dec_run = 1;
+        rtrk++;                        /* the next track into the other buffer, while this one is decoded */
+        rb = (u8)(db ^ 1);
+        drive_next();
+        return RD_BUSY;
+    }
+    if (!(have[db] & (1 << s_cur)) || decode(secp[db][s_cur], (u32 *)(tdst + ((u16)(s_cur - s_lo) << 9)))) return data_failed();
+    if (++s_cur <= s_hi) return RD_BUSY;
+    rd_tracks++;
+    {   u16 n = (u16)(s_hi - s_lo + 1);
+        dst += (u32)n << 9;
+        sec_left -= n;
+    }
+    dec_run = 0;
+    if (!sec_left) { active = 0; dstate = ST_IDLE; return result = RD_OK; }
+    trk++;
+    s_lo = 0;
+    s_hi = (u8)(sec_left > 11 ? 10 : sec_left - 1);
+    retry = 0;
+    return RD_BUSY;
 }
 
 int rd_read(void *d, long offset, long length)

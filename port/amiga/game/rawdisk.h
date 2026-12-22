@@ -9,12 +9,14 @@
  *
  * Read only: the hall of fame is saved with the OS (hw.c disk_write). Port of the usual trackloader scheme: whole track
  * into a 12.8 KB chip RAM buffer from the first sync mark ($4489), sectors found by their header, checksums checked,
- * 3 retries per track (the second one recalibrates the head to track 0).
+ * 3 retries per track (the second one recalibrates the head to track 0). Two buffers (since 2026-12-22): the next track
+ * of a request is read into one while the other is decoded.
  * Design and limits: docs/C_CORE.md (Amiga version, own disk loader). */
 #ifndef RAWDISK_H
 #define RAWDISK_H
 
-#define RD_BUF_SIZE 12800L   /* the track buffer: 0x1900 words of raw MFM, chip RAM, even address */
+#define RD_BUF_SIZE 12800L   /* one track buffer: 0x1900 words of raw MFM */
+#define RD_BUFS_SIZE (2 * RD_BUF_SIZE)   /* the loader's two track buffers (rd_init): chip RAM, even address */
 
 #define RD_BUSY (-1)         /* rd_poll: not finished */
 #define RD_OK 0
@@ -23,9 +25,9 @@
 #define RD_E_SYNC 3          /* no data from the disk (no sync mark within the timeout) */
 #define RD_E_DATA 4          /* a sector missing or a checksum wrong after the retries; rd_info() tells which track */
 
-void rd_init(void *trackbuf, int cyl);             /* the buffer, and the cylinder the head is at (-1: unknown, the first read
+void rd_init(void *trackbufs, int cyl);            /* the buffers (RD_BUFS_SIZE), and the cylinder the head is at (-1: unknown, the first read
                                                       calibrates); a read starts the motor if it is off; it stays on until
-                                                      rd_off (also across rd_init); clears the one-track cache */
+                                                      rd_off (also across rd_init); clears the track cache */
 void rd_park(int cyl);                             /* blocking: the head to cylinder cyl (after a read, motor on or off); use it to leave
                                                       the head where the OS's trackdisk believes it is */
 int rd_start(void *dst, long offset, long length); /* dst even address; 0 or RD_E_BUSY */
