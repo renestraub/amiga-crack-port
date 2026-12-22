@@ -187,8 +187,27 @@ static void cycle(CgGame *g)
 }
 
 /* ---------------------------------------------------------------- level */
-/* v2: the tile of a grey brick (type 7) by its crack stage (0 = intact .. 3 = nearly broken; z[366 + cell], see brick_hit) */
-const cg_u8 cg_crack_tile[4] = { 7, 10, 11, 12 };
+/* v2: the white flash of a hit on a grey brick (cg_game.h CG_HIT_N): the face (x 1..14, y 1..6) all white, half, a quarter */
+const cg_u16 cg_hit_mask[CG_HIT_N + 1][8] = {
+    { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 },
+    { 0x0000, 0x7ffe, 0x7ffe, 0x7ffe, 0x7ffe, 0x7ffe, 0x7ffe, 0x0000 },
+    { 0x0000, 0x5554, 0x2aaa, 0x5554, 0x2aaa, 0x5554, 0x2aaa, 0x0000 },
+    { 0x0000, 0x4444, 0x1110, 0x4444, 0x1110, 0x4444, 0x1110, 0x0000 }
+};
+/* v2: the crack stage of a grey brick after a hit, [hits in all][hits taken] = round(taken * 7 / (all - 1)): the last stage
+ * (CG_CRACK_STAGES) at 1 hit left; up to 8 hits every hit shows a new stage */
+static const cg_u8 CRACK_ST[9][8] = {
+    { 0, 0, 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 }, { 0, 7, 0, 0, 0, 0, 0, 0 },
+    { 0, 4, 7, 0, 0, 0, 0, 0 }, { 0, 2, 5, 7, 0, 0, 0, 0 }, { 0, 2, 4, 5, 7, 0, 0, 0 },
+    { 0, 1, 3, 4, 6, 7, 0, 0 }, { 0, 1, 2, 4, 5, 6, 7, 0 }, { 0, 1, 2, 3, 4, 5, 6, 7 }
+};
+/* the tile before the first stage of the crack pattern of a grey brick at column col, row row */
+static int crack_base(const CgGame *g, cg_s32 col, cg_s32 row)
+{
+    static const cg_u8 BASE[CG_CRACK_PATS] = { CG_CRACK_TILE - 1, CG_CRACK_TILE + CG_CRACK_STAGES - 1,
+                                               CG_CRACK_TILE + 2 * CG_CRACK_STAGES - 1, CG_CRACK_TILE + 3 * CG_CRACK_STAGES - 1 };
+    return BASE[(col + (row << 1) + g->level_no) & (CG_CRACK_PATS - 1)];
+}
 const cg_u16 cg_fade_mask[5][8] = {   /* levels f = 1..5 at [f - 1]: a random order of the 128 pixels (ranks < 24 * f are kept) */
     { 0x1004, 0x2201, 0x0840, 0x4000, 0x2010, 0xb4a1, 0x5002, 0xa009 },
     { 0x1335, 0xa215, 0x0850, 0x6100, 0x601b, 0xbca1, 0xdc1a, 0xa519 },
@@ -225,10 +244,12 @@ static void load_level(CgGame *g)
             }
         }
     }
+    for (i = 14; i < 190; i++) if ((g->z[i] & 31) == 7) g->z[i + 352] = 7;   /* v2: the grey bricks' tiles: intact */
     g->en_col_on = 0;   /* the picture palette again (also colours 21/22) */
     for (i = 0; i < 176; i++) { g->fl[i] = 0; g->fkeep[i] = 0; }
     g->fl_any = 0;
     g->bfade_n = 0;
+    g->hit_n = 0;
     g->rub.on = 0;
     g->glint_k = g->glint_t = 0; g->glint_n = g->glint_i = 0;
     g->glint_now = g->glint_prev = 0; g->glint_at = CG_GLINT_MIN;   /* the first glint a second after the start */
@@ -254,10 +275,42 @@ static void fade_step(CgGame *g)
     }
     g->bfade_n = (cg_u8)left;
 }
+/* v2: the white flash of a hit on a grey brick (cg_game.h CG_HIT_N), at the end of every step: the next step after
+ * CG_HIT_F frames, but only in a step in which no other brick changed (as fade_step) */
+static void hit_start(CgGame *g, int i)
+{
+    int k;
+    for (k = 0; k < g->hit_n && g->hit_c[k] != i; k++) {}
+    if (k == g->hit_n) {
+        if (k == CG_HIT_MAX) return;   /* no flash: the crack is drawn all the same */
+        g->hit_c[g->hit_n++] = (cg_u8)i;
+    }
+    g->hit_t[k] = 0;
+    g->fkeep[i] = 1;
+}
+static void hit_step(CgGame *g)
+{
+    int k, n = 0;
+    for (k = 0; k < g->hit_n; k++) {
+        int i = g->hit_c[k];
+        cg_u8 t = g->hit_t[k];
+        if (g->z[14 + i] == 0) { g->fkeep[i] = 0; continue; }   /* gone (it fades, the rubble took it): nothing to draw */
+        if (t < CG_HIT_F) t++;
+        if (t >= CG_HIT_F && !g->cell_chg) {
+            t = 0;
+            g->fkeep[i] = (cg_u8)(g->fkeep[i] == CG_HIT_N ? 0 : g->fkeep[i] + 1);
+            g->bricks_dirty = 1;
+            dirty(g, i);
+            if (!g->fkeep[i]) continue;
+        }
+        g->hit_c[n] = (cg_u8)i; g->hit_t[n++] = t;
+    }
+    g->hit_n = (cg_u8)n;
+}
 /* the tile a brick of type tt in z index ci is drawn with */
 static int brick_tile(const CgGame *g, cg_s32 ci, cg_s32 tt)
 {
-    return tt <= 6 ? (int)tt : tt == 7 ? cg_crack_tile[g->z[ci + 352]] : CG_IS_BONUS(tt) ? (int)tt + CG_BONUS_TILE : 9;
+    return tt <= 6 ? (int)tt : tt == 7 ? g->z[ci + 352] : CG_IS_BONUS(tt) ? (int)tt + CG_BONUS_TILE : 9;
 }
 /* ---- v2 item 39: the falling rubble of a cleared row (cg_game.h CgRubble) */
 int cg_row_clear(CgGame *g, int row, int col)
@@ -359,7 +412,7 @@ static void row_step(CgGame *g)
 static void fade_start(CgGame *g, cg_s32 ci, cg_s32 tt)
 {
     if (g->bfade_n >= CG_FADE_MAX) return;
-    g->z[ci + 352] = (cg_u8)(tt <= 6 ? tt : tt == 7 ? 12 : CG_IS_BONUS(tt) ? tt + CG_BONUS_TILE : 9);
+    if (tt != 7) g->z[ci + 352] = (cg_u8)(tt <= 6 ? tt : CG_IS_BONUS(tt) ? tt + CG_BONUS_TILE : 9);   /* grey: set by brick_hit */
     g->z[ci + 528] = CG_FADE_F;
     g->fade_c[g->bfade_n++] = (cg_u8)(ci - 14);
 }
@@ -999,11 +1052,12 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
         cg_s32 v = (cell - 32) & 255;
         g->z[ci] = (cg_u8)v;
         dirty(g, ci - 14);
-        if (v == 7) destroy = 1;
-        else {   /* v2: crack stage by the damage taken (z[ci + 176] = hits taken): 1 hit left = 3, else 1 while taken < left, then 2 */
+        if (v == 7) { g->z[ci + 352] = (cg_u8)(crack_base(g, col, row) + CG_CRACK_STAGES); destroy = 1; }   /* it fades as the last stage */
+        else {   /* v2: the crack stage by the share of the hits taken (z[ci + 176]), and the white flash */
             cg_s32 left = v >> 5, n = ++g->z[ci + 176];
-            g->z[ci + 352] = (cg_u8)(left == 1 ? 3 : n < left ? 1 : 2);
-            g->bricks_dirty = 1;   /* the Amiga draws the dirty cells only when this is set (the flash used to set it) */
+            g->z[ci + 352] = (cg_u8)(crack_base(g, col, row) + CRACK_ST[n + left][n]);
+            hit_start(g, (int)(ci - 14));
+            g->bricks_dirty = 1;   /* the Amiga draws the dirty cells only when this is set */
         }
     } else destroy = 1;
     if (tt != 8) loop_reset(g);   /* a brick changed (not an indestructible one): no loop */
@@ -1508,7 +1562,7 @@ void cg_step(CgGame *g)
         if (!g->quitting && ++g->black_wait >= 50) restart(g);
         break;
     }
-    if (!(g->game_paused && g->phase == CG_PLAY)) { fade_step(g); glint_step(g); }
+    if (!(g->game_paused && g->phase == CG_PLAY)) { fade_step(g); hit_step(g); glint_step(g); }
     g->mag_t = magnet_armed(g) ? (cg_u8)((g->mag_t & 31) + 1) : 0;   /* v2 item 50: the armed magnet's pulse */
     g->frame++;
 }
@@ -1648,7 +1702,7 @@ void cg_view(const CgGame *g, CgView *v)
     v->level_no = g->level_no; v->pic_no = g->pic_no;
     for (i = 0; i < 176; i++) {
         v->z[i] = g->z[14 + i]; v->fkeep[i] = g->fkeep[i]; v->fade[i] = g->z[542 + i]; v->fade_t[i] = g->z[366 + i];
-        if ((v->z[i] & 31) == 7) v->z[i] = (cg_u8)(7 | (g->z[366 + i] << 5));   /* the grey brick: the crack stage, not the hits left */
+        if ((v->z[i] & 31) == 7) v->z[i] = (cg_u8)(7 | (g->z[190 + i] << 5));   /* the grey brick: the hits taken (its tile: fade_t), not the hits left */
     }
     v->rub = g->rub;
 }

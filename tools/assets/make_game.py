@@ -158,7 +158,7 @@ P.png('frame_index',open(src('data/frame_index.png'),'rb').read(),'frame_index.p
 # (16-bit), then the 32-bit offsets of the sections; words big-endian, pixels as colour indices (one byte each):
 #  0 frame picture 320x200 | 1 background pictures 8 x 208x194 | 2 their palettes 8 x 32 words | 3 initial colours
 #  32 words | 4 copper events: count, then line (word), register, tag (0, 1 = c1, 2 = c2), tag index, 0, value (word)
-#  | 5 colour cycling: n1, end1, n2, end2, list1, list2 (words) | 6 brick tiles 22 x 16x8 (10 + 3 crack tiles of the grey brick + 9 bonus symbols) | 7 flash frames 7 + 7 x 16x8
+#  | 5 colour cycling: n1, end1, n2, end2, list1, list2 (words) | 6 brick tiles 50 x 16x8 (10 + 3 crack tiles of the grey brick + 9 bonus symbols + 4 x 7 crack stages) | 7 flash frames 7 + 7 x 16x8
 #  (6, 7: v2 widened, bricks.json)
 #  | 8 drops: mask right 15, left 14 words, textures right, left 5 planes x 47 words (v2: unused) | 9 paddles: colours, masks,
 #  shadows 6 sizes x 48x8 each | 10 life icon (v2 lives.json): colours, mask, shadow 32x9 | 11 explosion 18 x (colours, mask 48x16) | 12 falling
@@ -207,6 +207,51 @@ for sy in BONUS_SYM:
     assert len(sy)==6 and all(len(r)==12 for r in sy)
     bricks['tiles'].append([7 if r==7 or c==15 else 2 if r==0 or c==0 else 7 if 2<=c<14 and sy[r-1][c-2]=='#' else 3
                             for r in range(8) for c in range(16)])
+# v2 (René 2026-12-22): a crack step per hit, and not the same crack on every grey brick: tiles 22..49 = CRACK_PATS
+# patterns x CRACK_STAGES stages (cg_game.h CG_CRACK_TILE), each = tile 7 with a crack of colour 7 that grows from its
+# point of impact: 3..4 rays walking out to the face's edge, two short branches late (no 2 x 2 blob). The pixels in the
+# order they grew; stage s shows the first CRACK_FR[s] of them. Made from a fixed seed (the first that gives a crack
+# wide and tall enough), so a build always gives the same tiles. Tiles 10..12 stay (the rubble's crack, cg_render.c).
+import math, random
+CRACK_PATS,CRACK_STAGES=4,7
+CRACK_IMP=[(5,3),(10,4),(7,4),(11,3)]   # point of impact (x, y) per pattern
+CRACK_FR=[0.15,0.28,0.42,0.56,0.7,0.85,1.0]
+def crack_walk(seed,cx,cy):
+    R=random.Random(seed)
+    order=[(cy,cx)]; seen={(cy,cx)}
+    def blob(r,c): return any(all(q in seen for q in ((r+i,c),(r,c+j),(r+i,c+j))) for i in (-1,1) for j in (-1,1))
+    n=R.choice((3,4)); a0=R.uniform(0,2*math.pi)
+    rays=[[float(cx),float(cy),a0+k*2*math.pi/n+R.uniform(-0.5,0.5)] for k in range(n)]
+    alive=list(range(n))
+    while alive:
+        for k in list(alive):
+            x,y,a=rays[k]
+            a+=R.uniform(-0.6,0.6)
+            dx,dy=math.cos(a),math.sin(a)*0.8
+            m=max(abs(dx),abs(dy)); x+=dx/m; y+=dy/m
+            rays[k]=[x,y,a]
+            c,r=int(round(x)),int(round(y))
+            if not(1<=c<=14 and 1<=r<=6): alive.remove(k); continue
+            if (r,c) in seen or blob(r,c): continue
+            seen.add((r,c)); order.append((r,c))
+    for b in range(2):   # late branches from the outer half
+        r,c=order[R.randint(len(order)//2,len(order)-1)]
+        dr,dc=R.choice((-1,1)),R.choice((-1,1))
+        for i in range(R.randint(2,3)):
+            r+=dr if R.random()<0.6 else 0; c+=dc
+            if not(1<=c<=14 and 1<=r<=6) or (r,c) in seen or blob(r,c): break
+            seen.add((r,c)); order.append((r,c))
+    return order
+def crack_good(o):
+    cs=[c for r,c in o]; rs=[r for r,c in o]
+    return 20<=len(o)<=30 and max(cs)-min(cs)>=9 and max(rs)-min(rs)>=4
+for cx,cy in CRACK_IMP:
+    o=next(o for o in (crack_walk(sd*7+cx,cx,cy) for sd in range(1,999)) if crack_good(o))
+    for f in CRACK_FR:
+        t=list(bricks['tiles'][7])
+        for r,c in o[:max(2,round(len(o)*f))]: t[r*16+c]=7
+        bricks['tiles'].append(t)
+assert len(bricks['tiles'])==22+CRACK_PATS*CRACK_STAGES
 P.json('bricks',bricks)
 # v2 (item 7): the falling bonus shows its type: a round 16 x 16 coin with the brick's symbol ('bonus', the original's coin,
 # is now for the HTML page only), which turns all the time: pictures of 16, 14 .. 2 px width, the symbol squeezed with the
@@ -274,6 +319,6 @@ secs=[fi.tobytes(), np.vstack(rows_v2).astype(np.uint8).tobytes(), w16(v for p_ 
       bytes(v for k in ('col','mask','shadow') for sz in pad[k] for v in sz), bytes(lives['col']+lives['mask']+lives['shadow']),
       bytes(v for e in expl for v in e['col']+e['mask']), w16(v for t in bcoin for v in t),
       bytes(v for fr in hole for v in fr), FONT, bytes(v for sz in padmag for v in sz)]
-assert len(secs[1])==8*194*208 and len(secs[6])==22*128 and len(secs[13])==11*336
+assert len(secs[1])==8*194*208 and len(secs[6])==50*128 and len(secs[13])==11*336
 P._w('bin','gfx.bin',cgfx(secs))   # not in the manifest: the HTML page draws itself
 print(P.write())

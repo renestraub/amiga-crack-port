@@ -657,6 +657,21 @@ Done and closed items, by number.
 - Priority: done
 - Flat (v2, PR #40, René 2026-12-20): the grey brick is flat as the regular bricks (no raised trapezoid), face `#AAB` (colour 14: the copper
   changes it only below the bricks, from picture line 172), cracks unchanged (`make_game.py GREY`).
+- A crack step and a flash on every hit (v2, branch `feature/grey-brick-hits`, René 2026-12-22): with 3 stages a 7-hit brick showed
+  no change on most hits, and every brick had the same crack. Now 4 crack patterns x 7 growing stages (tiles 22..49 after the bonus
+  symbols, `make_game.py crack_walk`: rays from a point of impact to the face's edge plus two late branches, from a fixed seed; 50 brick
+  tiles). The pattern goes by the cell and the level (`crack_base`: column + 2 row + level, & 3, so neighbours differ; no `rnd()`), the
+  stage by the share of the hits taken (`CRACK_ST[all][taken]` = round(taken * 7 / (all - 1)): the last stage at 1 hit left, up to
+  8 hits a new stage on every hit). `z[366 + cell]` now holds the grey brick's tile itself (7 while intact, set by `load_level`); a
+  destroyed one fades as the last stage of its pattern. Every hit that leaves the brick flashes white: 3 steps of 2 frames (face all
+  white, half, a quarter; `cg_hit_mask`, `fkeep[cell]` = the step), drawn as the bonus glint (`cg_render.c`, Amiga `draw_cell`: 5 blits
+  with the mask); `hit_step` at the end of the step (list `hit_c`, at most `CG_HIT_MAX` 8) waits, as the fade, for a step without
+  another brick change. Amiga: the fade's codes moved to 65..69 (the crack tiles take 22..49), `drawn_k` 16 bits (tile * 8 + shift),
+  game block 145,492 bytes (to $53854, $54000 = the track buffer). Tiles 10..12 stay for the rubble's crack. Checked: `make test`,
+  `emu_compare` identical (scripts 0 / 2, levels 1, 7, 32), headless A 32 (four patterns side by side, a flash caught). Bench against
+  HEAD (BENCH reaches levels with grey bricks): two balls average 62.7 -> 62.9, 99 % 88.8 -> 89.4, max 111.3 -> 115.0 (2 frames
+  over 112, 0.02 %); the bricks section is unchanged in those frames, the extra lines are in "lives, HUD" (other HUD digits; the
+  same frames 3 later, as the larger block loads longer). Not yet checked in vAmiga.
 
 ### 63. EASY starts with 5 lives
 - Area: Difficulty

@@ -335,23 +335,25 @@ static void draw_level_number(void)   /* HUD level number: 2 digits at bytes 30/
 }
 
 /* bricks: what is on the screen per cell (type 1..9, 0 = picture) and flash frame */
-static cg_u8 drawn_t[176], drawn_k[176];
+static cg_u8 drawn_t[176];
+static cg_u16 drawn_k[176];   /* (a fade's fk holds its tile * 8: up to 49 * 8 + 7) */
 
-/* tt 33..37 (v2): a destroyed brick fading out (cg_game.h CG_FADE_F), dither level f = tt - 32, fk = the row shift + 8 * its tile: the tile
+/* tt 65..69 (v2): a destroyed brick fading out (cg_game.h CG_FADE_F), dither level f = tt - 64, fk = the row shift + 8 * its tile: the tile
  * merged into the picture with the mask of level f (as cg_render.c build_layer), one blit per plane: A = mask, B = tile,
  * C = picture, D = screen = (picture & ~mask) | (tile & mask) (minterm $CA). With the CPU a cell took 23 lines, two at
  * once broke the 112-line limit.
  * tt 13..21 (v2): a bonus symbol, fk = the step of the glint over it (cg_glint_mask, white = colour 1): A = mask, B = tile,
- * plane 1 = A | B, the others = ~A & B */
+ * plane 1 = A | B, the others = ~A & B. The same for a grey brick (tt 7, 22..49) while its hit flashes (fk = the step of
+ * cg_hit_mask); without the flash it is a plain tile. */
 static void draw_cell(int r, int c, int tt, int fk)
 {
     int p, y;
     cg_u16 *d;
     if (tt == 0) { restore(7 + r * 8, 15 + r * 8, 2 + c, 2 + c); return; }
     d = (cg_u16 *)(SCREEN + Y40(7 + r * 8)) + 2 + c;
-    if (tt > 12 && tt < 22) {
+    if ((tt > 12 && tt < 22) || (fk && tt < 64 && (tt == 7 || tt >= CG_CRACK_TILE))) {
         const cg_u8 *t = gd(GD_TILES) + (tt << 6) + (tt << 4);
-        const cg_u16 *m = cg_glint_mask[fk];
+        const cg_u16 *m = tt > 12 && tt < 22 ? cg_glint_mask[fk] : cg_hit_mask[fk];
         cg_u16 con = 0x0dfc;
         BWAIT();
         REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
@@ -364,11 +366,11 @@ static void draw_cell(int r, int c, int tt, int fk)
         }
         return;
     }
-    if (tt > 32) {
+    if (tt > 64) {
         static cg_u16 mask[8];   /* the mask's rows in this cell's order (chip RAM, as all of the BSS) */
-        const cg_u16 *m = cg_fade_mask[tt - 33];
+        const cg_u16 *m = cg_fade_mask[tt - 65];
         const cg_u8 *t = gd(GD_TILES), *s;
-        cg_u16 r16 = (cg_u16)(r << 4), t8 = (cg_u16)(fk & 0xf8);
+        cg_u16 r16 = (cg_u16)(r << 4), t8 = (cg_u16)(fk & 0x1f8);
         t += (cg_u16)((t8 << 3) + (t8 << 1));   /* tile * 80 */
         s = pic() + (cg_u16)((r16 << 3) + (r16 << 2) + r16 + 28 + c + c);   /* row 1 + 8 r (26 bytes each), word 1 + c */
         BWAIT();   /* the last fade may still read the mask */
@@ -473,8 +475,8 @@ static int brick_cell(int i, int shade)
     int tt = g.z[14 + i] & 31, fk = g.fkeep[i];
     if (CG_IS_BONUS(tt)) tt += CG_BONUS_TILE;   /* v2: the bonus symbols are tiles 13..21, fk = the glint */
     else if (tt > 8) tt = 9;
-    else if (tt == 7) tt = cg_crack_tile[g.z[366 + i]];   /* v2: the grey brick's cracks are tiles 10..12 */
-    if (tt == 0) { fk = 0; if (g.z[542 + i]) { tt = 32 + ((g.z[542 + i] + 1) >> 1); fk = (i & 7) | (g.z[366 + i] << 3); } }   /* v2: fading out = 33..37, fk = row shift + 8 * tile */
+    else if (tt == 7) tt = g.z[366 + i];   /* v2: the grey brick's tile (7, cracks 22..49), fk = its hit flash */
+    if (tt == 0) { fk = 0; if (g.z[542 + i]) { tt = 64 + ((g.z[542 + i] + 1) >> 1); fk = (i & 7) | (g.z[366 + i] << 3); } }   /* v2: fading out = 65..69, fk = row shift + 8 * tile */
     int moved;
     if (g.rub.on && cell_r[i] == g.rub.row && g.rub.st[cell_c[i]] != CG_RUB_GONE) return 0;   /* v2 item 39: drawn by rub_draw */
     if (tt == drawn_t[i] && fk == drawn_k[i]) return 0;
@@ -482,7 +484,7 @@ static int brick_cell(int i, int shade)
     moved = (tt == 0) != (drawn_t[i] == 0);
     if (shade && moved) { BWAIT(); shade_around(i); }
     drawn_t[i] = (cg_u8)tt;
-    drawn_k[i] = (cg_u8)fk;
+    drawn_k[i] = (cg_u16)fk;
     return moved;
 }
 

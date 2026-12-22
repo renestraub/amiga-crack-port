@@ -58,12 +58,24 @@ typedef struct {
  *   HARD   paddle size 4 (28 px), ball 3.4 px per frame, auto launch after 5 s, enemies */
 enum { CG_DIFF_EASY, CG_DIFF_NORMAL, CG_DIFF_HARD };
 
-/* v2: the grey brick (type 7) shows cracks by the damage it has taken: stage z[366 + cell] (0 intact, 1 small, 2 large, 3 nearly
- * broken = 1 hit left; kept by brick_hit, the hits taken in z[190 + cell]); the tile to draw is cg_crack_tile[stage] (7, 10..12 =
- * make_game.py CRACK). CgView.z holds the stage in bits 5..7 of a grey cell. */
-extern const cg_u8 cg_crack_tile[4];
+/* v2: the grey brick (type 7) shows cracks by the damage it has taken (René 2026-12-22: a new crack step on every hit, and
+ * not the same crack on every brick): z[366 + cell] = the tile it is drawn with, 7 while intact, else CG_CRACK_TILE +
+ * CG_CRACK_STAGES * pattern + stage - 1 (make_game.py: CG_CRACK_PATS patterns of CG_CRACK_STAGES growing stages). The
+ * pattern goes by the cell and the level (column + 2 row + level, & 3: neighbours differ; no rnd()), the stage by the
+ * share of its hits taken (the last one = 1 hit left); kept by brick_hit, the hits taken in z[190 + cell]. CgView.z
+ * holds the hits taken in bits 5..7 of a grey cell (a change = a redraw), CgView.fade_t its tile.
+ * Every hit that leaves it shows a white flash, CG_HIT_N steps of CG_HIT_F frames: the step 1..CG_HIT_N (0 = none) is in
+ * fkeep[cell], the pixels of cg_hit_mask[step][y] (bit 15 - x) are colour 1 (white), as the glint of the bonus bricks. The
+ * next step waits for a step in which no other brick changed (as the fade: one redraw per frame, never on top of a hit). */
+#define CG_CRACK_TILE 22
+#define CG_CRACK_PATS 4
+#define CG_CRACK_STAGES 7
+#define CG_HIT_N 3
+#define CG_HIT_F 2
+#define CG_HIT_MAX 8      /* grey bricks flashing at the same time; a hit on one more shows no flash */
+extern const cg_u16 cg_hit_mask[CG_HIT_N + 1][8];
 /* v2: a destroyed brick (not a row cleared by type 14: the rubble below) fades out over CG_FADE_F frames: z[542 + cell] counts down from CG_FADE_F
- * (0 = no fade); the cell is empty (z = 0) for the game. It is drawn as its tile z[366 + cell] (grey: 12) with the pixels in cg_fade_mask[f - 1][(y + cell) & 7] (bit 15 - x set = kept;
+ * (0 = no fade); the cell is empty (z = 0) for the game. It is drawn as its tile z[366 + cell] (grey: the last stage of its crack pattern) with the pixels in cg_fade_mask[f - 1][(y + cell) & 7] (bit 15 - x set = kept;
  * f = (count + 1) >> 1 = 5..1; a random order of the pixels, the masks nest; the row shift makes the bricks differ); the rest
  * shows the picture. */
 #define CG_FADE_F 10
@@ -259,6 +271,7 @@ typedef struct {
     /* flash */
     cg_u8 fl[176], fkeep[176];
     cg_u8 bfade_n, fade_c[CG_FADE_MAX];   /* v2: the cells fading out (fade_step) */
+    cg_u8 hit_n, hit_c[CG_HIT_MAX], hit_t[CG_HIT_MAX];   /* v2: the grey bricks flashing (hit_step): cell, frames of the step */
     CgRubble rub;                  /* v2 item 39: the row clear's falling rubble */
     cg_u8 fl_any;                  /* some fl[] entry may be set (flash_step skips the loop otherwise) */
     /* v2: the glint over the bonus bricks (glint_step): its step (0 = none) and the frames of the step; the bricks left (cells,
