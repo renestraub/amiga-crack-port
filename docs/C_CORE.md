@@ -272,6 +272,13 @@ René (intros 2026-12-04).
   which also returns the frames since the last call (CIA-B TOD counts the lines, also while the blitter holds the
   bus): when the drawing overran a frame, the logic steps twice, so the speed (and the intro 2 music tempo) stays
   right. With an exact line wait alone, one overrun cost a whole frame and intro 1 ran at 25 Hz.
+- Intro 2, v2: **25 Hz on purpose** from counter 260 to 560 (`SLOW_FROM` / `SLOW_TO`, `intro2.c`), the logo chipping
+  (tiles, chips, Herbie redraws: up to ~430 lines a frame). Each pass there waits two frames, steps twice and draws
+  once, so every page shows for two frames and the music (from counter 466) gets its ticks in pairs at a fixed rhythm;
+  the overrun count there counts frames beyond the planned two. Before (50 Hz throughout): 100 overruns at counter
+  ~290..550, the animation at a random 25..50 Hz and the music ticks paired at random. A new logo tile can still show
+  one frame before its page (`i2_draw_page` blits it into both pages, the shown one too), as at 50 Hz. The host ports
+  stay at 50 Hz.
 - Time measurement of the intros (`timing_end`, hw.c): in the main phase, per frame the raster lines from the
   return of `wait_frame` to the end of the work (blitter idle), at $7BF00 (intro 1) and $7BF0C (intro 2; since 2026-12-21 $7FF00 / $7FF0C): word
   most lines, word overrun frames, long frames, long sum (313 lines = one PAL frame). Read them in the emulator's
@@ -281,6 +288,10 @@ René (intros 2026-12-04).
   0 overruns, average 248, at most 262 lines; intro 2 3443 frames (about 69 s, including the song B init at counter
   1051), 0 overruns, average 119, at most 294 lines (19 lines = 6 % to spare in the worst frame). The 1903-line spike
   is gone (it came with the overruns, not from the song B init alone). Kept for later checks: 24 bytes at `TIMING` (memmap.h).
+  2026-12-22 (`vplay`, no input, the whole intro 2 into the menu): with the chipped logo at 50 Hz 10,322 passes, 100
+  overruns, at most 426 lines, average 123; with the 25 Hz window 10,272 passes, 0 overruns, at most 426 lines.
+  Command: `vplay Kickstarts/kick13.rom build/amiga/crack.adf 16000 <dir> "" "" 7ff0c,7ff0e,7ff10,7ff12,7ff14,7ff16`
+  (`.buildtools/vamiga-*/build/vplay`; shorter frame counts show when overruns happen).
 
 ### Screens and memory per phase (2026-12-16; current: `port/amiga/game/memmap.h`, `build/work/amiga/memmap.txt`)
 Bytes = width / 8 x height x planes. "Shown" = what the display fetches / the window shows (DIW, DDF, the copper

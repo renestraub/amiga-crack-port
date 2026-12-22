@@ -40,6 +40,12 @@ static cg_u16 *col_slot[32], *grad_slot[9], *bpl_slot[5], *c0_slot, *sky_slot[SK
 #define spr_chip MEM_I2_CHIP           /* v2: sprite 5: the chips and sparks (CHIP_WORDS words) */
 #define CHIP_WORDS 200
 #define CHIP_SHOW 7                    /* chips shown at most (sorting and building them costs lines every frame) */
+/* v2: 25 Hz on purpose while the logo is chipped (the hammering with the tiles, chips and Herbie redraws): a frame there
+ * takes up to ~430 of 313 lines, so at 50 Hz about every other pass overran (100 overruns, counter ~290..550, measured
+ * 2026-12-22). From SLOW_FROM to SLOW_TO every pass waits two frames, steps twice and draws once: each picture shows
+ * for two frames and the music (from counter 466) gets its ticks in pairs, both at a fixed rhythm. */
+#define SLOW_FROM 260
+#define SLOW_TO 560
 #define sbuf MEM_I2_SCROLL          /* scroller: 160 x 20, 5 planes of 20-byte rows, after the block */
 static const cg_u16 GRAD[9] = {0xeee, 0xdde, 0xcce, 0xbbe, 0xaae, 0x99e, 0x77e, 0x55e, 0x33e};   /* lines 267..275 */
 
@@ -560,8 +566,11 @@ void intro2_run(void)
     TIMING[1].max = TIMING[1].over = 0; TIMING[1].frames = TIMING[1].sum = 0;
     wait_frame(WORK);
     while (s.phase != CG_I2_DONE) {
-        int l, n, n0;
-        n = n0 = wait_frame(WORK);   /* frames since the last pass (2 when the drawing overran one) */
+        int l, n, n0, slow;
+        slow = s.counter >= SLOW_FROM && s.counter < SLOW_TO;
+        n = wait_frame(WORK);   /* frames since the last pass (2 when the drawing overran one) */
+        if (slow && n < 2) n += wait_frame(WORK);   /* 25 Hz: a second frame */
+        n0 = slow ? n - 1 : n;   /* the overrun count: frames beyond the planned ones */
         bwait();
         i2_show();
         back ^= 1;
