@@ -264,8 +264,9 @@ René (intros 2026-12-04).
     $3EA00..$6D798.
   Disk (`disk.txt`, generated): program from $400 up to $23400 (as much as it may take in memory, $1000..$24000;
   until 2026-12-20 up to $13400), the hall of fame list $23400, the packed blocks from
-  $24000 (game, menu, hall of fame, intro 1, intro 2, music, the 7 stage files, the 8 pictures); used up
-  to $A1000 of $DC000. A list saved on an older ADF is not taken over.
+  $24000 in load order, each on a track boundary where that saves a track (since 2026-12-22: intro 1, music, intro 2,
+  menu, hall of fame, game, the 7 stage files, the 8 pictures; see "Disk layout and load speed"); used up to $A4A00 of
+  $DC000. A list saved on an older ADF is not taken over.
 - Copper lists are built at run time; `COP_END(p, list, n)` stops with a magenta screen if one is longer than its
   space (the hall of fame list once overwrote Herby's animation pointers).
 - Frame pacing: the screens wait for a raster line below the display (`wait_line`). The intros use `wait_frame`,
@@ -674,6 +675,40 @@ load every frame in the logic part (no line check, the bench is unchanged).
   tries -> loaded on the third; 4 failed tries -> 3 retries, then the red screen.
 - Not verified: a real drive (timing margins: spin-up 500 ms + /RDY, 4 ms per step, 20 ms settle), the error paths with a
   corrupted track, no disk, the level change while a background load runs (`bg_abort`).
+
+### Disk layout and load speed (2026-12-22, `feature/disk-layout`)
+A track read costs about 215 ms (one revolution + the wait for the first sync) however few of its 11 sectors are
+needed; a cylinder step costs 4 ms + 20 ms settle, so the number of tracks counts, the seeks hardly. Three changes:
+- **Layout** (`make_gamedata.py` `ORDER`, `track_align`): the files in the order of a normal run (intro 1, music, intro 2,
+  menu, hall of fame, game, stages, pictures 1..8); a file starts on a track boundary when it would otherwise touch one
+  track more than its size needs (every stage file 1 track, was 1 or 2; pictures 3..4, were 4..5). The build prints
+  the tracks per load and per screen change (`load_cost`). The program and the hall of fame list ($23400) stay.
+- **One-track cache** (`rawdisk.c` `cache_ok` / `cache_trk`): a packed load reads its header sector, then the rest; the
+  rest's first track is the header's and is decoded from the buffer instead of read again. Valid while the buffer holds
+  the scanned track: `rd_init` (a new load, maybe another buffer) and every DMA start clear it.
+- **Motor on through a screen's loads** (`hw.c` `raw_finish`, `disk_idle`): a blocking load leaves the motor on (no spin-up
+  of 500 ms for the next one); each screen calls `disk_idle()` after its last load (intro 1 after starting the music's
+  background load, intro 2, menu, hall of fame, `load_pic` in the game), which switches it off unless a background load
+  runs (`bg_end` does it then). `rd_init` keeps the motor state. A failed read still switches it off.
+
+Measured in vAmiga (`vplay`, no input but a click that ends intro 2; the load log below; seconds, sum of the loads):
+
+| Screen change | Before | Layout | + cache | + motor on |
+|---|---|---|---|---|
+| start (list, intro 1, wait for the music, intro 2, menu) | 14.3 | 13.7 | 12.8 | 12.0 |
+| menu -> game (block, stage, picture 1) | 9.5 | 9.1 | 8.5 | 7.5 |
+| game -> menu (music, menu) | 9.0 | 8.8 | 8.4 | 7.9 |
+
+What is left is mostly the data (game block 19 tracks, music 17, intro 2 11) and the CPU: the MFM decode runs between
+the track reads, and the unpacking after them (the game block: about 4.1 s of reads in 6.3 s). Next: the second track
+buffer (decode while the next track is read; "Own disk loader, performance" in TODO). Also seen: at the change from
+intro 1 to intro 2 `music_load` waits 3.5 s for the rest of the background music load and its unpacking when intro 1
+ends early (here: no click, the full intro 1).
+
+**Load log** (`hw.c load_log`, `LOADLOG` $7FF18, `hw.h LoadLog`, kept like `TIMING`): per blocking load (`load_packed`,
+`disk_read`) and per `bg_finish` (offset with bit 30 set: the wait for the rest of a background load + the unpacking) the
+disk offset and the raster lines from the start to the end of the unpacking (313 per frame), the last 16 loads; word 0 =
+the number of loads. Read with `vplay ... "" "<peek addresses>"` (66 words from $7FF18) and `disk.txt` for the names.
 
 ### Findings of the loading work (2026-12-19)
 - **Black screen during blocking loads.** The unpacking overwrites memory the shown screen uses (the hall of fame block

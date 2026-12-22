@@ -47,6 +47,8 @@ static u8 *dst, *tdst;        /* the next sector's place after this request's fi
 static u16 sec_left;          /* sectors of the request not yet finished */
 static u8 trk, s_lo, s_hi, s_cur, retry;
 static u16 have;              /* bit s: sector s found in the buffer */
+static u8 cache_ok, cache_trk; /* one-track cache: tbuf holds track cache_trk, scanned (a packed load reads its header
+                                  sector, then the rest of the file: its first track is read once) */
 static const u32 *secp[11];
 static u32 dly_left;
 static long info;
@@ -129,6 +131,7 @@ static void set_side(int side)
 /* ---------------------------------------------------------------- disk DMA */
 static void dma_start(void)
 {
+    cache_ok = 0;                     /* the buffer is overwritten */
     REG(DMACON) = 0x0010;             /* disk DMA off */
     REG(INTREQ) = 0x0002;
     REG(ADKCON) = 0x7f00;
@@ -191,7 +194,9 @@ static int decode(const u32 *p, u32 *d)
 void rd_init(void *trackbuf, int c)
 {
     tbuf = (u8 *)trackbuf;
-    state = ST_IDLE; motor = 0; calibrated = c >= 0; cyl = (u8)(c >= 0 ? c : 0); stepped = 0; dly_left = 0;
+    cache_ok = 0;                     /* another buffer, or someone else's data in it since */
+    state = ST_IDLE; calibrated = c >= 0; cyl = (u8)(c >= 0 ? c : 0); stepped = 0; dly_left = 0;   /* the motor keeps its
+                                                                       state: on after a read until rd_off */
     rd_tracks = rd_retries = 0;
     CRB = 0x08;
 }
@@ -242,6 +247,12 @@ int rd_start(void *d, long offset, long length)
     s_hi = (u8)(s_lo + sec_left - 1 > 10 ? 10 : s_lo + sec_left - 1);
     dst = (u8 *)d;
     retry = 0; info = 0;
+    if (motor && cache_ok && trk == cache_trk) {   /* the track is in the buffer: no seek, no read */
+        tdst = dst;
+        s_cur = s_lo;
+        state = ST_DEC;
+        return 0;
+    }
     if (!motor) {
         motor_on();
         dly_start(500L * TICKS_MS);
@@ -330,6 +341,7 @@ int rd_poll(void)
         return RD_BUSY;
     case ST_SCAN:
         scan();
+        cache_ok = 1; cache_trk = trk;
         s_cur = s_lo;
         state = ST_DEC;
         return RD_BUSY;

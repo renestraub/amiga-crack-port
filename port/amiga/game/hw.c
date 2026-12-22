@@ -132,6 +132,7 @@ void sys_init(void)
 {
     cg_u16 *p = cop_black;
     int i;
+    LOADLOG->n = 0;
     for (i = 2; i < 48; i++) VEC[i] = (cg_u32)fault;
     p = cmove(p, BPLCON0, 0x0200); p = cmove(p, COLOR00, 0);
     for (i = 0; i < 8; i++) {
@@ -265,6 +266,7 @@ static int raw_cyl = -1;            /* the cylinder the loader left the head at 
 static cg_u8 bg_state;              /* BG_IDLE .. BG_FAIL */
 static cg_u8 *bg_buf;
 static long bg_off;
+static void load_log(long offset, cg_u32 t0);
 static cg_u8 *bg_track;             /* the loader's track buffer (RD_BUF_SIZE) */
 static long bg_max;                 /* largest packed file (bytes, rounded to blocks) that fits the buffer */
 static cg_u32 bg_umax;              /* largest unpacked size the destination takes */
@@ -331,6 +333,7 @@ int bg_poll(void)   /* 1 = running, 0 = nothing running (finished, failed or not
 int bg_finish(cg_u8 *dst)
 {
     int err = 1;
+    cg_u32 t0 = tod();
     while (bg_poll()) ;
     if (bg_state == BG_DONE) {
         const cg_u32 *h = (const cg_u32 *)bg_buf;
@@ -338,6 +341,7 @@ int bg_finish(cg_u8 *dst)
         lz_unpack(bg_buf + 12, dst, dst + h[0]);
 #endif
         err = 0;
+        load_log(bg_off | LOADLOG_BG, t0);   /* the wait for the rest of a background load + the unpacking */
     }
     bg_state = BG_IDLE;
     return err;
@@ -364,11 +368,16 @@ static void raw_begin(cg_u8 *track)
     rd_init(track, raw_cyl);
 }
 
-static void raw_finish(int err)
+static void raw_finish(int err)   /* after a blocking read: the motor stays on (the next load of the screen starts at once,
+                                     no spin-up of 500 ms); the screen switches it off after its last load (disk_idle) */
 {
     raw_cyl = err ? -1 : rd_cyl();
-    rd_off();
-    if (err) { raw_fail++; raw_err = (cg_u16)err; } else raw_ok++;
+    if (err) { rd_off(); raw_fail++; raw_err = (cg_u16)err; } else raw_ok++;
+}
+
+void disk_idle(void)   /* the loads of a screen are done: the motor off, unless a background load runs (bg_end does it) */
+{
+    if (bg_state != BG_HEAD && bg_state != BG_BODY) rd_off();
 }
 
 /* One try of a packed file with the own loader: the header, then the file to the top of the memory (LOAD_TOP minus its
@@ -399,19 +408,29 @@ static int raw_try_packed(cg_u8 *dst, long offset, cg_u8 *track, cg_u32 *usize)
 
 #define RAW_RETRIES 3   /* a failed load is tried again up to 3 times (the head is calibrated again: raw_finish) before the caller gives up */
 
+static void load_log(long offset, cg_u32 t0)   /* hw.h LoadLog: one blocking load done */
+{
+    cg_u32 *e = LOADLOG->e + 2 * (LOADLOG->n & (LOADLOG_N - 1));
+    e[0] = (cg_u32)offset;
+    e[1] = (tod() - t0) & 0xffffff;
+    LOADLOG->n++;
+}
+
 /* A packed file to dst, blocking (the machine stays ours; the black copper list shows meanwhile, the load overwrites
  * memory the shown screen may use). Returns 0, or the error after the retries (the callers stop with a red screen). */
 int load_packed(cg_u8 *dst, long offset, cg_u8 *track)
 {
-    cg_u32 n;
+    cg_u32 n, t0;
     int err, i;
 #ifdef PROFILE   /* the tests preload the data */
     return 0;
 #endif
     bwait();
     set_copper(cop_black);
+    t0 = tod();
     for (i = 0; ; i++) {
         err = raw_try_packed(dst, offset, track, &n);
+        if (!err) load_log(offset, t0);
         if (!err || err >= 97 || i == RAW_RETRIES) return err;   /* 97 / 98: the buffers do not fit, a retry cannot help */
         raw_retries++;
     }
@@ -421,13 +440,16 @@ int load_packed(cg_u8 *dst, long offset, cg_u8 *track)
 int disk_read(void *buf, long offset, long length, cg_u8 *track)
 {
     int err, i;
+    cg_u32 t0;
 #ifdef PROFILE
     return 0;
 #endif
+    t0 = tod();
     for (i = 0; ; i++) {
         raw_begin(track);
         err = raw_read(buf, offset, length);
         raw_finish(err);
+        if (!err) load_log(offset, t0);
         if (!err || i == RAW_RETRIES) return err;
         raw_retries++;
     }

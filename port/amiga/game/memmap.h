@@ -27,6 +27,7 @@
 #define MEM_BSS_TOP 0x7e000             /* the BSS must end below (link.ld; until 2026-12-21 $7BF00) */
 #define LOAD_TOP 0x78000                /* packed loads are read below this (the BSS lies above) */
 #define TIMING ((Timing *)0x7ff00)      /* map all 24: time measurement of the intros, [0] intro 1, [1] intro 2 */
+#define LOADLOG ((LoadLog *)0x7ff18)    /* map all 132: time of the blocking disk loads (hw.h LoadLog) */
 #define MEM_TOP 0x80000                 /* the end of the chip memory of a 512 KB machine */
 
 /* ---------------------------------------------------------------- the music (intro 2, menu, hall of fame) */

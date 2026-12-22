@@ -538,6 +538,7 @@ void intro2_run(void)
     int i, k, lmb;
     music_load(MEM_I2_PAGES);
     if (load_block(I2DATA, INTRO2_DISK, d2, I2_COUNT, MEM_I2_PAGES)) halt(0xf00);
+    disk_idle();
     page[0] = PAGE0; page[1] = PAGE1;
     for (k = 0; k < 2; k++) {
         for (i = 0; i < 5; i++) {

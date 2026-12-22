@@ -227,6 +227,7 @@ int menu_run(MenuOpt *o, int *idle)
     CgMenuOpt mo, res;
     music_load(MEM_M_CLEAN);   /* (the track buffer: the clean picture is copied after the loads) */
     if (load_block(MDATA, MENU_DISK, md, MD_COUNT, MEM_M_CLEAN)) halt(0xf00);
+    disk_idle();
     if (!cg_menu_font_init(&ft, md[MD_FONT], 0x10000)) halt(0xf0f);
     pic = (cg_u8 *)md[MD_PIC];
     {   cg_u32 *s = (cg_u32 *)pic, *d = (cg_u32 *)clean;   /* the empty picture, for the values drawn again */
