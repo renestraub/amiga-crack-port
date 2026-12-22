@@ -43,9 +43,11 @@ void cg_hiscore_render(const CgHiscore *h, const cg_u8 *bin, CgHiscoreRender *rr
                     cur[j] = (cg_u8)((cur[j] & 7) | ((t >> (7 - k)) & 1 ? 24 : 0));
                 }
         }
-    if (v->overlay) {   /* DrawBobs step 2: plane 3 of the sign (10 rows, x 32..111) into the new list row (x 176, y 83) */
+    if (v->overlay) {   /* DrawBobs step 2: plane 3 of the sign (10 rows) into the new list row (y 83). The original copies
+                         * x 32..111 to x 176; v2: only the name, x 40..103 to x 184 (the board's edges made yellow bars
+                         * beside the place number and the score) */
         for (r = 0; r < 10; r++)
-            for (x = 0; x < 80; x++) {
+            for (x = 8; x < 72; x++) {
                 int bit = (cur[(41 + r) * W + 32 + x] >> 3) & 1, j = (83 + r) * W + 176 + x;
                 cur[j] = (cg_u8)((cur[j] & 7) | (bit ? 24 : 0));
             }

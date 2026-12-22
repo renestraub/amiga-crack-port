@@ -120,13 +120,15 @@ static void window_rows(int ra, int rb, int sr)
     }
 }
 
-/* DrawBobs step 2: plane 3 of the sign (rows 41..50, x 32..111) into planes 3 + 4 of the new list row (x 176, y 83) */
+/* DrawBobs step 2: plane 3 of the sign (rows 41..50, x 32..111) into planes 3 + 4 of the new list row (x 176, y 83).
+ * v2: the first / last word masks keep only the name (x 40..103 -> 184..247); the masked edges are written 0, the blank
+ * text there (the original copied the board's edges: yellow bars beside the place number and the score) */
 static void hi_overlay(void)
 {
     int p;
     for (p = 3; p < 5; p++) {
         bwait();
-        REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
+        REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0x00ff; REG(BLTALWM) = 0xff00;
         REG(BLTAMOD) = 40 - 10; REG(BLTDMOD) = HS - 10;
         bptr(BLTAPTH, base + 3 * 8000 + 41 * 40 + 4); bptr(BLTDPTH, SCR(p, 83, 22));
         REG(BLTSIZE) = (cg_u16)((10 << 6) | 5);
