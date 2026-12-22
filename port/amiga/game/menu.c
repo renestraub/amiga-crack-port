@@ -119,7 +119,7 @@ static cg_u16 *cwait(cg_u16 *p, int ln) { p[0] = (cg_u16)(((0x2c + ln) << 8) | 0
 
 static void menu_copper(cg_u8 *pic)
 {
-    const cg_u16 *pal = (const cg_u16 *)md[MD_PAL], *c = (const cg_u16 *)md[MD_COPPER];
+    const cg_u16 *pal = (const cg_u16 *)md[MD_PAL], *c = (const cg_u16 *)md[MD_COPPER], *e = c + 1;
     cg_u16 *p = mcop;
     int i, n = c[0], k = 0, ln, item = 0;
     p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
@@ -136,8 +136,7 @@ static void menu_copper(cg_u8 *pic)
     for (i = 0; i < 32; i++)
         p = cmove(p, COLOR00 + 2 * i, i == CG_MENU_LABEL_COL ? ft.col_label : i == CG_MENU_VALUE_COL ? ft.col_value
                                       : i == 20 ? PTR_WOOD : i == 30 ? PTR_OUT : i == 31 ? PTR_LIGHT : pal[i]);
-    while (k < n && (cg_s16)c[1 + 4 * k] < 0) k++;   /* the initial block: the palette above */
-    for (ln = 0; ln < CG_MENU_H; ln++) {   /* per line: the item's text colours, the original's other colour changes */
+    for (ln = 0; ln < CG_MENU_H; ln++) {   /* per line: the item's text colours, the copper events (make_menu.py) */
         int waited = 0, ty = item < CG_MENU_ITEMS ? cg_menu_item_y(item) - ft.oy : -1;
         if (ln == ty) {
             p = cwait(p, ln); waited = 1;
@@ -145,12 +144,10 @@ static void menu_copper(cg_u8 *pic)
             val_col[item] = p + 1; p = cmove(p, COLOR00 + 2 * CG_MENU_VALUE_COL, ft.col_value);
             item++;
         }
-        for (; k < n && (cg_s16)c[1 + 4 * k] == ln; k++) {
-            const cg_u16 *e = c + 1 + 4 * k;   /* line, register, colour, label */
-            if (e[3] <= 10) continue;            /* the original's item highlights (much..CCNoff): v2 texts instead */
-            if ((e[1] & 31) >= 30) continue;     /* v2: 30 / 31 are the pointer's (the original set 31 at lines 56 / 128) */
+        for (; k < n && e[0] == ln; k++) {   /* line, register, colour */
             if (!waited) { p = cwait(p, ln); waited = 1; }
-            p = cmove(p, COLOR00 + 2 * (e[1] & 31), e[3] == 11 ? pal[13] : e[2]);
+            p = cmove(p, COLOR00 + 2 * (e[1] & 31), e[2]);
+            e += 3;
         }
     }
     p = cwait(p, CG_MENU_H);   /* the border below the window black */
