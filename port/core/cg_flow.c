@@ -223,7 +223,7 @@ static void new_game(CgFlow *f, int demo)
     CgOptions o = f->opt;
     int i;
     o.stage = f->menu_opt.stage;
-    o.difficulty = f->menu_opt.difficulty;   /* v2: the menu's DIFFICULTY, also for the demo */
+    o.difficulty = f->menu_opt.difficulty;   /* v2: the menu's DIFFICULTY (the demo: always NORMAL, cg_init) */
     for (i = 0; i < 100; i++) f->hi_scores[i] = f->has_stored ? f->stored[i].score : f->default_list[i].score;
     if (demo) {   /* Demo: Auto paddle, starts at HiStufe (web/index.html: ?demo=1&level=hiLevel) */
         o.demo = 1; o.level = f->hi_level; o.cheat = 0;

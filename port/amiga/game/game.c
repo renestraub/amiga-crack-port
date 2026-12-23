@@ -298,10 +298,11 @@ static void clear6(int y0, int y1, int w0, int w1)
 /* byte offset of a character's glyph in the font (10 bytes each, from ' '), without a multiplication */
 #define GLYPH(ch) ((((cg_u32)((ch) - 32)) << 3) + (((cg_u32)((ch) - 32)) << 1))
 
-/* hud_num: n characters, the last one at byte offset base of a plane, font bits in all 5 planes (colour 31).
+/* hud_num: n characters, the last one at byte offset base of a plane, font bits in all 5 planes (colour 31; v2 grey:
+ * planes 0..2 only = colour 7, $777 in every level, for the frozen score of a continued game: cg_render.c hud_num).
  * old: what is on the screen (n characters, 0 = unknown): only changed characters are drawn, v2: at most max of them
  * (about 6 raster lines each). Returns 1 when the field shows s, 0 when changed characters are left for a next call. */
-static int font_digits(int base, const char *s, int n, char *old, int max)
+static int font_digits(int base, const char *s, int n, char *old, int max, int grey)
 {
     const cg_u8 *font = gd(GD_FONT);
     int k, r;
@@ -316,8 +317,8 @@ static int font_digits(int base, const char *s, int n, char *old, int max)
         gl = font + GLYPH(s[k]);
         d = SCREEN + base - (n - 1 - k);
         for (r = 0; r < 10; r++, d += 40) {
-            cg_u8 v = gl[r];
-            d[0] = v; d[PLANE] = v; d[2 * PLANE] = v; d[3 * PLANE] = v; d[4 * PLANE] = v;
+            cg_u8 v = gl[r], w = grey ? 0 : v;
+            d[0] = v; d[PLANE] = v; d[2 * PLANE] = v; d[3 * PLANE] = w; d[4 * PLANE] = w;
         }
     }
     return 1;
@@ -1061,6 +1062,7 @@ static void draw_lives(void)
 static int scr_level = -1, scr_pic = -1, scr_stage = -1;
 static cg_s32 hud_v[4] = {-1, -1, -1, -1};
 static char hud_s[4][7];   /* characters on the screen per HUD field (0 = unknown, see draw_screen) */
+static cg_u8 hud_grey;     /* v2: score, place and points are drawn grey (g.frozen, a continued game) */
 
 static void draw_screen(void)
 {
@@ -1100,12 +1102,17 @@ static void draw_hud(cg_s32 lines)
     int i, n, done;
     char s[7];
     if (work_lines() >= HUD_LATE) return;
+    if (g.frozen != hud_grey) {   /* v2: a continue froze the score (and so its place and points): these fields again, grey */
+        int k;
+        hud_grey = g.frozen; hud_v[0] = -1; hud_v[1] = -1; hud_v[3] = -1;
+        for (k = 0; k < 7; k++) { hud_s[0][k] = 0; hud_s[1][k] = 0; hud_s[3][k] = 0; }
+    }
     v[0] = show_time ? 0x40000000 + lines : g.points; v[1] = g.score; v[2] = g.hi_score; v[3] = g.place;
     for (n = 0, i = next; n < 4; n++, i = (i + 1) & 3) {
         if (v[i] == hud_v[i]) continue;
-        if (i == 3) { num(s, v[i], 2); done = font_digits(BASE[i], s, 2, hud_s[i], HUD_DIGITS); }
-        else if (i == 0 && show_time) { num(s, lines, 7); done = font_digits(BASE[i], s, 7, hud_s[i], HUD_DIGITS); }   /* raster lines / mouse */
-        else { num(s, v[i], 6); s[6] = '0'; done = font_digits(BASE[i], s, 7, hud_s[i], HUD_DIGITS); }
+        if (i == 3) { num(s, v[i], 2); done = font_digits(BASE[i], s, 2, hud_s[i], HUD_DIGITS, hud_grey); }
+        else if (i == 0 && show_time) { num(s, lines, 7); done = font_digits(BASE[i], s, 7, hud_s[i], HUD_DIGITS, 0); }   /* raster lines / mouse */
+        else { num(s, v[i], 6); s[6] = '0'; done = font_digits(BASE[i], s, 7, hud_s[i], HUD_DIGITS, i != 2 && hud_grey); }
         if (done) { hud_v[i] = v[i]; next = (i + 1) & 3; }
         else { hud_v[i] = -1; next = i; }   /* mixed digits on the screen: compared again whatever the value */
         return;
@@ -1586,7 +1593,7 @@ static void bench_micro(int k)
     case 5: for (i = 0; i < 5; i++) update_colours(); break;
     case 6: for (i = 0; i < 5; i++) cycle_values(); break;
     case 7:   /* as draw_hud for the score field; drawn again right after (hud_v / hud_s unknown) */
-        for (i = 0; i < 5; i++) { num(s, g.score + 1 + i, 6); s[6] = '0'; font_digits(5556, s, 7, hud_s[1], 7); }
+        for (i = 0; i < 5; i++) { num(s, g.score + 1 + i, 6); s[6] = '0'; font_digits(5556, s, 7, hud_s[1], 7, 0); }
         for (i = 0; i < 7; i++) hud_s[1][i] = 0;
         hud_v[1] = -1;
         break;

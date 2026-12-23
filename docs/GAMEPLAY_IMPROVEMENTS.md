@@ -33,6 +33,8 @@ a better sound hint in the web app.
 - Amiga cost/risk: depends on the redesign.
 - Analysis: (todo) document current enemy types, movement, collision and effects.
 - v2 (René 2026-12-13): enemies only on difficulty HARD (EASY / NORMAL have none; `cg_game.c do_loch`).
+- v2 (René 2026-12-23): the demo always runs on NORMAL, whatever the menu's DIFFICULTY (`cg_init`), so it shows no
+  enemies.
 
 ### 22. Power tower warning
 - Area: UI/Score
@@ -333,6 +335,13 @@ Done and closed items, by number.
   a lost life); no click (or Esc): the game ends as before, its score to the hall of fame. Core phase `CG_CONTINUE`
   (`cg_game.c can_continue / continue_game`); text: `cg_render.c print_text`, Amiga `game.c draw_continue` (via the
   generalised `draw_text` of the pause text, redrawn once a second). Test `continue_after_game_over`.
+- v2 (René 2026-12-23): the score is no longer reset by a continue: it stays and grows no more (`g->frozen`,
+  `add_score`; no extra lives from the score thresholds, bonus 10 still adds one), so continuing or declining takes
+  the same score to the hall of fame (one hall of fame for all difficulties). Its place and the points to the next
+  place follow the score, so they stay too. The HUD draws these three fields' digits
+  in colour 7 ($777 in every level, no copper change) instead of colour 31: `cg_render.c hud_num`, Amiga `game.c
+  font_digits` (planes 0..2 only). Not by the copper: colour 31 on the score's lines also colours the falling coins'
+  ring and the laser shot.
 
 ### 31. Music in the menu
 - Area: Audio
