@@ -1757,7 +1757,7 @@ void cg_step(CgGame *g)
         compose(g);
         if (++g->rp_k >= 24) {
             if (g->rp_next == 1) start_flash_all(g);
-            else { g->phase = CG_PLAY; g->pad_x = g->mous_x; }
+            else { g->phase = CG_PLAY; g->pad_x = g->mous_x; create_flash(g); }   /* v2: a level's start: the brown bricks shine */
         }
         break;
     case CG_LFADE:
@@ -1771,7 +1771,7 @@ void cg_step(CgGame *g)
         compose(g);
         if (--g->fade_n <= 0) {
             g->fade_n = 0;
-            if (g->hell_play) { g->hell_play = 0; g->phase = CG_PLAY; g->pad_x = g->mous_x; }   /* v2: the game's start */
+            if (g->hell_play) { g->hell_play = 0; g->phase = CG_PLAY; g->pad_x = g->mous_x; create_flash(g); }   /* v2: the game's start (the brown bricks shine) */
             else start_restore(g, 0);
         }
         break;

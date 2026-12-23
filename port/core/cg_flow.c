@@ -507,7 +507,7 @@ void cg_flow_key(CgFlow *f, int k, int ch, int down, int repeat)
         else if (k == CG_FK_ENTER) cg_menu_key(&f->menu, CG_MK_ENTER);
         else if (k == CG_FK_LEFT) cg_menu_key(&f->menu, CG_MK_LEFT);     /* v2: the value of the item */
         else if (k == CG_FK_RIGHT) cg_menu_key(&f->menu, CG_MK_RIGHT);
-        else if (k == CG_FK_ESCAPE) f->quit = 1;   /* not in the original: leaves the program */
+        else if (k == CG_FK_ESCAPE) f->quit = 1;   /* leaves the program, as the original's FastExit (Esc / F10) */
         break;
     case S_INTRO1:   /* Esc, Space or Enter act like a click; intro 2 reacts to the mouse button only (as on the Amiga) */
         if (down && (k == CG_FK_ESCAPE || k == CG_FK_SPACE || k == CG_FK_ENTER)) cg_intro1_click(&f->i1);

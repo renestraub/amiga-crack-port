@@ -97,7 +97,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 - Level change: fanfare + power-tower countdown (+2 power / +1 score per frame until > 230), 16-frame Dunk fade,
   coconut game every 3rd level change (`LGameCnt`) when the menu switch is on (v2: removed, René 2026-12-10;
   the HTML reference keeps it); `FlashAll` only after a lost life
-  (observed); brick flash counter never skips.
+  (observed; v2: only the brown bricks, which also shine once at each game / level start, René 2026-12-23); brick flash counter never skips.
 - Kept quirks: font glyph '3' looks like '>'; backspace in the name entry writes ','. The name entry's copy of the
   sign into the new list row also drew the board's edges as yellow bars (v2: only the name is copied).
 - Deliberate data choices: Stage A = shipped ADF; frame = `Gfx/Rahmen` (the released one; the 1995 folder's = `Rahmen.1995`, unused); enemy colours 21/22 = shipped values;
