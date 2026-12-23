@@ -382,7 +382,7 @@ static const char *HELP =
     "Menu: pointer + click, Up/Down + Enter or Space, Left/Right the value, H hall of fame, click bottom right = name entry test, the buttons beside STAGE / DIFFICULTY (or left/right button on STAGE) = next/previous (hold to count), close the window to quit;\n"
     "idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n"
     "Hall of fame: mouse/wheel/arrows/PgUp/PgDn/Home/End scroll, H hidden credits, Esc close.\n"
-    "Game: Esc end, Space pause, Enter/click launch, mouse = paddle (captured while playing, free when paused), R restart, S sound, E/N paddle size, 0-5 size, D lose life, L door, C cheat (X next / Y previous level, M magnet bonus)\n";
+    "Game: Esc pause and ask (Esc again: end; Space/Enter/click: back), Space pause, Enter/click launch, continue prompt: Space/Enter/click continue, Esc end, mouse = paddle (captured while playing, free when paused), R restart, S sound, E/N paddle size, 0-5 size, D lose life, L door, C cheat (X next / Y previous level, M magnet bonus)\n";
 
 int main(int argc, char **argv)
 {

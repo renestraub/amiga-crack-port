@@ -453,12 +453,16 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
                 }
         }
     }
-    if (v->game_paused && v->phase == CG_PLAY) print_text(r, "GAME PAUSED", 80, 150);
+    if (v->game_paused && v->phase == CG_PLAY) {
+        print_text(r, "GAME PAUSED", 80, CG_PAUSE_Y);
+        print_text(r, "ESC TO QUIT", 80, CG_QUIT_Y);   /* v2: a second Esc ends the game */
+    }
     if (v->phase == CG_CONTINUE) {   /* v2 item 23: the continue prompt with its countdown digit */
         char s[] = "CONTINUE 9";
         s[9] = (char)('0' + v->cont_n);
         print_text(r, s, CG_CONT_X, CG_CONT_Y);
         print_text(r, "CLICK", CG_CONT2_X, CG_CONT2_Y);
+        print_text(r, "ESC TO QUIT", 80, CG_CONT_QUIT_Y);   /* v2 (René 2026-12-23) */
     }
 }
 

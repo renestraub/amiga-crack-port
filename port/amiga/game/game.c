@@ -840,26 +840,33 @@ static void draw_text(const char *T, int y, int b)
     }
 }
 
-/* "GAME PAUSED" at x 80, y 150 while paused; only on pause / resume, not per frame */
+/* "GAME PAUSED" at x 80, y 150 while paused; only on pause / resume, not per frame. v2 (René 2026-12-23): "ESC TO
+ * QUIT" under it (cg_game.h CG_QUIT_Y), one frame later (two lines at once cost as much as the continue prompt, see
+ * there). pause_drawn: 0 none, 1 the first line, 2 both */
 static int pause_drawn;
 
 static void draw_pause(int on)
 {
-    if (!on) { restore(150, 161, 5, 10); clear6(150, 161, 5, 10); pause_drawn = 0; return; }
-    draw_text("GAME PAUSED", 150, 10);
-    pause_drawn = 1;
+    if (!on) { restore(CG_PAUSE_Y, CG_QUIT_Y + 11, 5, 10); clear6(CG_PAUSE_Y, CG_QUIT_Y + 11, 5, 10); pause_drawn = 0; return; }
+    if (!pause_drawn) { draw_text("GAME PAUSED", CG_PAUSE_Y, 10); pause_drawn = 1; }
+    else { draw_text("ESC TO QUIT", CG_QUIT_Y, 10); pause_drawn = 2; }
 }
 
 /* v2 item 23: the continue prompt "CONTINUE n" / "CLICK" (cg_game.h CG_CONT_*, x 80..167, y 140..166). Drawn whole when
  * it appears, then only the digit when it changes (once a second): the whole text with its shadow costs more than the
  * drawing budget (15 characters x 10 rows x 5 planes on the CPU), the frame overran and the picture flickered. n < 0 =
- * taken away */
-static int cont_drawn = -1;
+ * taken away. v2 (René 2026-12-23): "ESC TO QUIT" under it (CG_CONT_QUIT_Y), drawn in the frame after (draw_cont_quit) */
+static int cont_drawn = -1, cont_quit;
+
+static void draw_cont_quit(void) { draw_text("ESC TO QUIT", CG_CONT_QUIT_Y, 10); cont_quit = 1; }
 
 static void draw_continue(int n)
 {
     static char s[] = "CONTINUE 9";
-    if (n < 0 || cont_drawn < 0) { restore(CG_CONT_Y, CG_CONT2_Y + 11, 5, 10); clear6(CG_CONT_Y, CG_CONT2_Y + 11, 5, 10); }
+    if (n < 0 || cont_drawn < 0) {
+        restore(CG_CONT_Y, CG_CONT_QUIT_Y + 11, 5, 10); clear6(CG_CONT_Y, CG_CONT_QUIT_Y + 11, 5, 10);
+        cont_quit = 0;
+    }
     else { restore(CG_CONT_Y, CG_CONT_Y + 11, 9, 10); clear6(CG_CONT_Y, CG_CONT_Y + 11, 9, 10); }   /* the digit: byte 19 + its shadow */
     if (n >= 0) {
         s[9] = (char)('0' + n);
@@ -983,7 +990,7 @@ static void draw_screen(void)
     hole_drawn = -1;
     gate_reset();
     pause_drawn = 0;
-    cont_drawn = -1;
+    cont_drawn = -1; cont_quit = 0;
     for (i = 0; i < 4; i++) { int k; hud_v[i] = -1; for (k = 0; k < 7; k++) hud_s[i][k] = 0; }
     scr_level = g.level_no; scr_pic = g.pic_no; scr_stage = g.stage;
 }
@@ -1075,8 +1082,9 @@ static void update_display(cg_s32 lines)
     STAMP(4);
     STAMP(5);   /* v2: no drops (the bamboos closed), section kept for the bench */
     {   int paused = g.game_paused && g.phase == CG_PLAY, cn = g.phase == CG_CONTINUE ? g.cont_n : -1;
-        if (paused != pause_drawn) draw_pause(paused);
-        if (cn != cont_drawn) draw_continue(cn); }
+        if (paused ? pause_drawn < 2 : pause_drawn) draw_pause(paused);   /* v2: its two lines in two frames */
+        if (cn != cont_drawn) draw_continue(cn);
+        else if (cn >= 0 && !cont_quit) draw_cont_quit(); }
     if (g.phase == CG_EXPLODE && g.exp_k < 18) {   /* Explosion: frame exp_k at the paddle's last place */
         expl_x0 = 32 + g.exp_x;
         expl_blit(g.exp_k, expl_x0);
@@ -1310,8 +1318,9 @@ static void snd_frame(void)
 static void game_key(int k)
 {
     switch (k) {
-    case 0x45: cg_key(&g, CG_KEY_QUIT); break;        /* Esc: end the game */
-    case 0x40: cg_key(&g, CG_KEY_PAUSE); break;       /* Space */
+    case 0x45: cg_key(&g, CG_KEY_QUIT); break;        /* Esc: v2 pause with "ESC TO QUIT", again: end the game */
+    case 0x40: cg_key(&g, CG_KEY_PAUSE); break;       /* Space (v2: at the continue prompt: continue) */
+    case 0x44: case 0x43: cg_key(&g, CG_KEY_RESUME); break;   /* Return / Enter: v2 back to the game, continue */
     case 0x33: cg_key(&g, CG_KEY_CHEAT); break;       /* C */
     case 0x32: cg_key(&g, CG_KEY_NEXTLEVEL); break;   /* X */
     case 0x15: case 0x31: cg_key(&g, CG_KEY_PREVLEVEL); break;   /* Y / Z (QWERTZ) */

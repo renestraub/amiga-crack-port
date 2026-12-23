@@ -1113,7 +1113,8 @@ static void start_ready(CgGame *g)
 static int aiming(const CgGame *g) { return g->kept && !g->demo && !g->autop; }
 /* shown in play; hidden while a laser shot still flies (it can, when the hold bonus replaced the laser), which has
  * the same sprite on the Amiga */
-cg_s32 cg_aim(const CgGame *g) { return g->phase == CG_PLAY && aiming(g) && !g->shot_v ? g->aim_k : CG_AIM_OFF; }
+/* v2 (René 2026-12-23): hidden while paused (it lay over "ESC TO QUIT") */
+cg_s32 cg_aim(const CgGame *g) { return g->phase == CG_PLAY && aiming(g) && !g->shot_v && !g->game_paused ? g->aim_k : CG_AIM_OFF; }
 /* v2 (item 50, René 2026-12-11/12): the hold bonus is armed, i.e. it would catch a ball meeting the paddle now (as
  * check_pad: on, button held, no ball held by it); shown in play only. Touch (iOS): a second finger on the magnet zone holds the button.
  * While armed the paddle's ends pulse (mag_t, counted at the end of cg_step): a triangle of 32 frames (0.64 s) from
@@ -1884,9 +1885,19 @@ void cg_button(CgGame *g, int down)
 void cg_key(CgGame *g, int k)
 {
     switch (k) {
-    case CG_KEY_QUIT: quit_game(g); break;
+    case CG_KEY_QUIT:   /* v2 (René 2026-12-23): asks first (cg_game.h) */
+        if (g->demo || g->phase == CG_CONTINUE || (g->phase == CG_PLAY && g->game_paused)) quit_game(g);
+        else if (g->phase == CG_PLAY) g->game_paused = 1;
+        break;
     case CG_KEY_ENEMY: if (!g->away && g->loch_dir == 0) g->loch_dir = 1; break;
-    case CG_KEY_PAUSE: g->game_paused = !g->game_paused; break;
+    case CG_KEY_PAUSE:   /* Space; v2: at the continue prompt it continues */
+        if (g->phase == CG_CONTINUE) g->pressed = 1;
+        else g->game_paused = !g->game_paused;
+        break;
+    case CG_KEY_RESUME:
+        if (g->phase == CG_CONTINUE) g->pressed = 1;
+        else g->game_paused = 0;
+        break;
     case CG_KEY_LOSELIFE: die(g); break;
     case CG_KEY_ENLARGE: enlarge(g); break;
     case CG_KEY_NORMAL: g->ext = -1; g->big_n = 0; g->big_end = 0; break;

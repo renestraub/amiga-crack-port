@@ -66,6 +66,8 @@ static void hall_of_fame_round_trip_as_json(void)
     sprintf(json + o, "]");
     f = crack_new(1, CRACK_START_GAME, json);
     steps(f, 20);
+    tap_key(f, CRACK_KEY_ESCAPE);   /* v2: pauses and asks */
+    crack_step(f);
     tap_key(f, CRACK_KEY_ESCAPE);   /* game over with score 0: still makes this all-zero list */
     steps(f, 400);                  /* loading + Herby walks in */
     for (i = 0; name[i]; i++) { tap_key(f, (uint32_t)name[i]); crack_step(f); }

@@ -83,28 +83,30 @@ static void game_end_results(void)
 {
     CgOptions o = opts();
     cg_s32 score, hl; int fin, r;
-    KeyAt lose[3] = {{10, CG_KEY_LOSELIFE}, {100, CG_KEY_LOSELIFE}, {200, CG_KEY_LOSELIFE}}, quit[1] = {{10, CG_KEY_QUIT}};
+    /* v2 (René 2026-12-23): Esc asks first: the first (in the play, after the fade in) pauses, the second ends */
+    KeyAt lose[3] = {{10, CG_KEY_LOSELIFE}, {100, CG_KEY_LOSELIFE}, {200, CG_KEY_LOSELIFE}},
+          quit[2] = {{30, CG_KEY_QUIT}, {32, CG_KEY_QUIT}};
     /* all lives lost: game over with HiStufe */
     game_new(&o);
     r = run_until_end(lose, 3, &score, &fin, &hl);
     CHECK(r == CG_END_OVER && hl == 1 && !fin, "end %d hi_level %d finished %d", r, (int)hl, fin);
     /* Esc: game over without HiStufe */
     game_new(&o);
-    r = run_until_end(quit, 1, &score, &fin, &hl);
+    r = run_until_end(quit, 2, &score, &fin, &hl);
     CHECK(r == CG_END_OVER && score == 0 && !fin && hl <= 0, "end %d score %d hi_level %d", r, (int)score, (int)hl);
     /* cheat mode: Esc goes back to the menu */
     o.cheat = 1;
     game_new(&o);
-    r = run_until_end(quit, 1, &score, &fin, &hl);
+    r = run_until_end(quit, 2, &score, &fin, &hl);
     CHECK(r == CG_END_QUIT, "end %d", r);
     /* v2 test key H in cheat mode: the score makes a place of the hall of fame, the end (Esc) goes there */
-    {   KeyAt hi[2] = {{10, CG_KEY_HISCORE}, {40, CG_KEY_QUIT}};
+    {   KeyAt hi[3] = {{10, CG_KEY_HISCORE}, {40, CG_KEY_QUIT}, {42, CG_KEY_QUIT}};
         game_new(&o);
-        r = run_until_end(hi, 2, &score, &fin, &hl);
+        r = run_until_end(hi, 3, &score, &fin, &hl);
         CHECK(r == CG_END_OVER && cg_hiscore_qualifies(default_list, score), "H: end %d score %d", r, (int)score);
         o.cheat = 0;   /* not in normal mode: the key does nothing */
         game_new(&o);
-        r = run_until_end(hi, 2, &score, &fin, &hl);
+        r = run_until_end(hi, 3, &score, &fin, &hl);
         CHECK(r == CG_END_OVER && score == 0, "H without cheat: end %d score %d", r, (int)score);
     }
 }
@@ -748,6 +750,52 @@ static int lose_all_lives(void)   /* frames until the continue prompt or the gam
     }
     return -1;
 }
+/* v2 (René 2026-12-23): Esc asks first. In the play: pause, a second Esc ends; Space, Enter (the button), Return on
+ * the Amiga (CG_KEY_RESUME) go back. At the continue prompt: Esc ends, Space / Enter / Return continue. Elsewhere
+ * (the fade in) Esc does nothing */
+static int ended(void) { cg_s32 sc, hl; int fin; return cg_result(&g, &sc, &fin, &hl) != CG_END_NONE || g.phase == CG_FADE || g.phase == CG_BLACK; }
+static void esc_asks_first(void)
+{
+    CgOptions o = opts();
+    int k;
+    cg_init(&g, &ga, &o);   /* the fade in: Esc does nothing */
+    cg_key(&g, CG_KEY_QUIT);
+    for (k = 0; k < 16; k++) cg_step(&g);
+    CHECK(g.phase == CG_PLAY && !g.game_paused && !ended(), "Esc in the fade in: nothing (phase %d)", g.phase);
+    cg_key(&g, CG_KEY_QUIT);
+    cg_step(&g);
+    CHECK(g.phase == CG_PLAY && g.game_paused, "first Esc: paused");
+    cg_key(&g, CG_KEY_PAUSE);
+    CHECK(!g.game_paused, "Space: back to the game");
+    cg_key(&g, CG_KEY_QUIT);
+    cg_button(&g, 1); cg_button(&g, 0);
+    CHECK(!g.game_paused, "Enter / a click: back to the game");
+    cg_key(&g, CG_KEY_QUIT);
+    cg_key(&g, CG_KEY_RESUME);
+    CHECK(!g.game_paused && !ended(), "Return (Amiga): back to the game");
+    cg_key(&g, CG_KEY_QUIT);
+    cg_key(&g, CG_KEY_QUIT);
+    cg_step(&g);
+    CHECK(ended(), "second Esc: the game ends (phase %d)", g.phase);
+    /* the continue prompt */
+    for (k = 0; k < 3; k++) {
+        o = opts();
+        game_new(&o);
+        CHECK(lose_all_lives() >= 0 && g.phase == CG_CONTINUE, "%d: the continue prompt", k);
+        if (k == 0) cg_key(&g, CG_KEY_PAUSE);        /* Space */
+        else if (k == 1) cg_key(&g, CG_KEY_RESUME);  /* Return (Amiga) */
+        else { cg_button(&g, 1); cg_button(&g, 0); }   /* Enter / a click */
+        cg_step(&g);
+        CHECK(g.phase != CG_CONTINUE && !ended() && !g.game_paused && g.lives == 2, "%d: continues (phase %d)", k, g.phase);
+    }
+    o = opts();
+    game_new(&o);
+    CHECK(lose_all_lives() >= 0 && g.phase == CG_CONTINUE, "the continue prompt again");
+    cg_key(&g, CG_KEY_QUIT);
+    cg_step(&g);
+    CHECK(ended(), "Esc at the continue prompt: the game ends (phase %d)", g.phase);
+}
+
 static void continue_after_game_over(void)
 {
     int d, f, fin, r;
@@ -1576,6 +1624,9 @@ static void one_player_game_esc_no_entry_back_to_menu(void)
     frame_dims(&w, &h, &xd);
     CHECK(w == 320 && h == 200, "%dx%d", w, h);
     steps(20);
+    key(CG_FK_ESCAPE, 0);      /* v2: the first Esc pauses and asks */
+    steps(1);
+    CHECK(cg_flow_screen(&f) == CG_FS_GAME && cg_flow_game_paused(&f), "Esc pauses");
     key(CG_FK_ESCAPE, 0);      /* game over by Esc, score 0: does not make the list -> menu */
     for (i = 0; i < 300; i++) {
         cg_flow_step(&f);
@@ -1601,6 +1652,8 @@ static void new_high_score_is_saved(void)
     for (i = 0; i < 100; i++) { memcpy(low[i].name, "ZERO    ", 8); low[i].score = 0; }   /* any score makes it */
     flow_new(&o, CG_START_GAME, low);
     steps(20);
+    key(CG_FK_ESCAPE, 0);   /* v2: pauses and asks, the second ends the game */
+    steps(1);
     key(CG_FK_ESCAPE, 0);
     run_until(CG_FS_HISCORE, 300);
     steps(300);   /* the opening (50 frames), then Herby walks in (243) */
@@ -1767,6 +1820,7 @@ int main(void)
     T(falling_bonus_shows_its_type);
     T(bonus_falls_at_half_the_ball_speed);
     T(continue_after_game_over);
+    T(esc_asks_first);
     T(blend_ends_are_the_two_steps);
     T(intro1_clicks_like_the_original);
     T(menu_items_values_and_keys);
