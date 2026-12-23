@@ -210,6 +210,12 @@ int main(int argc, char **argv)
         }
         std::printf("  slowest %.1f lines, frames over the limit: %d; the logic (cg_step and the lists): at most %.1f lines\n", mx, over_r, rd32(0x348) / (double)CLK);
     }
+    if (rd32(0x3e0) == 0xBE4C0004u && rd32(0x3e4)) {   // the logic time of game.c (bench_logic), raster lines from line()
+        const u32 n = rd32(0x3e4);
+        std::printf("logic (whole frame less the drawing, from game.c's line(); %u frames): average %.1f, max %u; "
+                    "logic >= 150 lines: %u frames; whole frame max %u, >= 250 lines: %u frames, >= 313 (a frame lost): %u frames\n",
+                    n, rd32(0x3e8) / (double)n, rd32(0x3ec), rd32(0x3f8), rd32(0x3f0), rd32(0x3fc), rd32(0x3f4));
+    }
     if (lost_stamps) std::printf("WARNING: %ld long drawings lost (an old bench disk with one stamp slot): its 95 %% / 99 %% / over values are too low\n", lost_stamps);
     // counters of game.c (BENCH): $1B8 frames with all balls drawn (2; BALL3 build: 3), $1BC palette rebuilds
     std::printf("frames with all balls drawn (2, BALL3 build: 3): %u; palette rebuilds: %u\n", rd32(0x1b8),

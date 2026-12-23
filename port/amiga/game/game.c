@@ -1080,6 +1080,26 @@ static void draw_hud(cg_s32 lines)
 static cg_u32 bench_t[NSTAMP];
 #define STAMP(k) (bench_t[k] = *(volatile cg_u32 *)(0xdff000 + VPOSR))
 #define SECTION(c, k) (REG(COLOR00) = (c), STAMP(k))
+/* the logic time of every frame (whole frame less the drawing, raster lines from line(); v2, for the demo bench):
+ * 8 longs at $3E0 (user vectors, unused; the rubble log ends at $3DF), read by vbench at the end: marker 0xBE4C0004,
+ * frames, sum of the logic, most logic, most whole frame, frames with a whole frame >= 313 lines (a frame lost),
+ * logic >= 150 lines, whole >= 250 */
+static void bench_logic(cg_s32 whole, cg_s32 dl)
+{
+    volatile cg_u32 *b = (volatile cg_u32 *)0x3e0;
+    cg_u32 lg;
+    if (whole < dl) whole += 313;   /* over a whole frame: the line count wrapped */
+    lg = (cg_u32)(whole - dl);
+    if (b[0] != 0xBE4C0004u) { b[1] = 0; b[2] = 0; b[3] = 0; b[4] = 0; b[5] = 0; b[6] = 0; b[7] = 0; b[0] = 0xBE4C0004u; }
+    b[1]++;
+    b[2] += lg;
+    if (lg > b[3]) b[3] = lg;
+    if ((cg_u32)whole > b[4]) b[4] = (cg_u32)whole;
+    if (whole >= 313) b[5]++;
+    if (lg >= 150) b[6]++;
+    if (whole >= 250) b[7]++;
+}
+
 static void bench_publish(int nb)
 {
     cg_u32 n = *(volatile cg_u32 *)0x1c0 + 1;
@@ -1598,7 +1618,11 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         if (show_time == 1) REG(COLOR00) = 0x0f0;   /* TIME: green during the logic */
         while ((k = read_key()) >= 0) { key_button_track(k); if (!(k & 0x80)) game_key(k); }
 #ifdef BENCH
+#ifdef BENCH_DEMO
+        bench_f++;   /* the demo bench: the demo steers itself (a click would end it) */
+#else
         bench_input(bench_f++);   /* the test bench: no mouse, the program steers */
+#endif
 #else
         b = mouse_left() || key_button; b2 = mouse_right();   /* v2: Space / Return / Enter as the left button */
         if (b != btn) { cg_button(&g, b); btn = b; }
@@ -1627,6 +1651,9 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         if (lines < 0) lines += 313;
         if (lines > maxl) maxl = lines;
         if (dl > maxd) maxd = dl;
+#ifdef BENCH
+        if (pending && dl >= 0) bench_logic(lines, dl);
+#endif
 #ifdef RUBBLE
         if (g.rub.on && nframes == 49) nframes = 48;   /* no new time in the HUD during the effect: it would count as drawing */
 #endif
