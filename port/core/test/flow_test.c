@@ -1582,12 +1582,12 @@ static void start_in_the_idle_hall_of_fame(void)
     run_until(CG_FS_MENU, CG_HI_ATTRACT_FRAMES + CG_HI_FADE_OUT + 40 + 5);
 }
 
-/* v2 (René 2026-12-23): Space and Enter end intro 2 early, as the left button */
+/* v2 (René 2026-12-23): Esc, Space and Enter end intro 2 early, as the left button */
 static void intro2_space_and_enter_stop_early(void)
 {
-    static const int KEYS[2] = {CG_FK_SPACE, CG_FK_ENTER};
+    static const int KEYS[3] = {CG_FK_ESCAPE, CG_FK_SPACE, CG_FK_ENTER};
     int i, n;
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < 3; i++) {
         CgOptions o = opts();
         flow_new(&o, CG_START_INTRO2, 0);
         steps(600);

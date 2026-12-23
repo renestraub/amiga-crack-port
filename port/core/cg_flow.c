@@ -514,8 +514,8 @@ void cg_flow_key(CgFlow *f, int k, int ch, int down, int repeat)
     case S_INTRO1:   /* Esc, Space or Enter act like a click */
         if (down && (k == CG_FK_ESCAPE || k == CG_FK_SPACE || k == CG_FK_ENTER)) cg_intro1_click(&f->i1);
         break;
-    case S_INTRO2:   /* v2 (René 2026-12-23): Space or Enter act like the left button (the original: the button only) */
-        if (down && (k == CG_FK_SPACE || k == CG_FK_ENTER)) cg_intro2_click(&f->i2);
+    case S_INTRO2:   /* v2 (René 2026-12-23): Esc, Space or Enter act like the left button (the original: the button only) */
+        if (down && (k == CG_FK_ESCAPE || k == CG_FK_SPACE || k == CG_FK_ENTER)) cg_intro2_click(&f->i2);
         break;
     }
 }
