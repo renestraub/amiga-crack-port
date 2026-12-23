@@ -141,6 +141,11 @@ bool crack_magnet_on(CrackFlow *f) { return f && cg_flow_magnet_on(&f->flow); }
 bool crack_esc_enabled(CrackFlow *f) { return f && cg_flow_esc_enabled(&f->flow); }
 bool crack_name_entry(CrackFlow *f) { return f && cg_flow_name_entry(&f->flow); }
 void crack_set_stage(CrackFlow *f, uint32_t letter) { if (f && letter < 128) cg_flow_set_menu_stage(&f->flow, (int)letter); }
+bool crack_menu_button(double x, double y)
+{
+    int dir;
+    return x >= 0 && y >= 0 && x < CG_MENU_W && y < CG_MENU_H && cg_menu_button_at((int)x, (int)y, &dir) >= 0;
+}
 bool crack_cursor_visible(CrackFlow *f) { return f && cg_flow_cursor_visible(&f->flow); }
 bool crack_quit_requested(CrackFlow *f) { return f && cg_flow_quit_requested(&f->flow); }
 

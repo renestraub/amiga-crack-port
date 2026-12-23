@@ -11,7 +11,8 @@
  * the menu, DIFFICULTY / MUSIC / EFFECTS change their value (the right button / key left: DIFFICULTY backwards); on
  * STAGE (v2, René 2026-12-21) a press steps the letter at once, the left button on, the right one back, going round;
  * held, it counts on after 20 frames, faster and faster, stopping at A / G (the original: left down, right up, only
- * while held); the keys left / right step it.
+ * while held); the keys left / right step it. v2 (René 2026-12-23): STAGE and DIFFICULTY have previous / next buttons
+ * beside the value (either mouse button: one step back / on, going round; STAGE held counts on as above).
  * After 4800 frames without input: demo or hall of fame (MenuCnt). Leaving: the original's DelScrLine wipe (50 frames),
  * then the result. v2 (René 2026-12-18): no wipe, no opening of rows: the whole picture fades in from black (16 frames)
  * and out to black when leaving (16 frames, the music's fade; cg_fade_comp with cg_menu_fade_up / _down, which every target
@@ -30,8 +31,8 @@
 
 /* the items and where they are drawn (art/README.md: the slab x 60..271) */
 enum { CG_MI_START, CG_MI_HISCORE, CG_MI_STAGE, CG_MI_DIFFICULTY, CG_MI_MUSIC, CG_MI_EFFECTS, CG_MENU_ITEMS };
-#define CG_MENU_LABEL_X 74       /* the labels' left edge (pen position) */
-#define CG_MENU_VALUE_X 186      /* the values' column */
+#define CG_MENU_LABEL_X 65       /* the labels' left edge (pen position; v2 2026-12-23: 74 -> 65, room for the buttons) */
+#define CG_MENU_VALUE_X 183      /* the values' column (186 -> 183) */
 #define CG_MENU_TEXT_Y 44        /* the letters' top row of line 0 */
 #define CG_MENU_LINE_H 20        /* rows per line (René 2026-12-21: 16 -> 20, a larger band to hit; the slab has the room) */
 #define CG_MENU_GAP 10           /* rows between HISCORE's line and STAGE's (René 2026-12-21: half a line, was a whole one) */
@@ -40,9 +41,26 @@ enum { CG_MI_START, CG_MI_HISCORE, CG_MI_STAGE, CG_MI_DIFFICULTY, CG_MI_MUSIC, C
 #define CG_MENU_SLAB_X1 272
 #define CG_MENU_LABEL_COL 26     /* colour slots only the texts use (the copper sets them per line) */
 #define CG_MENU_VALUE_COL 29
+/* v2 (René 2026-12-23): STAGE and DIFFICULTY have a previous / next button left and right of the value: a square
+ * carved into the slab (tools/assets/make_menu.py bakes it into the picture: keep its BUTTONS in step with these) with
+ * a slanted triangle (cg_menu_arrow_row) drawn in the value colour, so it turns white with its line as the texts. The
+ * right button sits after the item's widest value (STAGE: G, DIFFICULTY: NORMAL); 4 pixels between a text's shadow and
+ * a square. The slab is x 58..274 (black at 57 / 275). */
+#define CG_MENU_BTN_W 12
+#define CG_MENU_BTN_H 14
+#define CG_MENU_BTN_UP 2         /* the square starts this many rows above the letters (2 rows above, 2 below them) */
+#define CG_MENU_BTN_PREV_X 167   /* the left buttons' left edge (both items) */
+#define CG_MENU_BTN_STAGE_X 201  /* the right button of STAGE */
+#define CG_MENU_BTN_DIFF_X 257   /* the right button of DIFFICULTY */
+#define CG_MENU_ARROW_Y 3        /* the triangle's first row in the square */
+#define CG_MENU_ARROW_H 7
 struct CgMenu;
 int cg_menu_item_y(int item);                    /* the letters' top row */
 int cg_menu_item_at(int x, int y);               /* the item at a menu pixel, -1 = none */
+int cg_menu_button_x(int item, int dir);         /* the left edge of the item's button dir (-1 back, 1 on), -1 = none */
+int cg_menu_button_at(int x, int y, int *dir);   /* the item whose button is at a menu pixel (*dir -1 / 1), -1 = none */
+/* row r (0..CG_MENU_ARROW_H-1) of the triangle of button dir: bit 15 = the square's column 0 (shadow: one right, one down) */
+unsigned cg_menu_arrow_row(int dir, int r);
 const char *cg_menu_label(int item);
 const char *cg_menu_value(const struct CgMenu *m, int item);   /* the value text ("A", "NORMAL", "ON"), 0 = none */
 
@@ -63,6 +81,7 @@ typedef struct CgMenu {
     CgMenuOpt opt;               /* the settings shown (stage, difficulty, music, effects) */
     cg_s16 mouse_pos, sel_pos;   /* the shown item; the one under the pointer */
     cg_u8 ended, wipe_done, lmb, rmb, stage_active, toggle_lock;
+    cg_s8 btn_dir;               /* v2: STAGE counts on with a button held on its previous / next button: the step (0 = the mouse buttons' rule) */
     cg_s16 wipe;                 /* v2: the fade out's frame (the original's DelScrLine), -1 = not leaving */
     cg_s16 appear;               /* v2: the fade in's frame, 0..CG_MENU_FADE_IN (stops when the fade out starts) */
     cg_s16 stage_timer, verz;

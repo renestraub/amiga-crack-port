@@ -644,13 +644,14 @@ final class GameView: UIView {
     // do. A tap there opens a plain popup with A-G instead and sets the letter directly (crack_set_stage).
 
     /// Is this viewport point on the menu's STAGE line (x 60..<272, y 89..<109 of the 320 x 200 picture; the v2 menu,
-    /// port/core/cg_menu.c cg_menu_item_at)?
+    /// port/core/cg_menu.c cg_menu_item_at)? Not on its previous / next buttons (v2): a tap there steps the letter as a
+    /// click (crack_menu_button).
     private func onStageColumn(_ p: CGPoint) -> Bool {
         guard crack_screen(flow) == UInt32(CRACK_SCREEN_MENU) else { return false }
         let l = crack_layout(flow)
         guard l.scale > 0 else { return false }
         let x = (Double(p.x) - l.x) / l.scale, y = (Double(p.y) - l.y) / l.scale
-        return x >= 60 && x < 272 && y >= 89 && y < 109
+        return x >= 60 && x < 272 && y >= 89 && y < 109 && !crack_menu_button(x, y)
     }
 
     private func showStagePicker() {

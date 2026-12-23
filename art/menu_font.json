@@ -7,6 +7,6 @@
   "space": 8,
   "adjust": {"T": 1, "A": 1},
   "adjust_before": {"T": 1, ":": 1, "A": -1},
-  "kerning": {"RM": 1, "FF": -2, "CO": 1, "AG": 2, "TA": -2, "IC": 1, "CU": 1, "LT": 2, "MU": 1, "TS": -1, "SC": 2, "AL": 1, "RT": 1, "RE": 1, "FE": -1, "ST": 1},
+  "kerning": {"RM": 1, "FF": -1, "SY": 1, "AS": 1, "CO": 1, "AG": 2, "TA": -2, "IC": 1, "CU": 1, "LT": 2, "MU": 1, "TS": -1, "SC": 2, "AL": 1, "RT": 1, "RE": 1, "FE": -1, "ST": 1},
   "colours": {"label": {"slot": 26, "rgb": "C98"}, "value": {"slot": 29, "rgb": "ECA"}, "hover": {"rgb": "FFF"}}
 }

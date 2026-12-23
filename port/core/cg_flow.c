@@ -503,14 +503,19 @@ void cg_flow_key(CgFlow *f, int k, int ch, int down, int repeat)
         if (!down) break;
         if (k == CG_FK_DOWN) cg_menu_key(&f->menu, CG_MK_DOWN);
         else if (k == CG_FK_UP) cg_menu_key(&f->menu, CG_MK_UP);
-        else if (k == CG_FK_SPACE || (k == CG_FK_CHAR && (ch == 'h' || ch == 'H'))) cg_menu_key(&f->menu, CG_MK_HISC);
-        else if (k == CG_FK_ENTER) cg_menu_key(&f->menu, CG_MK_ENTER);
+        else if (k == CG_FK_CHAR && (ch == 'h' || ch == 'H')) cg_menu_key(&f->menu, CG_MK_HISC);
+        /* v2 (René 2026-12-23): Space as Enter (START / HISCORE chosen, a value one step on; was the hall of fame) */
+        else if (k == CG_FK_ENTER || k == CG_FK_SPACE) cg_menu_key(&f->menu, CG_MK_ENTER);
         else if (k == CG_FK_LEFT) cg_menu_key(&f->menu, CG_MK_LEFT);     /* v2: the value of the item */
         else if (k == CG_FK_RIGHT) cg_menu_key(&f->menu, CG_MK_RIGHT);
-        else if (k == CG_FK_ESCAPE) f->quit = 1;   /* leaves the program, as the original's FastExit (Esc / F10) */
+        /* Esc: nothing (v2, René 2026-12-23: a player does not expect it to end the program; the original's FastExit,
+         * Esc / F10, left to the OS; v1 quit). The window's close button quits. */
         break;
-    case S_INTRO1:   /* Esc, Space or Enter act like a click; intro 2 reacts to the mouse button only (as on the Amiga) */
+    case S_INTRO1:   /* Esc, Space or Enter act like a click */
         if (down && (k == CG_FK_ESCAPE || k == CG_FK_SPACE || k == CG_FK_ENTER)) cg_intro1_click(&f->i1);
+        break;
+    case S_INTRO2:   /* v2 (René 2026-12-23): Space or Enter act like the left button (the original: the button only) */
+        if (down && (k == CG_FK_SPACE || k == CG_FK_ENTER)) cg_intro2_click(&f->i2);
         break;
     }
 }

@@ -5,7 +5,8 @@
  * by the CPU from the menu font (MD_FONT; shadows first, then letters, as cg_menu_render.c): the labels in colour 26,
  * the values in colour 29. A value that changes is drawn again on its box restored from a copy of the empty picture
  * (MEM_M_CLEAN). The copper sets colours 26 / 29 per item line: white on the item under the pointer (as the
- * original's highlight bars). The original copper list's other colour changes per line (colour 13) stay.
+ * original's highlight bars). v2 (René 2026-12-23): STAGE and DIFFICULTY have previous / next buttons, squares carved
+ * into the picture by make_menu.py with a triangle in colour 29 drawn by draw_arrows (the core takes the clicks). The original copper list's other colour changes per line (colour 13) stay.
  * Mouse: the original took the item from the vertical mouse counter (zones of 32 counts, wrapping round after 256);
  * v2 (René 2026-12-21): a pointer (a stone hammer, sprites 6 + 7 attached; it fades with the copper's colours) moved
  * by both counters, held at the screen's edges; 2 counts = 1 pixel, the odd count carried over (René 2026-12-21: 1 count
@@ -13,7 +14,7 @@
  * the core takes the item under it (cg_menu_pointer / cg_menu_down with the position, as on the desktop: a click
  * beside the items chooses nothing; the name entry test corner bottom right). Left / right button choose (DIFFICULTY, STAGE: right = back;
  * STAGE steps at once and counts on while held, faster and faster).
- * Keys: Space = hall of fame (original), cursor up / down, cursor left / right = the value, Return = choose, N = name
+ * Keys: H = hall of fame (the original: Space; v2 René 2026-12-23: Space = Return), cursor up / down, cursor left / right = the value, Return = choose, N = name
  * entry test with the lowest score that makes the list (not in the original). After 4800 frames (96 s) without
  * input: demo and hall of fame in turns (MenuCnt, FromMenu). Leaving: the original's DelScrLine wipe (4 lines per
  * frame); v2 (2026-12-18): no wipe and no opening, the picture fades in from black and out when leaving (cg_menu_fade_up / _down:
@@ -180,6 +181,32 @@ static void draw_text(cg_u8 *pic, int x, int y, const char *t, int col)
         }
 }
 
+/* v2 (René 2026-12-23): the triangles of an item's previous / next buttons (the squares are in the picture, make_menu.py):
+ * the shadow (colour 0) one right and one down, then the triangle in the value colour (the copper's per line: white
+ * with its line). Drawn again after the value, as clear_value takes them away. */
+static void draw_arrows(cg_u8 *pic, int item)
+{
+    int d, pass, r, pl;
+    for (d = -1; d <= 1; d += 2) {
+        int x0 = cg_menu_button_x(item, d), y0 = cg_menu_item_y(item) - CG_MENU_BTN_UP + CG_MENU_ARROW_Y;
+        if (x0 < 0) continue;
+        for (pass = 0; pass < 2; pass++) {
+            int x = pass ? x0 : x0 + 1, sh = x & 15;
+            cg_u8 *base = pic + ((x >> 4) << 1);
+            for (r = 0; r < CG_MENU_ARROW_H; r++) {
+                cg_u32 bits = (cg_u32)cg_menu_arrow_row(d, r) << 16;
+                cg_u16 w0 = (cg_u16)(bits >> (16 + sh)), w1 = (cg_u16)(bits >> sh), w2 = sh ? (cg_u16)(bits << (16 - sh)) : 0;
+                cg_u8 *q8 = base + row40(pass ? y0 + r : y0 + r + 1);
+                for (pl = 0; pl < 5; pl++, q8 += MPLANE) {
+                    cg_u16 *q = (cg_u16 *)q8;
+                    if (pass && ((CG_MENU_VALUE_COL >> pl) & 1)) { q[0] |= w0; q[1] |= w1; q[2] |= w2; }
+                    else { q[0] &= (cg_u16)~w0; q[1] &= (cg_u16)~w1; q[2] &= (cg_u16)~w2; }
+                }
+            }
+        }
+    }
+}
+
 /* the value column of an item back to the empty picture (from the copy), rows of its cell */
 static void clear_value(cg_u8 *pic, int item)
 {
@@ -239,6 +266,7 @@ int menu_run(MenuOpt *o, int *idle)
         draw_text(pic, CG_MENU_LABEL_X, cg_menu_item_y(i), cg_menu_label(i), CG_MENU_LABEL_COL);
         shown[i] = cg_menu_value(&m, i);
         if (shown[i]) draw_text(pic, CG_MENU_VALUE_X, cg_menu_item_y(i), shown[i], CG_MENU_VALUE_COL);
+        draw_arrows(pic, i);
     }
     flvl = 0; fade_set(0, 0);   /* v2: it fades in from black */
     oldm = REG(JOY0DAT);
@@ -256,12 +284,12 @@ int menu_run(MenuOpt *o, int *idle)
         /* input */
         while ((k = read_key()) >= 0) {
             if (k & 0x80) continue;
-            if (k == 0x40) cg_menu_key(&m, CG_MK_HISC);                     /* Space: hall of fame */
+            if (k == 0x25) cg_menu_key(&m, CG_MK_HISC);                     /* H: hall of fame (v2; the original: Space) */
             else if (k == 0x4c) { cg_menu_key(&m, CG_MK_UP); cg_menu_pointer(&m, -1, -1); }     /* cursor up */
             else if (k == 0x4d) { cg_menu_key(&m, CG_MK_DOWN); cg_menu_pointer(&m, -1, -1); }   /* cursor down */
             else if (k == 0x4f) cg_menu_key(&m, CG_MK_LEFT);                /* cursor left / right: the value */
             else if (k == 0x4e) cg_menu_key(&m, CG_MK_RIGHT);
-            else if (k == 0x44 || k == 0x43) cg_menu_key(&m, CG_MK_ENTER);  /* Return / Enter */
+            else if (k == 0x44 || k == 0x43 || k == 0x40) cg_menu_key(&m, CG_MK_ENTER);  /* Return / Enter, v2: Space */
             else if (k == 0x36) cg_menu_key(&m, CG_MK_HITEST);              /* N: name entry test (not in the original) */
         }
         j = REG(JOY0DAT);
@@ -303,7 +331,12 @@ int menu_run(MenuOpt *o, int *idle)
             const char *v = cg_menu_value(&m, i);
             set_col(lab_col[i], i == m.mouse_pos ? ft.col_hover : ft.col_label);
             set_col(val_col[i], i == m.mouse_pos ? ft.col_hover : ft.col_value);
-            if (v != shown[i]) { clear_value(pic, i); draw_text(pic, CG_MENU_VALUE_X, cg_menu_item_y(i), v, CG_MENU_VALUE_COL); shown[i] = v; }
+            if (v != shown[i]) {
+                clear_value(pic, i);
+                draw_text(pic, CG_MENU_VALUE_X, cg_menu_item_y(i), v, CG_MENU_VALUE_COL);
+                draw_arrows(pic, i);   /* v2: clear_value took them away */
+                shown[i] = v;
+            }
         }
     }
     cg_menu_result(&m, &choice, &res, idle);

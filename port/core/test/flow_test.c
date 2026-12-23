@@ -1294,6 +1294,56 @@ static void menu_items_values_and_keys(void)
           "choice %d stage %c difficulty %d music %d effects %d", choice, o.stage, o.difficulty, o.music, o.effects);
 }
 
+/* v2 (René 2026-12-23): the previous / next buttons of STAGE and DIFFICULTY: either mouse button steps in the
+ * button's direction, going round; held on a STAGE button it counts on in that direction; one step per DIFFICULTY click */
+static void click_button(CgMenu *m, int item, int dir, int button)
+{
+    int x = cg_menu_button_x(item, dir) + CG_MENU_BTN_W / 2, y = cg_menu_item_y(item) - CG_MENU_BTN_UP + CG_MENU_BTN_H / 2;
+    cg_menu_down(m, button, x, y);
+    cg_menu_step(m);
+    cg_menu_up(m, button);
+    cg_menu_step(m);
+}
+static void menu_stage_and_difficulty_buttons(void)
+{
+    static CgMenu m;
+    CgMenuOpt o;
+    int k, dir, x, y;
+    memset(&o, 0, sizeof o);
+    o.stage = 'A'; o.difficulty = CG_DIFF_NORMAL; o.music = 1; o.effects = 1;
+    cg_menu_init(&m, &o);
+    CHECK(cg_menu_button_x(CG_MI_START, 1) < 0 && cg_menu_button_x(CG_MI_MUSIC, -1) < 0, "buttons only on STAGE / DIFFICULTY");
+    click_button(&m, CG_MI_STAGE, 1, CG_MB_LEFT);
+    CHECK(m.opt.stage == 'B', "next: %c", m.opt.stage);
+    click_button(&m, CG_MI_STAGE, -1, CG_MB_LEFT);
+    click_button(&m, CG_MI_STAGE, -1, CG_MB_LEFT);
+    CHECK(m.opt.stage == 'G', "previous, round from A: %c", m.opt.stage);
+    click_button(&m, CG_MI_STAGE, 1, CG_MB_RIGHT);
+    CHECK(m.opt.stage == 'A', "right mouse button on next: on, round from G: %c", m.opt.stage);
+    x = cg_menu_button_x(CG_MI_STAGE, -1) + 2; y = cg_menu_item_y(CG_MI_STAGE);
+    cg_menu_down(&m, CG_MB_LEFT, x, y);   /* held on previous with the left mouse button: counts back */
+    for (k = 0; k < 20; k++) cg_menu_step(&m);
+    CHECK(m.opt.stage == 'F', "held on previous: G, then F after 20 frames: %c", m.opt.stage);
+    for (k = 0; k < 100; k++) cg_menu_step(&m);
+    CHECK(m.opt.stage == 'A', "held: stops at A: %c", m.opt.stage);
+    cg_menu_up(&m, CG_MB_LEFT); cg_menu_step(&m);
+    CHECK(!m.stage_active && !m.btn_dir, "let go");
+    click_button(&m, CG_MI_DIFFICULTY, 1, CG_MB_LEFT);
+    CHECK(m.opt.difficulty == CG_DIFF_HARD, "difficulty next: %d", m.opt.difficulty);
+    click_button(&m, CG_MI_DIFFICULTY, 1, CG_MB_RIGHT);
+    CHECK(m.opt.difficulty == CG_DIFF_EASY, "difficulty next, round: %d", m.opt.difficulty);
+    cg_menu_down(&m, CG_MB_LEFT, cg_menu_button_x(CG_MI_DIFFICULTY, -1) + 3, cg_menu_item_y(CG_MI_DIFFICULTY) + 2);
+    for (k = 0; k < 50; k++) cg_menu_step(&m);   /* held: one change only */
+    cg_menu_up(&m, CG_MB_LEFT); cg_menu_step(&m);
+    CHECK(m.opt.difficulty == CG_DIFF_HARD, "difficulty previous, round, held once: %d", m.opt.difficulty);
+    /* the hit zone: the square and one pixel around it; the value between the buttons keeps the row's click rule */
+    CHECK(cg_menu_button_at(CG_MENU_BTN_PREV_X - 1, cg_menu_item_y(CG_MI_STAGE), &dir) == CG_MI_STAGE && dir == -1, "edge left");
+    CHECK(cg_menu_button_at(CG_MENU_BTN_DIFF_X + CG_MENU_BTN_W, cg_menu_item_y(CG_MI_DIFFICULTY), &dir) == CG_MI_DIFFICULTY && dir == 1, "edge right");
+    CHECK(cg_menu_button_at(CG_MENU_VALUE_X + 4, cg_menu_item_y(CG_MI_STAGE) + 4, &dir) < 0, "the value is no button");
+    click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
+    CHECK(m.opt.stage == 'B', "a click on the row (x 100) still steps on: %c", m.opt.stage);
+}
+
 /* ---------------------------------------------------------------- the whole flow, driven like a front end */
 static CgFlow f;
 static void flow_new(const CgOptions *o, int start, const CgHiEntry *stored)
@@ -1431,6 +1481,23 @@ static void menu_h_hall_of_fame_and_back(void)
     flow_new(&o, CG_START_MENU, 0);
     n = take_music();
     CHECK(n == 1 && mus[0].ev == CG_FM_PLAY && mus[0].song == 1, "the menu's music");
+    /* v2 (René 2026-12-23): Space as Enter: a value one step on (going round), START / HISCORE chosen */
+    cg_menu_select(&f.menu, CG_MI_STAGE);
+    f.menu.opt.stage = 'G';
+    key(CG_FK_SPACE, 0);
+    steps(1);
+    CHECK(f.menu.opt.stage == 'A', "Space on STAGE: G -> %c", f.menu.opt.stage);
+    cg_menu_select(&f.menu, CG_MI_DIFFICULTY);
+    key(CG_FK_SPACE, 0);
+    steps(1);   /* (one change per press: the lock lets go at the next frame) */
+    CHECK(f.menu.opt.difficulty == CG_DIFF_HARD, "Space on DIFFICULTY: NORMAL -> %d", f.menu.opt.difficulty);
+    cg_menu_select(&f.menu, CG_MI_EFFECTS);
+    key(CG_FK_SPACE, 0);
+    steps(1);
+    CHECK(!f.menu.opt.effects, "Space on EFFECTS: off");
+    key(CG_FK_SPACE, 0);   /* the next press (the toggle lock let go after the step) */
+    steps(1);
+    CHECK(f.menu.opt.effects && cg_flow_screen(&f) == CG_FS_MENU, "Space again: on, still the menu");
     key(CG_FK_CHAR, 'h');
     run_until(CG_FS_HISCORE, 200);   /* wipe 50 + loading 40 */
     n = take_music();
@@ -1467,13 +1534,30 @@ static void start_in_the_idle_hall_of_fame(void)
     run_until(CG_FS_MENU, CG_HI_ATTRACT_FRAMES + CG_HI_FADE_OUT + 40 + 5);
 }
 
-static void esc_in_the_menu_quits(void)
+/* v2 (René 2026-12-23): Space and Enter end intro 2 early, as the left button */
+static void intro2_space_and_enter_stop_early(void)
+{
+    static const int KEYS[2] = {CG_FK_SPACE, CG_FK_ENTER};
+    int i, n;
+    for (i = 0; i < 2; i++) {
+        CgOptions o = opts();
+        flow_new(&o, CG_START_INTRO2, 0);
+        steps(600);
+        CHECK(cg_flow_screen(&f) == CG_FS_INTRO2, "key %d: still intro 2", i);
+        key(KEYS[i], 0);
+        n = run_until(CG_FS_MENU, 200);
+        CHECK(n >= 0, "key %d: the menu after the fade out (%d)", i, n);
+    }
+}
+
+static void esc_in_the_menu_does_nothing(void)
 {
     CgOptions o = opts();
     flow_new(&o, CG_START_MENU, 0);
     steps(5);
-    key(CG_FK_ESCAPE, 0);   /* Esc in the menu ends the program */
-    CHECK(cg_flow_quit_requested(&f), "quit");
+    key(CG_FK_ESCAPE, 0);   /* v2 (René 2026-12-23): Esc in the menu no longer ends the program */
+    steps(50);
+    CHECK(!cg_flow_quit_requested(&f) && cg_flow_screen(&f) == CG_FS_MENU, "no quit, still the menu");
 }
 
 static void one_player_game_esc_no_entry_back_to_menu(void)
@@ -1686,13 +1770,15 @@ int main(void)
     T(blend_ends_are_the_two_steps);
     T(intro1_clicks_like_the_original);
     T(menu_items_values_and_keys);
+    T(menu_stage_and_difficulty_buttons);
     T(no_ball_while_the_paddle_leaves);
     T(level_changes_without_coconut_game);
     T(intros_to_menu_with_music);
     T(intro2_ends_when_herby_is_gone);
     T(intro2_herby_walks_through);
     T(menu_h_hall_of_fame_and_back);
-    T(esc_in_the_menu_quits);
+    T(intro2_space_and_enter_stop_early);
+    T(esc_in_the_menu_does_nothing);
     T(start_in_the_idle_hall_of_fame);
     T(one_player_game_esc_no_entry_back_to_menu);
     T(new_high_score_is_saved);

@@ -224,7 +224,7 @@ Intros, menu, game, demo and hall of fame run on vAmiga (A500, Kickstart 1.3, 51
 René (intros 2026-12-04).
 - Flow (like `flow.rs`): intro 1 -> intro 2 -> menu -> game (v2 menu, 2026-12-12: START; the original's ONE PLAYER,
   TWO PLAYER and BATTLE all started the same game; MUSIC / EFFECTS set `sound_music` / `sound_effects`) -> hall of fame if the
-  score makes the list (DoHiScore; cheat mode: never) -> menu. Menu Space: the hall of fame to browse. Menu idle for
+  score makes the list (DoHiScore; cheat mode: never) -> menu. Menu H: the hall of fame to browse (v2; the original and v1: Space). Menu idle for
   4800 frames (96 s): the demo (from HiStufe, the best level reached) and the hall of fame (attract, 750 frames) in
   turns. Menu N (not in the original): the name entry with the score of list place 99 (test, as the hit area of the
   other ports). The name AMIGA 88 turns cheat mode on. The coconut game: every 3rd level change when the menu's
@@ -588,7 +588,7 @@ The tightest phase is intro 2 (music 110 KB + block 98 KB + pages 81 KB), then t
   zone 7 = 6); left / right button choose (edges; a button held from the last screen does not count); on STAGE they
   count the letter down / up, faster while held (`updown`). v2: a pointer instead of the counter zones (#50; 2 counts
   = 1 px, moves of 10+ counts per frame count twice, René 2026-12-21: 1 count = 1 px was too fast), and STAGE as the
-  other items: a press steps at once, left on, right back, going round; held it counts on, stopping at A / G. Keys: Space hall of fame, cursor up / down, Return,
+  other items: a press steps at once, left on, right back, going round; held it counts on, stopping at A / G. Keys: H hall of fame (v2; the original: Space), cursor up / down, Return or Space (v2) chooses / steps the value,
   N name entry test. v2 (2026-12-18): the picture fades in from black (16 frames) and out when leaving (16 frames, the music fades with it) instead of the opening of rows and the DelScrLine wipe (4 lines per frame): `cg_menu_fade_up` / `_down` give the step (every 4-bit colour component rises / falls by 1 per frame, `cg_fade_comp` in `cg_game.c`: min(c, up), then minus down; this keeps the dithered colours apart), `fade_set` changes every colour move of the live copper list from `MEM_M_COPB` (the list at full brightness), no staging buffer; the desktop, iOS and web renderers fade the output the same way.
 - Music (2026-12-04, confirmed on vAmiga) as on the shipped disk; the 1995 source has it commented out (`;; jsr
   $20008` in Menu, `; jsr $2000c` in MenuInt). The shipped Game_code: clear the volumes, LoadSound (reads Music
