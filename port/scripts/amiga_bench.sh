@@ -4,24 +4,21 @@
 # runs on a base version too (both at once) and the report puts them side by side with the difference.
 # Options (environment, as make passes them):
 #   FRAMES=20000          frames to emulate (the game starts after about 400; 20,000 take about 20 s)
-#   BALL3=1               the dummy third ball (amiga.sh BALL3): build/amiga/crack_bench_ball3.adf
 #   RUBBLE=1              the bench of the falling rubble (item 39): its time per frame in summary.txt, rubble*.ppm
 #   DEMO=1                the demo instead of the game (it steers itself, a new seed each time): the logic of
 #                         demo_paddle shows in the whole frame
 #   SNAP=f1,f2,...        save these frames as <out>/snap<f>.ppm
 #   BASE=<git ref>        compare with that commit: built in a temporary worktree (build/work/bench-base-src, the
-#                         tools of .buildtools/ shared), with the same BALL3; e.g. BASE=v2, BASE=HEAD (the
+#                         tools of .buildtools/ shared); e.g. BASE=v2, BASE=HEAD (the
 #                         uncommitted changes against the last commit), BASE=HEAD~1
 #   BASE=<file.adf>       compare with a bench disk built before
 #   KICK=<rom>            Kickstart 1.3 (default Kickstarts/kick13.rom; git-ignored, not in the repository)
-# Output: build/work/bench[-ball3]/ (summary.txt = vbench's own summary, report.txt, frames.csv, sections.csv,
-# worst1..3.ppm, snap<f>.ppm), the base run in build/work/bench[-ball3]-base/.
+# Output: build/work/bench[-rubble|-demo]/ (summary.txt = vbench's own summary, report.txt, frames.csv, sections.csv,
+# worst1..3.ppm, snap<f>.ppm), the base run in build/work/bench[...]-base/.
 set -euo pipefail
 cd "$(dirname "$0")/../.." # project root
 
 FRAMES=${FRAMES:-20000}
-BALL3=${BALL3:-}
-[[ $BALL3 == 0 ]] && BALL3=""
 RUBBLE=${RUBBLE:-}
 [[ $RUBBLE == 0 ]] && RUBBLE=""
 DEMO=${DEMO:-}
@@ -34,13 +31,13 @@ PY=.buildtools/venv/bin/python
 
 [[ -f $KICK ]] || { echo "error: no Kickstart 1.3 at $KICK (git-ignored; put your kick13.rom there or set KICK=)" >&2; exit 1; }
 
-suffix=${BALL3:+_ball3}${RUBBLE:+_rubble}${DEMO:+_demo}
+suffix=${RUBBLE:+_rubble}${DEMO:+_demo}
 out=build/work/bench${suffix//_/-}
 adf=build/amiga/crack_bench$suffix.adf
 
 vbench=$(port/scripts/vamiga.sh | tail -1)   # builds the vAmiga core once (a few minutes), then only vbench
-echo "bench disk$( [[ $BALL3 ]] && echo ' (three balls)'): $adf"
-BENCH=1 BALL3=$BALL3 RUBBLE=$RUBBLE DEMO=$DEMO port/scripts/amiga.sh >/dev/null
+echo "bench disk: $adf"
+BENCH=1 RUBBLE=$RUBBLE DEMO=$DEMO port/scripts/amiga.sh >/dev/null
 
 base_adf=""
 if [[ $BASE ]]; then
@@ -55,11 +52,11 @@ if [[ $BASE ]]; then
         trap 'git worktree remove --force "$wt" 2>/dev/null || true' EXIT
         ln -s "$PWD/.buildtools" "$wt/.buildtools"   # the pinned tools, not built again
         echo "base: $BASE ($(git log -1 --format='%h %s' "$rev"))"
-        (cd "$wt" && BENCH=1 BALL3=$BALL3 DEMO=$DEMO port/scripts/amiga.sh >/dev/null) \
+        (cd "$wt" && BENCH=1 RUBBLE=$RUBBLE DEMO=$DEMO port/scripts/amiga.sh >/dev/null) \
             || { echo "error: the base does not build (BENCH=1 port/scripts/amiga.sh in $wt)" >&2; exit 1; }
         base_adf=$out-base.adf
         cp "$wt/build/amiga/crack_bench$suffix.adf" "$base_adf" 2>/dev/null \
-            || cp "$wt/build/amiga/crack_bench.adf" "$base_adf"   # a base without BALL3: its two-ball disk
+            || cp "$wt/build/amiga/crack_bench.adf" "$base_adf"   # a base without that option: its plain bench disk
     fi
 fi
 

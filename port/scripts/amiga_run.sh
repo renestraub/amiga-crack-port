@@ -6,7 +6,7 @@
 #                    vAmiga emulates AGA only partially: FS-UAE or a real A1200 for the last word
 #   KICK=<rom>       Kickstart (default Kickstarts/kick13.rom, A1200: Kickstarts/kick31.ROM; git-ignored, not in the repository)
 #   ADF=<file.adf>   run this disk instead of building one (e.g. ADF=amiga/disk/Crack.adf, the original)
-#   TWOBALL=1, BALL3=1, BENCH=1   build and run that test disk (as port/scripts/amiga.sh)
+#   TWOBALL=1, BENCH=1   build and run that test disk (as port/scripts/amiga.sh)
 #   FASTDISK=0       real drive timing, `paula dc set SPEED 1` (default: vAmiga's turbo drive, `paula dc set SPEED $-1`:
 #                    a disk transfer takes no time). Use it to judge load times: since 2026-12-19 every load goes
 #                    through the own loader (port/amiga/game/rawdisk.c, disk DMA, no trackdisk.device), which times
@@ -36,8 +36,7 @@ if [[ -z ${ADF:-} ]]; then
     port/scripts/amiga.sh
     [[ ${BENCH:-0} == 0 ]] && BENCH=""
     [[ ${TWOBALL:-0} == 0 ]] && TWOBALL=""
-    [[ ${BALL3:-0} == 0 ]] && BALL3=""
-    ADF=build/amiga/crack${BENCH:+_bench}${TWOBALL:+_twoball}${BALL3:+_ball3}.adf
+    ADF=build/amiga/crack${BENCH:+_bench}${TWOBALL:+_twoball}.adf
 fi
 [[ -f $ADF ]] || { echo "error: no disk $ADF" >&2; exit 1; }
 

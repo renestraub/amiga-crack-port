@@ -141,22 +141,22 @@ static void rub_logic(void)             /* in place of cg_step + rub_lists */
     cg_s32 t;
     int i;
     if (rub_wait == RUB_EVERY) {
-        if (g.phase == CG_PLAY && g.twoball && !g.rub.on && !g.pending_next) {
+        if (g.phase == CG_PLAY && g.xballs && !g.rub.on && !g.pending_next) {
             for (i = 0; i < 176; i++) rub_keepz[i] = z[i];
             for (i = 0; i < 11; i++) z[RUB_ROW * 11 + i] = (cg_u8)(i == RUB_HIT ? 14 : 1 + (i < 6 ? i : i - 6));
             if (rub_open) for (i = (RUB_ROW + 1) * 11; i < 176; i++) z[i] = 0;
-            g.dirty_all = 1; g.bricks_dirty = 1;
+            g.dirty_all = 1; g.bricks_dirty = 1; g.bb_state = 0;   /* z written directly: the brick box anew */
             rub_wait++;
             return;   /* drawn once as usual */
         }
     } else if (rub_wait == RUB_EVERY + 1) { cg_row_clear(&g, RUB_ROW, RUB_HIT); rub_lists(); rub_wait++; }
     else if (rub_wait == RUB_EVERY + 2 && !g.rub.on) {
         for (i = 0; i < 176; i++) z[i] = rub_keepz[i];
-        g.dirty_all = 1; g.bricks_dirty = 1;
+        g.dirty_all = 1; g.bricks_dirty = 1; g.bb_state = 0;   /* z written directly: the brick box anew */
         rub_open = !rub_open; rub_wait = 0;
         ++*(volatile cg_u32 *)0x244;
         return;
-    } else if (rub_wait < RUB_EVERY && g.phase == CG_PLAY && g.twoball) rub_wait++;
+    } else if (rub_wait < RUB_EVERY && g.phase == CG_PLAY && g.xballs) rub_wait++;
     i = g.rub.on;
     t = (cg_s32)bench_now();
     cg_step(&g);

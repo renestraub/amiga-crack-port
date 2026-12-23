@@ -47,15 +47,14 @@
 ##                   ADF=<file.adf>   run that disk, no build (amiga-run only)
 ##                   FASTDISK=0       real drive timing (amiga-run; default: vAmiga's turbo drive, loads ~3x faster)
 ##                   MOUSEVEL=<n>     vAmiga mouse velocity in % (amiga-run; default 66: no wrong-way paddle on fast moves)
-##                   TWOBALL=1        test disk: a second ball whenever one flies -> crack_twoball.adf
-##                   BALL3=1          with TWOBALL=1: a dummy third ball (drawn only)
+##                   TWOBALL=1        test disk: three balls whenever one flies high -> crack_twoball.adf
 ##   amiga-loadtest  test of the own disk loader (rawdisk.c) in vAmiga at real drive speed -> build/amiga/loadtest.adf
 ##                 (SPEED=1|2|4|8|-1, FRAMES=3000, KICK=<rom>)
 ##   amiga-bench   frame bench: the BENCH disk in the vAmiga core (vbench), report of the drawing time per frame
 ##                 (needs Kickstarts/kick13.rom; vAmiga core built into .buildtools/ once) -> build/work/bench/
 ##                   BASE=<git ref>|<file.adf>   also run a base version, report side by side (e.g. BASE=v2)
 ##                   RUBBLE=1  bench of the falling rubble (item 39)
-##                   BALL3=1  dummy third ball   FRAMES=20000   SNAP=f1,f2 (snapshots)   KICK=<rom>
+##                   DEMO=1  the demo   FRAMES=20000   SNAP=f1,f2 (snapshots)   KICK=<rom>
 ##
 ## iOS (macOS only)
 ##   ios-build     build the app for the simulator (no signing) -> build/ios/simulator
@@ -124,17 +123,17 @@ web-run:
 	port/scripts/web.sh $(START_ARG) $(if $(PAGE),--page $(PAGE))
 
 amiga-build:
-	TWOBALL="$(TWOBALL)" BALL3="$(BALL3)" port/scripts/amiga.sh
+	TWOBALL="$(TWOBALL)" port/scripts/amiga.sh
 
 amiga-run:
-	MODEL="$(MODEL)" KICK="$(KICK)" ADF="$(ADF)" FASTDISK="$(FASTDISK)" MOUSEVEL="$(MOUSEVEL)" TWOBALL="$(TWOBALL)" BALL3="$(BALL3)" \
+	MODEL="$(MODEL)" KICK="$(KICK)" ADF="$(ADF)" FASTDISK="$(FASTDISK)" MOUSEVEL="$(MOUSEVEL)" TWOBALL="$(TWOBALL)" \
 		port/scripts/amiga_run.sh
 
 amiga-loadtest:
 	KICK="$(KICK)" SPEED="$(SPEED)" FRAMES="$(FRAMES)" port/scripts/amiga_loadtest.sh
 
 amiga-bench:
-	FRAMES="$(FRAMES)" BALL3="$(BALL3)" RUBBLE="$(RUBBLE)" DEMO="$(DEMO)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
+	FRAMES="$(FRAMES)" RUBBLE="$(RUBBLE)" DEMO="$(DEMO)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
 
 ios-build:
 ifneq ($(DEVICE),)

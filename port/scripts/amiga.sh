@@ -7,12 +7,10 @@
 #   BENCH=1: build/amiga/crack_bench.adf instead, the test bench for the frame time (make amiga-bench): straight into
 #            the game, the paddle steered by the program, the bonus test row (CRACK_TEST_BONUS, default all), cheat
 #            mode (no game over), time measurement on (main.c / game.c, BENCH)
-#   TWOBALL=1: build/amiga/crack_twoball.adf instead, the normal game (mouse) with a second ball whenever one ball
-#            flies (the two-ball bonus as a constant test load; game.c, TWOBALL)
+#   TWOBALL=1: build/amiga/crack_twoball.adf instead, the normal game (mouse) with three balls whenever ball 1 flies
+#            high (bonus 16 as a constant test load; game.c force_balls, TWOBALL; the name from the two-ball days)
 #   HIDEMO=1: build/amiga/crack_hidemo.adf instead, straight into the hall of fame's name entry for place 99 (Herby walks
 #            in, the name is typed, he jumps away), again and again (main.c, HIDEMO; for pictures with vplay)
-#   BALL3=1: with BENCH=1 or TWOBALL=1, a dummy third ball drawn whenever two are (drawing load only, it hits
-#            nothing; game.c, BALL3): build/amiga/crack_bench_ball3.adf / crack_twoball_ball3.adf
 #   RUBBLE=1: with BENCH=1, the bench of the falling rubble (item 39, game/rubble.h): *_rubble.adf
 #   DEMO=1: with BENCH=1, the bench of the demo (it steers itself, a new seed each time; main.c / game.c, BENCH_DEMO):
 #            *_demo.adf
@@ -25,8 +23,6 @@ BENCH=${BENCH:-}
 if [[ $BENCH ]]; then export CRACK_TEST_BONUS=${CRACK_TEST_BONUS:-all}; fi
 TWOBALL=${TWOBALL:-}
 [[ $TWOBALL == 0 ]] && TWOBALL=""
-BALL3=${BALL3:-}
-[[ $BALL3 == 0 ]] && BALL3=""
 RUBBLE=${RUBBLE:-}
 [[ $RUBBLE == 0 ]] && RUBBLE=""
 [[ -z $RUBBLE || $BENCH ]] || { echo "RUBBLE=1 needs BENCH=1" >&2; exit 1; }
@@ -35,8 +31,7 @@ DEMO=${DEMO:-}
 [[ -z $DEMO || $BENCH ]] || { echo "DEMO=1 needs BENCH=1" >&2; exit 1; }
 HIDEMO=${HIDEMO:-}
 [[ $HIDEMO == 0 ]] && HIDEMO=""
-[[ -z $BALL3 || $BENCH || $TWOBALL ]] || { echo "BALL3=1 needs BENCH=1 or TWOBALL=1" >&2; exit 1; }
-SUFFIX=${BENCH:+_bench}${TWOBALL:+_twoball}${HIDEMO:+_hidemo}${BALL3:+_ball3}${RUBBLE:+_rubble}${DEMO:+_demo}   # ADF name and work folder of a test build
+SUFFIX=${BENCH:+_bench}${TWOBALL:+_twoball}${HIDEMO:+_hidemo}${RUBBLE:+_rubble}${DEMO:+_demo}   # ADF name and work folder of a test build
 port/scripts/amiga_tools.sh >/dev/null
 port/scripts/web.sh --assets # build/assets (not in git): made or brought up to date first
 VBCC=.buildtools/amiga/vbccm68k
@@ -55,7 +50,7 @@ asm68() {
 cc68() {
     local base
     base=$(basename "$1" .c)
-    "$VBCC" -quiet -c99 -cpu=68000 -O=1 ${BENCH:+-DBENCH} ${TWOBALL:+-DTWOBALL} ${HIDEMO:+-DHIDEMO} ${BALL3:+-DBALL3} ${RUBBLE:+-DRUBBLE} ${DEMO:+-DBENCH_DEMO} -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
+    "$VBCC" -quiet -c99 -cpu=68000 -O=1 ${BENCH:+-DBENCH} ${TWOBALL:+-DTWOBALL} ${HIDEMO:+-DHIDEMO} ${RUBBLE:+-DRUBBLE} ${DEMO:+-DBENCH_DEMO} -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
     asm68 "$W/$base.s"
 }
 

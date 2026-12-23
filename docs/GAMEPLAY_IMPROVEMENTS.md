@@ -54,6 +54,16 @@ a better sound hint in the web app.
 - Improvement idea: bonus that splits into 3 balls.
 - Amiga cost/risk: medium (three balls to draw, test and shadow; the ball loop must be efficient).
 - Dependency: item 8 (ball movement) should be done first, item 4 (shadows) multiplies the drawing cost.
+- Done (v2, branch `feature/three-balls`, René 2026-12-23): up to three balls. Bonus 16 adds two balls (was one second
+  ball), bonus 17 one (was the second paddle, item 32), both only up to three in all (a catch with three in play only
+  scores). New balls start at ball 1, upward, fanned out (the first to the other side). Catching another bonus keeps
+  the balls (the original: ball 2 was gone); a lost ball is gone, the last one costs a life. Symbols: 16 three balls,
+  17 two balls. Cheat key O: three balls. Core: balls 2 and 3 in `xb[]` (`xballs`), moved by swapping into ball 1;
+  the collision tests only inside the box around the remaining bricks (`brick_box`). Amiga: three ball bobs (the
+  BALL3 dummy is gone; the bench and `TWOBALL=1` play with three real balls). Bench (HARD, three balls ~75 % of the
+  frames): drawing 99 % 104 lines; logic avg 120 lines, 1.6 % of the frames over 313 (left: several brick hits at once
+  with a row clear).
+- Priority: done
 
 ## Low
 
@@ -335,6 +345,7 @@ Done and closed items, by number.
 - Improvement idea: remove the reverse effect. Decide what bonus 17 does instead: always the second paddle, or a new bonus (e.g. item 11, multi-ball).
 - Dependency: items 7 and 11.
 - Done (v2, branch `feature/no-reverse-paddle`, René 2026-12-14): the reverse effect is removed; bonus 17 always gives the second paddle. The level files are unchanged (81 bricks of type 17 in stages A–G).
+- v2 (René 2026-12-23: the second paddle confused more than it helped): bonus 17 adds one ball instead, up to three (item 11); the second paddle is removed.
 - Priority: done
 
 ### 33. No black line between adjacent bricks

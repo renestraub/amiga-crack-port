@@ -146,10 +146,10 @@ static void game(CgOptions *o, const char *script, long next)
             cg_render(&r, &g, fb);
             dump(f, fb, 320, 200);
             printf("frame %ld: stage %c level %d pic %d  lives %d  score %ld  size %d  power %d/%d  %s  catches []  "
-                   "[laser %d hold %d auto %d door %d twoball %d twoschl %d]\n",
+                   "[laser %d hold %d auto %d door %d balls %d]\n",
                    f, 'A' + g.stage, (int)g.level_no, (int)g.pic_no, (int)g.lives, (long)g.score * 10, (int)g.size,
                    (int)g.power, (int)g.power_soll, PHASES[g.phase], g.laser != 0, g.hold != 0, g.autop != 0,
-                   g.door != 0, g.twoball != 0, g.twoschl != 0);
+                   g.door != 0, 1 + g.xballs);
         }
         cg_step(&g);
     }

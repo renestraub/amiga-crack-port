@@ -59,8 +59,8 @@ static void emu_run(EmuRun *e)
         r[0] = (cg_s32)g.frame; r[1] = g.phase; r[2] = g.bx; r[3] = g.by; r[4] = g.bvx; r[5] = g.bvy; r[6] = g.mous_x;
         r[7] = g.size; r[8] = g.score; r[9] = g.lives; r[10] = g.power; r[11] = g.power_soll; r[12] = (cg_s32)g.seed;
         r[13] = g.kept; r[14] = g.fall[0].type != 0; r[15] = g.fall[0].type ? g.fall[0].h : 0; r[16] = g.fall[0].v; r[17] = g.shot_v; r[18] = g.en_on; r[19] = g.en.v;
-        r[20] = g.en.h; r[21] = g.loch_cnt; r[22] = g.hole_frame; r[23] = (cg_s32)zs; r[24] = (cg_s32)ps; r[25] = g.twoball;
-        r[26] = g.b2x; r[27] = g.b2y; r[28] = g.place; r[29] = g.points; r[30] = g.nsnd; r[31] = g.lcnt;
+        r[20] = g.en.h; r[21] = g.loch_cnt; r[22] = g.hole_frame; r[23] = (cg_s32)zs; r[24] = (cg_s32)ps; r[25] = g.xballs;
+        r[26] = g.xb[0].x; r[27] = g.xb[0].y; r[28] = g.place; r[29] = g.points; r[30] = g.nsnd; r[31] = g.lcnt;
         g.nsnd = 0;   /* sound events are compared in the Rust trace, not here */
     }
 }
