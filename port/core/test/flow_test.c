@@ -296,6 +296,59 @@ static void ball_never_steeper_than_5_degrees(void)
     CHECK(flying > 30000 && !bad, "in flight: %d frames, %d steep", flying, bad);
 }
 
+/* v2 (René 2026-12-22): the demo paddle steers the angle: no run of steep (within 15 deg of vertical) or flat (35 deg
+ * or less from horizontal) paddle bounces, the angles vary (a changing target: at least 8 angles, none in more than a
+ * quarter of the bounces; holding still, 300 of 335 left at the launch angle), the paddle moves smoothly (at most
+ * 5 px per frame, its speed changing by at most 2 px from frame to frame; René 2026-12-23: a jump back under the ball
+ * in the hit frame looked jumpy), and it still never misses the ball */
+static int angle_k(cg_s32 vx)
+{
+    int k = 0;
+    if (vx < 0) vx = -vx;
+    while (k < 24 && g.vel[k][0] < vx) k++;
+    return k;
+}
+static void demo_steers_the_angle(void)
+{
+    CgOptions o;
+    cg_s32 k, pvy;
+    int i, f, n = 0, steep_n = 0, flat_n = 0, run = 0, max_run = 0, lost = 0, ph, end_f, a, hist[25] = {0}, used = 0,
+        most = 0, m1 = 0, m2 = 0, step = 0, pstep = 0, jerk = 0, flying = 0, pk = 1;
+    for (i = 0; i < 15; i++) {   /* 5 seeds per difficulty; a demo ends when its power runs out (the paddle explodes) */
+        o = opts(); o.demo = 1; o.seed = 0x13579bdfu + (cg_u32)i * 0x9e3779b9u;
+        o.difficulty = (cg_u8)(i % 3 == 0 ? CG_DIFF_NORMAL : i % 3 == 1 ? CG_DIFF_EASY : CG_DIFF_HARD);
+        game_new(&o);
+        ph = g.phase; pvy = 0; run = 0; m1 = g.mous_x; pstep = 0;
+        for (f = 0; f < 20000; f++) {
+            cg_step(&g);
+            if (g.phase == CG_PLAY && !g.kept && ph == CG_PLAY && !pk) {   /* smooth: paddle px per frame and its change */
+                step = g.mous_x - m1; flying++;
+                if (step < 0 ? -step > m2 : step > m2) m2 = step < 0 ? -step : step;
+                if (step - pstep > jerk || pstep - step > jerk) jerk = step > pstep ? step - pstep : pstep - step;
+                pstep = step;
+            } else pstep = 0;
+            m1 = g.mous_x; pk = g.kept;
+            if (cg_result(&g, &k, &end_f, &k) != CG_END_NONE) break;
+            if (ph == CG_PLAY && g.phase == CG_EXPLODE && CG_BALL_Y(&g) > 185) lost++;   /* below the paddle: missed */
+            ph = g.phase;
+            if (g.phase == CG_PLAY && !g.kept && pvy > 0 && g.bvy < 0 && CG_BALL_Y(&g) >= 170) {   /* a paddle bounce */
+                a = angle_k(g.bvx);
+                n++; hist[a]++;
+                if (a <= 6) steep_n++;
+                if (a >= 22) flat_n++;
+                if (a <= 6 || a >= 22) { run++; if (run > max_run) max_run = run; } else run = 0;
+            }
+            pvy = g.bvy;
+        }
+    }
+    for (a = 0; a < 25; a++) { if (hist[a]) used++; if (hist[a] > most) most = hist[a]; }
+    CHECK(n > 200 && max_run <= 2 && !lost, "demo: %d bounces, %d steep, %d flat, run %d, %d balls lost", n, steep_n,
+          flat_n, max_run, lost);
+    CHECK(used >= 8 && most * 4 <= n, "demo angles: %d used, the most frequent %d of %d bounces", used, most, n);
+    CHECK(flying > 10000 && m2 <= 5 && jerk <= 2, "demo paddle: %d frames, at most %d px per frame, speed change %d px",
+          flying, m2, jerk);
+}
+
 /* v2 items 37 / 38: one glint at a time over the bonus bricks, in turn; every brick once in CG_GLINT_PERIOD frames, at most one glint
  * per CG_GLINT_MIN frames; bricks that go away do not make the others wait longer */
 static int gl_at[64], gl_cell[64], gl_starts;
@@ -1570,6 +1623,7 @@ int main(void)
     T(easy_paddle_pull);
     T(low_ball_slowed);
     T(ball_never_steeper_than_5_degrees);
+    T(demo_steers_the_angle);
     T(bonus_bricks_glint_in_turn);
     T(row_clear_rubble);
     T(row_clear_by_the_ball);

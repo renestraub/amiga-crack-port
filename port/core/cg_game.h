@@ -302,7 +302,7 @@ typedef struct {
     /* ball (v2 ball model, docs/BALL_MODEL.md): bx, by = the visible ball's top-left screen pixel in CG_FIX units
      * (CG_BALL_X / CG_BALL_Y: whole pixels); bvx, bvy = velocity per sub-step (CG_BALL_SUB sub-steps per frame) */
     cg_s32 bx, by;
-    cg_s16 bvx, bvy, demo_rnd, pw_cnt2;
+    cg_s16 bvx, bvy, demo_rnd, pw_cnt2, demo_pv;   /* demo_pv: the demo paddle's speed (CG_FIX per frame) */
     cg_u8 slow, sacc, b2slow, b2acc;   /* v2: a ball turned low is slowed by slow / 8 sub-steps per frame (sacc: the
                                     * eighths carried over), ball 2 the same (low_slow in cg_game.c) */
     cg_s32 waiter;                 /* counts while the button is held: keep the full range */

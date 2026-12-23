@@ -42,6 +42,21 @@ the original's typical 3.6); walls at the field edges; a leading side on two bri
   angle of a ball held by the magnet). The second ball and the enemy hit start at 10° or more; reflections keep the
   angle. No extra `rnd()` call. Test: `flow_test` `ball_never_steeper_than_5_degrees` (the aim swing; 20,000 demo
   frames and a game with a paddle swinging around the ball: before, 1,623 of 21,098 flying frames were steeper).
+- **The demo paddle steers the angle** (René 2026-12-22/23, `demo_paddle`): following the ball, it bent every bounce
+  steeper (the sticky bend) down to 5°: 348 of 396 demo bounces were within 15° of vertical, up to 27 in a row. Now it
+  moves with a speed of its own (`demo_pv`), at most 5 px per frame (`DEMO_VMAX`), changing by at most 0.75 px per
+  frame (`DEMO_ACC`), braking in time before the field's edges. Ball flying up: it follows the ball. Ball falling
+  (within `DEMO_AHEAD` = 100 frames of the paddle line, `ball_land`, side walls mirrored): it goes to the landing
+  point less `DEMO_LINE` = 10 frames of a sweep and waits, then sweeps through the landing point at s px per frame, so
+  it is under the ball in the hit frame; the bend counts the last 4 frames of the sweep: s against the ball = 2 s steps
+  flatter (s < 0 with it: steeper). s steers towards a target angle that sweeps 20..50° from vertical (steps 8..20)
+  and back in about 20 s (`demo_steer`, from the frame counter: no `rnd()` call), |s| ≤ 3 (15° per bounce); a ball
+  within 15° of vertical (`DEMO_STEEP` = 6) at least 2 px flatter, one 35° or less from horizontal (`DEMO_FLAT` = 22)
+  at least 2 px steeper. Tries before: holding still in the last 4 frames (the bounce mirrors): 300 of 335 bounces at
+  the launch angle; moving only in the last 4 frames and jumping back under the ball in the hit frame: jumpy (René).
+  Demo only (the bonus auto paddle 13 and the ball waiting on the paddle: centred under the ball). Test: `flow_test`
+  `demo_steers_the_angle` (15 demos, 326 bounces at 17.5..55°, none steep, at most 1 flat in a row, no ball missed;
+  the paddle at most 5 px per frame, its speed changing by at most 2 px between frames).
 - Walls, bricks and paddle reflect by negating `bvx` or `bvy`, so the speed stays exactly constant and no
   multiplication runs during play, which keeps the Amiga cheap.
 
