@@ -211,6 +211,8 @@ parameters: `stage=A..O`, `level=1..32`, `pic=1..8`, `coconut=0|1`, `cheat=1`, `
 `seed=N`; default A, 1, 1, coconut on). The pages need http; `file://` does not work.
 
 Bonus test row in Stage A level 1: `CRACK_TEST_BONUS=all make web-build` (back to the original: `make web-build`).
+Another level as level 1: `CRACK_TEST_LEVEL=15 make amiga-run` plays Stage A level 15 first (not together with
+`CRACK_TEST_BONUS`; export it for every command of the test run, as the bonus row).
 The desktop and iOS apps embed the assets, so rebuild them afterwards (`make desktop-build`, `make ios-build`).
 
 ### Amiga version

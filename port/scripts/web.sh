@@ -89,7 +89,7 @@ for p in "${components[@]}"; do
         [[ -e $f ]] || fail "$name: source missing: $f"
     done
     extra=""
-    [[ $name == game ]] && extra="CRACK_TEST_BONUS=${CRACK_TEST_BONUS:-}" # bonus test patch changes the stage files
+    [[ $name == game ]] && extra="CRACK_TEST_BONUS=${CRACK_TEST_BONUS:-} CRACK_TEST_LEVEL=${CRACK_TEST_LEVEL:-}" # test patches change the stage files
     hash=$( { shasum "${files[@]}"; echo "$extra"; } | shasum | cut -d' ' -f1)
     stamp=$stamps/$name.sha
     if [[ $mode != all-assets && -f $out/$name/manifest.json ]]; then
