@@ -792,6 +792,27 @@ static void esc_asks_first(void)
     CHECK(ended(), "Esc at the continue prompt: the game ends (phase %d)", g.phase);
 }
 
+/* bug (René 2026-12-23): in the auto bonus, P then Space ended the bonus: the button in the pause only resumes */
+static void button_in_the_pause_only_resumes(void)
+{
+    CgOptions o = opts();
+    int k;
+    game_new(&o);
+    cg_button(&g, 1); cg_button(&g, 0);   /* the launch */
+    for (k = 0; k < 20; k++) cg_step(&g);
+    g.autop = 1;   /* the auto bonus on */
+    cg_key(&g, CG_KEY_PAUSE);
+    cg_step(&g);
+    CHECK(g.game_paused && g.autop, "paused in the auto bonus");
+    cg_button(&g, 1);   /* Space / Enter / a click */
+    cg_step(&g);
+    cg_button(&g, 0);
+    cg_step(&g);
+    CHECK(!g.game_paused && g.autop && !g.btn, "the button resumed only: the auto bonus stays (autop %d)", g.autop);
+    cg_button(&g, 1); cg_button(&g, 0);   /* a click in the play still ends it */
+    CHECK(!g.autop, "a click in the play ends the auto bonus");
+}
+
 static void continue_after_game_over(void)
 {
     int d, f, fin, r;
@@ -1874,6 +1895,7 @@ int main(void)
     T(bonus_falls_at_half_the_ball_speed);
     T(continue_after_game_over);
     T(esc_asks_first);
+    T(button_in_the_pause_only_resumes);
     T(blend_ends_are_the_two_steps);
     T(intro1_clicks_like_the_original);
     T(menu_items_values_and_keys);

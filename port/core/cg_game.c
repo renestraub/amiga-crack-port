@@ -1879,6 +1879,9 @@ void cg_pointer_rel(CgGame *g, cg_s32 dx)
 void cg_button(CgGame *g, int down)
 {
     if (g->demo) { if (down) quit_game(g); return; }   /* demo: a mouse button / Enter ends it */
+    /* v2 (René 2026-12-23): in the pause box the button only ends the pause (as any other key): no click, so it neither
+     * ends the auto bonus nor starts an aim or a shot */
+    if (down && cg_box_kind(g->phase, g->game_paused) == CG_BOX_PAUSE) { g->game_paused = 0; return; }
     if (down) { g->btn = 1; g->pressed = 1; auto_end(g); if (g->game_paused) g->game_paused = 0; }
     else g->btn = 0;
 }
