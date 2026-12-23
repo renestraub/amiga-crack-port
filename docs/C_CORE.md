@@ -612,7 +612,8 @@ The tightest phase is intro 2 (music 110 KB + block 98 KB + pages 81 KB), then t
   picture (blitter cookie cut, CopyToPic). Drawn only where something changes: the window when the list scrolls,
   the rows under the bob, the sign (PrintName, CPU), the new list row (the sign copied into planes 3 + 4), the eye.
 - Input: vertical mouse counter scrolls (1 count = 3 rows, as MouseHandler); keys Esc, cursor up / down, H or
-  HELP (hidden credits); name entry with `CodeTabelle` of game.s (raw key code -> character, Backspace writes ',').
+  HELP (hidden credits); name entry with `CodeTabelle` of game.s (raw key code -> character, Backspace writes ',';
+  v2: no '=' / '?', Backspace writes a space, the empty name is spaces, not '.': `GAMEPLAY_IMPROVEMENTS.md` item 67).
   Attract: any key or button, or 750 frames.
 
 ## Own disk loader (`port/amiga/game/rawdisk.c`, 2026-12-15; the only disk access of the game since 2026-12-19, `feature/loading-time`)

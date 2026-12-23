@@ -728,6 +728,18 @@ Done and closed items, by number.
   BSS $7BED8 of $7BF00. Open: play it, tune the four numbers.
 - Priority: done
 
+### 67. Name entry: only characters the font can show, spaces instead of '.' and ','
+- Area: Hall of fame
+- Problem in the original: `CodeTabelle` accepts `?` (also from `/`) and `=`, but `font.bin` has no glyph for them:
+  they are typed as blanks. The empty name is `........`, and the dots not typed over stay in the saved name
+  (`RENE....`). Backspace writes `,` over the cleared place.
+- Done (v2, PR #20, René 2026-12-23): `cg_hiscore.c name_key` takes only space, `-`, `.`, `0`-`9`, `A`-`Z`
+  (`name_glyph`); any other key does nothing, Herby does not chisel. `name_char` (`cg_flow.c`, `headless.c`) and the
+  Amiga `CODES` table no longer give `?` / `=`. The empty name and the new list row are 8 spaces; Backspace writes a
+  space. The HTML reference and `main` keep the original. Test `hiscore_name_entry_glyphs_and_backspace`. The
+  `GetKey` debounce is not ported (a polling side effect; `TODO.md` decisions).
+- Priority: done
+
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,
   later on v2.)
