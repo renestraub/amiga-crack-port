@@ -311,6 +311,11 @@ typedef struct {
     cg_u8 mag_t;                   /* v2 item 50: frames the magnet has been armed, 1..32 cycling (0 = not armed) */
     /* bonuses */
     cg_u8 smash, hold, autop, laser, twoschl, twoball;
+    /* v2 (René 2026-12-23): the paddle glides instead of jumping: glide 1 = to the ball (auto bonus 13 started), 2 = back
+     * under the absolute pointer (auto ended by a click), 0 = none; glide_v its speed (CG_FIX per frame); abs_ptr: the
+     * last pointer input was absolute (cg_pointer), not relative (cg_pointer_rel) */
+    cg_u8 glide, abs_ptr;
+    cg_s16 glide_v;
     CgFall fall[CG_FALLS];
     cg_s16 big_n, big_f, big_end;   /* v2 item 60: the timed enlarged paddle: tower steps left (0 = none), frames of
                                      * this one, frames the empty tower stays after the time is up */
