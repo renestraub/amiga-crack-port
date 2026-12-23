@@ -88,6 +88,8 @@ int main(int argc, char **argv)
     v.set(Opt::MEM_CHIP_RAM, (i64)512);
     v.set(Opt::MON_PALETTE, (i64)Palette::RGB);
     v.set(Opt::AMIGA_WARP_MODE, (i64)Warp::ALWAYS);
+    v.set(Opt::DENISE_FRAME_SKIPPING, (i64)0);   // a new picture every frame in warp (default 16: every 17th), for the
+                                                 // colour measurement, worst*.ppm and SNAP=
     v.df0.insert(argv[2], false);
     v.powerOn();
 
@@ -164,6 +166,8 @@ int main(int argc, char **argv)
             int sk = -1;
             char k = kind(tex[(size_t)(y * Tex::width + COLUMN)], &sk);
             if (k == 'R' && prev != 'R' && prev != 'S') { red = line; green = -1; }
+            if (k == 'G' && prev != 'G' && red >= 0 && green < 0 && line - red > 313) red = -1;   // red without green
+                // in its frame (a level change: no logic colour), now seen since every frame is a new picture: no sample
             if (k == 'G' && prev != 'G' && red >= 0 && green < 0) {
                 green = line; draw = (int)(green - red);
                 if (worst.size() < 3 || draw > worst.back().draw) {   // keep the 3 slowest drawings
