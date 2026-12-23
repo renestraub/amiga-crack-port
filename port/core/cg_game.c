@@ -485,6 +485,10 @@ static void glint_step(CgGame *g)
     g->glint_prev = g->glint_last[g->glint_i] = g->glint_now;
     glint_set(g, 1);
 }
+/* v2 (René 2026-12-23): the shine of the brown bricks (create_flash) runs as a wave, one brick more per frame in
+ * row order, so that at most 8 shine at a time (the Amiga drew 30 and more in one frame too late: most of them never
+ * showed). fl SHINE_WAIT + d: the brick starts in d frames (then 149, as a single flash) */
+#define SHINE_WAIT 160
 static void flash_step(CgGame *g)
 {
     int i, any = 0;
@@ -492,6 +496,11 @@ static void flash_step(CgGame *g)
     for (i = 0; i < 176; i++) {
         if (g->fl[i] == 0) continue;
         any = 1;   /* stays set while a flash waits under an empty cell (z = 0 skips it, as in Rust) */
+        if (g->fl[i] >= SHINE_WAIT) {   /* waiting for its turn in the wave (gone meanwhile: no shine) */
+            if (g->z[14 + i] == 0) g->fl[i] = 0;
+            else if (--g->fl[i] < SHINE_WAIT) g->fl[i] = 149;
+            continue;
+        }
         if (g->z[14 + i] == 0) continue;
         g->fl[i]++;
         if (g->fl[i] == 9 || g->fl[i] == 157) { g->fl[i] = 0; continue; }
@@ -503,10 +512,14 @@ static void flash_step(CgGame *g)
 }
 static void create_flash(CgGame *g)
 {
-    int i;
+    int i, k = 0;
     for (i = 0; i < 176; i++) {
         int n = g->z[14 + i] & 15;
-        if (n == 8) { g->fl[i] = 149; g->fl_any = 1; }   /* v2: only the indestructible brick shines (the grey one shows cracks) */
+        if (n == 8) {   /* v2: only the indestructible brick shines (the grey one shows cracks); as a wave (flash_step) */
+            g->fl[i] = (cg_u8)(k == 0 ? 149 : k > 255 - SHINE_WAIT + 1 ? 255 : SHINE_WAIT - 1 + k);
+            g->fl_any = 1;
+            k++;
+        }
     }
 }
 static void level_change(CgGame *g, cg_s32 dir, int after_slide)
@@ -1852,10 +1865,7 @@ void cg_step(CgGame *g)
     case CG_FLASHALL:
         flash_step(g);
         compose(g);
-        if (++g->fa_k >= 8) {
-            int i;
-            for (i = 0; i < 176; i++) g->fl[i] = 0;
-            g->fl_any = 0;
+        if (++g->fa_k >= 8) {   /* v2: the shine's wave goes on while the ball waits (it ran 8 frames: all at once) */
             g->phase = CG_PLAY;
             g->pad_x = g->mous_x;
             start_ready(g);

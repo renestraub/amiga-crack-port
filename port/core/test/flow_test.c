@@ -545,6 +545,25 @@ static void bonus_caught_where_it_touches(void)
         CHECK(fall_at(17, fh, 220) && g.xballs == CG_XBALLS && g.laser, "17 with three balls in play");
     }
 }
+/* v2 (René 2026-12-23): the brown bricks' shine at a level start runs as a wave: every one shines, at most 8 at a time
+ * (the Amiga drew level 15's 33 at once too late, most never showed) */
+static void shine_runs_as_a_wave(void)
+{
+    CgOptions o = opts();
+    int f, i, n, most = 0, brown = 0, missing = 0;
+    static int seen[176];
+    o.level = 22;   /* Stage A level 22: 43 brown bricks */
+    game_new(&o);
+    CHECK(to_play(), "level start not reached");
+    memset(seen, 0, sizeof seen);
+    for (f = 0; f < 120; f++) {
+        for (n = 0, i = 0; i < 176; i++) if (g.fl[i] >= 149 && g.fl[i] <= 156) { n++; seen[i] = 1; }
+        if (n > most) most = n;
+        cg_step(&g);
+    }
+    for (i = 0; i < 176; i++) if ((g.z[14 + i] & 15) == 8) { brown++; if (!seen[i]) missing++; }
+    CHECK(brown > 30 && most <= 8 && !missing, "%d brown bricks: at most %d at a time, %d never shone", brown, most, missing);
+}
 /* v2 (René 2026-12-23): bonus 16 adds two balls, 17 one, up to three; another catch keeps them */
 static void bonus_adds_balls_up_to_three(void)
 {
@@ -2044,6 +2063,7 @@ int main(void)
     T(difficulty_settings);
     T(bonus_caught_where_it_touches);
     T(bonus_adds_balls_up_to_three);
+    T(shine_runs_as_a_wave);
     T(falling_bonus_shows_its_type);
     T(bonus_falls_at_half_the_ball_speed);
     T(continue_after_game_over);
