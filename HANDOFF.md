@@ -1,7 +1,7 @@
-# Handoff (2026-12-22: Amiga loading-time work #4-#8, emulator tests fixed #1-#3, CI: no macOS for PRs #5, Linux arm64 #9,
-  hall of fame edge bars #10)
+# Handoff (2026-12-23: auto bonus glide #14 merged; before: loading time #4-#8, emulator tests #1-#3, CI #5/#9,
+  hall of fame #10, menu copper #11, demo steering #12, intro 2 walker #13)
 
-Per-PR detail: the PR descriptions (new repo `renestraub/amiga-crack-port`, PRs #1-#10; old repo `amiga-crack-port-private`,
+Per-PR detail: the PR descriptions (new repo `renestraub/amiga-crack-port`, PRs #1-#14; old repo `amiga-crack-port-private`,
 PRs #1-#60), `docs/GAMEPLAY_IMPROVEMENTS.md`, the done log in `TODO.md` (top folder, git-ignored). The previous long form
 of this file (history rewrite, folder swap, going public, grey brick cracks, loop breaker): `git show 747de73:HANDOFF.md`.
 
@@ -9,26 +9,22 @@ of this file (history rewrite, folder swap, going public, grey brick cracks, loo
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   (no force-push / deletion) and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
   `#nn` in commit subjects before `747de73` refer to the old repo; PR numbers restarted at #1.
-- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved version, `origin/v2` = `v2` = `dd0e3b9`, clean, no other
-  local branches. New work: `feature/<name>` from `v2`, one PR each, base `v2` (no stacked PRs).
-- **Merged in the new repo (all on `v2`):**
-  - #1 `36cf9fd` Intro 2 at 25 Hz on purpose while the logo is chipped (0 overruns, music ticks in pairs).
-  - #2 `fd38040`, #3 `be54cf4` Emulator tests: `test_intros.py` and `profile_game.py` link and run again (under
-    `PROFILE` background loads start nothing; profiler prefixes copied static functions per module).
-  - #4 `0a48f27` Disk layout in load order (track boundaries), one-track cache in `rawdisk.c`, motor on per screen
-    (`disk_idle()` after a screen's last load), load log at `$7FF18`.
-  - #5 `80ae7e4` CI: the macOS job does not run for PRs (public-repo queue 4..30+ min); tags, cache-key pushes, by hand.
-  - #6 `331dec5` Intro 1 ends with `music_load`; LOADING. PLEASE WAIT (`I1_LOADING`, `MEM_I1_LOAD`) while it reads.
-  - #7 `10e38c2` Two track buffers (`MEM_TRACKS` $1DC00..$24000 in every phase, `MEM_CODE_TOP` $1DC00): read the next
-    track while decoding the current one.
-  - #8 `bcb6e70` Motor stays on after the music's background load (`bg_keep`): intro 2 load 3.57 → 3.06 s.
-  - #9 `69abef8` CI: Linux desktop app also for arm64 (`ubuntu-24.04-arm` matrix in jobs `linux` / `linux-test`;
-    release tarball `crack-<v>-linux-arm64.tar.gz`). CI build passed; René ran it: **extremely slow** (see TODO.md,
-    Build and tools: VM vs general problem, unclear).
-  - #10 `dd0e3b9` Hall of fame name entry: no yellow bars beside the new row. The sign → list row copy (`DrawBobs`)
-    took sign x 32..111 incl. the board's edges (plane 3 set); now only the name x 40..103 → 184..247
-    (`cg_hiscore_render.c` loop x 8..71; Amiga `hi_overlay` BLTAFWM $00FF / BLTALWM $FF00). René checked it in vAmiga.
-- **Last local checks** (2026-12-22, before #10): `make clean && make build && make test && make check-assets` all pass.
+- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved version, `origin/v2` = `139064c` (#14), local `v2`
+  one commit ahead (this handoff), no open PRs. New work: `feature/<name>` from `v2`, one PR each, base `v2` (no
+  stacked PRs).
+- **#14 `139064c` (merged 2026-12-23): auto bonus glide** (`cg_game.c` / `.h` only). Bonus 13 used to jump the paddle under the ball in one
+  frame; now `glide_to` (glide 1): a quarter of the distance per frame, `GLIDE_MIN` 3 .. `GLIDE_VMAX` 12 px, speeding up
+  by ≤ `GLIDE_ACC` 1.5 px per frame; while ball 1 falls at least fast enough to arrive in half its frames to the paddle
+  line (`demo_land` + `udiv`). Then it follows instantly as before. A click / another bonus ending auto (`auto_end`)
+  → glide 2 (`hand_glide`) back under the pointer, only if the last input was absolute (`abs_ptr`, set by `cg_pointer`,
+  cleared by `cg_pointer_rel`); `cg_pointer` only stores `gx` while gliding; a relative move cancels it. EASY pull is
+  off while gliding; the demo unchanged; no `rnd()` or drawing change (no bench needed). Headless trace: 39 px in 12
+  frames to the ball, 130 px back in ~19 frames.
+- **Also merged since the last handoff:** #11 `3e93ca1` menu copper events v2 uses only; #12 `17a71b5` demo paddle
+  steers the ball angle smoothly, dedicated demo level, enlarge bonus; #13 `9dab1e9` intro 2: Herby walks through with
+  STARRING: HERBIE STONE, then the end (~61 s). Earlier PRs #1-#10: `git show 3e93ca1:HANDOFF.md`.
+- **Last local checks** (2026-12-23, on `42adc35` = the content of #14, test row unset): `make clean && make build && make test &&
+  make check-assets` all pass (79311 + 39 checks). `build/` is now **without** the auto test row.
 
 ## Key technical findings (verified, do not re-investigate)
 - **Loading times** (vAmiga, real drive speed): a track read ≈ 215 ms however few sectors, a step 4 ms → count tracks.
@@ -53,6 +49,13 @@ of this file (history rewrite, folder swap, going public, grey brick cracks, loo
   Backspace writing ',' (looks like '_') is the kept original quirk, not a bug.
 - **Dead ends:** `ctool.sh` may not rebuild after `git stash` (touch the source); vbench `VBENCH_CLICK` does not reliably
   reach a game.
+- **Test row trap:** every build re-makes `build/assets/game` from the environment: a build in a shell without
+  `CRACK_TEST_BONUS` silently drops the test row (the headless catch script then never catches the bonus).
+- **Auto bonus trace:** headless `--script catch` with `CRACK_TEST_BONUS="1:13,5:13,9:13"` (seed 1) catches auto at
+  frame 420; its clicks at 600 / 1200 end it. A scratch copy of `headless.c` printing `raw_x`, `glide`, `glide_v` per
+  frame (built like `ctool.sh`: `cbuild_core` + `cbuild_obj -Icore/test`) shows the glide.
+- **Absolute vs relative pointer:** desktop uncaptured mouse / web → `cg_flow_pointer` → `cg_pointer` (absolute, `gx`);
+  captured mouse / touch / Amiga → `cg_pointer_rel`. Only absolute input ever had the jump back after auto.
 
 ## Not yet seen / confirmed by René
 - The Linux arm64 slowness: where it ran (VM? which one?), and whether x86_64 in the same setup is fast.
