@@ -57,6 +57,24 @@ the original's typical 3.6); walls at the field edges; a leading side on two bri
   Demo only (the bonus auto paddle 13 and the ball waiting on the paddle: centred under the ball). Test: `flow_test`
   `demo_steers_the_angle` (15 demos, 326 bounces at 17.5..55°, none steep, at most 1 flat in a row, no ball missed;
   the paddle at most 5 px per frame, its speed changing by at most 2 px between frames).
+- **The demo level and its length** (René 2026-12-23): the demo plays `art/demo_level.txt` (art/README.md). Its power
+  rises one step every `DEMO_POWER_F` = 20 frames (the original: 10), so it ends after at most about 96 s (240 steps;
+  the enemy touching the paddle adds 30); a caught bonus no longer halves it in the demo, and a cleared level ends
+  the demo after the fanfare, the countdown and the fade. Measured (15 demos): 73..98 s, 1..17 of the 64 bricks
+  left (median 6). With the original rate about 48 s, roughly half the bricks left.
+- **The demo goes for the enlarge bonus** (`demo_bonus`; the only bonus it catches): when a falling enlarge bonus can
+  be reached at `DEMO_VBONUS` = 3 px per frame or less and the ball's landing point after that, again at 3 px per
+  frame, with `DEMO_LINE` frames left for the sweep. The landing point is known for a ball falling below the lowest
+  brick row; otherwise (flying up: turned at the first brick in its way or the top wall, `ball_turn`, one brick row a
+  step; among the bricks: straight down at the soonest) only about when it is back, which must leave time to cross to
+  the far end of the field. While going for it the paddle moves at most 3 px per frame. Caught: 31 of 38 (by luck
+  alone, longer runs: 82 of 138), no ball lost.
+- **Computed, not stepped** (René 2026-12-23: the demo lagged on the Amiga while a bonus fell): where and when the
+  ball reaches the paddle line (`demo_land`) and the bonus its catch rows come from the straight flight, with shift
+  and subtract (`frames_for`, `udiv`) and shift and add (`times`), the side walls folding x; the first version stepped
+  the ball frame by frame up to 250 frames ahead, every frame. 68000 (`emu_compare.py --demo --steps`, cg_step only,
+  no DMA slowdown): frames with a falling bonus median 61,320 -> 33,080 cycles, max 91,746 (202 lines) -> 51,978 (114
+  lines); all demo frames median 24,600 (the game with the catch script: 16,250, max 36,402).
 - Walls, bricks and paddle reflect by negating `bvx` or `bvy`, so the speed stays exactly constant and no
   multiplication runs during play, which keeps the Amiga cheap.
 

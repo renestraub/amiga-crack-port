@@ -112,7 +112,7 @@ static void game(CgOptions *o, const char *script, long next)
     int i;
     long f;
     for (i = 0; i < CG_STAGES; i++) a.stages[i] = asset_data[i];
-    a.bahn = asset_data[A_BAHN]; a.enemy = asset_data[A_ENEMY]; a.hiscore = hi_scores;
+    a.bahn = asset_data[A_BAHN]; a.enemy = asset_data[A_ENEMY]; a.hiscore = hi_scores; a.demo = asset_data[A_DEMO];
     cg_init(&g, &a, o);
     if (!cg_render_init(&r, asset_data[A_GFX], asset_len[A_GFX])) { fprintf(stderr, "gfx.bin: not a CGFX file\n"); exit(1); }
     for (f = 0; f <= last; f++) {

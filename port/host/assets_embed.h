@@ -9,6 +9,7 @@ enum {
     A_INTRO1, A_INTRO2, A_MENU, A_HISCORE,   /* <screen>/bin/<screen>.bin (v2: no coconut game) */
     A_WAV = 14,                  /* 14..22: game/sound/<name>.wav in CG_SND_* order */
     A_MUSIC = 23,                /* intro2/sound/music.bin */
+    A_DEMO = 24,                 /* v2: game/stages/Demo.raw, the demo's level */
     A_COUNT
 };
 

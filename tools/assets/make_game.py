@@ -71,6 +71,33 @@ for L in 'ABCDEFGHIJKLMNO':
         cells=[(1+k,9+k) for k in range(9)] if tbonus=='all' else [tuple(map(int,x.split(':'))) for x in tbonus.split(',')]
         for bcol,btype in cells: sb[14+5*11+bcol]=btype
     P.bin('stages.'+L,bytes(sb),f'Stage_{L}.raw','stages')
+# --- v2: the demo level (art/demo_level.txt, René 2026-12-23) -> stages/Demo.raw, 190 bytes as one level of a stage file
+def demo_level(path):
+    lv=bytearray(190); rows=[]; cols=None
+    for n,line in enumerate(open(path),1):
+        line=line.split('#')[0].strip()
+        if not line: continue
+        if line.startswith('colours:'):
+            cols=[int(c,16) for c in line[8:].split()]
+            assert len(cols)==6 and all(c<0x1000 for c in cols), f'{path}:{n}: 6 colours $RGB'
+            continue
+        cells=line.split(); assert len(cells)==11, f'{path}:{n}: 11 cells per row (has {len(cells)})'
+        row=[]
+        for c in cells:
+            if c=='.': v=0
+            elif c=='X': v=8
+            elif c=='E': v=11
+            elif c in '123456': v=int(c)
+            elif c[0]=='G' and c[1:].isdigit() and 1<=int(c[1:])<=8: v=7+((int(c[1:])&7)<<5)   # hits in bits 5..7, 0 = 8
+            elif c[0]=='B' and c[1:].isdigit() and 9<=int(c[1:])<=17: v=int(c[1:])
+            else: raise SystemExit(f'{path}:{n}: unknown cell {c!r}')
+            row.append(v)
+        rows.append(row)
+    assert cols and 1<=len(rows)<=16, f'{path}: a colours line and 1..16 grid rows'
+    for i,c in enumerate(cols): lv[2+2*i:4+2*i]=c.to_bytes(2,'big')
+    for r,row in enumerate(rows): lv[14+r*11:25+r*11]=bytes(row)
+    return bytes(lv)
+P.bin('stages.Demo',demo_level(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../art/demo_level.txt')),'Demo.raw','stages')
 # --- background pictures BackPic1..8 (CopyPic of game.s): one gray PNG 208 x (8*194), value = colour index, + 32-colour palette each
 pals=[]; rows=[]; rows_v2=[]
 def index_rows(bp):

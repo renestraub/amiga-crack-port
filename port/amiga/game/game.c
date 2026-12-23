@@ -172,7 +172,7 @@ static void update_colours(void)
         /* palette changed: base colours, level colours 8..13, picture colours, enemy colours, fade */
         /* pointers, no indices (vbcc: 32-bit index arithmetic at every access; this ran up to ~90 raster lines) */
         const cg_u16 *init = GDW(GD_INIT), *pal = GDW(GD_PIC_PAL) + ((g.pic_no - 1) << 5), *x;
-        const cg_u8 *lv = assets.stages[g.stage] + (g.level_no - 1) * 190 + 2;
+        const cg_u8 *lv = g.z + 2;   /* the level's colour words, as loaded (v2: the demo level in the demo) */
         cg_u16 *s, *ct, **ev;
 #ifdef BENCH
         ++*(volatile cg_u32 *)0x1bc;   /* the bench: palette rebuilds */
@@ -1350,6 +1350,7 @@ static void game_init(const CgOptions *o, const cg_s32 *hiscores)
     for (i = 0; i < CG_STAGES; i++) assets.stages[i] = STAGEBUF;   /* only the chosen stage is loaded */
     assets.bahn = gd(GD_BAHN);
     assets.enemy = gd(GD_ENEMY);
+    assets.demo = gd(GD_DEMO);
     assets.hiscore = hiscores ? hiscores : (const cg_s32 *)gd(GD_HISCORE);
     cg_init(&g, &assets, o);
     snd_off();

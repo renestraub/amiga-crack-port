@@ -28,7 +28,7 @@ c45b132361da7add9e6c1c47728be7657379c69c604ff04c2aee64c7e45ae3b3  ./game/data/ic
 059483e09a371ff0d4af00c6b1bdbc128bf502312fad2b7d58fc7cac8b3cd128  ./game/img/BackPic1-8_index_v2.png
 84b55821fd38308aabf476af5b8a8a1f4d335a52e4d82a22f97e79e60d328018  ./game/img/frame_index.png
 d113810ddd0bdf3ceece6903489580b3d219dd1ff02ee72098a75a6a24780b8f  ./game/img/frame_index_v2.png
-c4d37577c1be94dbcbcb04f60aea1247acc74c1d5d2d2a5790bceddc5ad1baec  ./game/manifest.json
+2cde37f6bd09643fa2be4a1cc5aa35fe82f206329e41955fc6c078d924722b0c  ./game/manifest.json
 40f63639df3ba73a1e0f10271a1f4c5b4ff8ca5269b09472df709d678abd289a  ./game/sound/BallHolz.wav
 0bfe964b5bb47c878a27766e3477cec576f9de8dd52efa25501ea3b966b9fd49  ./game/sound/BallStein.wav
 f1cbda91d5c4784284ba5935e13467f0b28f18bf502a772cb184940b133899d6  ./game/sound/BallStock.wav
@@ -38,6 +38,7 @@ a94651185b9805e58bc1c97b37a02dcf4f3bfd3c01ef70bf87c06dc78bd17522  ./game/sound/H
 6a5927269d3f25013b7f8e04c9b7a9ac15aad1a5523d4ac9fb29c5a2ef0fed74  ./game/sound/ScoreSound.wav
 9fe00cb848e5644cc51c7a231e514c3a7a72c1320892c2e110184f89540b4a1a  ./game/sound/SpritePlopp.wav
 51f223fbe7738a21d25542ceb1dffb4cbad36c2c5a0a011a1172e048469c2686  ./game/sound/StockZerfall.wav
+c99b45f27bdb15ef5ce937847ba15e33be8cf7699e7b2f4f3bf1b25011b5756d  ./game/stages/Demo.raw
 03c92769ce62954a939ad4b166655b7ddc1a61dbdd361c7efb3498027bf0d588  ./game/stages/Stage_A.raw
 e3f711bf4cd7de6a0080a0d5e0996662463271f7dd237aac8e05c5d39318a85f  ./game/stages/Stage_B.raw
 75c7e8b2aa0c92876575de32efd553546c58d2653babc9b9c79727984dc78cae  ./game/stages/Stage_C.raw

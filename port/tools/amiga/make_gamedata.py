@@ -24,7 +24,7 @@ ASSETS = f'{ROOT}/build/original/assets' if os.environ.get('CRACK_ORIGINAL', '')
 A =f'{ASSETS}/game'
 # entry order: keep in step with port/amiga/game/gamedata.h
 GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'sound', 'bahn',
-        'enemy', 'hiscore', 'bonus', 'icon', 'expl', 'hole', 'padmag']   # v2: no drops; magnet paddles
+        'enemy', 'hiscore', 'bonus', 'icon', 'expl', 'hole', 'padmag', 'demo']   # v2: no drops; magnet paddles; demo level
 INTRO1 = ['page', 'herby', 'logo', 'text', 'tables', 'loading']
 INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim', 'sky', 'hammer']
 MENU = ['pic', 'pal', 'copper', 'font']
@@ -138,6 +138,7 @@ def game_block():
     assert len(e['sound']) % 2 == 0
     e['bahn'] = open(f'{A}/bin/Bahn.raw', 'rb').read()
     e['enemy'] = open(f'{A}/bin/enemy.bin', 'rb').read()
+    e['demo'] = open(f'{A}/stages/Demo.raw', 'rb').read()   # v2: the demo's level (190 bytes)
     e['hiscore'] = b''.join(struct.pack('>i', x[1]) for x in json.load(open(f'{A}/data/hiscore_default.json')))
     e['bonus'] = b''.join(words(t) for t in json.load(open(f'{A}/data/bonus_coin.json')))   # v2: 48 x 2 x 16 x 2 words
     ic = json.load(open(f'{A}/data/lives.json'))   # v2: 32x9 cell with a drop shadow (make_game.py)

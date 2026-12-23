@@ -23,6 +23,7 @@ enum {
     GD_EXPL,     /* 18 explosion frames, each its used rows only (table of 18 x (first row, rows, data offset) words, then 5 colour planes + mask x rows x 3 words) */
     GD_HOLE,     /* 11 enemy hole frames x 5 planes x 7 rows x 3 words */
     GD_PADMAG,   /* v2: 6 magnet paddles (blue / red ends) x 5 colour planes x 8 rows x 3 words */
+    GD_DEMO,     /* v2: the demo's level, 190 bytes as in a stage file (art/demo_level.txt) */
     GD_COUNT
 };
 

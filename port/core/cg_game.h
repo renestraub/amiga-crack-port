@@ -37,6 +37,7 @@ typedef unsigned int cg_u32;
 /* game data, provided by the platform (files of build/assets/game) */
 typedef struct {
     const cg_u8 *stages[CG_STAGES]; /* Stage_A..G.raw: 32 levels x 190 bytes (+64) */
+    const cg_u8 *demo;       /* v2: stages/Demo.raw, the level the demo plays (190 bytes; 0 = the stage's level) */
     const cg_u8 *bahn;       /* bin/Bahn.raw: enemy flight paths */
     const cg_u8 *enemy;      /* bin/enemy.bin: enemy types and frames (see make_game.py) */
     const cg_s32 *hiscore;   /* 100 scores (score / 10) of the hall of fame, best first */
