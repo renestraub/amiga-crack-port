@@ -23,6 +23,22 @@ static CgAssets assets;
 
 static const cg_u8 *gdp[GD_COUNT];   /* address of every data entry, filled once at start (no call per access) */
 #define gd(i) (gdp[i])
+
+/* v2: the drawing's tail (the 112-line limit). Big batches of work are spread over frames by the beam: the bricks
+ * stop after a cell once the beam is BRICK_LATE lines past WORK_LINE (the rest next frame; a hit or two stays in one
+ * frame, a shine of many bricks spreads), the HUD draws at most HUD_DIGITS changed digits a frame (about 6 lines each)
+ * and waits a frame when the beam is already HUD_LATE lines on; the enemy hole's next picture (12 lines) waits a frame
+ * when the beam is HOLE_LATE lines on. With three balls everything after the bricks takes about 80 lines. To tune:
+ * these four (make amiga-bench BALL3=1) */
+#define BRICK_LATE 28
+#define HUD_DIGITS 2
+#define HUD_LATE 90
+#define HOLE_LATE 40
+static int work_lines(void)   /* raster lines since WORK_LINE (the drawing's start) */
+{
+    int l = line() - WORK_LINE;
+    return l < 0 ? l + 313 : l;
+}
 #define GDW(i) ((const cg_u16 *)gd(i))
 
 /* ---------------------------------------------------------------- copper list and sprites (chip RAM: all of it) */
@@ -283,8 +299,9 @@ static void clear6(int y0, int y1, int w0, int w1)
 #define GLYPH(ch) ((((cg_u32)((ch) - 32)) << 3) + (((cg_u32)((ch) - 32)) << 1))
 
 /* hud_num: n characters, the last one at byte offset base of a plane, font bits in all 5 planes (colour 31).
- * old: what is on the screen (n characters, 0 = unknown): only changed characters are drawn. */
-static void font_digits(int base, const char *s, int n, char *old)
+ * old: what is on the screen (n characters, 0 = unknown): only changed characters are drawn, v2: at most max of them
+ * (about 6 raster lines each). Returns 1 when the field shows s, 0 when changed characters are left for a next call. */
+static int font_digits(int base, const char *s, int n, char *old, int max)
 {
     const cg_u8 *font = gd(GD_FONT);
     int k, r;
@@ -293,6 +310,8 @@ static void font_digits(int base, const char *s, int n, char *old)
         const cg_u8 *gl;
         cg_u8 *d;
         if (s[k] == old[k]) continue;
+        if (!max) return 0;
+        max--;
         old[k] = s[k];
         gl = font + GLYPH(s[k]);
         d = SCREEN + base - (n - 1 - k);
@@ -301,6 +320,7 @@ static void font_digits(int base, const char *s, int n, char *old)
             d[0] = v; d[PLANE] = v; d[2 * PLANE] = v; d[3 * PLANE] = v; d[4 * PLANE] = v;
         }
     }
+    return 1;
 }
 
 static void num(char *s, cg_s32 v, int digits)   /* v % 10^digits as decimal digits, without division */
@@ -470,7 +490,7 @@ static void shade_all(void)
 }
 
 /* one cell: draw it if it differs from what is on the screen; with shade, its shadows anew if it went from empty to
- * a brick or back. Returns 1 if it went from empty to a brick or back. */
+ * a brick or back. Returns 0 if nothing was drawn, else 1, or 3 if it went from empty to a brick or back. */
 static int brick_cell(int i, int shade)
 {
     int tt = g.z[14 + i] & 31, fk = g.fkeep[i];
@@ -486,22 +506,60 @@ static int brick_cell(int i, int shade)
     if (shade && moved) { BWAIT(); shade_around(i); }
     drawn_t[i] = (cg_u8)tt;
     drawn_k[i] = (cg_u16)fk;
-    return moved;
+    return moved ? 3 : 1;
 }
+
+/* v2: brick work left for the next frames (BRICK_LATE): a ring of the cells the core marked (pend_m: queued), and the
+ * sweep over every cell of a dirty_all: sw_left cells still to compare from sw_i on, round the field (a new dirty_all
+ * goes on from where the last one stopped: a shine marks every frame, the far cells would never come); all shadows
+ * at its end if a cell came or went */
+static cg_u8 pend_c[176], pend_m[176];
+static int pend_h, pend_n, sw_i, sw_left, sw_moved;
+#define BRICKS_PENDING (pend_n || sw_left)
 
 /* bricks: all = level start (every cell, all shadows); dirty_all (the level again, or more changes than CG_MAXDIRTY):
  * every cell, all shadows if one came or went; else only the cells the core marked as changed (g.dirty), each with
- * the shadows around it */
+ * the shadows around it. v2: the marked cells first, then the sweep; after a drawn cell, once the beam is BRICK_LATE
+ * lines on, the rest waits for the next frame (a cell drawn later shows the core's newest state) */
 static void draw_bricks(int all)
 {
-    int i, moved = 0;
+    int i, r, late = 0;
     if (all) {
-        for (i = 0; i < 176; i++) { drawn_t[i] = 0xff; brick_cell(i, 0); }
+        for (i = 0; i < 176; i++) { drawn_t[i] = 0xff; brick_cell(i, 0); pend_m[i] = 0; }
         shade_all();
-    } else if (g.dirty_all) {
-        for (i = 0; i < 176; i++) moved |= brick_cell(i, 0);
-        if (moved) shade_all();
-    } else for (i = 0; i < g.dirty_n; i++) brick_cell(g.dirty[i], 1);
+        pend_n = 0;
+        sw_left = 0;
+        sw_moved = 0;
+    } else {
+        if (g.dirty_all) sw_left = 176;   /* every cell once more, from sw_i on */
+        else for (i = 0; i < g.dirty_n; i++) {
+            int c = g.dirty[i];
+            if (!pend_m[c]) {
+                int t = pend_h + pend_n;
+                if (t >= 176) t -= 176;
+                pend_c[t] = (cg_u8)c;
+                pend_m[c] = 1;
+                pend_n++;
+            }
+        }
+        while (pend_n && !late) {
+            int c = pend_c[pend_h];
+            if (++pend_h == 176) pend_h = 0;
+            pend_n--;
+            pend_m[c] = 0;
+            if (brick_cell(c, 1) && work_lines() >= BRICK_LATE) late = 1;
+        }
+        while (sw_left && !late) {   /* the compare alone: about 30 lines for all 176 cells, so the beam is read */
+            r = brick_cell(sw_i, 0);  /* after a drawn cell and every 8 cells */
+            sw_moved |= r >> 1;
+            if (++sw_i == 176) sw_i = 0;
+            if (!--sw_left) {
+                if (sw_moved) shade_all();
+                sw_moved = 0;
+            }
+            if ((r || !(sw_left & 7)) && work_lines() >= BRICK_LATE) late = 1;
+        }
+    }
     g.bricks_dirty = 0;
     g.dirty_n = 0;
     g.dirty_all = 0;
@@ -1046,22 +1104,25 @@ static void draw_screen(void)
 static int show_time;
 
 /* At most one changed field per frame: a brick hit changes points, score and hi score at once, about 20 raster lines
- * of digits in one frame; the others follow in the next frames (round robin from the field after the last one). */
+ * of digits in one frame; the others follow in the next frames (round robin from the field after the last one).
+ * v2: at most HUD_DIGITS digits of it (a field not done stays next and is taken up again, with its newest value), and
+ * none in a frame whose drawing is already HUD_LATE lines on. */
 static void draw_hud(cg_s32 lines)
 {
     static const int BASE[4] = {1876, 5556, 7396, 3717};
     static int next;
     cg_s32 v[4];
-    int i, n;
+    int i, n, done;
     char s[7];
+    if (work_lines() >= HUD_LATE) return;
     v[0] = show_time ? 0x40000000 + lines : g.points; v[1] = g.score; v[2] = g.hi_score; v[3] = g.place;
     for (n = 0, i = next; n < 4; n++, i = (i + 1) & 3) {
         if (v[i] == hud_v[i]) continue;
-        hud_v[i] = v[i];
-        next = (i + 1) & 3;
-        if (i == 3) { num(s, v[i], 2); font_digits(BASE[i], s, 2, hud_s[i]); }
-        else if (i == 0 && show_time) { num(s, lines, 7); font_digits(BASE[i], s, 7, hud_s[i]); }   /* raster lines / mouse */
-        else { num(s, v[i], 6); s[6] = '0'; font_digits(BASE[i], s, 7, hud_s[i]); }
+        if (i == 3) { num(s, v[i], 2); done = font_digits(BASE[i], s, 2, hud_s[i], HUD_DIGITS); }
+        else if (i == 0 && show_time) { num(s, lines, 7); done = font_digits(BASE[i], s, 7, hud_s[i], HUD_DIGITS); }   /* raster lines / mouse */
+        else { num(s, v[i], 6); s[6] = '0'; done = font_digits(BASE[i], s, 7, hud_s[i], HUD_DIGITS); }
+        if (done) { hud_v[i] = v[i]; next = (i + 1) & 3; }
+        else { hud_v[i] = -1; next = i; }   /* mixed digits on the screen: compared again whatever the value */
         return;
     }
 }
@@ -1112,7 +1173,7 @@ static void update_display(cg_s32 lines)
     SECTION(0xf0f, 1);
     if (g.level_no != scr_level || g.pic_no != scr_pic || g.stage != scr_stage) draw_screen();
     else {
-        if (g.bricks_dirty) draw_bricks(0);
+        if (g.bricks_dirty || BRICKS_PENDING) draw_bricks(0);
         if (rub_pend) rub_draw();
     }
     if ((g.door_k >> 1) != gate_n || (g.door_k == CG_DOOR_OPEN) != gate_arrow) draw_gate();
@@ -1123,7 +1184,7 @@ static void update_display(cg_s32 lines)
     if (expl_on) bob_restore(expl_x0, EXPL_Y, 16);
     pad_on = pad2_on = expl_on = 0;
     STAMP(3);
-    if (g.hole_frame >= 0 && g.hole_frame != hole_drawn) draw_hole();
+    if (g.hole_frame >= 0 && g.hole_frame != hole_drawn && work_lines() < HOLE_LATE) draw_hole();   /* v2: else next frame */
     STAMP(4);
     STAMP(5);   /* v2: no drops (the bamboos closed), section kept for the bench */
     box_update();   /* v2: the pause / continue box */
@@ -1523,7 +1584,7 @@ static void bench_micro(int k)
     case 5: for (i = 0; i < 5; i++) update_colours(); break;
     case 6: for (i = 0; i < 5; i++) cycle_values(); break;
     case 7:   /* as draw_hud for the score field; drawn again right after (hud_v / hud_s unknown) */
-        for (i = 0; i < 5; i++) { num(s, g.score + 1 + i, 6); s[6] = '0'; font_digits(5556, s, 7, hud_s[1]); }
+        for (i = 0; i < 5; i++) { num(s, g.score + 1 + i, 6); s[6] = '0'; font_digits(5556, s, 7, hud_s[1], 7); }
         for (i = 0; i < 7; i++) hud_s[1][i] = 0;
         hud_v[1] = -1;
         break;

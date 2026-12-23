@@ -99,6 +99,7 @@ a better sound hint in the web app.
 - Amiga cost/risk: medium (the music player's CPU time per frame on top of the game's logic and drawing; Paula
   channels shared with the sound effects).
 - From item 31 (split off 2026-12-12).
+- Priority: DISREGARD (René 2026-12-23: not to be done).
 
 ### 52. Smooth display: the other screens, ProMotion, the occasional double refresh
 - Area: Platform
