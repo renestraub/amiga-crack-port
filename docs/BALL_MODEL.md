@@ -19,7 +19,8 @@ the original's typical 3.6); walls at the field edges; a leading side on two bri
 
 ### State
 - Position `bx, by`: the visible ball's top-left pixel in screen coordinates, in 1/256 px (`CG_FIX`, `cg_s32`).
-- Velocity `bvx, bvy`: 1/256 px per sub-step (`cg_s16`, at most 256). The second ball the same (`b2*`).
+- Velocity `bvx, bvy`: 1/256 px per sub-step (`cg_s16`, at most 256). The other balls (v2: up to two more, `xb[]`,
+  `xballs`) the same; each frame they are swapped into ball 1's place and moved by the same code (`swap_balls`).
 - `CG_BALL_X(g)` / `CG_BALL_Y(g)` give whole pixels; `CgView` gets them; renderers and the Amiga `ball_box` use
   screen pixels directly (no `2h − 129`). The drawn image is still the original sprite's (ball in columns 9..14,
   rows 1..6), drawn at (x − 9, y − 1).
@@ -39,7 +40,7 @@ the original's typical 3.6); walls at the field edges; a leading side on two bri
   used. A ball at 0° was turned by no wall and mirrored straight back by a still paddle. `min_angle(k, side)` in the
   three places that can make a steeper angle: the paddle bounce (`k − d`; at 0 to the side the bend pushes it), the
   loop nudge (at 0 to the nudge's side), the start aim (the pointer jumps from −5° to +5° and back; also the start
-  angle of a ball held by the magnet). The second ball and the enemy hit start at 10° or more; reflections keep the
+  angle of a ball held by the magnet). New balls (bonus 16 / 17) and the enemy hit start at 10° or more; reflections keep the
   angle. No extra `rnd()` call. Test: `flow_test` `ball_never_steeper_than_5_degrees` (the aim swing; 20,000 demo
   frames and a game with a paddle swinging around the ball: before, 1,623 of 21,098 flying frames were steeper).
 - **The demo paddle steers the angle** (René 2026-12-22/23, `demo_paddle`): following the ball, it bent every bounce
@@ -154,9 +155,9 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
   pointer starts at the angle the ball would leave at (the mirrored, bent hit direction, within 50°) and swings
   towards vertical first; same release and auto release. Before: it left in the direction of that hit.
   The game runs on while the ball is held (René 2026-12-11; before, and the original: everything stopped):
-  enemies, falling bonus, hole, power tower, a second ball; the enemy does not collide during the hold (it would
-  turn the held ball). A second ball reaching the paddle during the hold bounces; when the hold catches ball 2, it
-  becomes ball 1 and the other one flies on. The start wait still stops the game (as WaitStart).
+  enemies, falling bonus, hole, power tower, the other balls; the enemy does not collide during the hold (it would
+  turn the held ball). Another ball reaching the paddle during the hold bounces; when the hold catches one of the
+  other balls, it becomes ball 1 and the others fly on. The start wait still stops the game (as WaitStart).
 - Launch from the start position (beta tester, René 2026-12-11: some levels are hard to start when the ball always
   leaves the same way): **the player aims**. A pointer of 4 dots (2 × 2 px, 6..18 px from the ball's centre) above
   the waiting ball swings between 50° left and 50° right of vertical, one 2.5° step every 2 frames (1.6 s side to
@@ -177,7 +178,11 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
 ### Other users of the ball
 - Enemy collision (`enemy_hit`, `CLXDAT` emulation) unchanged, in pixel coordinates; the "shake" after an enemy
   hit picks random `VEL` entries and directions (`rnd()` calls as before: one per ball).
-- Two-ball bonus (16): the second ball starts at the first one's position, mirrored x, random `VEL` entry.
+- Multi-ball bonus (v2, GAMEPLAY_IMPROVEMENTS.md item 11; the original's 16: one second ball, mirrored x, random
+  `VEL` entry): 16 adds two balls, 17 one, up to three in all (`add_balls`). They start at ball 1's place, upward,
+  10..47.5° from vertical, the first to the other side than ball 1, the second to its side. With more than one ball
+  they fly at 90, 80 and 70 % of the speed (`sbase`, `xb[].base`: the floor of the ball's `slow`); the last ball left
+  gets its full speed back. A lost ball is gone; the last one costs a life.
 - Lost: the ball's top is below y 200 (off screen; the original: sprite y > 250).
 - Auto paddle (bonus 13) and demo: the paddle centre `auto_off` px beside the ball's (a new random offset −8..7
   at each paddle hit, one `rnd()` call; with the centre always under the ball, it would only go straight up).

@@ -35,7 +35,9 @@ coordinates, the random numbers, the coconut bonus game, and even the original's
 - a new ball model: smooth movement in all directions, a fixed speed, the bounce angle set by where the ball hits
   the paddle and how the paddle moves, aiming before the launch, no more endless ball loops;
 - shadows for the ball, bricks and paddle; reworked bricks, backgrounds and game frame;
-- a reworked magnet bonus; a cleaner menu; the coconut game removed.
+- a reworked magnet bonus; a cleaner menu; the coconut game removed;
+- three difficulties (EASY / NORMAL / HARD), a continue after the game over on EASY and NORMAL (the score stays
+  frozen), a multi-ball bonus with up to three balls, falling bonuses that show their type.
 
 The ideas and their state are listed in [docs/GAMEPLAY_IMPROVEMENTS.md](docs/GAMEPLAY_IMPROVEMENTS.md).
 

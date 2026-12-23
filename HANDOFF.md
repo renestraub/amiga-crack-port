@@ -1,5 +1,5 @@
 # Handoff (2026-12-23: PRs #21-#26 merged: Amiga drawing tail, demo bench + logic line, three balls, gentle restart
-  after the pause, web sound note)
+  after the pause, web sound note; #27 merged: frozen score after a continue, demo NORMAL, faster HUD place)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`, PRs #1-#26), `docs/GAMEPLAY_IMPROVEMENTS.md`, the
 done log in `TODO.md` (top folder, git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (the one before
@@ -8,7 +8,7 @@ covers #15-#20), `git show 747de73:HANDOFF.md`, `git show 0d29925:HANDOFF.md` (#
 ## Current status
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
-- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `f770cbe` (#26), no open PRs. New work:
+- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `2ba9d6c` (#27). New work:
   `feature/<name>` from `v2`, one PR each, base `v2` (no stacked PRs). `v2` is protected: a commit on local `v2`
   never reaches GitHub (the last handoff sat there unpushed); handoff updates go through a PR too.
 - **Merged today (#15-#20: the previous form of this file):**
@@ -33,15 +33,30 @@ covers #15-#20), `git show 747de73:HANDOFF.md`, `git show 0d29925:HANDOFF.md` (#
   - #25 handoff; #26 web app sound note (`port/web/app/index.html` only): "Click, tap or press a key for sound" bold
     22 px in a box at the bottom (`#msg.note`, `note()`); error "No sound in this browser (...)" clears after 5 s
     (frees the lock hint). René tested it in the browser.
-- **Last checks** (2026-12-23, on #26 before the push): `make clean && make build && make test && make check-assets &&
-  make converted` pass, `converted/` clean. No Amiga bench run (no Amiga change since #24).
+- **Merged: #27** (`feature/hiscore-place-fast`, decisions of René 2026-12-23 on the difficulties + continue item):
+  - a continue keeps the score and freezes it (`g->frozen`, all score increases through `add_score`): the hall of
+    fame gets the same score whether the player continues or not; no score-threshold lives after a continue. The HUD
+    draws score, place and points (they follow the score) in **colour 7** ($777 in every level, no copper event), not
+    by the copper: colour 31 on those lines is also the coins' ring, the laser shot and the aim dots. Amiga:
+    `font_digits(..., grey)` = planes 0..2 only, the three fields redrawn once (`hud_grey`).
+  - the demo always runs on NORMAL (`cg_init`); one hall of fame for all difficulties; Enter continues on the desktop
+    (René checked).
+  - `update_score`: a rising score steps the place up from the last one (`position_up`) instead of searching 100
+    entries from place 1 (~4,200 cycles per brick hit on the Amiga). Bench `FRAMES=3000` HARD three balls: lost
+    frames 17 -> 14.
+  - Tests `hiscore_place_steps_up`, `continue_after_game_over` (frozen score / place / points), demo NORMAL. René played
+    the grey HUD after a continue: ok. The docs of #27 came after its merge: own PR (`feature/docs-after-27`).
+- **Last checks** (2026-12-23, on #27 before the push): `make clean && make build && make test && make check-assets &&
+  make converted` pass (79,393 + 39 checks), `converted/` clean; `make amiga-bench BASE=HEAD FRAMES=3000` above.
 
 ## Key technical findings (verified, do not re-investigate)
 - **Amiga logic time** is the limit with three balls, not the drawing: the logic runs during the picture (6-plane DMA
   slows the CPU). Bench HARD, three balls ~75 % of the frames: drawing 99 % 103 lines; logic avg 119 lines, **0.8 %**
   of the frames over 313 (two balls before: 0.4 %). Left: frames with several brick hits at once (`brick_hit` incl.
   the row clear / rubble setup, ~5,500 cycles): `TODO.md` follow-up. 68000 profile three balls HARD: 69,100 cycles
-  per frame (88,200 first version).
+  per frame (88,200 first version). 2026-12-23 with #27 (`FRAMES=3000`): 14 of ~2,200 frames lost, a burst at
+  frames 820..850 (whole frame up to 352 / 386 lines); in frames over 100k cycles (`profile_game.py --balls --hard
+  --slow 100000`): `draw_cell` 10.5k, `clear6` 9.9k, `ball_copy` 8.6k, `restore` 8.4k, `move_ball` 7.9k.
 - **Timing colours cannot measure the logic** (it often ends in the vertical blank: the demo showed a flat 67 lines);
   use the logic line. A whole frame over 313 wraps the line count: `bench_logic` adds 313 when it is below the drawing.
 - **Demo logic** (`make amiga-bench DEMO=1`): 0.03 % frames over 313; `demo_land` is computed, not stepped (since #12),
@@ -71,7 +86,8 @@ covers #15-#20), `git show 747de73:HANDOFF.md`, `git show 0d29925:HANDOFF.md` (#
   typed in an app; Linux arm64 slowness; OS-free boot on a real Amiga.
 
 ## Exact next step
-1. Ask René which item is next. Open candidates (`TODO.md`, Game): the menu font (slant looks bad: previews first),
+1. Ask René which item is next. Open candidates (`TODO.md`, Game): a clearer SCORE / POINTS HUD (idea to be defined),
+   the menu font (slant looks bad: previews first),
    keyboard play (cursor / WASD paddle with acceleration), laser items, remember menu settings, the `brick_hit` /
    row-clear logic cost on HARD, item 22 power tower warning (proposal in `TODO.md`); Amiga hall of fame save (raw MFM
    writer, `rawdisk.c`).

@@ -920,7 +920,8 @@ Technical:
   cycles; average over 3000 frames, seed 7). Optimisations, all checked with both comparisons (Rust: 14 runs incl.
   the bonus test row; 68000: 6 runs):
   - `flash_step` skips the 176-brick loop while no brick flashes (`fl_any`);
-  - `update_score` recomputes place / points only when the score changed (`pos_score`);
+  - `update_score` recomputes place / points only when the score changed (`pos_score`; v2 #27: a rising score steps
+    the place up from the last one, `position_up`, instead of searching the list from place 1);
   - `power_step` rewrites the 25 tower colours only when the shown level changes (`pw_d0`; every other change of
     `pw_col` resets it);
   - no 32-bit division at run time: pointer rounding with shifts, `div10()` (x * 205 >> 11, exact up to 1028),
