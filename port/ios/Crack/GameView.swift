@@ -26,7 +26,7 @@ final class GameView: UIView {
     private var activeObserver: NSObjectProtocol?
     private var audio: GameAudio?
     private let escButton = GameView.overlayButton("xmark", label: "End") // Esc: end the game, close the hall of fame
-    private let pauseButton = GameView.overlayButton("pause.fill", label: "Pause") // Space in the game
+    private let pauseButton = GameView.overlayButton("pause.fill", label: "Pause") // P in the game
 
     private let nameField = NameField() // hidden: brings up the soft keyboard for the hall of fame name entry
     private var nameEntry = false // the hall of fame shown now is a new-high-score name entry
@@ -396,9 +396,9 @@ final class GameView: UIView {
         crack_key(flow, code, false, false)
     }
 
-    /// Space: pause in the game.
+    /// P: pause in the game (v2, René 2026-12-23: Space is the mouse button now).
     private func togglePause() {
-        tapKey(0x20)
+        tapKey(0x70)
     }
 
     /// Auto-pause: pause key, unless already paused. Only the real game (not the demo). During a fade or explosion the core
@@ -409,8 +409,8 @@ final class GameView: UIView {
         updateButtons()
     }
 
-    /// Esc in the game and the hall of fame, pause in the game only (the menu has no use for them on iOS: Esc would
-    /// quit the desktop app, Space opens the hall of fame).
+    /// Esc in the game and the hall of fame, pause in the game only (the menu has no use for them: Esc does nothing
+    /// there).
     private func updateButtons() {
         let screen = crack_screen(flow)
         let game = inGame

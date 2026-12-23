@@ -446,10 +446,12 @@ void cg_flow_mouse_motion(CgFlow *f, double dx, double dy)
 static void game_key(CgFlow *f, int k, int ch, int down, int repeat)
 {
     int key;
-    if (k == CG_FK_ENTER) { if (!repeat) cg_button(&f->game, down); return; }
+    /* Enter and v2 (René 2026-12-23) Space: the mouse button (held: launch, laser, magnet; a pause ends, the continue
+     * prompt continues); P or Esc pause (Esc asks, cg_game.h) */
+    if (k == CG_FK_ENTER || k == CG_FK_SPACE) { if (!repeat) cg_button(&f->game, down); return; }
     if (!down || repeat) return;
+    if (k != CG_FK_ESCAPE && cg_box_key(&f->game)) return;   /* v2: any other key ends the pause / continues */
     if (k == CG_FK_ESCAPE) key = CG_KEY_QUIT;
-    else if (k == CG_FK_SPACE) key = CG_KEY_PAUSE;
     else if (k == CG_FK_CHAR) {
         if (ch >= 'A' && ch <= 'Z') ch += 32;
         switch (ch) {
@@ -464,7 +466,8 @@ static void game_key(CgFlow *f, int k, int ch, int down, int repeat)
         case 'x': key = CG_KEY_NEXTLEVEL; break;
         case 'y': case 'z': key = CG_KEY_PREVLEVEL; break;
         case 'm': key = CG_KEY_MAGNET; break;   /* v2, cheat mode: the hold bonus */
-        case 'p': key = CG_KEY_SECOND; break;   /* v2, cheat mode: the second paddle on / off */
+        case 'p': key = CG_KEY_PAUSE; break;    /* v2 (René 2026-12-23; was Space) */
+        case 'o': key = CG_KEY_SECOND; break;   /* v2, cheat mode: the second paddle on / off (was P) */
         case 'h': key = CG_KEY_HISCORE; break;  /* v2, cheat mode: the score makes a place in the hall of fame */
         default:
             if (ch >= '0' && ch <= '5') key = CG_KEY_SIZE0 + (ch - '0');
@@ -514,8 +517,8 @@ void cg_flow_key(CgFlow *f, int k, int ch, int down, int repeat)
     case S_INTRO1:   /* Esc, Space or Enter act like a click */
         if (down && (k == CG_FK_ESCAPE || k == CG_FK_SPACE || k == CG_FK_ENTER)) cg_intro1_click(&f->i1);
         break;
-    case S_INTRO2:   /* v2 (René 2026-12-23): Space or Enter act like the left button (the original: the button only) */
-        if (down && (k == CG_FK_SPACE || k == CG_FK_ENTER)) cg_intro2_click(&f->i2);
+    case S_INTRO2:   /* v2 (René 2026-12-23): Esc, Space or Enter act like the left button (the original: the button only) */
+        if (down && (k == CG_FK_ESCAPE || k == CG_FK_SPACE || k == CG_FK_ENTER)) cg_intro2_click(&f->i2);
         break;
     }
 }

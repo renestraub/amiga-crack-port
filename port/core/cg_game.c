@@ -1113,7 +1113,8 @@ static void start_ready(CgGame *g)
 static int aiming(const CgGame *g) { return g->kept && !g->demo && !g->autop; }
 /* shown in play; hidden while a laser shot still flies (it can, when the hold bonus replaced the laser), which has
  * the same sprite on the Amiga */
-cg_s32 cg_aim(const CgGame *g) { return g->phase == CG_PLAY && aiming(g) && !g->shot_v ? g->aim_k : CG_AIM_OFF; }
+/* v2 (René 2026-12-23): hidden while paused (it lay over "ESC TO QUIT") */
+cg_s32 cg_aim(const CgGame *g) { return g->phase == CG_PLAY && aiming(g) && !g->shot_v && !g->game_paused ? g->aim_k : CG_AIM_OFF; }
 /* v2 (item 50, René 2026-12-11/12): the hold bonus is armed, i.e. it would catch a ball meeting the paddle now (as
  * check_pad: on, button held, no ball held by it); shown in play only. Touch (iOS): a second finger on the magnet zone holds the button.
  * While armed the paddle's ends pulse (mag_t, counted at the end of cg_step): a triangle of 32 frames (0.64 s) from
@@ -1878,15 +1879,44 @@ void cg_pointer_rel(CgGame *g, cg_s32 dx)
 void cg_button(CgGame *g, int down)
 {
     if (g->demo) { if (down) quit_game(g); return; }   /* demo: a mouse button / Enter ends it */
+    /* v2 (René 2026-12-23): in the pause box the button only ends the pause (as any other key): no click, so it neither
+     * ends the auto bonus nor starts an aim or a shot */
+    if (down && cg_box_kind(g->phase, g->game_paused) == CG_BOX_PAUSE) { g->game_paused = 0; return; }
     if (down) { g->btn = 1; g->pressed = 1; auto_end(g); if (g->game_paused) g->game_paused = 0; }
     else g->btn = 0;
+}
+/* v2 (René 2026-12-23): the pause / continue box (cg_game.h CG_BOX_*) */
+int cg_box_kind(int phase, int paused)
+{
+    if (phase == CG_PLAY && paused) return CG_BOX_PAUSE;
+    return phase == CG_CONTINUE ? CG_BOX_CONTINUE : CG_BOX_NONE;
+}
+const char *cg_box_text(int kind, int line)
+{
+    static const char *const T[CG_BOX_LINES] = {"GAME PAUSED", "ESC TO QUIT", "ANY OTHER KEY", "TO CONTINUE"};
+    if (line < 0 || line >= CG_BOX_LINES) return "";
+    return kind == CG_BOX_CONTINUE && line == 0 ? "CONTINUE 9" : T[line];
+}
+int cg_box_line_x(int line) { return line == 2 ? 72 : 80; }   /* the lines centred on x 124 */
+int cg_box_line_y(int line) { static const cg_s16 Y[CG_BOX_LINES] = {118, 131, 147, 160}; return line >= 0 && line < CG_BOX_LINES ? Y[line] : 0; }
+int cg_box_key(CgGame *g)
+{
+    int kind = g->demo ? CG_BOX_NONE : cg_box_kind(g->phase, g->game_paused);
+    if (kind == CG_BOX_PAUSE) g->game_paused = 0;
+    else if (kind == CG_BOX_CONTINUE) g->pressed = 1;
+    return kind != CG_BOX_NONE;
 }
 void cg_key(CgGame *g, int k)
 {
     switch (k) {
-    case CG_KEY_QUIT: quit_game(g); break;
+    case CG_KEY_QUIT:   /* v2 (René 2026-12-23): asks first (cg_game.h) */
+        if (g->demo || g->phase == CG_CONTINUE || (g->phase == CG_PLAY && g->game_paused)) quit_game(g);
+        else if (g->phase == CG_PLAY) g->game_paused = 1;
+        break;
     case CG_KEY_ENEMY: if (!g->away && g->loch_dir == 0) g->loch_dir = 1; break;
-    case CG_KEY_PAUSE: g->game_paused = !g->game_paused; break;
+    case CG_KEY_PAUSE:   /* P (v2; was Space); not at the continue prompt */
+        if (g->phase != CG_CONTINUE) g->game_paused = !g->game_paused;
+        break;
     case CG_KEY_LOSELIFE: die(g); break;
     case CG_KEY_ENLARGE: enlarge(g); break;
     case CG_KEY_NORMAL: g->ext = -1; g->big_n = 0; g->big_end = 0; break;
