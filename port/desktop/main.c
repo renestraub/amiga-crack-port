@@ -378,8 +378,8 @@ static void step(void)
 
 static const char *HELP =
     "crack [--start intro1|intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..G] [--level 1..32] [--pic 1..8] [--seed N] [--difficulty easy|normal|hard] [--cheat] [--timer 1..59] [--mute] [--resethi] [--version]\n"
-    "Intros: click (intro 1 also Esc/Space/Enter) skips.\n"
-    "Menu: pointer + click, Up/Down + Enter, Space/H hall of fame, click bottom right = name entry test, left/right button on STAGE = next/previous stage (hold to count), Esc quit;\n"
+    "Intros: click or Space/Enter (intro 1 also Esc) skips.\n"
+    "Menu: pointer + click, Up/Down + Enter or Space, Left/Right the value, H hall of fame, click bottom right = name entry test, the buttons beside STAGE / DIFFICULTY (or left/right button on STAGE) = next/previous (hold to count), close the window to quit;\n"
     "idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n"
     "Hall of fame: mouse/wheel/arrows/PgUp/PgDn/Home/End scroll, H hidden credits, Esc close.\n"
     "Game: Esc end, Space pause, Enter/click launch, mouse = paddle (captured while playing, free when paused), R restart, S sound, E/N paddle size, 0-5 size, D lose life, L door, C cheat (X next / Y previous level, M magnet bonus)\n";

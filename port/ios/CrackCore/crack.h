@@ -113,6 +113,9 @@ bool crack_esc_enabled(CrackFlow *f);
 /* new high score: Herby stands in front of the list and the name can be typed (show a soft keyboard) */
 bool crack_name_entry(CrackFlow *f);
 void crack_set_stage(CrackFlow *f, uint32_t letter);
+/* v2: a point of the 320 x 200 menu picture is on a previous / next button (STAGE, DIFFICULTY): a tap there goes to the
+ * core as a click (one step), not to the stage picker */
+bool crack_menu_button(double x, double y);
 bool crack_cursor_visible(CrackFlow *f);
 bool crack_quit_requested(CrackFlow *f);
 

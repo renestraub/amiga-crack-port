@@ -2,7 +2,7 @@
 #include "cg_menu.h"
 
 /* ---------------------------------------------------------------- layout and texts */
-static const char *const LABEL[CG_MENU_ITEMS] = {"START", "HISCORE", "STAGE:", "DIFFICULTY:", "MUSIC:", "EFFECTS:"};
+static const char *const LABEL[CG_MENU_ITEMS] = {"START", "HISCORE", "STAGE", "DIFFICULTY", "MUSIC", "EFFECTS"};   /* v2: no colons (René 2026-12-23, room for the buttons) */
 static const char *const STAGES[CG_STAGES] = {"A", "B", "C", "D", "E", "F", "G"};
 static const char *const DIFF[3] = {"EASY", "NORMAL", "HARD"};
 
@@ -36,6 +36,35 @@ int cg_menu_item_at(int x, int y)
     }
     return -1;
 }
+
+/* v2 (René 2026-12-23): the previous / next buttons of STAGE and DIFFICULTY */
+int cg_menu_button_x(int item, int dir)
+{
+    if (item != CG_MI_STAGE && item != CG_MI_DIFFICULTY) return -1;
+    if (dir < 0) return CG_MENU_BTN_PREV_X;
+    return item == CG_MI_STAGE ? CG_MENU_BTN_STAGE_X : CG_MENU_BTN_DIFF_X;
+}
+
+/* a hit: the square and one pixel around it (the gaps to the texts are 2..3 pixels) */
+int cg_menu_button_at(int x, int y, int *dir)
+{
+    int item, d;
+    for (item = CG_MI_STAGE; item <= CG_MI_DIFFICULTY; item++) {
+        int y0 = cg_menu_item_y(item) - CG_MENU_BTN_UP;
+        if (y < y0 - 1 || y > y0 + CG_MENU_BTN_H) continue;
+        for (d = -1; d <= 1; d += 2) {
+            int x0 = cg_menu_button_x(item, d);
+            if (x >= x0 - 1 && x <= x0 + CG_MENU_BTN_W) { *dir = d; return item; }
+        }
+    }
+    return -1;
+}
+
+/* the slanted triangles (1 pixel per 2 rows, as the menu font), placed in the 12 x 14 square */
+static const cg_u16 ARROW[2][CG_MENU_ARROW_H] = {
+    {0x0080, 0x0300, 0x0700, 0x1e00, 0x0e00, 0x0c00, 0x0400},   /* back */
+    {0x0200, 0x0600, 0x0700, 0x0f00, 0x0e00, 0x1800, 0x1000}};  /* on */
+unsigned cg_menu_arrow_row(int dir, int r) { return r >= 0 && r < CG_MENU_ARROW_H ? ARROW[dir > 0][r] : 0; }
 
 /* ---------------------------------------------------------------- state */
 void cg_menu_init(CgMenu *m, const CgMenuOpt *o)
@@ -130,6 +159,15 @@ void cg_menu_down(CgMenu *m, int b, int x, int y)
     else if (b == CG_MB_RIGHT) m->rmb = 1;
     else return;
     if (x >= 0 && cg_menu_item_at(x, y) < 0) return;   /* v2: a click beside the items chooses nothing (the Amiga: x < 0) */
+    if (x >= 0 && !m->ended) {   /* v2: a previous / next button, with either mouse button */
+        int dir, item = cg_menu_button_at(x, y, &dir);
+        if (item == CG_MI_STAGE && !m->stage_active) {   /* one step now; held, it counts on (cg_menu_step) */
+            change_round(m, item, dir, 1);
+            m->stage_active = 1; m->btn_dir = (cg_s8)dir; m->verz = STAGE_VERZ; m->stage_timer = STAGE_HOLD;
+        }
+        if (item == CG_MI_DIFFICULTY && !m->toggle_lock) { change(m, item, dir); m->toggle_lock = 1; }
+        if (item >= 0) return;
+    }
     press(m, b);
 }
 
@@ -185,11 +223,12 @@ void cg_menu_step(CgMenu *m)
     if (m->ended) return;
     m->mouse_pos = m->sel_pos;
     if (m->toggle_lock && !m->lmb && !m->rmb) m->toggle_lock = 0;
-    if (m->stage_active && !m->lmb && !m->rmb) m->stage_active = 0;   /* let go: the next press steps at once */
+    if (m->stage_active && !m->lmb && !m->rmb) { m->stage_active = 0; m->btn_dir = 0; }   /* let go: the next press steps at once */
     else if (m->stage_active && --m->stage_timer <= 0) {   /* held ('updown' of game.s): step, wait verz+1 frames, faster */
         if (m->verz > 1) m->verz--;
-        if (m->lmb) change(m, CG_MI_STAGE, 1);
-        if (m->rmb) change(m, CG_MI_STAGE, -1);
+        if (m->btn_dir) change(m, CG_MI_STAGE, m->btn_dir);   /* v2: on a button: its direction, any mouse button */
+        else if (m->lmb) change(m, CG_MI_STAGE, 1);
+        if (!m->btn_dir && m->rmb) change(m, CG_MI_STAGE, -1);
         m->stage_timer = (cg_s16)(m->verz + 1);
     }
 }

@@ -26,6 +26,10 @@ original build (`ORIGINAL=1`), but only by v2 code.
 - The menu's picture (v2): `make_menu.py` (section 0 of `menu.bin`, `pic.bin` for the Amiga). The menu draws all its
   texts (labels and values) on it at run time with `menu_font.png`, so texts and positions live in the menu code
   (`port/core/cg_menu.c`).
+- v2 (René 2026-12-23): `make_menu.py` carves the previous / next buttons of STAGE and DIFFICULTY into the picture
+  (not into this file): four 12 × 14 squares, the slab's greys two steps darker, a black edge top / left and the
+  lightest grey bottom / right; the menu draws the triangles in them. Their places (`BUTTONS`) follow
+  `port/core/cg_menu.h` (`CG_MENU_BTN_*`); the slab must be plain grey there.
 
 ### `menu_font.png` — the main menu's font (v2 menu)
 - 858 × 13 pixels: 39 cells of 22 × 13, in the order `ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-.`.

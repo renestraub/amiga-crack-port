@@ -37,6 +37,22 @@ static void text(const CgMenuFont *ft, cg_u32 *out, int x, int y, const char *t,
             }
 }
 
+/* v2: the triangles of an item's previous / next buttons (the squares are in the picture): shadow, then the triangle */
+static void arrows(cg_u32 *out, int item, cg_u32 colour)
+{
+    int d, pass, r, c;
+    for (d = -1; d <= 1; d += 2) {
+        int x0 = cg_menu_button_x(item, d), y0 = cg_menu_item_y(item) - CG_MENU_BTN_UP + CG_MENU_ARROW_Y;
+        if (x0 < 0) continue;
+        for (pass = 0; pass < 2; pass++)
+            for (r = 0; r < CG_MENU_ARROW_H; r++) {
+                unsigned bits = cg_menu_arrow_row(d, r);
+                for (c = 0; c < 16; c++)
+                    if (bits & (0x8000u >> c)) out[(y0 + r + 1 - pass) * CG_MENU_W + x0 + c + 1 - pass] = pass ? colour : 0;
+            }
+    }
+}
+
 void cg_menu_render(const CgMenu *m, const cg_u8 *bin, cg_u32 *out)
 {
     const cg_u8 *pic = bin + rd32(bin + 8), *pal = bin + rd32(bin + 12), *cop = bin + rd32(bin + 16);
@@ -60,6 +76,7 @@ void cg_menu_render(const CgMenu *m, const cg_u8 *bin, cg_u32 *out)
         const char *v = cg_menu_value(m, i);
         text(&ft, out, CG_MENU_LABEL_X, yy, cg_menu_label(i), rgb(hover ? ft.col_hover : ft.col_label));
         if (v) text(&ft, out, CG_MENU_VALUE_X, yy, v, rgb(hover ? ft.col_hover : ft.col_value));
+        arrows(out, i, rgb(hover ? ft.col_hover : ft.col_value));
     }
     up = cg_menu_fade_up(m); down = cg_menu_fade_down(m);   /* v2: the fade in / out of the colour components */
     if (up < 15 || down > 0)

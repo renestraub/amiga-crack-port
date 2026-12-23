@@ -69,7 +69,24 @@ def stone():
     a = np.array(img)[:MENU_H]
     bad = sorted(set(np.unique(a)) - set(range(26)) - set(GRAD_COLS))
     assert not bad, f'art/menu_stone.png: colours {bad}; 0..25, 27, 28 only (26, 29..31 are set by the menu)'
-    return a.astype(np.uint8)
+    return carve(a.astype(np.uint8))
+# v2 (René 2026-12-23): the previous / next buttons of STAGE and DIFFICULTY: squares carved into the slab, the menu
+# draws the triangles in them. Keep in step with port/core/cg_menu.h (CG_MENU_BTN_*: x, the letters' top row of the
+# item - CG_MENU_BTN_UP). The slab's greys (fixed colours, the copper never changes them), dark to light:
+BTN_W, BTN_H = 12, 14
+BUTTONS = ((167, 92), (201, 92), (167, 112), (257, 112))   # STAGE back / on, DIFFICULTY back / on
+GREYS = (0, 21, 22, 23, 24, 25, 12, 19)
+def carve(a):
+    """each square two greys darker (other colours stay), a black edge top / left, the lightest grey bottom / right"""
+    for x0, y0 in BUTTONS:
+        for y in range(y0, y0 + BTN_H):
+            for x in range(x0, x0 + BTN_W):
+                i = int(a[y, x])
+                assert i in GREYS, f'menu button at ({x0}, {y0}): pixel ({x}, {y}) is colour {i}, not the slab\'s grey'
+                a[y, x] = GREYS[max(0, GREYS.index(i) - 2)]
+        a[y0, x0:x0 + BTN_W] = 0; a[y0:y0 + BTN_H, x0] = 0
+        a[y0 + BTN_H - 1, x0:x0 + BTN_W] = 19; a[y0:y0 + BTN_H, x0 + BTN_W - 1] = 19
+    return a
 FONT_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-.'   # keep in step with port/core/cg_menu.c FONT_CHARS
 def menu_font():
     """big-endian: header 9 words (chars, cell w, cell h, origin x, origin y, space, label / value / hover colour $RGB),

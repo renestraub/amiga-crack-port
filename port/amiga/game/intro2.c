@@ -575,7 +575,8 @@ void intro2_run(void)
         bwait();
         i2_show();
         back ^= 1;
-        while ((k = read_key()) >= 0) ;
+        while ((k = read_key()) >= 0)   /* v2 (René 2026-12-23): Space, Return, Enter as the left button */
+            if (k == 0x40 || k == 0x44 || k == 0x43) cg_intro2_click(&s);
         l = mouse_left();
         if (l && !lmb) cg_intro2_click(&s);   /* in the main phase: the fade */
         lmb = l;
