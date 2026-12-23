@@ -4,11 +4,18 @@
  *
  * Amiga side: the parameters are 32-bit words at PARAMS, written by emu_compare.py:
  *   0..6 stage files A..G, 7 Bahn, 8 enemy.bin, 9 hiscore scores (100 words), 10 seed, 11 stage letter,
- *   12 level, 13 frames, 14 script (0 follow, 1 wave, 2 catch), 15 output buffer (NF words per frame), 16 demo */
+ *   12 level, 13 frames, 14 script (0 follow, 1 wave, 2 catch), 15 output buffer (NF words per frame), 16 demo,
+ *   17 the demo level (Demo.raw). MARK: 2 f + 1 while frame f's cg_step runs, 2 f + 2 after it (emu_compare.py --steps) */
 #include "cg_game.h"
 
 #define NF 32
 #define PARAMS 0x70000
+#ifdef HOST
+static cg_u32 mark_;
+#define MARK mark_
+#else
+#define MARK (*(volatile cg_u32 *)0x6FF10)
+#endif
 
 typedef struct {
     CgAssets a;
@@ -43,7 +50,9 @@ static void emu_run(EmuRun *e)
         if ((t += 2) == 360) t = 0;
         if (++c250 == 250) { c250 = 0; if (++k5 == 5) k5 = 0; }
         if (++c300 == 300) c300 = 0;
+        MARK = (cg_u32)(f + f + 1);
         cg_step(&g);
+        MARK = (cg_u32)(f + f + 2);
         for (i = 0; i < 190; i++) zs = rot(zs, g.z[i]);
         for (i = 0; i < 176; i++) zs = rot(zs, g.fl[i] ^ ((cg_u32)g.fkeep[i] << 8));
         for (i = 0; i < 25; i++) ps = rot(ps, (cg_u32)g.pw_col[i]);
@@ -96,6 +105,7 @@ int main(int argc, char **argv)
     for (i = 0; i < CG_STAGES; i++) { sprintf(path, "build/assets/game/stages/Stage_%c.raw", 'A' + i); e.a.stages[i] = load(path); }
     e.a.bahn = load("build/assets/game/bin/Bahn.raw");
     e.a.enemy = load("build/assets/game/bin/enemy.bin");
+    e.a.demo = load("build/assets/game/stages/Demo.raw");
     h = load("build/work/core/hiscore.bin");   /* 100 big-endian words, written by emu_compare.py */
     for (i = 0; i < 100; i++) hi[i] = (cg_s32)(((cg_u32)h[4 * i] << 24) | (h[4 * i + 1] << 16) | (h[4 * i + 2] << 8) | h[4 * i + 3]);
     e.a.hiscore = hi;
@@ -121,6 +131,7 @@ int main(void)
     e.a.bahn = (const cg_u8 *)p[7];
     e.a.enemy = (const cg_u8 *)p[8];
     e.a.hiscore = (const cg_s32 *)p[9];
+    e.a.demo = (const cg_u8 *)p[17];
     e.o.seed = p[10]; e.o.stage = (char)p[11]; e.o.level = (cg_s32)p[12]; e.o.pic = 1; e.o.demo = (cg_u8)p[16]; e.o.difficulty = CG_DIFF_NORMAL;
     e.frames = (cg_s32)p[13]; e.script = (cg_s32)p[14]; e.out = (cg_s32 *)p[15];
     emu_run(&e);

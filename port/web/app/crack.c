@@ -35,7 +35,7 @@ EXPORT("wa_alloc") void *wa_alloc(unsigned long n)
 }
 
 /* file id: 0..6 the stages A..G, 7 Bahn, 8 enemy.bin, 9 gfx.bin, 10 intro1, 11 intro2, 12 menu, 13 hiscore
- * (.bin), 14..22 the effect WAVs (CG_SND_* order), 23 the music file (v2: no coconut game) */
+ * (.bin), 14..22 the effect WAVs (CG_SND_* order), 23 the music file (v2: no coconut game), 24 the demo level (v2) */
 EXPORT("wa_file") void wa_file(int id, const cg_u8 *p, cg_u32 len)
 {
     if (id >= 0 && id < CG_STAGES) data.stages[id] = p;
@@ -48,6 +48,7 @@ EXPORT("wa_file") void wa_file(int id, const cg_u8 *p, cg_u32 len)
     else if (id == 13) data.hiscore = p;
     else if (id >= 14 && id < 14 + CG_SND_COUNT) { wav[id - 14] = p; wav_len[id - 14] = len; }
     else if (id == 14 + CG_SND_COUNT) { music = p; music_len = len; }
+    else if (id == 15 + CG_SND_COUNT) data.demo = p;
 }
 
 /* stored: 0 or 100 entries of 12 bytes (8 name characters, the score / 10 as a 32-bit little-endian number) */

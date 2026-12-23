@@ -37,6 +37,7 @@ typedef unsigned int cg_u32;
 /* game data, provided by the platform (files of build/assets/game) */
 typedef struct {
     const cg_u8 *stages[CG_STAGES]; /* Stage_A..G.raw: 32 levels x 190 bytes (+64) */
+    const cg_u8 *demo;       /* v2: stages/Demo.raw, the level the demo plays (190 bytes; 0 = the stage's level) */
     const cg_u8 *bahn;       /* bin/Bahn.raw: enemy flight paths */
     const cg_u8 *enemy;      /* bin/enemy.bin: enemy types and frames (see make_game.py) */
     const cg_s32 *hiscore;   /* 100 scores (score / 10) of the hall of fame, best first */
@@ -302,7 +303,7 @@ typedef struct {
     /* ball (v2 ball model, docs/BALL_MODEL.md): bx, by = the visible ball's top-left screen pixel in CG_FIX units
      * (CG_BALL_X / CG_BALL_Y: whole pixels); bvx, bvy = velocity per sub-step (CG_BALL_SUB sub-steps per frame) */
     cg_s32 bx, by;
-    cg_s16 bvx, bvy, demo_rnd, pw_cnt2;
+    cg_s16 bvx, bvy, demo_rnd, pw_cnt2, demo_pv;   /* demo_pv: the demo paddle's speed (CG_FIX per frame) */
     cg_u8 slow, sacc, b2slow, b2acc;   /* v2: a ball turned low is slowed by slow / 8 sub-steps per frame (sacc: the
                                     * eighths carried over), ball 2 the same (low_slow in cg_game.c) */
     cg_s32 waiter;                 /* counts while the button is held: keep the full range */

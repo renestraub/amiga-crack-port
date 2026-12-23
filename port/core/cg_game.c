@@ -48,6 +48,7 @@ enum {
     PAD_NORMAL = 3,                             /* difficulty NORMAL: 30 px (HARD: 4, the original's 28 px) */
     SPIN_MAX = 12,                              /* paddle speed: 2 angle steps per px/frame, at most 12 (30 deg) */
     PAD_TOL = 2,                                /* paddle hit: px beyond each end that still count */
+    DEMO_POWER_F = 20,                          /* the demo's power: frames per step (it ends above 240) */
     /* v2: a falling bonus is caught from the first touch (its bottom row, y + 15, on the paddle's top row 181) until it
      * is below the paddle; sprite y = screen y + 44. The original: only the last 6 frames */
     FALL_V0 = 210, FALL_V1 = 234,
@@ -226,7 +227,8 @@ const cg_u16 cg_glint_mask[CG_GLINT_N + 1][8] = {   /* a band of 3 pixels, leani
 };
 static void load_level(CgGame *g)
 {
-    const cg_u8 *lv = g->a->stages[g->stage] + (g->level_no - 1) * 190;
+    /* v2 (René 2026-12-23): the demo always plays the demo level (art/demo_level.txt), also after clearing it */
+    const cg_u8 *lv = g->demo && g->a->demo ? g->a->demo : g->a->stages[g->stage] + (g->level_no - 1) * 190;
     int i;
     for (i = 0; i < 800; i++) g->z[i] = i < 190 ? lv[i] : 0;
     if (g->opt.difficulty == CG_DIFF_EASY) {
@@ -678,7 +680,8 @@ static void big_step(CgGame *g)
 }
 static void power_step(CgGame *g)
 {
-    if (g->demo && ++g->pw_cnt2 >= 10) { g->pw_cnt2 = 0; g->power_soll++; }   /* Demo: Powercnt2 / PowerSoll */
+    /* Demo: Powercnt2 / PowerSoll; v2 (René 2026-12-23): DEMO_POWER_F frames per step (the original 10) */
+    if (g->demo && ++g->pw_cnt2 >= DEMO_POWER_F) { g->pw_cnt2 = 0; g->power_soll++; }
     if (g->power_soll < g->power) g->power -= 2;
     else if (g->power_soll > g->power) g->power += 2;
     if (g->power > 240) { die(g); return; }
@@ -742,9 +745,184 @@ static cg_s32 ball_k(const CgGame *g, cg_s32 vx)
 static cg_s32 rest_x(const CgGame *g) { return (cg_s32)((g->mous_x & ~1) + 44) * CG_FIX; }
 
 /* ---------------------------------------------------------------- paddle */
+static cg_s32 ball_land(const CgGame *g, cg_s32 x, cg_s32 y, cg_s32 vx, cg_s32 vy, cg_s32 slow, cg_s32 ahead,
+                        cg_s32 *lx, cg_s32 *ly, cg_s32 *lvx);
+/* v2 (René 2026-12-22/23): the demo paddle steers the angle. Following the ball, it bent every bounce steeper (the
+ * sticky bend, check_pad) until the ball flew nearly straight up and down; holding still, the bounce mirrored and the
+ * demo flew at the launch angle all the time; moving only in the last frames and jumping back under the ball in the
+ * hit frame looked jumpy (René 2026-12-23). Now it moves smoothly, with a speed of its own (demo_pv, CG_FIX per frame)
+ * that changes by at most DEMO_ACC per frame, up to DEMO_VMAX:
+ * - the ball flying up (or not falling towards the paddle within DEMO_AHEAD frames): it follows the ball;
+ * - the ball falling: it goes to where the ball lands (ball_land: the side walls mirror it), DEMO_LINE frames of a
+ *   sweep before it, and waits there; the last DEMO_LINE frames it sweeps through the landing point at s px per frame,
+ *   so it is under the ball in the hit frame. The bend counts its movement over the last 4 frames: s px per frame
+ *   against the ball turns it 2 s steps flatter (s < 0: with it, steeper). s steers towards a target angle that
+ *   sweeps 8..20 steps (20..50 deg from vertical) and back every 32 << DEMO_T_SHIFT frames (from the frame counter:
+ *   no rnd() call), at most DEMO_STEER_MAX; a steep ball (within DEMO_STEEP steps of vertical) at least DEMO_STEER
+ *   flatter, a flat one (DEMO_FLAT steps or more) at least DEMO_STEER steeper.
+ * The bonus auto paddle (13) and the ball waiting on the paddle: centred under the ball as before. */
+enum {
+    DEMO_STEER = 2, DEMO_STEER_MAX = 3,         /* px per frame: 2 steps (5 deg) each */
+    DEMO_STEEP = 6, DEMO_FLAT = 22,             /* 15 deg from vertical; 55 deg (35 from horizontal) */
+    DEMO_T_MIN = 8, DEMO_T_SHIFT = 5,           /* target 8..20 steps; 32 frames per target step (a sweep 20 s) */
+    DEMO_AHEAD = 100, DEMO_LINE = 10,           /* frames: looking ahead; the sweep through the hit */
+    DEMO_VMAX = 5 * CG_FIX, DEMO_ACC = 3 * CG_FIX / 4,  /* paddle speed and its change per frame */
+    DEMO_VBONUS = 3 * CG_FIX                    /* at most this fast going for a bonus */
+};
+static cg_s32 demo_steer(const CgGame *g, cg_s32 k)
+{   /* px per frame against the ball (< 0: with it) for the ball at angle index k */
+    cg_s32 p = (cg_s32)(g->frame >> DEMO_T_SHIFT) & 31, c, s;
+    if (p >= 16) p = 31 - p;                    /* triangle 0..15 */
+    if (k < 0) k = -k;
+    c = DEMO_T_MIN + p - (p >> 2) - k;          /* steps to the target (8..20) */
+    s = c >= 0 ? (c + 1) >> 1 : -((1 - c) >> 1);
+    if (s > DEMO_STEER_MAX) s = DEMO_STEER_MAX;
+    if (s < -DEMO_STEER_MAX) s = -DEMO_STEER_MAX;
+    if (k <= DEMO_STEEP && s < DEMO_STEER) s = DEMO_STEER;
+    if (k >= DEMO_FLAT && s > -DEMO_STEER) s = -DEMO_STEER;
+    return s;
+}
+static void pad_at(CgGame *g, cg_s32 v)
+{   /* the self-steered paddle at raw position v (CG_FIX), within the field */
+    if (v < CG_FIX) v = CG_FIX;
+    if (v > TAB[g->size] * CG_FIX) v = TAB[g->size] * CG_FIX;
+    g->raw_x = v;
+    g->mous_x = (cg_s16)fround(v);
+    g->hand_x = g->mous_x; g->pull = 0;
+}
+/* v2 (René 2026-12-23): where the demo's ball lands and when is computed, not stepped (on the 68000, stepping it up
+ * to 250 frames ahead cost up to 200 raster lines in a frame with a falling bonus): between bounces the ball flies
+ * straight, the side walls fold its x. */
+static cg_s32 frames_for(cg_s32 d, cg_s32 v)
+{   /* the frames to cover d at v > 0 per frame, rounded up, at most 1024 (shift and subtract: no division) */
+    cg_s32 t = 0, a = 0, j;
+    if (d <= 0) return 0;
+    for (j = 9; j >= 0; j--) if (a + (v << j) < d) { a += v << j; t += 1 << j; }
+    return t + 1;
+}
+static cg_s32 times(cg_s32 t, cg_s32 v)
+{   /* t * v for t >= 0 (shift and add: no multiplication) */
+    cg_s32 r = 0;
+    for (; t; t >>= 1, v += v) if (t & 1) r += v;
+    return r;
+}
+static cg_s32 udiv(cg_s32 n, cg_s32 d)
+{   /* n / d for 0 <= n, 0 < d, a quotient below 65536 (shift and subtract: no runtime division) */
+    cg_s32 q = 0, j;
+    for (j = 15; j >= 0; j--) if ((d << j) <= n) { n -= d << j; q += 1 << j; }
+    return q;
+}
+static void ball_frame(const CgGame *g, cg_s32 vx, cg_s32 vy, cg_s32 slow, cg_s32 *fx, cg_s32 *fy)
+{   /* a ball's movement per frame, less its slowing (as ball_land) */
+    cg_s32 sx = 0, sy = 0, s;
+    *fx = 0; *fy = 0;
+    for (s = 0; s < g->ball_sub; s++) { *fx += vx; *fy += vy; }
+    for (s = 0; s < slow; s++) { sx += vx; sy += vy; }
+    *fx -= sx < 0 ? -((-sx) >> 3) : sx >> 3; *fy -= sy >> 3;
+}
+static cg_s32 demo_land(const CgGame *g, cg_s32 *lx, cg_s32 *lvx)
+{   /* ball 1 falling: the frames until its top reaches PAD_Y0 (-1: not falling); *lx its x then, *lvx its vx then */
+    cg_s32 fx, fy, t, u, w = (FIELD_R - 6 - FIELD_L) << 8, vx = g->bvx;
+    if (g->bvy <= 0) return -1;
+    ball_frame(g, g->bvx, g->bvy, g->slow, &fx, &fy);
+    if (fy <= 0) return -1;
+    t = frames_for((PAD_Y0 << 8) - g->by, fy);
+    u = g->bx - (FIELD_L << 8) + times(t, fx);   /* x from the left wall, as if there were no walls */
+    while (u >= w + w) u -= w + w;               /* two reflections: the same direction */
+    while (u < 0) u += w + w;
+    if (u > w) { u = w + w - u; vx = -vx; }      /* one more */
+    *lx = u + (FIELD_L << 8); *lvx = vx;
+    return t;
+}
+/* v2 (René 2026-12-23): the demo goes for a falling enlarge bonus (11) when it can, without hurrying: it reaches the
+ * bonus at DEMO_VBONUS px per frame or less, and from there the ball's landing point in time for the sweep (DEMO_LINE
+ * frames), again at DEMO_VBONUS. Where the ball lands (t, lx of demo_land) is known for a ball falling below the
+ * lowest brick row; otherwise (flying up, or still among the bricks) only about when it is back (flying up: turned at
+ * the first brick in its way or the top wall, followed one brick row at a time, ball_turn; among the bricks: straight
+ * down at the soonest), which must leave time to cross to the far end of the field. */
+static cg_s32 ball_turn(const CgGame *g, cg_s32 fx, cg_s32 fy)
+{   /* ball 1 flying up (fy > 0: its speed up per frame): the y (CG_FIX) where it turns, at the bottom of the first
+     * brick row with a brick under its centre, or the top wall; one row (8 px) a step */
+    cg_s32 x = g->bx + (3 << 8), y = g->by, q = udiv((fx < 0 ? -fx : fx) << 11, fy), r;
+    const cg_s32 lo = (FIELD_L + 3) << 8, hi = (FIELD_R - 3) << 8;
+    if (fx < 0) q = -q;                            /* x per row */
+    for (r = ((y >> 8) - FIELD_T) >> 3; r > 0; r--) {
+        x += q;
+        if (x < lo) { x = lo + lo - x; q = -q; } else if (x > hi) { x = hi + hi - x; q = -q; }
+        if (r <= 16 && g->z[14 + ((r - 1) << 3) + ((r - 1) << 1) + (r - 1) + (((x >> 8) - FIELD_L) >> 4)])
+            return (cg_s32)(FIELD_T + (r << 3)) << 8;   /* the bottom of row r - 1 */
+    }
+    return (cg_s32)FIELD_T << 8;
+}
+static cg_s32 at_vbonus(cg_s32 n) { return n <= 0 ? -1 : (n << 9) + (n << 8); }   /* n frames at DEMO_VBONUS (3 px) */
+static int demo_bonus(const CgGame *g, cg_s32 off, cg_s32 t, cg_s32 lx, cg_s32 *tx)
+{
+    const CgFall *f, *b = 0;
+    cg_s32 tb = 0, n, need = -1, low = 0, r, c, tgt, fx, fy, y;
+    const cg_u8 *z;
+    for (f = g->fall; f < g->fall + CG_FALLS; f++) {   /* the enlarge bonus caught first */
+        if (f->type != 11 || f->v > FALL_V1 || f->dy <= 0) continue;
+        n = frames_for((FALL_V0 << 6) - f->y, f->dy);
+        if (!b || n < tb) { b = f; tb = n; }
+    }
+    if (!b) return 0;
+    tgt = (cg_s32)(CG_FALL_X(b->h) - FIELD_L + (FALL_W >> 1) - (PW[g->size] >> 1)) << 8;   /* the paddle centred under it */
+    if (tgt < CG_FIX) tgt = CG_FIX;
+    if (tgt > (TAB[g->size] << 8)) tgt = TAB[g->size] << 8;
+    n = tgt - g->raw_x;
+    if ((n < 0 ? -n : n) > at_vbonus(tb)) return 0;
+    for (r = 15, z = g->z + 14 + 165; r >= 0 && !low; r--, z -= 11)   /* the bottom of the lowest brick row */
+        for (c = 0; c < 11; c++) if (z[c]) { low = FIELD_T + (r << 3) + 8; break; }
+    low <<= 8;
+    if (t >= 0 && g->by >= low) { n = lx + off - tgt; need = n < 0 ? -n : n; }
+    else {
+        ball_frame(g, g->bvx, g->bvy < 0 ? -g->bvy : g->bvy, 0, &fx, &fy);
+        if (fy <= 0) return 0;
+        y = g->by; t = 0;
+        if (g->bvy < 0) { n = ball_turn(g, fx, fy); t = frames_for(y - n, fy); y = n; }
+        t += frames_for((PAD_Y0 << 8) - y, fy);
+        need = tgt > (TAB[g->size] << 7) ? tgt - CG_FIX : (TAB[g->size] << 8) - tgt;   /* to the far end */
+    }
+    if (at_vbonus(t - DEMO_LINE - 2 - tb) < need) return 0;
+    *tx = tgt;
+    return 1;
+}
+static void demo_paddle(CgGame *g)
+{
+    cg_s32 off = (3 - FIELD_L - (PW[g->size] >> 1)) * CG_FIX;   /* ball x -> the paddle centred under it */
+    cg_s32 tx = g->bx + off, tv = 0, t, lx = 0, lvx = 0, k, s, vs, i, vd, pv = g->demo_pv, vmax = DEMO_VMAX;
+    for (i = 0; i < g->ball_sub; i++) tv += g->bvx;   /* following: the ball's speed per frame */
+    t = demo_land(g, &lx, &lvx);
+    if (demo_bonus(g, off, t, lx, &tx)) { tv = 0; vmax = DEMO_VBONUS; }
+    else if (t >= 1 && t < DEMO_AHEAD) {
+        k = ball_k(g, g->bvx);
+        if ((k < 0) != (lvx < 0)) k = -k;          /* the direction it lands with (a side wall on the way) */
+        s = demo_steer(g, k);
+        vs = s < 0 ? -((-s) << 8) : s << 8;        /* CG_FIX px per frame against the ball */
+        if (k > 0) vs = -vs;                       /* screen direction */
+        tx = lx + off; tv = 0;
+        for (i = 1; i < t && i <= DEMO_LINE; i++) tx -= vs;   /* the point of the sweep now (t - 1 frames before the hit) */
+        if (t <= DEMO_LINE + 1) tv = vs;
+    }
+    vd = tv + ((tx - g->raw_x) >> 2);             /* towards the target point, at its speed */
+    if (vd > vmax) vd = vmax;
+    if (vd < -vmax) vd = -vmax;
+    {   /* brake in time before the field's edge (the way to stop at DEMO_ACC per frame) */
+        cg_s32 room = pv > 0 ? TAB[g->size] * CG_FIX - g->raw_x : g->raw_x - CG_FIX, u = (pv < 0 ? -pv : pv) + DEMO_ACC, d = 0;   /* this frame may still speed up */
+        for (; u > 0; u -= DEMO_ACC) d += u;
+        if (d >= room) { if (pv > 0 && vd > pv - DEMO_ACC) vd = pv - DEMO_ACC; if (pv < 0 && vd < pv + DEMO_ACC) vd = pv + DEMO_ACC; }
+    }
+    if (vd > pv + DEMO_ACC) pv += DEMO_ACC; else if (vd < pv - DEMO_ACC) pv -= DEMO_ACC; else pv = vd;
+    t = g->raw_x + pv;
+    if (t < CG_FIX || t > TAB[g->size] * CG_FIX) pv = 0;   /* at the field's edge */
+    g->demo_pv = (cg_s16)pv;
+    pad_at(g, t);
+}
 static void auto_paddle(CgGame *g)
-{   /* the paddle centred under the ball */
+{   /* the paddle centred under the ball (the demo: demo_paddle while the ball flies) */
     cg_s32 v = CG_BALL_X(g) + 3 - FIELD_L - (PW[g->size] >> 1);
+    if (g->demo && !g->kept) { demo_paddle(g); return; }
+    g->demo_pv = 0;
     g->raw_x = v * CG_FIX;
     g->mous_x = v <= 0 ? 1 : v >= TAB[g->size] ? TAB[g->size] : v;
     g->hand_x = g->mous_x; g->pull = 0;
@@ -777,24 +955,32 @@ static cg_s32 pad_prev(const CgGame *g) { return pulled(g, g->mhist[(g->mh_i - 2
  * towards it by 1 px per frame (at most PULL_MAX px from the hand); with no ball coming it goes back under the hand
  * by 1 px every (PULL_BACK + 1) frames. Not in the demo, with the auto paddle or the second paddle (bonus 17). The pull
  * does not count as paddle movement (dist: the hand only), so it never bends the ball. */
-/* one ball at x, y (CG_FIX), velocity vx, vy per sub-step: the frames until its top reaches PAD_Y0 (0..PULL_AHEAD),
- * or -1 (not falling, too far, already past the paddle); *need = px the paddle must move to hit it (0 = it hits).
- * The side walls mirror it; bricks are not looked at (none so low). */
-static cg_s32 pull_ball(const CgGame *g, cg_s32 x, cg_s32 y, cg_s32 vx, cg_s32 vy, cg_s32 slow, cg_s32 *need)
+/* one ball at x, y (CG_FIX), velocity vx, vy per sub-step: the frames until its top reaches PAD_Y0 (0..ahead - 1),
+ * or -1 (not falling, too far, already past the paddle); *lx, *ly where it gets there, *lvx its vx then. The side
+ * walls mirror it; bricks are not looked at; the slowing stays as it is now. */
+static cg_s32 ball_land(const CgGame *g, cg_s32 x, cg_s32 y, cg_s32 vx, cg_s32 vy, cg_s32 slow, cg_s32 ahead,
+                        cg_s32 *lx, cg_s32 *ly, cg_s32 *lvx)
 {
-    cg_s32 fx = 0, fy = 0, sx = 0, sy = 0, s, t, px, lo, hi;
+    cg_s32 fx = 0, fy = 0, sx = 0, sy = 0, s, t, px;
     if (vy <= 0) return -1;
     for (s = 0; s < g->ball_sub; s++) { fx += vx; fy += vy; }   /* one frame's movement (no multiplication) */
     for (s = 0; s < slow; s++) { sx += vx; sy += vy; }           /* less the slowing (low_slow), in eighths */
     fx -= sx < 0 ? -((-sx) >> 3) : sx >> 3; fy -= sy >> 3;
     for (t = 0; (y >> 8) < PAD_Y0; t++) {
-        if (t >= PULL_AHEAD) return -1;
+        if (t >= ahead) return -1;
         x += fx; y += fy;
         px = x >> 8;
-        if (px < FIELD_L) { x = 2 * FIELD_L * CG_FIX - x; fx = -fx; }
-        else if (px + 5 >= FIELD_R) { x = 2 * (FIELD_R - 6) * CG_FIX - x; fx = -fx; }
+        if (px < FIELD_L) { x = 2 * FIELD_L * CG_FIX - x; fx = -fx; vx = -vx; }
+        else if (px + 5 >= FIELD_R) { x = 2 * (FIELD_R - 6) * CG_FIX - x; fx = -fx; vx = -vx; }
     }
-    if ((y >> 8) > PAD_Y1_EASY) return -1;
+    *lx = x; *ly = y; *lvx = vx;
+    return t;
+}
+/* the same within PULL_AHEAD frames, landing on the paddle line; *need = px the paddle must move to hit it (0 = it hits) */
+static cg_s32 pull_ball(const CgGame *g, cg_s32 x, cg_s32 y, cg_s32 vx, cg_s32 vy, cg_s32 slow, cg_s32 *need)
+{
+    cg_s32 t = ball_land(g, x, y, vx, vy, slow, PULL_AHEAD, &x, &y, &vx), px, lo, hi;
+    if (t < 0 || (y >> 8) > PAD_Y1_EASY) return -1;
     px = x >> 8;
     lo = FIELD_L + g->mous_x - PAD_TOL;                         /* as pad_hit, the paddle now */
     hi = FIELD_L + g->mous_x + PW[g->size] - 1 + PAD_TOL;
@@ -956,7 +1142,7 @@ static void start_two(CgGame *g)
  * only scores (the original: it fell through the paddle) */
 static void catch_bonus(CgGame *g, int type)
 {
-    g->power_soll >>= 1;
+    if (!g->demo) g->power_soll >>= 1;   /* v2: not in the demo (its length stays DEMO_POWER_F x 240 frames at most) */
     switch (type) {
     case 11: if (!g->twoschl) { clear_bonus(g); enlarge(g); } cfall(g); break;   /* v2 (item 59): never shrinks */
     case 15: clear_bonus(g); open_door(g); cfall(g); break;   /* the gate opens (gate_step) */
@@ -1002,7 +1188,8 @@ static void move_fspr(CgGame *g)
         if (!f->type) continue;
         f->y = (cg_s16)(f->y + f->dy); f->v = (cg_s16)(f->y >> 6);
         if (++f->t >= CG_FALL_HALF) f->t = 0;
-        if (!g->demo && f->v >= FALL_V0 && f->v <= FALL_V1) {
+        /* v2 (René 2026-12-23): the demo catches the enlarge bonus (11) only; the others fall through as before */
+        if ((!g->demo || f->type == 11) && f->v >= FALL_V0 && f->v <= FALL_V1) {
             cg_s32 m0 = pad_prev(g);   /* MousX one frame ago, as check_pad */
             if (fall_hit(g, f, m0, g->mous_x) || (g->twoschl && fall_hit(g, f, pad2(g, m0), pad2(g, g->mous_x)))) {
                 int type = f->type;
@@ -1527,7 +1714,8 @@ void cg_step(CgGame *g)
         break;
     case CG_LFADE:
         compose(g);
-        if (++g->fade_n >= 16) apply_level_change(g);
+        /* v2 (René 2026-12-23): a cleared demo level ends the demo (after the fanfare, the countdown and the fade) */
+        if (++g->fade_n >= 16) { if (g->demo) { g->phase = CG_BLACK; g->black_wait = 0; } else apply_level_change(g); }
         break;
     case CG_HELL:
         g->pad_x = g->mous_x;

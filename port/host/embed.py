@@ -2,7 +2,7 @@
 """Writes the C file with the data files built into the host programs (desktop app, iOS app, test tools): the same
 files and ids as the web version (port/web/app/crack.c, wa_file), named in assets_embed.h: 0..6 the stages A..G,
 7 Bahn, 8 enemy.bin, 9 gfx.bin, 10 intro1, 11 intro2, 12 menu, 13 hiscore (.bin), 14..22 the effect WAVs
-(CG_SND_* order), 23 the music file (v2: no coconut game, one effect more: the warning clock).
+(CG_SND_* order), 23 the music file (v2: no coconut game, one effect more: the warning clock), 24 the demo level (v2).
 Usage: embed.py <out.c>  (rewrites it only when the content changes)"""
 import os
 import pathlib
@@ -17,7 +17,7 @@ FILES = ([f"game/stages/Stage_{c}.raw" for c in "ABCDEFG"]
             "intro2/bin/intro2.bin", "menu/bin/menu.bin", "hiscore/bin/hiscore.bin"]
          + [f"game/sound/{n}.wav" for n in ("BallStein", "BallHolz", "BallStock", "StockZerfall", "Harve", "Schuss",
                                              "ScoreSound", "SpritePlopp", "ClockTick")]
-         + ["intro2/sound/music.bin"])
+         + ["intro2/sound/music.bin", "game/stages/Demo.raw"])
 
 
 def main():

@@ -91,6 +91,15 @@ original build (`ORIGINAL=1`), but only by v2 code.
 - Read by `tools/assets/make_game.py` (`game/sound/ClockTick.wav`, the C form; the Amiga sound bank via
   `make_gamedata.py`, `SMP` in `game.c`); the HTML reference does not use it.
 
+### `demo_level.txt` — the demo's level (v2)
+- A text file (René 2026-12-23): the 6 brick colours (`$RGB`) and a grid of up to 16 rows × 11 cells (`.` empty, `1`..`6`
+  coloured, `X` indestructible, `G<n>` grey stone with n hits, `E` enlarge bonus, `B<n>` bonus type n); the format is
+  explained at the top of the file. The demo always plays it, whatever stage the menu shows; clearing it ends the demo
+  (after the fanfare and the countdown). The demo catches only the enlarge bonus, and goes for it when it can without
+  hurrying (`demo_bonus` in `cg_game.c`, docs/BALL_MODEL.md).
+- Read by `tools/assets/make_game.py` → `game/stages/Demo.raw` (190 bytes, one level of a stage file; asset id 24
+  `A_DEMO`, the Amiga's game block `GD_DEMO`); the HTML reference does not use it.
+
 ### `intro2_pic.png` — intro 2's background with the dithered sky (v2)
 - 320 × 230, indexed, colours 0..31: the picture of `Intro2_Gfx` with the sky's colour-29 pixels dithered between **29**
   and **30** (8 × 8 Bayer, baked in once, 2026-12-13, item 55). `make_intro2.py sky_events` sets the two colours per

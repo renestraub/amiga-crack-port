@@ -425,7 +425,7 @@ int main(int argc, char **argv)
 
     memset(&d, 0, sizeof d);
     for (i = 0; i < CG_STAGES; i++) d.stages[i] = asset_data[A_STAGE_A + i];
-    d.bahn = asset_data[A_BAHN]; d.enemy = asset_data[A_ENEMY];
+    d.bahn = asset_data[A_BAHN]; d.enemy = asset_data[A_ENEMY]; d.demo = asset_data[A_DEMO];
     d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
     d.intro1 = asset_data[A_INTRO1]; d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
     d.hiscore = asset_data[A_HISCORE];

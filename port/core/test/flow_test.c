@@ -30,6 +30,7 @@ static void setup(void)
     }
     for (i = 0; i < CG_STAGES; i++) ga.stages[i] = fd.stages[i] = asset_data[A_STAGE_A + i];
     ga.bahn = fd.bahn = asset_data[A_BAHN]; ga.enemy = fd.enemy = asset_data[A_ENEMY]; ga.hiscore = hi_scores;
+    ga.demo = fd.demo = asset_data[A_DEMO];
     fd.gfx = asset_data[A_GFX]; fd.gfx_len = asset_len[A_GFX];
     fd.intro1 = asset_data[A_INTRO1]; fd.intro2 = asset_data[A_INTRO2]; fd.menu = asset_data[A_MENU];
     fd.hiscore = asset_data[A_HISCORE];
@@ -294,6 +295,69 @@ static void ball_never_steeper_than_5_degrees(void)
         }
     }
     CHECK(flying > 30000 && !bad, "in flight: %d frames, %d steep", flying, bad);
+}
+
+/* v2 (René 2026-12-22): the demo paddle steers the angle: no run of steep (within 15 deg of vertical) or flat (35 deg
+ * or less from horizontal) paddle bounces, the angles vary (a changing target: at least 8 angles, none in more than a
+ * quarter of the bounces; holding still, 300 of 335 left at the launch angle), the paddle moves smoothly (at most
+ * 5 px per frame, its speed changing by at most 2 px from frame to frame; René 2026-12-23: a jump back under the ball
+ * in the hit frame looked jumpy), and it still never misses the ball. René 2026-12-23: the demo plays the demo level,
+ * ends within 240 power steps (DEMO_POWER_F = 20 frames each, a cleared level ends it too) and goes for the enlarge
+ * bonus (2026-12-23: 31 of 38 caught; by luck alone 82 of 138 in longer runs) */
+static int angle_k(cg_s32 vx)
+{
+    int k = 0;
+    if (vx < 0) vx = -vx;
+    while (k < 24 && g.vel[k][0] < vx) k++;
+    return k;
+}
+static void demo_steers_the_angle(void)
+{
+    CgOptions o;
+    cg_s32 k, pvy;
+    int i, f, n = 0, steep_n = 0, flat_n = 0, run = 0, max_run = 0, lost = 0, ph, end_f, a, hist[25] = {0}, used = 0,
+        most = 0, m1 = 0, m2 = 0, step = 0, pstep = 0, jerk = 0, flying = 0, pk = 1, ended = 0, longest = 0, caught = 0,
+        missed = 0, q, pt[2], pv[2];
+    for (i = 0; i < 15; i++) {   /* 5 seeds per difficulty; a demo ends when its power runs out (the paddle explodes) */
+        o = opts(); o.demo = 1; o.seed = 0x13579bdfu + (cg_u32)i * 0x9e3779b9u;
+        o.difficulty = (cg_u8)(i % 3 == 0 ? CG_DIFF_NORMAL : i % 3 == 1 ? CG_DIFF_EASY : CG_DIFF_HARD);
+        game_new(&o);
+        ph = g.phase; pvy = 0; run = 0; m1 = g.mous_x; pstep = 0; pt[0] = pt[1] = 0; pv[0] = pv[1] = 0;
+        for (f = 0; f < 20000; f++) {
+            cg_step(&g);
+            if (g.phase == CG_PLAY && !g.kept && ph == CG_PLAY && !pk) {   /* smooth: paddle px per frame and its change */
+                step = g.mous_x - m1; flying++;
+                if (step < 0 ? -step > m2 : step > m2) m2 = step < 0 ? -step : step;
+                if (step - pstep > jerk || pstep - step > jerk) jerk = step > pstep ? step - pstep : pstep - step;
+                pstep = step;
+            } else pstep = 0;
+            m1 = g.mous_x; pk = g.kept;
+            if (cg_result(&g, &k, &end_f, &k) != CG_END_NONE) { ended++; if (f > longest) longest = f; break; }
+            if (ph == CG_PLAY && g.phase == CG_EXPLODE && CG_BALL_Y(&g) > 185) lost++;
+            for (q = 0; q < CG_FALLS; q++) {   /* an enlarge bonus gone: caught in the catch rows, else fallen through */
+                if (pt[q] == 11 && g.fall[q].type != 11) { if (pv[q] <= 236) caught++; else missed++; }
+                pt[q] = g.fall[q].type; pv[q] = g.fall[q].v;
+            }   /* below the paddle: missed */
+            ph = g.phase;
+            if (g.phase == CG_PLAY && !g.kept && pvy > 0 && g.bvy < 0 && CG_BALL_Y(&g) >= 170) {   /* a paddle bounce */
+                a = angle_k(g.bvx);
+                n++; hist[a]++;
+                if (a <= 6) steep_n++;
+                if (a >= 22) flat_n++;
+                if (a <= 6 || a >= 22) { run++; if (run > max_run) max_run = run; } else run = 0;
+            }
+            pvy = g.bvy;
+        }
+    }
+    for (a = 0; a < 25; a++) { if (hist[a]) used++; if (hist[a] > most) most = hist[a]; }
+    CHECK(n > 200 && max_run <= 2 && !lost, "demo: %d bounces, %d steep, %d flat, run %d, %d balls lost", n, steep_n,
+          flat_n, max_run, lost);
+    CHECK(used >= 8 && most * 4 <= n, "demo angles: %d used, the most frequent %d of %d bounces", used, most, n);
+    CHECK(ended == 15 && longest < 240 * 20 + 400, "demo end: %d of 15 runs ended, the longest after %d frames", ended,
+          longest);
+    CHECK(caught > 20 && caught > 3 * missed, "demo enlarge bonus: %d caught, %d fallen through", caught, missed);
+    CHECK(flying > 10000 && m2 <= 5 && jerk <= 2, "demo paddle: %d frames, at most %d px per frame, speed change %d px",
+          flying, m2, jerk);
 }
 
 /* v2 items 37 / 38: one glint at a time over the bonus bricks, in turn; every brick once in CG_GLINT_PERIOD frames, at most one glint
@@ -1570,6 +1634,7 @@ int main(void)
     T(easy_paddle_pull);
     T(low_ball_slowed);
     T(ball_never_steeper_than_5_degrees);
+    T(demo_steers_the_angle);
     T(bonus_bricks_glint_in_turn);
     T(row_clear_rubble);
     T(row_clear_by_the_ball);
