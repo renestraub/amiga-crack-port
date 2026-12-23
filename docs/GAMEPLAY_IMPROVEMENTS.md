@@ -389,7 +389,8 @@ Done and closed items, by number.
 - Dependency: item 7.
 - Done (v2, PR #40, René 2026-12-20): a symbol per type in `#777` on the light brick (black was too
   much contrast): laser = two shots, life = heart, enlarge = double arrow, magnet = horseshoe, auto = A, row clear = burst, door =
-  arrow into a doorway, two balls, second paddle = two bars. `make_game.py BONUS_SYM` -> tiles 13..21; no cycling colour any more.
+  arrow into a doorway, two balls, second paddle = two bars (v2 2026-12-23, item 11: 16 three balls, 17 two balls, the same
+  round 4 x 4 ball). `make_game.py BONUS_SYM` -> tiles 13..21; no cycling colour any more.
   The falling bonus shows the same symbol (item 7). The HTML reference keeps the original brick.
 
 ### 38. Animate the bonus bricks
@@ -636,8 +637,8 @@ Done and closed items, by number.
 ### 61. The extra life keeps the active bonus
 - Area: Bonus
 - Problem in the original: catching the extra life ends the active bonus, as every catch does.
-- Done (v2, René 2026-12-14): bonus 10 only adds the life; the enlarged paddle (and its time), laser, hold, auto, door,
-  second paddle and second ball stay (`catch_bonus`, `cg_game.c`). The HTML reference keeps the original behaviour.
+- Done (v2, René 2026-12-14): bonus 10 only adds the life; the enlarged paddle (and its time), laser, hold, auto, door
+  and the other balls stay (`catch_bonus`, `cg_game.c`; since 2026-12-23 every catch keeps the balls, item 11). The HTML reference keeps the original behaviour.
 - Priority: done
 
 ### 62. Fewer hits for the grey bricks on EASY
@@ -714,8 +715,8 @@ Done and closed items, by number.
 - Done (v2, PR #51, 2026-12-21): `cg_game.c pull_step` (before the step takes the paddle): a ball
   falling towards the paddle line within `PULL_AHEAD` = 6 frames (its landing worked out, side walls mirrored) that
   would miss the paddle by at most `PULL_MAX` = 4 px beyond the 2 px reach of its ends moves the paddle 1 px per
-  frame towards it, at most 4 px from the hand; with no ball coming it goes back 1 px every 2nd frame. Two balls:
-  the one landing first; off with the second paddle (bonus 17), in the demo and with the auto paddle. `hand_x` = the
+  frame towards it, at most 4 px from the hand; with no ball coming it goes back 1 px every 2nd frame. Several balls:
+  the one landing first; off in the demo and with the auto paddle. `hand_x` = the
   hand's position, `mous_x` = hand + `pull` (so drawing, laser, bonus catch, enemy, Amiga `pad_now` see the pulled
   paddle); `mhist` / `dist` keep the hand's, so the pull never bends the ball. Vertical: `PAD_Y1_EASY` = 183 (NORMAL /
   HARD 181). No `rnd()` calls; NORMAL / HARD unchanged. Test `easy_paddle_pull`. Logic only, no drawing cost on the
