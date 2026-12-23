@@ -176,10 +176,10 @@ static void start_new(CgHiscore *h, cg_s32 shown)
         return;
     }
     h->active = 1; h->nphase = CG_HN_WALK;
-    for (k = 0; k < 8; k++) h->buf[k] = '.';
+    for (k = 0; k < 8; k++) h->buf[k] = ' ';   /* v2: spaces (the original's '.' stayed in a short name) */
     h->ptr = 0; h->cheat = 0;
     for (k = 98; k >= h->pos; k--) h->entries[k] = h->entries[k - 1];   /* InsertScore */
-    for (k = 0; k < 8; k++) h->entries[h->pos - 1].name[k] = '.';
+    for (k = 0; k < 8; k++) h->entries[h->pos - 1].name[k] = ' ';
     h->entries[h->pos - 1].score = h->score;
     build_text(h, h->pos);   /* LoadAll: OverWrite blanks the name of the new row */
     h->fixed_scroll = (cg_s16)((h->pos - 1) * 12);
@@ -203,7 +203,7 @@ void cg_hiscore_init(CgHiscore *h, const cg_u8 *anim, const CgHiEntry *stored, i
     h->fixed_scroll = -1;
     h->wipe = -1;
     h->nphase = CG_HN_LIST;
-    for (i = 0; i < 8; i++) h->buf[i] = '.';
+    for (i = 0; i < 8; i++) h->buf[i] = ' ';
     copy8(h->sign, CRACK8);
     build_text(h, 0);
     if (mode == CG_HI_NEW) start_new(h, shown);
@@ -246,11 +246,16 @@ static void end_enter(CgHiscore *h)
     h->cnt = 50;   /* 51 frames, then DrawEye + AnimSeq3 */
 }
 
+static int name_glyph(int c)   /* v2: a character font.bin can show (the original also took '?' and '=': blank) */
+{
+    return c == ' ' || c == '-' || c == '.' || (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z');
+}
+
 static void name_key(CgHiscore *h, int key, int ch)
 {
-    if (!(key == CG_HK_BACKSPACE || key == CG_HK_ENTER || (key == CG_HK_CHAR && ch))) return;
+    if (!(key == CG_HK_BACKSPACE || key == CG_HK_ENTER || (key == CG_HK_CHAR && name_glyph(ch)))) return;
     h->b.seq = 1;   /* typing: Herby chisels (AnimSeq2) */
-    if (key == CG_HK_BACKSPACE) { if (h->ptr > 0) h->buf[--h->ptr] = ','; }   /* the original writes ',' over it */
+    if (key == CG_HK_BACKSPACE) { if (h->ptr > 0) h->buf[--h->ptr] = ' '; }   /* v2: clears it (the original wrote ',') */
     else if (key == CG_HK_ENTER) end_enter(h);
     else if (h->ptr < 8) h->buf[h->ptr++] = (char)ch;
     copy8(h->sign, h->buf);   /* PrintName */

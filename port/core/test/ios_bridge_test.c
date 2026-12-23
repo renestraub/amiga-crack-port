@@ -83,7 +83,7 @@ static void hall_of_fame_round_trip_as_json(void)
     }
     CHECK(crack_take_saved(f) == NULL, "taken once");
     crack_free(f);
-    CHECK(saved && !strncmp(saved, "[[\"RENE....\",", 13), "json %.40s", saved ? saved : "(none)");
+    CHECK(saved && !strncmp(saved, "[[\"RENE    \",", 13), "json %.40s", saved ? saved : "(none)");
     /* the stored list goes back into the next start */
     g = crack_new(2, CRACK_START_HISCORE, saved);
     steps(g, 10);
