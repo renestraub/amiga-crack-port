@@ -1498,7 +1498,7 @@ static int move_ball(CgGame *g)
     int s, steps;
     cg_s32 x = CG_BALL_X(g), y = CG_BALL_Y(g);   /* the pixel position, carried from sub-step to sub-step */
     if (g->slow > g->sbase && g->bvy < 0) g->slow--;   /* v2: flying up: back to full speed (low_slow; a new ball: to its own) */
-    steps = (g->ball_sub << 3) - g->slow + g->sacc;
+    steps = (g->ball_sub << 3) - (g->slow > g->wake ? g->slow : g->wake) + g->sacc;   /* v2: wake after a pause */
     g->sacc = (cg_u8)(steps & 7);
     steps >>= 3;
     for (s = 0; s < steps; s++) {
@@ -1555,6 +1555,17 @@ static void brick_box(CgGame *g)
     g->bb_y0 = (cg_s16)(FIELD_T + (g->bb_t << 3)); g->bb_y1 = (cg_s16)(FIELD_T + (g->bb_b << 3) + 7);
     g->bb_x0 = (cg_s16)(FIELD_L + (g->bb_l << 4)); g->bb_x1 = (cg_s16)(FIELD_L + (g->bb_r << 4) + 15);
     g->bb_state = 2;
+}
+/* v2 (René 2026-12-23): back from the pause box the balls were hard to find (the box had hidden them): the game stands
+ * still RESUME_F frames (only the paddle moves), then the balls go from a quarter of their speed to the full one in
+ * WAKE_F frames (wake: the slowing in eighths of the frame's sub-steps every ball has at least, see move_ball) */
+enum { RESUME_F = 25, WAKE_F = 25 };
+static void wake_step(CgGame *g)
+{
+    if (!g->wake_n) { g->wake = 0; return; }
+    /* 3/4 of the eighths, falling linearly with the frames left: * wake_n / WAKE_F as * 41 >> 10 (no division) */
+    g->wake = (cg_u8)((((cg_s32)g->ball_sub * 6) * g->wake_n * 41) >> 10);
+    g->wake_n--;
 }
 static void ball_step(CgGame *g, int held)
 {
@@ -1759,7 +1770,12 @@ void cg_step(CgGame *g)
     }
     switch (g->phase) {
     case CG_PLAY:
-        if (g->game_paused) { compose(g); break; }
+        if (g->game_paused) { g->was_paused = 1; compose(g); break; }
+        if (g->was_paused) {   /* v2: the first step after the pause: stand still, then speed up (resume_step) */
+            g->was_paused = 0;
+            if (!g->kept) g->resume_t = RESUME_F;   /* (a ball held on the paddle must follow it: only the speed-up) */
+            g->wake_n = WAKE_F;
+        }
         if (CG_RUB_HALT(g)) { compose(g); break; }   /* v2 item 39: the last row: no ball can be lost any more */
         handle_schlaeger(g);
         g->pull_prev = g->pull;
@@ -1772,6 +1788,8 @@ void cg_step(CgGame *g)
             if (!g->btn) { g->pending_next = 0; level_change(g, 1, 0); } else compose(g);
             break;
         }
+        if (g->resume_t) { g->resume_t--; compose(g); break; }   /* v2: after the pause only the paddle moves */
+        wake_step(g);
         flash_step(g);
         if ((g->demo || g->autop) && !g->kept) auto_paddle(g);
         else if (g->glide == 2 && !(g->kept && !g->held)) hand_glide(g);   /* ready_step does it while waiting */

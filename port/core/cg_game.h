@@ -333,6 +333,9 @@ typedef struct {
     cg_s16 bb_x0, bb_x1, bb_y0, bb_y1, bb_t, bb_b, bb_l, bb_r;
     cg_u8 bb_state;
     cg_u8 sbase;                   /* v2: ball 1's slowing it never goes below (several balls: 90 / 80 / 70 % speed, add_balls) */
+    /* v2 (René 2026-12-23): after the pause box the game stands still (only the paddle moves) for resume_t frames, then
+     * the balls speed up from a quarter of their speed over wake_n frames: wake = the slowing every ball has at least */
+    cg_u8 was_paused, resume_t, wake_n, wake;
     cg_u8 slow, sacc;              /* v2: a ball turned low is slowed by slow / 8 sub-steps per frame (sacc: the
                                     * eighths carried over), the other balls the same (low_slow in cg_game.c) */
     cg_s32 waiter;                 /* counts while the button is held: keep the full range */

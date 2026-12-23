@@ -755,6 +755,18 @@ Done and closed items, by number.
   `GetKey` debounce is not ported (a polling side effect; `TODO.md` decisions).
 - Priority: done
 
+### 68. A gentle restart after the pause
+- Area: UI/Score, Paddle/Control
+- Problem: the pause box (item 23, #19) covers the middle of the field; when the game continues, the balls (hidden by
+  the box a moment ago) fly on at once, and the player has to find them first.
+- Done (v2, branch `feature/pause-restart`, René 2026-12-23): back from the pause box the game stands still for 0.5 s
+  (`RESUME_F` = 25 frames; only the paddle moves: balls, falling bonuses, enemies, timers and the power tower wait),
+  then the balls go from a quarter of their speed to the full one in another 0.5 s (`WAKE_F`; `wake` = the slowing in
+  eighths of the frame's sub-steps every ball has at least, `move_ball`). A ball held on the paddle (magnet) must
+  follow it: then only the speed-up. No blinking (René). The core does it, so every target behaves the same. Test
+  `resume_after_pause_is_gentle`.
+- Priority: done
+
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,
   later on v2.)

@@ -973,7 +973,9 @@ static void row_clear_rubble(void)
             }
             cg_render(&rnd_r, &g, rnd_out);
         }
-        CHECK(!g.rub.on && f > 25 && f < 70 && moved == f, "row %d: %d frames, the ball moved in %d", row, f, moved);
+        /* v2: after the pause at frame 5 the game stands still 25 frames, then the ball speeds up from a quarter of its
+         * speed (some frames without a whole sub-step) */
+        CHECK(!g.rub.on && f > 25 && f < 95 && moved <= f - 25 && moved >= f - 30, "row %d: %d frames, the ball moved in %d", row, f, moved);
         for (i = 0; i < 11; i++) CHECK(g.z[14 + row * 11 + i] == (ROW[i] == 8 ? 8 : 0), "row %d col %d: %d left", row, i, g.z[14 + row * 11 + i]);
         CHECK(g.score == score && g.phase == CG_PLAY && !g.cleared, "score, phase or level changed");
     }
@@ -1681,6 +1683,34 @@ static void intro2_space_and_enter_stop_early(void)
     }
 }
 
+/* v2 (René 2026-12-23): back from the pause the game stands still 25 frames (only the paddle moves), then the balls
+ * speed up from a quarter of their speed over 25 frames */
+static void resume_after_pause_is_gentle(void)
+{
+    CgOptions o = opts();
+    cg_s32 bx, by, m;
+    int i, still = 1;
+    game_new(&o);
+    CHECK(to_play(), "level start not reached");
+    cg_pointer(&g, 120 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
+    for (i = 0; i < 6; i++) cg_step(&g);
+    CHECK(!g.kept, "ball launched");
+    cg_key(&g, CG_KEY_PAUSE); cg_step(&g); cg_step(&g);
+    cg_key(&g, CG_KEY_PAUSE);
+    bx = g.bx; by = g.by; m = g.mous_x;
+    for (i = 0; i < 25; i++) {
+        cg_pointer(&g, (120 - 2 * i) * CG_FIX); cg_step(&g);
+        if (g.bx != bx || g.by != by) still = 0;
+    }
+    CHECK(still && g.mous_x != m, "25 frames: the ball stands still (%d), the paddle moves (%d -> %d)", still, (int)m, g.mous_x);
+    cg_step(&g);
+    CHECK(g.wake == g.ball_sub * 6, "then at a quarter of its speed (%d of %d eighths slower)", g.wake, g.ball_sub * 8);
+    cg_step(&g); cg_step(&g);
+    CHECK(g.bx != bx || g.by != by, "it moves");
+    for (i = 0; i < 25; i++) cg_step(&g);
+    CHECK(g.wake == 0, "full speed after 25 frames (%d)", g.wake);
+}
+
 /* v2 (René 2026-12-23): in the game Space is the mouse button (held: down, then up), P pauses / resumes, O is the
  * three balls' test key (was the second paddle's; before that P) */
 static void space_is_the_button_p_pauses(void)
@@ -1976,6 +2006,7 @@ int main(void)
     T(menu_h_hall_of_fame_and_back);
     T(intro2_space_and_enter_stop_early);
     T(space_is_the_button_p_pauses);
+    T(resume_after_pause_is_gentle);
     T(esc_in_the_menu_does_nothing);
     T(start_in_the_idle_hall_of_fame);
     T(one_player_game_esc_no_entry_back_to_menu);
