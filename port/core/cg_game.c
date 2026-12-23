@@ -66,9 +66,12 @@ enum {
     BIG_END_F = 25,                             /* the empty tower stays this long before it refills */
     /* v2: the last 8 s of a timed bonus tick like a grandfather clock (tick, tock, boom: art/clock_tick.wav, blocks
      * of WARN_BLOCK bytes, the boom at 2 * WARN_BLOCK, cut after WARN_*_F frames) and the boxes still lit blink off for WARN_OFF_F frames
-     * with each tick. The ticks come faster and a little higher (WARN_AT / WARN_PER), the other effects get quieter
-     * (duck_gain: 5/256 per tick). To tune: the two tables, these numbers */
-    WARN_N = 25, WARN_BLOCK = 2800, WARN_TICK_F = 5, WARN_TOCK_F = 6, WARN_BOOM_F = 45, WARN_OFF_F = 6, WARN_DUCK = 5
+     * with each tick. The ticks come faster and a little higher (WARN_AT / WARN_PER). The other effects get quieter
+     * (duck_gain, René 2026-12-23): from the first tick 256 - WARN_DUCK0, then WARN_DUCK less with every tick (96 .. 48 of
+     * 256); after the boom (WARN_BOOM_F) they come back by DUCK_IN per frame (208 / 9: 23 frames, under 0.5 s). To tune:
+     * the two tables, these numbers */
+    WARN_N = 25, WARN_BLOCK = 2800, WARN_TICK_F = 5, WARN_TOCK_F = 6, WARN_BOOM_F = 45, WARN_OFF_F = 6,
+    WARN_DUCK0 = 160, WARN_DUCK = 2, DUCK_IN = 9
 };
 static const cg_s32 SHIPTABLE[8] = {2500, 5000, 10000, 25000, 100000, 250000, 0x7fffffff, 0x7fffffff};
 static const cg_s32 ORG[25] = {0x0f0, 0x2f0, 0x3f0, 0x4f0, 0x5f0, 0x6f0, 0x7f0, 0x8f0, 0x9f0, 0xaf0, 0xbf0, 0xce0, 0xdd0,
@@ -513,7 +516,7 @@ static void level_change(CgGame *g, cg_s32 dir, int after_slide)
     g->lv_slide = (cg_u8)after_slide;
     g->phase = CG_PDOWN;
     g->fade_n = 0;
-    g->big_n = 0; g->door_n = 0; g->big_end = 0;   /* the tower refills to the power during the countdown (tower_show) */
+    g->big_n = 0; g->door_n = 0; g->big_end = 0; g->duck = 0; g->duck_hold = 0;   /* the tower refills to the power during the countdown (tower_show) */
     sound_level_end(g);
 }
 static void finish_level_change(CgGame *g)
@@ -566,6 +569,7 @@ static void restart(CgGame *g)
     /* v2 (René 2026-12-18): a game starts with the fade in of a level change (CG_HELL, 16 frames; then straight into the
      * play: the tower and the field are fresh) */
     g->phase = CG_HELL; g->fade_n = 16; g->hell_play = 1; g->game_paused = 0; g->size = g->pad_base; g->ext = 0; g->big_n = 0; g->big_end = 0;
+    g->duck = 0; g->duck_hold = 0;
     g->hi_score = g->hi[0];
     compose(g);
 }
@@ -654,12 +658,11 @@ static int warn_tick(const CgGame *g, cg_s32 len)
     int i = warn_idx(left);
     return i >= 0 && left > WARN_AT[i] - len ? i : -1;
 }
-/* gain of the other effects: 256, then 5 less with every tick (131 = about half at the last one; the Amiga leaves
- * 128 alone: that is the desktop's mix-down of the level fanfare) */
+/* gain of the other effects: 256 less the ducking of big_step (never 128: the Amiga plays 128 at full volume, that is
+ * the desktop's mix-down of the level fanfare) */
 static cg_s32 duck_gain(const CgGame *g)
 {
-    int i = warn_idx(warn_left(g));
-    return i < 0 ? 256 : 256 - WARN_DUCK * i;
+    return g->duck == 128 ? 127 : 256 - g->duck;
 }
 static void big_step(CgGame *g)
 {
@@ -677,6 +680,14 @@ static void big_step(CgGame *g)
     if (i >= 0 && g->sound_on)   /* tick, tock, tick ...: the two halves of the sample, at their own pitch */
         sound(g, CG_SND_CLOCK, i & 1 ? WARN_TOCK_F : WARN_TICK_F, 3, i & 1 ? WARN_BLOCK : 0, 256, WARN_PER[i], -1);
     if (boom && g->sound_on) sound(g, CG_SND_CLOCK, WARN_BOOM_F, 3, 2 * WARN_BLOCK, 256, 180, -1);   /* ... BOOM */
+    /* the ducking of the other effects (duck_gain): set by the ticks, held while the boom sounds, then faded out (also
+     * when the timer stops without a boom: a lost life, the keys) */
+    i = warn_idx(warn_left(g));
+    if (i >= 0) { g->duck = (cg_s16)(WARN_DUCK0 + WARN_DUCK * i); g->duck_hold = 0; }
+    else if (boom) g->duck_hold = WARN_BOOM_F;
+    else if (g->duck_hold) g->duck_hold--;
+    else if (g->duck > DUCK_IN) g->duck -= DUCK_IN;
+    else g->duck = 0;
 }
 static void power_step(CgGame *g)
 {

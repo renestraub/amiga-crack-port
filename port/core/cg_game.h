@@ -319,6 +319,8 @@ typedef struct {
     CgFall fall[CG_FALLS];
     cg_s16 big_n, big_f, big_end;   /* v2 item 60: the timed enlarged paddle: tower steps left (0 = none), frames of
                                      * this one, frames the empty tower stays after the time is up */
+    cg_s16 duck, duck_hold;         /* v2: the other effects' gain is 256 - duck while a timed bonus ticks; frames it
+                                     * stays after the boom before it fades out */
     cg_s32 b2x, b2y;
     cg_s16 b2vx, b2vy, shot_v, shot_e, shot_h;
     /* enemies */
