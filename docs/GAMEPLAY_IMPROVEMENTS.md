@@ -676,6 +676,10 @@ Done and closed items, by number.
   (`z[366 + cell]`, both unused z area), `cg_crack_tile[stage]`; `cg_view` passes the stage to `cg_render.c`; Amiga `game.c brick_cell`
   uses the same table (one tile blit, drawing cost unchanged). The white shine (flash) is gone on the grey brick, at the level start and on a hit
   (`create_flash`, `brick_hit`: only the indestructible type 8 still shines; René 2026-12-20). Checked headless (G 17, NORMAL): fresh bricks intact, hit ones cracked.
+  The brown bricks shine once at each game / level start (#16) and after a lost life (`FlashAll`); v2 (René 2026-12-23: on
+  the Amiga only 1..2 rows of level A 15's 33 showed, the rest was drawn too late) as a wave: one brick more per frame in
+  row order, at most 8 at a time (`create_flash` / `flash_step`, `fl` 160 + d = waiting d frames; the `FlashAll` phase no
+  longer clears the flashes after 8 frames, the wave goes on while the ball waits). Test `shine_runs_as_a_wave`.
 - Fade out (v2, branch `feature/brick-fade`, René 2026-12-20): a destroyed grey brick (only that one; the row-clear type 14 and the other
   bricks vanish at once) dissolves over 10 frames: tile 12 with a random pixel order (5 nested levels, `cg_fade_mask[5][8]`: one word per
   row, a fixed shuffle of the 128 pixels; each brick reads the rows shifted by its cell number, so bricks differ; René 2026-12-20: the

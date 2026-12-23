@@ -66,6 +66,11 @@ P.bin('font',FONT,'font.bin',component='common')
 for L in 'ABCDEFGHIJKLMNO':
     sb=bytearray(open(src(f'stages/Stage_{L}.raw'),'rb').read())
     tbonus=os.environ.get('CRACK_TEST_BONUS')   # bonus tests only, default = original ADF data
+    tlevel=os.environ.get('CRACK_TEST_LEVEL')   # tests only (René 2026-12-23): CRACK_TEST_LEVEL=n plays Stage A level n as level 1
+    if L=='A' and tlevel:
+        n=int(tlevel)
+        assert 1<=n<=32 and not tbonus, 'CRACK_TEST_LEVEL: 1..32, not together with CRACK_TEST_BONUS (its row is level 1\'s)'
+        sb[0:190]=sb[(n-1)*190:n*190]
     if L=='A' and tbonus:   # CRACK_TEST_BONUS="col:type,..." puts bonus bricks into the lowest brick row (row 5) of Stage A level 1 ("all" = types 9..17 in columns 1..9)
         assert list(sb[14+5*11:14+6*11])==[3]*11 and all(v==0 for v in sb[14+6*11:14+176])
         cells=[(1+k,9+k) for k in range(9)] if tbonus=='all' else [tuple(map(int,x.split(':'))) for x in tbonus.split(',')]

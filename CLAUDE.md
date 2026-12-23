@@ -99,7 +99,8 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 - Level change: fanfare + power-tower countdown (+2 power / +1 score per frame until > 230), 16-frame Dunk fade,
   coconut game every 3rd level change (`LGameCnt`) when the menu switch is on (v2: removed, René 2026-12-10;
   the HTML reference keeps it); `FlashAll` only after a lost life
-  (observed; v2: only the brown bricks, which also shine once at each game / level start, René 2026-12-23); brick flash counter never skips.
+  (observed; v2: only the brown bricks, which also shine once at each game / level start, René 2026-12-23; v2: as a wave, one
+  brick more per frame, at most 8 at a time); brick flash counter never skips.
 - Kept quirks: font glyph '3' looks like '>'; backspace in the name entry writes ',' (v2: a space;
   keys without a font glyph, e.g. '?' '=', are ignored). The name entry's copy of the
   sign into the new list row also drew the board's edges as yellow bars (v2: only the name is copied).
@@ -124,7 +125,8 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 - Original version without `custom/`: any target with `ORIGINAL=1`.
 - Headless: `port/scripts/ctool.sh headless --run --seed 7 --script catch --frames 100,300 --out /tmp/c`.
 - Bonus test row: `CRACK_TEST_BONUS=all` (or `"col:type,..."`) — export it for every command of the run (each build
-  re-makes the assets and drops it otherwise).
+  re-makes the assets and drops it otherwise). `CRACK_TEST_LEVEL=n`: Stage A level n played as level 1 (the same way;
+  not with `CRACK_TEST_BONUS`).
 
 ## Runtime asset pipeline
 `amiga/data` + `amiga/source` → `make converted` (by hand; `tools/convert/`) → **`converted/`** (in git, never edited):

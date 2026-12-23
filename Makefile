@@ -24,6 +24,7 @@
 ##                 the apps in the usual places)
 ##   CRACK_TEST_BONUS=all|"col:type,..."   test bonus bricks in Stage A level 1 (set it for every command of
 ##                 a test run; a build without it makes the normal assets again)
+##   CRACK_TEST_LEVEL=n   Stage A level n is played as level 1 (the same way; not with CRACK_TEST_BONUS)
 ##
 ## Desktop (macOS/Linux; C + SDL2, SDL2 built from source on first use)
 ##   desktop-build build the desktop app -> build/macos or build/linux
