@@ -918,10 +918,40 @@ static void demo_paddle(CgGame *g)
     g->demo_pv = (cg_s16)pv;
     pad_at(g, t);
 }
+/* v2 (René 2026-12-23): the glide to target tx (CG_FIX, within the field): a quarter of the distance per frame, at
+ * least GLIDE_MIN, at most GLIDE_VMAX, speeding up by at most GLIDE_ACC per frame (the quarter slows it down near the
+ * target). When ball 1 falls, at least fast enough to get there in half the frames the ball needs to the paddle line.
+ * Returns 1 when there (the paddle at tx). */
+enum { GLIDE_MIN = 3 * CG_FIX, GLIDE_VMAX = 12 * CG_FIX, GLIDE_ACC = 3 * CG_FIX / 2 };
+static int glide_to(CgGame *g, cg_s32 tx)
+{
+    cg_s32 d = tx - g->raw_x, a = d < 0 ? -d : d, v = d < 0 ? -g->glide_v : g->glide_v, vd, t, lx, lvx, n;
+    if (v < 0) v = 0;                           /* the speed towards the target (none if it turned) */
+    vd = a >> 2;
+    if (vd < GLIDE_MIN) vd = GLIDE_MIN;
+    if (vd > GLIDE_VMAX) vd = GLIDE_VMAX;
+    if (vd > v + GLIDE_ACC) vd = v + GLIDE_ACC;   /* speeding up */
+    if (g->by < (PAD_Y0 << 8)) {
+        t = demo_land(g, &lx, &lvx);
+        if (t > 0) {
+            n = udiv(a, (t >> 1) + 1) + 1;
+            if (vd < n) vd = n;
+        }
+    }
+    if (vd >= a) { g->glide_v = 0; pad_at(g, tx); return 1; }
+    g->glide_v = (cg_s16)(vd > GLIDE_VMAX ? GLIDE_VMAX : vd);   /* (the ball's minimum can be more: cg_s16) */
+    if (d < 0) { vd = -vd; g->glide_v = (cg_s16)-g->glide_v; }
+    pad_at(g, g->raw_x + vd);
+    return 0;
+}
 static void auto_paddle(CgGame *g)
-{   /* the paddle centred under the ball (the demo: demo_paddle while the ball flies) */
+{   /* the paddle centred under the ball (the demo: demo_paddle while the ball flies; the auto bonus: gliding there first) */
     cg_s32 v = CG_BALL_X(g) + 3 - FIELD_L - (PW[g->size] >> 1);
     if (g->demo && !g->kept) { demo_paddle(g); return; }
+    if (g->glide == 1) {
+        if (glide_to(g, (v <= 0 ? 1 : v >= TAB[g->size] ? TAB[g->size] : v) * CG_FIX)) g->glide = 0;
+        return;
+    }
     g->demo_pv = 0;
     g->raw_x = v * CG_FIX;
     g->mous_x = v <= 0 ? 1 : v >= TAB[g->size] ? TAB[g->size] : v;
@@ -949,6 +979,21 @@ static void set_raw(CgGame *g, cg_s32 v)
 }
 /* the paddle (MousX) one frame ago: the hand then, with the pull then (the sweep of check_pad and the falling bonus) */
 static cg_s32 pad_prev(const CgGame *g) { return pulled(g, g->mhist[(g->mh_i - 2) & 3], g->pull_prev); }
+/* v2 (René 2026-12-23): glide 2, the paddle back under the absolute pointer after a click ended the auto bonus; once
+ * there, set_raw takes over again (the door too) */
+static void hand_glide(CgGame *g)
+{
+    cg_s32 h = home(g), t = h < CG_FIX ? CG_FIX : h > TAB[g->size] * CG_FIX ? TAB[g->size] * CG_FIX : h;
+    if (glide_to(g, t)) { g->glide = 0; set_raw(g, h); }
+}
+/* the auto bonus ends (click or another bonus): with an absolute pointer the paddle glides back under it */
+static void auto_end(CgGame *g)
+{
+    if (!g->autop) return;
+    g->autop = 0;
+    if (g->abs_ptr) g->glide = 2;
+    else { g->glide = 0; g->glide_v = 0; }
+}
 
 /* v2 EASY (René 2026-12-21: a little help to hit the ball, without a wider paddle): when a ball falling towards the
  * paddle reaches the paddle line within PULL_AHEAD frames and would miss it by at most PULL_MAX px, the paddle moves
@@ -990,7 +1035,7 @@ static cg_s32 pull_ball(const CgGame *g, cg_s32 x, cg_s32 y, cg_s32 vx, cg_s32 v
 static void pull_step(CgGame *g)
 {
     cg_s32 p = g->pull, t = -1, t2, need = 0, n2 = 0;
-    if (g->opt.difficulty != CG_DIFF_EASY || g->demo || g->autop) p = 0;
+    if (g->opt.difficulty != CG_DIFF_EASY || g->demo || g->autop || g->glide) p = 0;
     else {
         if (!g->kept) t = pull_ball(g, g->bx, g->by, g->bvx, g->bvy, g->slow, &need);
         if (g->twoball) {   /* the ball that lands first */
@@ -1038,6 +1083,7 @@ static void start_ready(CgGame *g)
     g->demo_rnd = rnd(g) & 63;                 /* the demo launches the ball after 0..63 frames */
     g->twoschl = 0; g->twoball = 0; g->held = 0; g->kept = 1; g->waiter = 0; g->pressed = 0;
     g->raw_x = 0; g->mous_x = 1; g->hand_x = 1; g->pull = 0; g->pull_prev = 0;
+    g->glide = 0; g->glide_v = 0;
     g->slow = 0; g->sacc = 0; g->b2slow = 0; g->b2acc = 0;
     g->bx = rest_x(g); g->by = BALL_REST * CG_FIX; ball_dir(g, &g->bvx, &g->bvy, LAUNCH_K, 1);
     g->lost = 0;
@@ -1086,6 +1132,7 @@ static void aim_start(CgGame *g, cg_s32 k)
 static void ready_step(CgGame *g)
 {
     if (g->demo || g->autop) auto_paddle(g);
+    else if (g->glide == 2) hand_glide(g);
     /* v2 (René 2026-12-11): the ball (and the aim pointer) stays on the paddle while the button is held; the press
      * only freezes the angle. The original: the ball stopped where it was while the button was down. */
     g->bx = rest_x(g);
@@ -1128,7 +1175,7 @@ static void begin(CgGame *g, cg_s32 col, cg_s32 row, cg_s32 tt)
 static void clear_bonus(CgGame *g)
 {
     g->twoschl = 0;
-    g->twoball = 0; g->smash = 0; g->hold = 0; g->ext = -1; g->laser = 0;   /* v2 (item 46): an open door stays */ g->autop = 0;
+    g->twoball = 0; g->smash = 0; g->hold = 0; g->ext = -1; g->laser = 0;   /* v2 (item 46): an open door stays */ auto_end(g);
     g->big_n = 0; g->big_end = 0;
 }
 static void cfall(CgGame *g) { g->score += 10; sfx_at(g, CG_SND_FANFARE, 35, 2, 170, PAD_MID(g)); }   /* SoundOn7 */
@@ -1150,7 +1197,7 @@ static void catch_bonus(CgGame *g, int type)
     case 16: if (!g->twoball) { clear_bonus(g); start_two(g); } cfall(g); break;
     case 10: add_life(g); cfall(g); break;   /* v2 (item 61): the active bonus stays */
     case 12: clear_bonus(g); g->hold = 1; cfall(g); break;
-    case 13: clear_bonus(g); g->autop = 1; cfall(g); break;
+    case 13: clear_bonus(g); g->autop = 1; if (!g->demo) g->glide = 1; cfall(g); break;   /* v2: glides to the ball */
     case 9: clear_bonus(g); g->laser = 1; cfall(g); break;
     default: clear_bonus(g); cfall(g); break;
     }
@@ -1642,6 +1689,7 @@ void cg_step(CgGame *g)
         }
         flash_step(g);
         if ((g->demo || g->autop) && !g->kept) auto_paddle(g);
+        else if (g->glide == 2 && !(g->kept && !g->held)) hand_glide(g);   /* ready_step does it while waiting */
         if (!g->demo) laser_step(g);
         /* v2 (René 2026-12-11): while the hold bonus holds the ball, the game runs on (enemies, falling bonus, hole,
          * power, a second ball); the enemy does not collide then (it would turn the held ball). The start wait still
@@ -1800,14 +1848,18 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
 }
 void cg_pointer(CgGame *g, cg_s32 gx)
 {
+    g->abs_ptr = 1;
     if (g->demo || g->autop) return;   /* demo / Auto: the mouse is ignored */
     g->gx = gx;
+    if (g->glide) return;   /* v2: gliding back to it (hand_glide) */
     set_raw(g, home(g));
 }
 void cg_pointer_rel(CgGame *g, cg_s32 dx)
 {
     cg_s32 v;
+    g->abs_ptr = 0;
     if (g->demo || g->autop) return;
+    if (g->glide) { g->glide = 0; g->glide_v = 0; }   /* relative: on from where the paddle is */
     v = g->raw_x + dx;
     v = maxi(-CG_FIX, mini(v, (TAB[g->size] + 1) * CG_FIX));
     set_raw(g, v);
@@ -1815,7 +1867,7 @@ void cg_pointer_rel(CgGame *g, cg_s32 dx)
 void cg_button(CgGame *g, int down)
 {
     if (g->demo) { if (down) quit_game(g); return; }   /* demo: a mouse button / Enter ends it */
-    if (down) { g->btn = 1; g->pressed = 1; g->autop = 0; if (g->game_paused) g->game_paused = 0; }
+    if (down) { g->btn = 1; g->pressed = 1; auto_end(g); if (g->game_paused) g->game_paused = 0; }
     else g->btn = 0;
 }
 void cg_key(CgGame *g, int k)
