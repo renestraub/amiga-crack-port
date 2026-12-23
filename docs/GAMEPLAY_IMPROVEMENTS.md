@@ -20,8 +20,10 @@ section; move an item by moving its block.
 ## Priority
 
 Next up. Also open (René 2026-12-12): nudge a ball running straight up / down
-along a side wall, an improved laser bonus (kept, René 2026-12-21: more shots at once, no narrower paddle on EASY), three difficulties for the menu's DIFFICULTY, remember the menu settings,
-a better sound hint in the web app.
+along a side wall (since the ball model no ball flies closer than 5° to vertical, `BALL_MODEL.md`), an improved laser bonus
+(kept, René 2026-12-21: more shots at once, no narrower paddle on EASY), remember the menu settings, a clearer SCORE /
+POINTS HUD (René 2026-12-23, `TODO.md`). Done since: three difficulties for the menu's DIFFICULTY (#19, continue
+item 23), the web app's sound hint (#26).
 
 ## High
 
@@ -43,31 +45,7 @@ a better sound hint in the web app.
 
 ## Medium
 
-### 6. Level change: only the right side opening
-- Area: Bricks/Levels, Power-ups
-- Problem in the original: the level-change bonus opens an exit, and the player continues forward even when the paddle leaves through the left opening.
-- Improvement idea (decided by René): open only the right side port, so the player can't accidentally go back a level.
-- Amiga cost/risk: low.
-- Analysis: (todo) find exit handling code for left and right openings and how the level-change bonus opens them.
-
-### 11. Multi-ball bonus (3 balls)
-- Area: Power-ups
-- Problem in the original: no multi-ball bonus.
-- Improvement idea: bonus that splits into 3 balls.
-- Amiga cost/risk: medium (three balls to draw, test and shadow; the ball loop must be efficient).
-- Dependency: item 8 (ball movement) should be done first, item 4 (shadows) multiplies the drawing cost.
-- Done (v2, branch `feature/three-balls`, René 2026-12-23): up to three balls. Bonus 16 adds two balls (was one second
-  ball), bonus 17 one (was the second paddle, item 32), both only up to three in all (a catch with three in play only
-  scores). New balls start at ball 1, upward, fanned out (the first to the other side). Catching another bonus keeps
-  the balls (the original: ball 2 was gone); a lost ball is gone, the last one costs a life. With more than one ball
-  they are slower and come down apart (René 2026-12-23: three were hard to keep): 90, 80 and 70 % of the speed (ball 1
-  slows to 90 %, a new ball gets the fastest free one; `add_balls`, `sbase` / `xb[].base` as the floor of the ball's
-  `slow`); the last ball left gets its full speed back. Symbols: 16 three balls, 17 two balls. Cheat key O: three
-  balls. Core: balls 2 and 3 in `xb[]` (`xballs`), moved by swapping into ball 1; the collision tests only inside the
-  box around the remaining bricks (`brick_box`). Amiga: three ball bobs (the BALL3 dummy is gone; the bench and
-  `TWOBALL=1` play with three real balls). Bench (HARD, three balls ~75 % of the frames): drawing 99 % 103 lines; logic
-  avg 119 lines, 0.8 % of the frames over 313 (left: several brick hits at once with a row clear, `TODO.md`).
-- Priority: done
+(none open)
 
 ## Low
 
@@ -105,15 +83,6 @@ a better sound hint in the web app.
 - Problem in the ports: on a wide phone screen the margins beside the picture are mostly empty.
 - Improvement idea: show the current bonus or a bonus legend there.
 - Dependency: item 7 (distinct bonus sprites).
-
-### 51. Music during the game
-- Area: Audio
-- Problem in the original: the game plays no music (only the intros, the menu and the hall of fame have it).
-- Improvement idea: music during the game, switchable (the menu's MUSIC setting).
-- Amiga cost/risk: medium (the music player's CPU time per frame on top of the game's logic and drawing; Paula
-  channels shared with the sound effects).
-- From item 31 (split off 2026-12-12).
-- Priority: DISREGARD (René 2026-12-23: not to be done).
 
 ### 52. Smooth display: the other screens, ProMotion, the occasional double refresh
 - Area: Platform
@@ -185,6 +154,17 @@ Done and closed items, by number.
 - Done (v2, branch `feature/ball-shadow`, René 2026-12-09): the ball is a bob instead of hardware sprite 0/1 (a sprite is not affected by Extra Half Brite): it lies in the playfield, darker under brick and paddle shadows, and casts a shadow 2 right / 2 down (the paddle's 3 / 3 was too far for the small ball), behind the ball and the paddles. C core: `cg_render.c` (`draw_ball_at`, `draw_ball_shadow`). Amiga: `port/amiga/game/game.c` ("the ball as a bob": one display buffer, each ball saves the 6 planes under its 9 x 2-word box and puts them back first thing next frame; the paddle blit clears plane 6 under the paddle). Enemy, laser shot and falling bonus stay sprites in front of the ball for now (enemies to be removed, bonus to become a bob: René). Two balls: two bobs. Timing (2026-12-10, after optimising the drawing and a double copper list): drawing median 72 raster lines with two balls, 90 with a dummy third ball (limit 112; HANDOFF.md, CLAUDE.md "Amiga frame budget"); a bonus bob or more bobs need interleaved bitplanes / double buffering.
 - Priority: done
 
+### 6. Level change: only the right side opening
+- Area: Bricks/Levels, Power-ups
+- Problem in the original: the level-change bonus opens an exit, and the player continues forward even when the paddle leaves through the left opening.
+- Improvement idea (decided by René): open only the right side port, so the player can't accidentally go back a level.
+- Amiga cost/risk: low.
+- Analysis: (todo) find exit handling code for left and right openings and how the level-change bonus opens them.
+- Done (v2, with item 46, René 2026-12-14): the door bonus (15) opens only on the right (next level), the left
+  opening is dropped (`cg_game.c`: the paddle leaves only through the right door, `gate_step` / `open_door`). Only the
+  cheat key Y still goes back a level.
+- Priority: done
+
 ### 7. Distinct bonus sprites
 - Area: Power-ups, Presentation
 - Problem in the original: the player can't tell which bonus is falling and therefore which one he gets.
@@ -224,6 +204,28 @@ Done and closed items, by number.
 - Amiga cost/risk: low (a few fixed-point operations per frame); input device on Amiga is mouse counters.
 - Closed (René 2026-12-11): not needed; the paddle feel is fine with the v2 changes (sub-pixel pointer, mouse
   capture, easier paddle hits, 1 frame less delay on the Amiga; item 12). No filter added.
+
+### 11. Multi-ball bonus (3 balls)
+- Area: Power-ups
+- Problem in the original: no multi-ball bonus.
+- Improvement idea: bonus that splits into 3 balls.
+- Amiga cost/risk: medium (three balls to draw, test and shadow; the ball loop must be efficient).
+- Dependency: item 8 (ball movement) should be done first, item 4 (shadows) multiplies the drawing cost.
+- Done (v2, #23, René 2026-12-23): up to three balls. Bonus 16 adds two balls (was one second
+  ball), bonus 17 one (was the second paddle, item 32), both only up to three in all (a catch with three in play only
+  scores). New balls start at ball 1, upward, fanned out (the first to the other side). Catching another bonus keeps
+  the balls (the original: ball 2 was gone); a lost ball is gone, the last one costs a life. With more than one ball
+  they are slower and come down apart (René 2026-12-23: three were hard to keep): 90, 80 and 70 % of the speed (ball 1
+  slows to 90 %, a new ball gets the fastest free one; `add_balls`, `sbase` / `xb[].base` as the floor of the ball's
+  `slow`); the last ball left gets its full speed back. Symbols: 16 three balls, 17 two balls. Cheat key O: three
+  balls. Core: balls 2 and 3 in `xb[]` (`xballs`), moved by swapping into ball 1; the collision tests only inside the
+  box around the remaining bricks (`brick_box`). Amiga: three ball bobs (the BALL3 dummy is gone; the bench and
+  `TWOBALL=1` play with three real balls). Bench (HARD, three balls ~75 % of the frames): drawing 99 % 103 lines; logic
+  avg 119 lines, 0.8 % of the frames over 313 (left: several brick hits at once with a row clear, `TODO.md`).
+  #27 (2026-12-23, `FRAMES=3000`): the HUD's hall-of-fame place no longer searched from place 1 at every score change
+  (`position_up`): frames lost 17 -> 14 of ~2,200 (0.6 %), whole frame 95 % 256 -> 248 lines; drawing with three balls
+  99 % 103, max 122 lines (1 frame over 112). Left in the slow frames: brick / ball drawing and `move_ball` (`TODO.md`).
+- Priority: done
 
 ### 12. Rethink how the paddle influences the ball
 - Area: Paddle/Control, Ball/Physics
@@ -331,8 +333,8 @@ Done and closed items, by number.
 - Improvement idea: offer to continue at the level reached, with the score reset (like arcade machines).
 - Done (v2, #19, René 2026-12-13): on EASY and NORMAL only (not HARD, not the demo / cheat).
   After the last life and the 0.5 s game over, "CONTINUE 9" / "CLICK" in the field counts down 9..0 (10 s); a click
-  goes on at the level reached, its bricks as they are, with 3 lives and score 0 (power tower restore + flash as after
-  a lost life); no click (or Esc): the game ends as before, its score to the hall of fame. Core phase `CG_CONTINUE`
+  goes on at the level reached, its bricks as they are, with 3 lives (until 2026-12-23 with score 0; now the score is
+  frozen, see below; power tower restore + flash as after a lost life); no click (or Esc): the game ends as before, its score to the hall of fame. Core phase `CG_CONTINUE`
   (`cg_game.c can_continue / continue_game`); text: `cg_render.c print_text`, Amiga `game.c draw_continue` (via the
   generalised `draw_text` of the pause text, redrawn once a second). Test `continue_after_game_over`.
 - v2 (René 2026-12-23): the score is no longer reset by a continue: it stays and grows no more (`g->frozen`,
@@ -575,6 +577,15 @@ Done and closed items, by number.
   with the label "Arm Magnet" fades in on the side opposite the paddle pad (right-handed: the left margin and left
   frame; left-handed: over the score panel); a finger resting there holds the button, a tap there is a click. iPad
   (René 2026-12-21): pad and zone drawn over the full-size picture, same places. Left-handed switch in the Settings app (item 28).
+
+### 51. Music during the game
+- Area: Audio
+- Problem in the original: the game plays no music (only the intros, the menu and the hall of fame have it).
+- Improvement idea: music during the game, switchable (the menu's MUSIC setting).
+- Amiga cost/risk: medium (the music player's CPU time per frame on top of the game's logic and drawing; Paula
+  channels shared with the sound effects).
+- From item 31 (split off 2026-12-12).
+- Closed (René 2026-12-23): not to be done.
 
 ### 54. Main menu: dither the background gradient as the hall of fame's sky
 - Area: Intro/Presentation, Platform

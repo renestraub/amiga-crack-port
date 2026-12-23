@@ -88,7 +88,9 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 - No runtime 32-bit division on the Amiga (`div10 = x*205>>11`, exact to 1028); core state 16-bit where possible.
 - Display semantics: colour index bit 32 = EHB shadow plane (bricks `ShadowAll`, paddle shadow 3 right / 3 down; v2: both
   2 / 2 as balls and life icons);
-  copper per-line colours: power tower = colour 5, level colours 8–13, colour cycling (`ColorCycle1`) on 31, enemy
+  copper per-line colours: power tower = colour 5, level colours 8–13, colour cycling (`ColorCycle1`) on 31 (HUD
+  digits, the coins' ring, the laser shot; v2: after a continue the frozen score, place and points in fixed grey
+  colour 7), enemy
   colours 21/22 (v2: colours 9–12 = the magnet paddle's blue / red from the paddle's top row, y 181; they pulse while the
   magnet is armed, `cg_magnet_glow`); each level picture sets colours 0–7 and 16–30 (incl. sprite / ball colours 17–19; v2:
   the ball bob uses the fixed colours 0–7, `BALLCOL`).
