@@ -223,9 +223,8 @@ static int menu_px(const char *s) { return (int)floor(atof(s)); }
 static int name_char(int c)
 {
     if (c >= 'a' && c <= 'z') c -= 32;
-    if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '=' || c == ' ' || c == '?') return c;
+    if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == ' ') return c;
     if (c == '.' || c == ',') return '.';
-    if (c == '/') return '?';
     return 0;
 }
 

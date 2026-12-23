@@ -34,12 +34,11 @@ static void hi_scroll(CgFlow *f, double c)   /* whole mouse counts (1 count = 3 
     n = trunc_(f->hi_acc);
     if (n != 0.0) { f->hi_acc -= n; cg_hiscore_scroll(&f->hi, to_int(n, 1e6)); }
 }
-static int name_char(int c)   /* CodeTabelle: A-Z, 0-9, '-', '=', ' ', '?'; '.' ',' -> '.', '/' -> '?'; 0 = not */
+static int name_char(int c)   /* A-Z, 0-9, '-', ' '; '.' ',' -> '.'; 0 = not (v2: no '=', '?', '/': no glyph) */
 {
     if (c >= 'a' && c <= 'z') c -= 32;
-    if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '=' || c == ' ' || c == '?') return c;
+    if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == ' ') return c;
     if (c == '.' || c == ',') return '.';
-    if (c == '/') return '?';
     return 0;
 }
 

@@ -42,11 +42,12 @@ static cg_u8 *t = TEXT;
 #define hcop MEM_H_COP             /* after the text page */
 #define hcopb MEM_H_COPB           /* v2: the list at full brightness */
 
-/* CodeTabelle of game.s: raw key code -> character; $FF = delete, $FD = end, 0 = none */
+/* CodeTabelle of game.s: raw key code -> character; $FF = delete, $FD = end, 0 = none (v2: no '=' and '?', the
+ * font has no glyph for them) */
 static const cg_u8 CODES[0x4b] = {
-    0, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', 0, 0, '0', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U',
+    0, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', 0, 0, 0, '0', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U',
     'I', 'O', 'P', 0, 0, 0, '1', '2', '3', 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 0, 0, 0, 0, '4', '5', '6',
-    0, 'Z', 'X', 'C', 'V', 'B', 'N', 'M', '.', '.', '?', 0, '.', '7', '8', '9', ' ', 0xff, 0, 0xfd, 0xfd, 0, 0xff,
+    0, 'Z', 'X', 'C', 'V', 'B', 'N', 'M', '.', '.', 0, 0, '.', '7', '8', '9', ' ', 0xff, 0, 0xfd, 0xfd, 0, 0xff,
     0, 0, 0, '-'};
 
 /* ---------------------------------------------------------------- state: the C core */

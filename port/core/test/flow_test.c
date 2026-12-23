@@ -1169,6 +1169,32 @@ static void hiscore_name_entry_saves_and_cheat(void)
     CHECK(hs.result == CG_HR_CLOSED, "result %d", hs.result);
 }
 
+/* v2: the name entry takes only characters font.bin can show ('?', '=' and others do nothing, Herby does not
+ * chisel); Backspace clears the place with a space (the original wrote ',') */
+static void hiscore_name_entry_glyphs_and_backspace(void)
+{
+    int i;
+    cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, 2, 50000, 1);
+    for (i = 0; !cg_hiscore_entering_name(&hs) && i < 2000; i++) cg_hiscore_step(&hs);
+    CHECK(cg_hiscore_entering_name(&hs), "name entry reached");
+    cg_hiscore_key(&hs, CG_HK_CHAR, 'B');
+    cg_hiscore_key(&hs, CG_HK_CHAR, '?');
+    cg_hiscore_key(&hs, CG_HK_CHAR, '=');
+    cg_hiscore_key(&hs, CG_HK_CHAR, '!');
+    cg_hiscore_key(&hs, CG_HK_CHAR, ',');
+    CHECK(hs.ptr == 1 && !memcmp(hs.sign, "B       ", 8), "no-glyph keys ignored: ptr %d '%.8s'", hs.ptr, hs.sign);
+    cg_hiscore_key(&hs, CG_HK_CHAR, 'O');
+    cg_hiscore_key(&hs, CG_HK_CHAR, 'B');
+    cg_hiscore_key(&hs, CG_HK_BACKSPACE, 0);
+    CHECK(hs.ptr == 2 && !memcmp(hs.sign, "BO      ", 8), "Backspace writes a space: ptr %d '%.8s'", hs.ptr, hs.sign);
+    cg_hiscore_key(&hs, CG_HK_CHAR, '-');
+    CHECK(!memcmp(hs.sign, "BO-     ", 8), "'-' typed over the cleared place: '%.8s'", hs.sign);
+    cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, 2, 50000, 1);
+    for (i = 0; !cg_hiscore_entering_name(&hs) && i < 2000; i++) cg_hiscore_step(&hs);
+    cg_hiscore_key(&hs, CG_HK_CHAR, '?');
+    CHECK(hs.b.seq != 1, "an ignored key does not start the chiselling: seq %d", hs.b.seq);
+}
+
 /* v2 item 13: the idle hall of fame waits at the top, scrolls down to the last entry by itself, waits, closes with
  * the wipe; mouse movement does not scroll it; browse mode never scrolls by itself */
 static void hall_of_fame_attract_scrolls_then_wipes(void)
@@ -1733,7 +1759,7 @@ static void new_high_score_is_saved(void)
     steps(300);   /* the opening (50 frames), then Herby walks in (243) */
     type_name("RENE");
     saved = cg_flow_take_saved(&f);
-    CHECK(saved && !memcmp(saved[0].name, "RENE....", 8), "saved %.8s", saved ? saved[0].name : "(none)");
+    CHECK(saved && !memcmp(saved[0].name, "RENE    ", 8), "saved %.8s", saved ? saved[0].name : "(none)");
 }
 
 static void idle_menu_demo_and_hall_of_fame_in_turns(void)
@@ -1767,7 +1793,7 @@ static void menu_test_area_opens_the_name_entry(void)
     steps(300);   /* the opening (50 frames), then Herby walks in (243) */
     type_name("TEST");
     saved = cg_flow_take_saved(&f);
-    if (saved) for (i = 0; i < 100; i++) n += !memcmp(saved[i].name, "TEST....", 8);
+    if (saved) for (i = 0; i < 100; i++) n += !memcmp(saved[i].name, "TEST    ", 8);
     CHECK(n == 1, "name entered at rank 99 or above (%d)", n);
 }
 
@@ -1875,6 +1901,7 @@ int main(void)
     T(intro2_fades_in_and_out);
     T(menu_music_fades_with_the_wipe);
     T(hiscore_name_entry_saves_and_cheat);
+    T(hiscore_name_entry_glyphs_and_backspace);
     T(demo_mode_ends);
     T(waiting_ball_follows_pointer_and_tap_launches);
     T(hall_of_fame_list_follows_a_drag);

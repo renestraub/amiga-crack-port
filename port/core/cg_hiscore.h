@@ -79,7 +79,8 @@ int cg_hiscore_position(const CgHiEntry *list, cg_s32 score);   /* GetPosition: 
 int cg_hiscore_qualifies(const CgHiEntry *list, cg_s32 shown);  /* a score (game score x 10) makes the list */
 void cg_hiscore_init(CgHiscore *h, const cg_u8 *anim, const CgHiEntry *stored, int mode, cg_s32 shown, cg_u32 seed);
 void cg_hiscore_step(CgHiscore *h);                 /* one 50 Hz frame (HiscoreInt) */
-/* a key; for CG_HK_CHAR ch is the character for the name (A-Z, 0-9, '-', '=', ' ', '?', '.'; 'H' also toggles the
+/* a key; for CG_HK_CHAR ch is the character for the name (A-Z, 0-9, '-', ' ', '.'; v2: any other character is
+ * ignored, the font has no glyph for it; 'H' also toggles the
  * hidden credits while the list is shown); the platform maps its keys (no auto repeat) */
 void cg_hiscore_key(CgHiscore *h, int key, int ch);
 /* a mouse button pressed: attract: any button ends it; v2: the left button closes the list as Esc does (browse, the
