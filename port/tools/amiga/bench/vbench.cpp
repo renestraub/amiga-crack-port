@@ -217,8 +217,8 @@ int main(int argc, char **argv)
                     n, rd32(0x3e8) / (double)n, rd32(0x3ec), rd32(0x3f8), rd32(0x3f0), rd32(0x3fc), rd32(0x3f4));
     }
     if (lost_stamps) std::printf("WARNING: %ld long drawings lost (an old bench disk with one stamp slot): its 95 %% / 99 %% / over values are too low\n", lost_stamps);
-    // counters of game.c (BENCH): $1B8 frames with all balls drawn (2; BALL3 build: 3), $1BC palette rebuilds
-    std::printf("frames with all balls drawn (2, BALL3 build: 3): %u; palette rebuilds: %u\n", rd32(0x1b8),
+    // counters of game.c (BENCH): $1B8 frames with all three balls drawn, $1BC palette rebuilds
+    std::printf("frames with all three balls drawn: %u; palette rebuilds: %u\n", rd32(0x1b8),
                 rd32(0x1bc));
     v.halt();
 

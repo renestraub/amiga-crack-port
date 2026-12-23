@@ -878,7 +878,7 @@ Game screen, sound (S1, S2 done and confirmed on vAmiga, 2026-12-04):
 
 Input:
 - [x] I1 Keyboard (CIA-A serial port, raw key codes): Esc (end the game), Space (pause), and the test keys of the
-      ports (cheat C, X/Y levels, M magnet bonus (v2), P second paddle on/off (v2), D, E/N, 0-5, L, K, S, R).
+      ports (cheat C, X/Y levels, M magnet bonus (v2), O three balls (v2; was the second paddle), D, E/N, 0-5, L, K, S, R).
 - [x] I2 Mouse: 2 counts = 1 paddle pixel, as MouseHandler; the speed feels right on vAmiga (René, 2026-12-04).
 
 Other screens and the flow (F1-F5 done and confirmed on vAmiga, 2026-12-03 / 04):

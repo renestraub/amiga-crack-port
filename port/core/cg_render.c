@@ -11,8 +11,6 @@
 #define H CG_H
 enum { S_FRAME, S_BACKPIC, S_PAL, S_INIT, S_EVENTS, S_CYCLE, S_TILES, S_FLASH, S_DROPS, S_PADDLE, S_ICON, S_EXPL, S_BONUS,
        S_HOLE, S_FONT, S_PADMAG };
-static const cg_s32 TAB[6] = {140, 142, 144, 146, 148, 148};   /* tabelle (as in cg_game.c) */
-static const cg_s32 TAB3[6] = {150, 150, 152, 152, 152, 152};  /* tabelle3 */
 static const cg_u16 BALL[7][2] = {{0, 0}, {0x38, 0x04}, {0x7C, 0x02}, {0x78, 0x06}, {0x78, 0x06}, {0x70, 0x0E}, {0x00, 0x3C}};
 /* v2 (René 2026-12-11): the ball's colours, shaded with light from the top left, in colours that are the same in every
  * level and not changed by the copper (0 black, 1 $FFF, 2 $DDD, 3 $CCC, 7 $777; the original's sprite colours 17 / 18
@@ -241,15 +239,17 @@ static int in_field(int px, int py) { return px >= FIELD_X0 && px < FIELD_X1 && 
 static void draw_ball_shadow(CgRender *r, const CgView *v, int x, int y)
 {
     int sx = x - 9 + BALL_SHADOW_DX, sy = y - 1 + BALL_SHADOW_DY, k, c;
-    int x0 = 32 + v->pad_x, x2 = v->twoschl ? 32 + maxi(1, mini(TAB[v->size], TAB3[v->size] - v->pad_x)) : -1000;
+    int x0 = 32 + v->pad_x, n, on;
     for (k = 0; k < 7; k++) {
         cg_u16 bits = (cg_u16)(BALL[k][0] | BALL[k][1]);
         int py = sy + k;
         for (c = 0; c < 16; c++) {
             int px = sx + c;
             if (!((bits >> (15 - c)) & 1) || !in_field(px, py)) continue;
-            if (paddle_covers(r, x0, v->size, px, py) || paddle_covers(r, x2, v->size, px, py)) continue;
-            if (ball_pixel(v->bx, v->by, px, py) || (v->twoball && ball_pixel(v->b2x, v->b2y, px, py))) continue;
+            if (paddle_covers(r, x0, v->size, px, py)) continue;
+            on = ball_pixel(v->bx, v->by, px, py);
+            for (n = 0; n < v->xballs && !on; n++) on = ball_pixel(v->xbx[n], v->xby[n], px, py);
+            if (on) continue;
             r->idx[py * W + px] |= 32;
         }
     }
@@ -392,15 +392,15 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
         int sl = v->phase == CG_SLIDE;
         int x0 = sl ? v->slide_x : 32 + v->pad_x, ps = v->size;
         draw_paddle(r, x0, ps, !sl, v->magnet && !sl);
-        if (v->twoschl && !sl) draw_paddle(r, 32 + maxi(1, mini(TAB[v->size], TAB3[v->size] - v->pad_x)), ps, 1, 0);
         if (v->phase != CG_LFADE) {
             /* v2: the balls as bobs (shadows first, then the balls), the sprites in front of them; hidden while the
              * paddle leaves through the door (René 2026-12-20: they hung frozen in the field) */
             if (!sl) {
+                int n;
                 draw_ball_shadow(r, v, v->bx, v->by);
-                if (v->twoball) draw_ball_shadow(r, v, v->b2x, v->b2y);
+                for (n = 0; n < v->xballs; n++) draw_ball_shadow(r, v, v->xbx[n], v->xby[n]);
                 draw_ball_at(r, v->bx, v->by);
-                if (v->twoball) draw_ball_at(r, v->b2x, v->b2y);
+                for (n = 0; n < v->xballs; n++) draw_ball_at(r, v->xbx[n], v->xby[n]);
             }
             if (v->aim_k != CG_AIM_OFF) {   /* v2 start aim pointer: as the laser shot, colour 31 (the Amiga: the shot's sprite 6) */
                 cg_s16 dx[CG_AIM_DOTS], dy[CG_AIM_DOTS];
@@ -508,7 +508,12 @@ static const CgView *blend_view(const CgGame *g, int a, CgView *o)
     if (a < 0) a = 0;
     *o = *c;
     if (!c->kept && !p->kept) { o->bx = (cg_s16)lerp(p->bx, c->bx, a, 8); o->by = (cg_s16)lerp(p->by, c->by, a, 8); }
-    if (c->twoball && p->twoball) { o->b2x = (cg_s16)lerp(p->b2x, c->b2x, a, 8); o->b2y = (cg_s16)lerp(p->b2y, c->b2y, a, 8); }
+    {   /* v2: the other balls (a slot taken by another ball jumps: shown as it is, see lerp) */
+        int n;
+        for (n = 0; n < c->xballs && n < p->xballs; n++) {
+            o->xbx[n] = (cg_s16)lerp(p->xbx[n], c->xbx[n], a, 8); o->xby[n] = (cg_s16)lerp(p->xby[n], c->xby[n], a, 8);
+        }
+    }
     {
         int i;
         for (i = 0; i < CG_FALLS; i++)

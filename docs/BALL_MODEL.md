@@ -120,7 +120,7 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
   steps = 20°). First try: the movement of the hit frame alone, 1 step per 2 px, at most 4: René saw hardly any
   effect (and on the hosts the pointer updates at the display rate, so a single 50 Hz frame often has no movement).
   The original: any movement in the frame changes dy by one step (10..30°), moving left always makes the ball
-  steeper. The second paddle (bonus 17) does not bend it (the original's `dist2` is never updated).
+  steeper. The original's second paddle (bonus 17; v2: removed, 17 = one more ball) does not bend it (`dist2` is never updated).
 - The original's rule in detail (`checkball`, game.s; the ball moves 2 px sideways per frame, `dy` 1..5 vertical):
   paddle moving right with a right-going ball `dy − 1` (flatter, slower), against a left-going ball `dy + 1`
   (steeper, faster: 1..4 → 3, 4 → 5); moving left is meant to be the mirror, but tests `d4` (dy) instead of `d3`
@@ -181,7 +181,7 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
 - Lost: the ball's top is below y 200 (off screen; the original: sprite y > 250).
 - Auto paddle (bonus 13) and demo: the paddle centre `auto_off` px beside the ball's (a new random offset −8..7
   at each paddle hit, one `rnd()` call; with the centre always under the ball, it would only go straight up).
-- Amiga bench / two-ball steering (`force_two`, `PROFILE_*`), headless and `emu_trace` scripts: in pixels.
+- Amiga bench / three-ball steering (`force_balls`, `PROFILE_*`), headless and `emu_trace` scripts: in pixels.
 
 ### Platforms
 - C core `cg_game.c` (logic), `cg_render.c` (ball and shadow at pixel positions); Amiga `game.c` (`ball_box`,

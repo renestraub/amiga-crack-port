@@ -54,6 +54,18 @@ a better sound hint in the web app.
 - Improvement idea: bonus that splits into 3 balls.
 - Amiga cost/risk: medium (three balls to draw, test and shadow; the ball loop must be efficient).
 - Dependency: item 8 (ball movement) should be done first, item 4 (shadows) multiplies the drawing cost.
+- Done (v2, branch `feature/three-balls`, René 2026-12-23): up to three balls. Bonus 16 adds two balls (was one second
+  ball), bonus 17 one (was the second paddle, item 32), both only up to three in all (a catch with three in play only
+  scores). New balls start at ball 1, upward, fanned out (the first to the other side). Catching another bonus keeps
+  the balls (the original: ball 2 was gone); a lost ball is gone, the last one costs a life. With more than one ball
+  they are slower and come down apart (René 2026-12-23: three were hard to keep): 90, 80 and 70 % of the speed (ball 1
+  slows to 90 %, a new ball gets the fastest free one; `add_balls`, `sbase` / `xb[].base` as the floor of the ball's
+  `slow`); the last ball left gets its full speed back. Symbols: 16 three balls, 17 two balls. Cheat key O: three
+  balls. Core: balls 2 and 3 in `xb[]` (`xballs`), moved by swapping into ball 1; the collision tests only inside the
+  box around the remaining bricks (`brick_box`). Amiga: three ball bobs (the BALL3 dummy is gone; the bench and
+  `TWOBALL=1` play with three real balls). Bench (HARD, three balls ~75 % of the frames): drawing 99 % 103 lines; logic
+  avg 119 lines, 0.8 % of the frames over 313 (left: several brick hits at once with a row clear, `TODO.md`).
+- Priority: done
 
 ## Low
 
@@ -335,6 +347,7 @@ Done and closed items, by number.
 - Improvement idea: remove the reverse effect. Decide what bonus 17 does instead: always the second paddle, or a new bonus (e.g. item 11, multi-ball).
 - Dependency: items 7 and 11.
 - Done (v2, branch `feature/no-reverse-paddle`, René 2026-12-14): the reverse effect is removed; bonus 17 always gives the second paddle. The level files are unchanged (81 bricks of type 17 in stages A–G).
+- v2 (René 2026-12-23: the second paddle confused more than it helped): bonus 17 adds one ball instead, up to three (item 11); the second paddle is removed.
 - Priority: done
 
 ### 33. No black line between adjacent bricks
@@ -376,7 +389,8 @@ Done and closed items, by number.
 - Dependency: item 7.
 - Done (v2, PR #40, René 2026-12-20): a symbol per type in `#777` on the light brick (black was too
   much contrast): laser = two shots, life = heart, enlarge = double arrow, magnet = horseshoe, auto = A, row clear = burst, door =
-  arrow into a doorway, two balls, second paddle = two bars. `make_game.py BONUS_SYM` -> tiles 13..21; no cycling colour any more.
+  arrow into a doorway, two balls, second paddle = two bars (v2 2026-12-23, item 11: 16 three balls, 17 two balls, the same
+  round 4 x 4 ball). `make_game.py BONUS_SYM` -> tiles 13..21; no cycling colour any more.
   The falling bonus shows the same symbol (item 7). The HTML reference keeps the original brick.
 
 ### 38. Animate the bonus bricks
@@ -623,8 +637,8 @@ Done and closed items, by number.
 ### 61. The extra life keeps the active bonus
 - Area: Bonus
 - Problem in the original: catching the extra life ends the active bonus, as every catch does.
-- Done (v2, René 2026-12-14): bonus 10 only adds the life; the enlarged paddle (and its time), laser, hold, auto, door,
-  second paddle and second ball stay (`catch_bonus`, `cg_game.c`). The HTML reference keeps the original behaviour.
+- Done (v2, René 2026-12-14): bonus 10 only adds the life; the enlarged paddle (and its time), laser, hold, auto, door
+  and the other balls stay (`catch_bonus`, `cg_game.c`; since 2026-12-23 every catch keeps the balls, item 11). The HTML reference keeps the original behaviour.
 - Priority: done
 
 ### 62. Fewer hits for the grey bricks on EASY
@@ -701,8 +715,8 @@ Done and closed items, by number.
 - Done (v2, PR #51, 2026-12-21): `cg_game.c pull_step` (before the step takes the paddle): a ball
   falling towards the paddle line within `PULL_AHEAD` = 6 frames (its landing worked out, side walls mirrored) that
   would miss the paddle by at most `PULL_MAX` = 4 px beyond the 2 px reach of its ends moves the paddle 1 px per
-  frame towards it, at most 4 px from the hand; with no ball coming it goes back 1 px every 2nd frame. Two balls:
-  the one landing first; off with the second paddle (bonus 17), in the demo and with the auto paddle. `hand_x` = the
+  frame towards it, at most 4 px from the hand; with no ball coming it goes back 1 px every 2nd frame. Several balls:
+  the one landing first; off in the demo and with the auto paddle. `hand_x` = the
   hand's position, `mous_x` = hand + `pull` (so drawing, laser, bonus catch, enemy, Amiga `pad_now` see the pulled
   paddle); `mhist` / `dist` keep the hand's, so the pull never bends the ball. Vertical: `PAD_Y1_EASY` = 183 (NORMAL /
   HARD 181). No `rnd()` calls; NORMAL / HARD unchanged. Test `easy_paddle_pull`. Logic only, no drawing cost on the

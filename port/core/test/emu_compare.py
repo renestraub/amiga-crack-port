@@ -15,7 +15,7 @@ NF = 32
 VBCC_OPT = ['-O=1']
 NAMES = ['frame', 'phase', 'bx', 'by', 'bvx', 'bvy', 'mous_x', 'size', 'score', 'lives', 'power', 'power_soll', 'seed',
          'kept', 'fall', 'fh', 'fv', 'shot_v', 'en_on', 'en.v', 'en.h', 'loch_cnt', 'hole_frame', 'grid+flash', 'pw_col',
-         'twoball', 'b2x', 'b2y', 'place', 'points', 'nsnd', 'lcnt']
+         'xballs', 'xb0.x', 'xb0.y', 'place', 'points', 'nsnd', 'lcnt']
 PARAMS, LOAD, STAGES, BAHN, ENEMY, HISC, OUT, STACK, RET = 0x70000, 0x1000, 0x80000, 0x97000, 0x98400, 0x99400, 0x100000, 0x6F000, 0x6FF00
 DEMO, MARK = 0x96000, 0x6FF10   # the demo level; emu_trace.c MARK: 2 f + 1 while frame f's cg_step runs
 

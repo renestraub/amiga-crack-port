@@ -17,7 +17,7 @@ def run(cmd):
     subprocess.run(cmd, check=True, cwd=ROOT)
 
 
-def build(frames, opt, lose=0, door=0):
+def build(frames, opt, lose=0, door=0, extra=()):
     """non-static copies (every function gets a symbol) built with -DPROFILE; returns the symbol table"""
     os.makedirs(W, exist_ok=True)
     objs = []
@@ -38,7 +38,7 @@ def build(frames, opt, lose=0, door=0):
         # so the headers the file includes are renamed too (rubble.h calls game.c's shade_around)
         txt = ''.join(f'#define {n} {mod}__{n}\n' for n in sorted(static)) + txt
         open(f'{base}.c', 'w').write(txt)
-        run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', f'-O={opt}', f'-DPROFILE={frames}', *([f'-DPROFILE_LOSE={lose}'] if lose else []), *([f'-DPROFILE_DOOR={door}'] if door else []), '-Iport/core',
+        run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', f'-O={opt}', f'-DPROFILE={frames}', *([f'-DPROFILE_LOSE={lose}'] if lose else []), *([f'-DPROFILE_DOOR={door}'] if door else []), *extra, '-Iport/core',
              '-Iport/amiga/game', '-Ibuild/work/amiga', f'{base}.c', f'-o={base}.s'])
         run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
         objs.insert(1, f'{base}.o')
@@ -56,8 +56,10 @@ def main():
     a.add_argument('--door', type=int, default=0, help='at this frame the door opens and the paddle goes left (slide-out)')
     a.add_argument('--slow', type=int, nargs='?', const=141800, default=0,
                    help='frames over this many cycles (default one PAL frame): count, game phases, hot functions')
+    a.add_argument('--balls', action='store_true', help='three balls whenever ball 1 flies high (as the bench)')
+    a.add_argument('--hard', action='store_true', help='difficulty HARD (4 ball sub-steps, enemies) instead of NORMAL')
     o = a.parse_args()
-    syms = build(o.frames, o.opt, o.lose, o.door)
+    syms = build(o.frames, o.opt, o.lose, o.door, ['-DPROFILE_BALLS'] * o.balls + ['-DPROFILE_HARD'] * o.hard)
     addrs = [x for x, _ in syms]
     mc = m.Machine(m.CPUType.M68000, 16384)   # 16 MB: the custom chip and CIA addresses are plain memory here
     mem, cpu, R = mc.mem, mc.cpu, m.Register

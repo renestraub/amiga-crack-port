@@ -219,7 +219,7 @@ make amiga-build                 # -> build/amiga/crack.adf
 make amiga-run                   # build, then open it in vAmiga
 make amiga-run ADF=amiga/disk/Crack.adf   # another disk, without building (here: the original)
 make amiga-run MODEL=A1200       # an Amiga 1200 (AGA, 2 MB chip RAM, Kickstarts/kick31.ROM) instead of the A500
-make amiga-run TWOBALL=1         # a test disk (as port/scripts/amiga.sh: TWOBALL=1, BALL3=1)
+make amiga-run TWOBALL=1         # a test disk: three balls whenever one flies high (as port/scripts/amiga.sh)
 ```
 `make amiga-run` (`port/scripts/amiga_run.sh`, macOS) needs the vAmiga app in `/Applications` (vAmiga 5) and a
 Kickstart 1.3 ROM at `Kickstarts/kick13.rom` (copyrighted, git-ignored: bring your own; or `KICK=<rom>`). It writes
@@ -314,19 +314,18 @@ port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack 
 ### Amiga frame bench
 The Amiga version must draw each frame in the 112 raster lines below the picture (`CLAUDE.md`, "Amiga frame
 budget"). `make amiga-bench` measures it without playing: it builds the bench disk (the paddle steered by the program,
-two balls most of the time), runs it in the vAmiga emulator core for 20,000 frames (about 20 s) and prints the
+three balls most of the time), runs it in the vAmiga emulator core for 20,000 frames (about 20 s) and prints the
 drawing time per frame in raster lines: over all frames and per number of balls, the sections of the drawing, the
 whole frame. It needs a Kickstart 1.3 ROM at `Kickstarts/kick13.rom` (copyrighted, git-ignored: bring your own).
 ```sh
 make amiga-bench                    # the current code
 make amiga-bench BASE=HEAD          # uncommitted changes vs the last commit, side by side with the difference
 make amiga-bench BASE=v2            # any git ref (built in a temporary worktree) or BASE=<file.adf>
-make amiga-bench BALL3=1            # with a dummy third ball (drawn only)
 make amiga-bench RUBBLE=1           # the falling rubble of a cleared row every 500 frames; its time per frame in summary.txt
-make amiga-bench DEMO=1            # the demo instead of the game (it steers itself, a new seed each time)
+make amiga-bench DEMO=1             # the demo instead of the game (it steers itself, a new seed each time)
 make amiga-bench FRAMES=5000 SNAP=1000,2000   # shorter; snapshots build/work/bench/snap<f>.ppm
 ```
-Output in `build/work/bench/` (`-ball3` with `BALL3=1`, `-demo` with `DEMO=1`, the base in `...-base/`): `report.txt`,
+Output in `build/work/bench/` (`-demo` with `DEMO=1`, `-rubble` with `RUBBLE=1`, the base in `...-base/`): `report.txt`,
 `summary.txt` (vbench's own: micro benchmark, slowest frames, the logic line), `sections.csv` / `frames.csv` (per
 frame), `worst1..3.ppm`. The logic line counts what the colours cannot see (the logic often ends in the vertical blank):
 the logic per frame (whole frame less the drawing, from `line()` in `game.c`), the longest whole frame and the frames

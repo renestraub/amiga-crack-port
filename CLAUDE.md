@@ -52,20 +52,20 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 - Raster bars: key **T** in the game sets `COLOR00` (`$DFF180`) red while drawing, green during the logic; HUD POINTS =
   max lines of the last second as `drawing*1000 + whole`.
 - Bench (no manual play): **`make amiga-bench`** (needs the git-ignored `Kickstarts/kick13.rom`) builds the BENCH disk
-  `build/amiga/crack_bench.adf` (straight into Stage A L1, difficulty HARD, program-steered paddle, a second ball whenever one ball
-  flies, bonus test row `all`, cheat = no game over, T on), runs it in the pinned vAmiga core (`vbench`,
+  `build/amiga/crack_bench.adf` (straight into Stage A L1, difficulty HARD, program-steered paddle, three balls whenever ball 1
+  flies high, bonus test row `all`, cheat = no game over, T on), runs it in the pinned vAmiga core (`vbench`,
   `port/tools/amiga/bench/`, built by `port/scripts/vamiga.sh`) and prints `report.py`: drawing per number of balls
   (median / 95 % / 99 % / max / over 112), sections, whole frame. **Before / after a drawing change:**
   `make amiga-bench BASE=HEAD` (uncommitted changes vs the last commit; any git ref, built in a worktree, or an ADF);
-  `BALL3=1` dummy third ball, `DEMO=1` the demo, `FRAMES=`, `SNAP=f1,f2` → `snap<f>.ppm`. Output `build/work/bench[-ball3|-demo]/`
+  `DEMO=1` the demo, `RUBBLE=1` the rubble, `FRAMES=`, `SNAP=f1,f2` → `snap<f>.ppm`. Output `build/work/bench[-demo|-rubble]/`
   (`report.txt`, `summary.txt` with the micro benchmark and the logic line: logic per frame and frames over 313 from `line()`, `$3E0..`, `sections.csv`, `frames.csv`, `worst*.ppm`).
   Measures with **beam stamps**: `STAMP(k)` stores VPOSR:VHPOSR at the end of each drawing section, published after
   the drawing (counter `$1C0`, stamps `$1C4..`, balls drawn `$1F0`; counter odd: `$40` further); counters `$1B8` frames with all balls, `$1BC`
   palette rebuilds; micro benchmark frames 100–107, one item per frame in the border → longs at `$180`. The colours
   alone mismeasure the drawing: the vertical blank has no picture lines (a drawing ending there counts until line ~26).
-- Two-ball test load for manual play: `TWOBALL=1 port/scripts/amiga.sh` → `build/amiga/crack_twoball.adf` (normal
-  game; `force_two` in `game.c` starts a second ball whenever one ball flies, as the bench does). `BALL3=1` with
-  `BENCH=1` or `TWOBALL=1`: a draw-only dummy third ball whenever two are drawn (`*_ball3.adf`).
+- Three-ball test load for manual play: `TWOBALL=1 port/scripts/amiga.sh` → `build/amiga/crack_twoball.adf` (normal
+  game; `force_balls` in `game.c` makes three balls whenever ball 1 flies high, as the bench does; the name is from
+  the two-ball days).
 - Cost model (measured in the border, colour clocks, 227 = one line): a blit call ≈ 300 (setup: call, address math,
   register writes, wait); per extra plane with the common registers written once ≈ 220 (the blitter holds the bus,
   setup and blit do not overlap). Rules for vbcc code in the drawing: no multiplications (it widens them to 32 × 32,

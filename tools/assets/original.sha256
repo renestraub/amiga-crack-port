@@ -9,11 +9,11 @@ f986787469974e2923fe3341b8c989b578ebc8cbd4e1463830d57af3316a8072  ./coconut/img/
 af04cb3c18a3d82767a4521cf867f5c7a95d8e3515fbc9cfc45f91550ede420c  ./common/bin/font.bin
 7feb0fed3297f357cb69b2f9913d2ea0e3db4b48e1deb9de7fc0f8f6d955e2e1  ./game/bin/Bahn.raw
 0c3585e79a602b140305ddcb007cf11fbc7406a5a8fc79e1a7192b93e04a6dee  ./game/bin/enemy.bin
-848fb88872a5495da644b451a4bc49262a713461c7cafd73d95d97d7ad75ae55  ./game/bin/gfx.bin
+cad0b7e17bab273c1b66d7457b496e50018a3bc27f6757865a54d78d0599c435  ./game/bin/gfx.bin
 068185102a8f6b6449d677e6c58d3f2980209f28d6d13fb2b7a5ddd884e793b6  ./game/data/backpic_palettes.json
 3768a6b8e82aa5c6b09d39192401d2a84a196c5eafec0b4f431cb806d33d487b  ./game/data/bonus.json
-11ba9e4ad26397312f84a97d5febce862e2b88d06e17dd3e722f3ac18cff4a75  ./game/data/bonus_coin.json
-e4b77d87dd52f2e93ba5a7b8b455686b683f854b87e288cace0cca3184c8d6b0  ./game/data/bricks.json
+fcabf7156f20dd4fdcd84f2ced681572362307b9a029871b9fbb120c1aa5beed  ./game/data/bonus_coin.json
+32274538fa3e2023f3bd1e7d9de2be502107b9055314bc7a16900442d2932cae  ./game/data/bricks.json
 1af6945a2a6a92df8be2a7ca9529d9a3e07484c1f9f816a7994d11c057021620  ./game/data/drop.json
 8d264b17df0ec66ec6fa8f043460f08fb7203fbeed0fc75594de24c3ef4d3586  ./game/data/enemy.json
 c3aa5231843729543257f221d0e07edad50bb831f45bb511aabcb5b2bdcad3c0  ./game/data/explosion.json

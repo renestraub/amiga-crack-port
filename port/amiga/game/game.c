@@ -29,7 +29,7 @@ static const cg_u8 *gdp[GD_COUNT];   /* address of every data entry, filled once
  * frame, a shine of many bricks spreads), the HUD draws at most HUD_DIGITS changed digits a frame (about 6 lines each)
  * and waits a frame when the beam is already HUD_LATE lines on; the enemy hole's next picture (12 lines) waits a frame
  * when the beam is HOLE_LATE lines on. With three balls everything after the bricks takes about 80 lines. To tune:
- * these four (make amiga-bench BALL3=1) */
+ * these four (make amiga-bench: three balls whenever one flies high) */
 #define BRICK_LATE 28
 #define HUD_DIGITS 2
 #define HUD_LATE 90
@@ -572,7 +572,7 @@ static void draw_bricks(int all)
  * at y 190, above the life icons (191..) */
 #define PAD_Y 181
 #define EXPL_Y 172
-static int pad_on, pad_x0, pad2_on, pad2_x0;
+static int pad_on, pad_x0;
 /* v2 (René 2026-12-11: hard to hit the ball in vAmiga): the mouse is read just before the drawing (game_run), so the
  * paddle is drawn at the newest MousX, one frame (20 ms) sooner than the step's pad_x; the ball waiting on it
  * (ready_step: rest_x) and the aim pointer follow. The logic still runs after the drawing, with the same input. Not
@@ -661,11 +661,7 @@ static void bob_restore(int x0, int y, int rows)
 #define BALL_LSH 2   /* the image BALL_LSH columns left of the sprite's (cols 7..12 instead of 9..14): room for the
                         shadow's right edge in the same word; the box is BALL_LSH pixels further right */
 static cg_u16 ball_img[5][7], ball_mask[7], ball_shadow[BALL_ROWS];   /* one word per row (the sprite's word) */
-#ifdef BALL3
-#define NBALL 3   /* test load (BALL3=1 build): a third ball, drawn only (see ball3_box) */
-#else
-#define NBALL 2
-#endif
+#define NBALL (1 + CG_XBALLS)   /* v2: up to three balls */
 static cg_u16 ball_save[NBALL][6 * BALL_ROWS * 2];
 static int ball_on[NBALL];
 /* per ball, from ball_box: top left of the box on plane 1, shift << 12, box modulo of the screen (40 - 2 * words),
@@ -711,17 +707,6 @@ static int ball_box(int i, int bx, int by)
     ball_isz[i] = (cg_u16)(((rows < 7 ? rows : 7) << 6) | nw);
     return 1;
 }
-
-#ifdef BALL3
-/* the dummy third ball (test load, no game state: it hits nothing): ball 1 mirrored between the side walls (x 32..202)
- * and 40 lines further down, wrapped into y 17..187, so that it moves over the bricks and the free field */
-static int ball3_box(int i)
-{
-    int y = CG_BALL_Y(&g) + 40;
-    if (y > 187) y -= 170;
-    return ball_box(i, 234 - CG_BALL_X(&g), y);
-}
-#endif
 
 /* save (to = 0) or put back (to = 1) the 6 planes under ball i's box (the buffer: plane after plane, no gaps) */
 static void ball_copy(int i, int back)
@@ -1088,7 +1073,7 @@ static void draw_screen(void)
     restore(6, 200, 1, 13);   /* CopyPic: the picture at x 16..223, y 6..199 */
     draw_level_number();
     draw_bricks(1);
-    pad_on = pad2_on = expl_on = 0;
+    pad_on = expl_on = 0;
     lives_drawn = -1;
     lives_sink = 0;
     hole_drawn = -1;
@@ -1183,13 +1168,10 @@ static void update_display(cg_s32 lines)
     int nb = 0, i;
     STAMP(0);
     /* v2: first put back what the balls covered (reverse order), before the bricks change */
-#ifdef BALL3
     if (ball_on[2]) ball_copy(2, 1);
-    ball_on[2] = 0;
-#endif
     if (ball_on[1]) ball_copy(1, 1);
     if (ball_on[0]) ball_copy(0, 1);
-    ball_on[0] = ball_on[1] = 0;
+    ball_on[0] = ball_on[1] = ball_on[2] = 0;
     SECTION(0xf0f, 1);
     if (g.level_no != scr_level || g.pic_no != scr_pic || g.stage != scr_stage) draw_screen();
     else {
@@ -1200,9 +1182,8 @@ static void update_display(cg_s32 lines)
     SECTION(0x00f, 2);
     /* restore the old places of paddles and explosion, then the things on the picture, then draw them anew */
     if (pad_on) paddle_restore(pad_x0);
-    if (pad2_on) paddle_restore(pad2_x0);
     if (expl_on) bob_restore(expl_x0, EXPL_Y, 16);
-    pad_on = pad2_on = expl_on = 0;
+    pad_on = expl_on = 0;
     STAMP(3);
     if (g.hole_frame >= 0 && g.hole_frame != hole_drawn && work_lines() < HOLE_LATE) draw_hole();   /* v2: else next frame */
     STAMP(4);
@@ -1220,13 +1201,11 @@ static void update_display(cg_s32 lines)
      * leaves through the door (CG_SLIDE), as cg_render.c */
     if (g.phase == CG_PLAY) {
         if (ball_box(0, ball0_x(), CG_BALL_Y(&g))) nb = 1;
-        if (g.twoball && ball_box(nb, (int)(g.b2x >> 8), (int)(g.b2y >> 8))) nb++;
-#ifdef BALL3
-        if (nb == 2 && ball3_box(2)) nb++;
-#endif
+        if (g.xballs && ball_box(nb, (int)(g.xb[0].x >> 8), (int)(g.xb[0].y >> 8))) nb++;
+        if (g.xballs > 1 && ball_box(nb, (int)(g.xb[1].x >> 8), (int)(g.xb[1].y >> 8))) nb++;
         for (i = 0; i < nb; i++) { ball_copy(i, 0); ball_on[i] = 1; }
 #ifdef BENCH
-        if (nb == NBALL) ++*(volatile cg_u32 *)0x1b8;   /* the bench: frames with all balls drawn (2, BALL3: 3) */
+        if (nb == NBALL) ++*(volatile cg_u32 *)0x1b8;   /* the bench: frames with all three balls drawn */
 #endif
         for (i = 0; i < nb; i++) ball_shadow_blit(i);
     }
@@ -1235,13 +1214,6 @@ static void update_display(cg_s32 lines)
         int sl = g.phase == CG_SLIDE, x0 = sl ? g.slide_x : 32 + pad_now(), ps = g.size;
         paddle_blit(x0, ps, !sl, g.hold && !sl);
         pad_on = 1; pad_x0 = x0;
-        if (g.twoschl && !sl) {
-            cg_s32 m = pad_now(), t3 = g.size < 2 ? 150 : 152, tab = 140 + 2 * (g.size < 5 ? g.size : 4);
-            cg_s32 x2 = t3 - m;   /* pad2(): max(1, min(TAB[size], TAB3[size] - m)) */
-            if (x2 > tab) x2 = tab;
-            if (x2 < 1) x2 = 1;
-            paddle_blit(32 + x2, ps, 1, 0); pad2_on = 1; pad2_x0 = 32 + x2;
-        }
     }
     SECTION(0xf80, 8);
     for (i = 0; i < nb; i++) ball_blit(i);   /* v2: the balls in front of the paddles */
@@ -1464,7 +1436,7 @@ static void game_key(int k)
     case 0x28: cg_key(&g, CG_KEY_DOOR); break;        /* L */
     case 0x27: cg_key(&g, CG_KEY_ENEMY); break;       /* K */
     case 0x37: cg_key(&g, CG_KEY_MAGNET); break;      /* M: v2, cheat mode: the hold bonus */
-    case 0x18: cg_key(&g, CG_KEY_SECOND); break;      /* O: v2, cheat mode: the second paddle on / off (was P) */
+    case 0x18: cg_key(&g, CG_KEY_BALLS); break;       /* O: v2, cheat mode: three balls (was the second paddle) */
     case 0x25: cg_key(&g, CG_KEY_HISCORE); break;     /* H: v2, cheat mode: the score makes a place in the hall of fame */
     case 0x21: cg_key(&g, CG_KEY_SOUND); break;       /* S */
     case 0x13: cg_key(&g, CG_KEY_RESTART); break;     /* R */
@@ -1503,12 +1475,18 @@ static void game_init(const CgOptions *o, const cg_s32 *hiscores)
 }
 
 #ifdef PROFILE   /* port/amiga/test/profile_game.py: PROFILE frames, the paddle under the ball, launch at frame 26 (after the start fade in) */
+#ifdef PROFILE_BALLS
+static void force_balls(void);
+#endif
 void game_profile(void)
 {
     CgOptions o;
     int i;
     for (i = 0; i < GD_COUNT; i++) gdp[i] = GDATA + ((const cg_u32 *)GDATA)[2 * i];
     o.stage = 'A'; o.level = 1; o.pic = 1; o.cheat = 0; o.demo = 0; o.seed = 0x12345678u; o.difficulty = CG_DIFF_NORMAL; o.bonus_s = 0;
+#ifdef PROFILE_HARD
+    o.difficulty = CG_DIFF_HARD;
+#endif
     game_init(&o, 0);
     for (i = 0; i < PROFILE; i++) {
         *(volatile cg_u32 *)0x100 = (cg_u32)i;   /* frame number for the profiler (cycles per frame) */
@@ -1523,6 +1501,9 @@ void game_profile(void)
 #endif
         cg_button(&g, i >= 26 && i < 28);
         cg_step(&g);
+#ifdef PROFILE_BALLS
+        force_balls();
+#endif
         snd_frame();
         *(volatile cg_u32 *)0x104 = (cg_u32)g.phase;
         update_display(0);
@@ -1561,15 +1542,16 @@ static void bench_input(cg_s32 f)
 }
 #endif
 
-#if defined(BENCH) || defined(TWOBALL)
-/* test load (bench, TWOBALL=1 build): two balls whenever one ball flies, the worst case of the drawing. Does what the
- * two-ball bonus does (start_two of the core: the second ball at the first one, upwards, to the other side; the
- * core's angle is random, here the first ball's, mirrored). After cg_step, before the drawing. */
-static void force_two(void)
+#if defined(BENCH) || defined(TWOBALL) || defined(PROFILE_BALLS)
+/* test load (bench, TWOBALL=1 build): three balls whenever ball 1 flies high (the worst case of the drawing), with
+ * the core's test key (as bonus 16: add_balls, in cheat mode just for the call). After cg_step, before the drawing. */
+static void force_balls(void)
 {
-    if (g.phase == CG_PLAY && !g.twoball && !g.kept && !g.held && !g.game_paused && CG_BALL_Y(&g) < 107) {
-        g.twoball = 1; g.b2x = g.bx; g.b2y = g.by; g.b2vx = (cg_s16)-g.bvx;
-        g.b2vy = (cg_s16)(g.bvy < 0 ? g.bvy : -g.bvy);   /* upward, mirrored */
+    if (g.phase == CG_PLAY && g.xballs < CG_XBALLS && !g.kept && !g.held && !g.game_paused && CG_BALL_Y(&g) < 107) {
+        cg_u8 c = g.cheat;
+        g.cheat = 1;
+        cg_key(&g, CG_KEY_BALLS);
+        g.cheat = c;
     }
 }
 #endif
@@ -1697,7 +1679,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         rub_lists();   /* v2 item 39 */
 #endif
 #if defined(BENCH) || defined(TWOBALL)
-        if (!g.demo) force_two();
+        if (!g.demo) force_balls();
 #endif
         snd_frame();
         if (g.phase == CG_PDOWN && !bg_pic) bg_begin((g.pic_no & 7) + 1);   /* the next level's picture (cg_game.c apply_level_change) */

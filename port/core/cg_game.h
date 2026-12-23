@@ -104,6 +104,14 @@ typedef struct {
     cg_s16 y, dy;                  /* v and the speed per frame, in 1/64 px */
     cg_s16 t;                      /* the frame of its half turn */
 } CgFall;
+/* v2 (René 2026-12-23): up to three balls: ball 1 = bx, by, bvx, bvy, slow, sacc of CgGame, the others here (xballs of
+ * them). Bonus 16 adds two, bonus 17 one, up to three in all; catching another bonus keeps them */
+#define CG_XBALLS 2
+typedef struct {
+    cg_s32 x, y;                   /* as bx, by */
+    cg_s16 vx, vy;                 /* as bvx, bvy */
+    cg_u8 slow, acc, base;         /* as slow, sacc, sbase */
+} CgXBall;
 #define CG_GLINT_PERIOD 500
 #define CG_GLINT_MIN 50
 #define CG_GLINT_N 6
@@ -170,7 +178,7 @@ enum {
     CG_KEY_SIZE0, CG_KEY_SIZE1, CG_KEY_SIZE2, CG_KEY_SIZE3, CG_KEY_SIZE4, CG_KEY_SIZE5,
     CG_KEY_CHEAT, CG_KEY_NEXTLEVEL, CG_KEY_PREVLEVEL, CG_KEY_QUIT, CG_KEY_ENEMY,
     CG_KEY_MAGNET,  /* v2 test key (cheat mode): the hold (magnet) bonus 12 on */
-    CG_KEY_SECOND,  /* v2 test key (cheat mode): the second paddle (bonus 17) on / off */
+    CG_KEY_BALLS,   /* v2 test key (cheat mode): three balls (as bonus 16) */
     CG_KEY_HISCORE  /* v2 test key (cheat mode): the score makes place 99 of the hall of fame; the end goes there */
 };
 /* v2 (René 2026-12-23): Esc asks first. In the play, CG_KEY_QUIT pauses with "ESC TO QUIT" under "GAME PAUSED"; a
@@ -211,7 +219,7 @@ typedef struct {
 #define CG_BALL_SUB 3                       /* sub-steps per frame, at most 1 px each: speed 3.0 px per frame (EASY,
                                                NORMAL; CgGame.ball_sub: HARD 4 sub-steps of 0.85 px) */
 #define CG_AIM_OFF 127                      /* cg_aim / CgView.aim_k: no start aim pointer */
-#define CG_BALL_X(g) ((cg_s32)((g)->bx >> 8))   /* whole screen pixels of ball 1 (b2x / b2y the same for ball 2) */
+#define CG_BALL_X(g) ((cg_s32)((g)->bx >> 8))   /* whole screen pixels of ball 1 (xb[k].x / .y the same for the others) */
 #define CG_BALL_Y(g) ((cg_s32)((g)->by >> 8))
 #define CG_LIFE_F 18                        /* v2 item 58: frames a life icon takes to rise into / sink from its place */
 /* rows below its place (9 = below the screen) of the moving icon: m = life_move, > 0 rising, < 0 sinking */
@@ -245,9 +253,10 @@ typedef struct {
 typedef struct {
     cg_s16 phase, slide_x, pad_x, size, shot_v, shot_h;
     struct { cg_s16 h, v, pic; } fall[CG_FALLS];   /* the falling bonuses, h = 0: none */
-    cg_s16 en_v, en_h, en_t, en_data_t, en_data_f, bx, by, b2x, b2y, exp_k,   /* balls: screen pixels, top-left */ exp_x, lives, cur_d0, hole_frame;
+    cg_s16 en_v, en_h, en_t, en_data_t, en_data_f, bx, by, exp_k,   /* ball 1: screen pixels, top-left */ exp_x, lives, cur_d0, hole_frame;
+    cg_s16 xbx[CG_XBALLS], xby[CG_XBALLS];   /* the other balls (xballs of them), as bx, by */
     cg_s16 level_no, pic_no;
-    cg_u8 lv_slide, twoschl, en_on, en_data_on, twoball, game_paused;
+    cg_u8 lv_slide, en_on, en_data_on, xballs, game_paused;
     cg_s16 aim_k;                  /* v2: the start aim pointer's angle index (cg_aim_dots), CG_AIM_OFF = none */
     cg_u8 magnet;                  /* v2: the hold bonus is on (the paddle's blue / red ends) */
     cg_u8 kept;                    /* the ball waits on the paddle (it moves with the paddle: never blended) */
@@ -318,13 +327,21 @@ typedef struct {
      * (CG_BALL_X / CG_BALL_Y: whole pixels); bvx, bvy = velocity per sub-step (CG_BALL_SUB sub-steps per frame) */
     cg_s32 bx, by;
     cg_s16 bvx, bvy, demo_rnd, pw_cnt2, demo_pv;   /* demo_pv: the demo paddle's speed (CG_FIX per frame) */
-    cg_u8 slow, sacc, b2slow, b2acc;   /* v2: a ball turned low is slowed by slow / 8 sub-steps per frame (sacc: the
-                                    * eighths carried over), ball 2 the same (low_slow in cg_game.c) */
+    /* v2 (three balls on the Amiga): the box around the remaining bricks, screen pixels (bb_y0 > bb_y1: none; move_ball,
+     * bricks_left), from rows bb_t..bb_b and columns bb_l..bb_r; bb_state 0 = from the whole field again (a new level,
+     * dirty_all; code writing z directly sets it), 1 = shrink (a cell changed: dirty), 2 = right */
+    cg_s16 bb_x0, bb_x1, bb_y0, bb_y1, bb_t, bb_b, bb_l, bb_r;
+    cg_u8 bb_state;
+    cg_u8 sbase;                   /* v2: ball 1's slowing it never goes below (several balls: 90 / 80 / 70 % speed, add_balls) */
+    cg_u8 slow, sacc;              /* v2: a ball turned low is slowed by slow / 8 sub-steps per frame (sacc: the
+                                    * eighths carried over), the other balls the same (low_slow in cg_game.c) */
     cg_s32 waiter;                 /* counts while the button is held: keep the full range */
     cg_u8 kept, demo, pressed, btn, lost, held;
     cg_u8 mag_t;                   /* v2 item 50: frames the magnet has been armed, 1..32 cycling (0 = not armed) */
     /* bonuses */
-    cg_u8 smash, hold, autop, laser, twoschl, twoball;
+    cg_u8 smash, hold, autop, laser;
+    cg_u8 xballs;                  /* v2: balls in play besides ball 1 (0..CG_XBALLS), in xb */
+    CgXBall xb[CG_XBALLS];
     /* v2 (René 2026-12-23): the paddle glides instead of jumping: glide 1 = to the ball (auto bonus 13 started), 2 = back
      * under the absolute pointer (auto ended by a click), 0 = none; glide_v its speed (CG_FIX per frame); abs_ptr: the
      * last pointer input was absolute (cg_pointer), not relative (cg_pointer_rel) */
@@ -335,8 +352,7 @@ typedef struct {
                                      * this one, frames the empty tower stays after the time is up */
     cg_s16 duck, duck_hold;         /* v2: the other effects' gain is 256 - duck while a timed bonus ticks; frames it
                                      * stays after the boom before it fades out */
-    cg_s32 b2x, b2y;
-    cg_s16 b2vx, b2vy, shot_v, shot_e, shot_h;
+    cg_s16 shot_v, shot_e, shot_h;
     /* enemies */
     cg_u8 away, en_on, en_data_on, en_col_on;
     cg_s16 loch_cnt, loch_dir, hole_frame, f2cnt, old_shap, en_data_t, en_data_f, en_c1, en_c2;

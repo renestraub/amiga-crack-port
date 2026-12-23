@@ -220,6 +220,7 @@ static int slow_try(int d, int row, int wall)
         g.z[14 + 11 * row + 5] = 1;
         g.bx = (32 + 16 * 5 + 5) * CG_FIX; g.by = y0 * CG_FIX; g.bvx = g.vel[4][0]; g.bvy = (cg_s16)-g.vel[4][1];
     }
+    g.bb_state = 0;   /* z written directly: the brick box from the whole field */
     for (f = 1; f < 200; f++) { cg_step(&g); if (CG_BALL_Y(&g) >= 178) return f; }
     return 0;
 }
@@ -293,7 +294,7 @@ static void ball_never_steeper_than_5_degrees(void)
             if (cg_result(&g, &k, &end_f, &k) != CG_END_NONE) break;   /* the demo ends when its power runs out */
             if (g.phase != CG_PLAY || g.kept) continue;
             flying++;
-            if (steep(g.bvx) || (g.twoball && steep(g.b2vx))) bad++;
+            if (steep(g.bvx) || (g.xballs && steep(g.xb[0].vx))) bad++;
         }
     }
     CHECK(flying > 30000 && !bad, "in flight: %d frames, %d steep", flying, bad);
@@ -452,7 +453,7 @@ static void bonus_bricks_glint_in_turn(void)
  * 3.4 px, 5 s, enemies. Speed: the ball's path over the first 10 frames after the launch (upward from the paddle,
  * below the lowest bricks: no reflection). */
 /* v2: the falling bonus is caught wherever it touches the paddle (16 px wide at screen x CG_FALL_X, 3 px tolerance),
- * from the first touch, also by a paddle passing over it, and by the second paddle */
+ * from the first touch, also by a paddle passing over it */
 static void put_fall(int i, int type, int fh, int fv)   /* coin i there, standing still */
 {
     CgFall *f = &g.fall[i];
@@ -508,17 +509,51 @@ static void bonus_caught_where_it_touches(void)
         g = save;
     }
     {   /* no use for it: caught all the same, only the score changes */
-        CgGame save = g;
         fh = (m + 8 + 129) / 2;
-        g.twoball = 1; g.b2x = g.bx; g.b2y = g.by; g.b2vx = (cg_s16)-g.bvx; g.b2vy = g.bvy; score = g.score;
-        CHECK(fall_at(16, fh, 220) && g.twoball && g.score == score + 10, "two balls with two in play");
+        for (i = 0; i < CG_XBALLS; i++) { g.xb[i].x = g.bx; g.xb[i].y = g.by; g.xb[i].vx = (cg_s16)-g.bvx; g.xb[i].vy = g.bvy; }
+        g.xballs = CG_XBALLS; g.laser = 1; score = g.score;
+        CHECK(fall_at(16, fh, 220) && g.xballs == CG_XBALLS && g.laser && g.score == score + 10, "16 with three balls in play");
+        CHECK(fall_at(17, fh, 220) && g.xballs == CG_XBALLS && g.laser, "17 with three balls in play");
+    }
+}
+/* v2 (René 2026-12-23): bonus 16 adds two balls, 17 one, up to three; another catch keeps them */
+static void bonus_adds_balls_up_to_three(void)
+{
+    CgOptions o = opts();
+    int m, fh, i;
+    game_new(&o);
+    CHECK(to_play(), "level start not reached");
+    cg_pointer(&g, 120 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
+    for (i = 0; i < 6; i++) cg_step(&g);
+    CHECK(!g.kept, "ball launched");
+    m = 32 + g.mous_x;
+    fh = (m + 8 + 129) / 2;
+    CHECK(fall_at(17, fh, 220) && g.xballs == 1, "17: a second ball (%d)", g.xballs);
+    CHECK(g.xb[0].vy < 0, "the new ball flies up");
+    CHECK(g.sbase * 100 >= g.ball_sub * 8 * 7 && g.sbase * 100 <= g.ball_sub * 8 * 13,
+          "ball 1 at about 90 %% (%d of %d eighths slower)", g.sbase, g.ball_sub * 8);
+    CHECK(g.xb[0].base * 100 >= g.ball_sub * 8 * 17 && g.xb[0].base * 100 <= g.ball_sub * 8 * 23,
+          "the new ball at about 80 %% (%d of %d eighths slower)", g.xb[0].base, g.ball_sub * 8);
+    CHECK(fall_at(16, fh, 220) && g.xballs == 2, "16 with two in play: tops up to three (%d)", g.xballs);
+    CHECK(g.xb[1].base * 100 >= g.ball_sub * 8 * 27 && g.xb[1].base * 100 <= g.ball_sub * 8 * 33,
+          "the third at about 70 %% (%d of %d eighths slower)", g.xb[1].base, g.ball_sub * 8);
+    CHECK(fall_at(9, fh, 220) && g.xballs == 2 && g.laser, "the laser keeps the balls");
+    {
+        CgGame save = g;
+        g.xballs = 0;
+        CHECK(fall_at(16, fh, 220) && g.xballs == 2, "16 with one ball: three");
+        CHECK((g.xb[0].vx < 0) != (g.xb[1].vx < 0), "fanned out left and right");
         g = save;
-        g.twoschl = 1; score = g.score; i = g.size;
-        CHECK(fall_at(11, fh, 220) && g.twoschl && g.size == i && g.score == score + 10, "enlarge with the second paddle");
-        g = save;
-        g.twoschl = 1;   /* the second paddle mirrors the first (150..152 - MousX) */
-        cg_pointer(&g, 60 * CG_FIX); cg_step(&g); cg_step(&g);
-        CHECK(fall_at(10, (32 + 152 - g.mous_x + 8 + 129) / 2, 220), "caught by the second paddle");
+    }
+    {   /* every ball but one lost: no life lost; then the last one costs a life */
+        int lives = g.lives, k;
+        g.xb[0].y = 260 * CG_FIX; g.xb[0].vy = 256; g.xb[1].y = 260 * CG_FIX; g.xb[1].vy = 256;
+        cg_step(&g);
+        CHECK(g.xballs == 0 && g.lives == lives && g.phase == CG_PLAY, "two balls lost: one flies on (%d, lives %d)", g.xballs, g.lives);
+        CHECK(!g.sbase, "the last ball gets its full speed back");
+        g.by = 260 * CG_FIX; g.bvy = 256;
+        for (k = 0; k < 3; k++) cg_step(&g);
+        CHECK(g.phase != CG_PLAY || g.lives != lives, "the last ball lost ends the life");
     }
 }
 /* v2 (item 3): the coin falls at half the ball's vertical speed at the hit: it reaches the paddle when the ball, played
@@ -528,6 +563,7 @@ static void only_bricks(int t0, int t1, int t2)   /* row 5: bonus bricks in colu
     int i;
     for (i = 0; i < 176; i++) g.z[14 + i] = 0;
     g.z[14] = 1; g.z[14 + 55 + 2] = (cg_u8)t0; g.z[14 + 55 + 5] = (cg_u8)t1; g.z[14 + 55 + 8] = (cg_u8)t2;
+    g.bb_state = 0;   /* z written directly: the brick box from the whole field */
 }
 static int hit_from_below(int col, int k)   /* ball 1 flies up into the brick (row 5, y 46..53) at angle k; frames to the hit */
 {
@@ -571,7 +607,7 @@ static void bonus_falls_at_half_the_ball_speed(void)
             put_fall(0, 10, (g.mous_x >> 1) + 74 + 8, 220);
             cg_step(&g);
             CHECK(!g.fall[0].type && g.fall[1].type == 12 && g.view.fall[0].h == 0, "one caught, the other falls on");
-            g.z[14 + 55 + 8] = 13;
+            g.z[14 + 55 + 8] = 13; g.bb_state = 0;
             CHECK(hit_from_below(8, 2) && g.fall[0].type == 13 && g.fall[1].type == 12, "the free place is used again");
             g = save;
         }
@@ -878,7 +914,7 @@ static void blend_ends_are_the_two_steps(void)
         cg_step(&g);
         c = &g.view;
         if (have && c->phase == CG_PLAY && pv.phase == CG_PLAY && !c->kept && !pv.kept && !c->en_on && !pv.en_on &&
-            !c->rub.on && !pv.rub.on && !c->fall[0].h && !pv.fall[0].h && !c->fall[1].h && !pv.fall[1].h && !c->twoball && c->score == sc && c->points == pt && c->lives == pv.lives &&
+            !c->rub.on && !pv.rub.on && !c->fall[0].h && !pv.fall[0].h && !c->fall[1].h && !pv.fall[1].h && !c->xballs && c->score == sc && c->points == pt && c->lives == pv.lives &&
             !memcmp(c->z, g.prev.z, sizeof c->z) && !memcmp(c->fade, g.prev.fade, sizeof c->fade) && c->pad_x == g.prev.pad_x) {
             cg_render_at(&rnd_r, &g, 0, rnd_out);
             memcpy(idx_0, rnd_r.idx, sizeof idx_0);
@@ -920,6 +956,7 @@ static void row_clear_rubble(void)
         for (i = 0; i < 176; i++) g.z[14 + i] = 0;
         g.z[14 + (row ? 0 : 33)] = 3 * 32 + 7;            /* something is left, out of the way */
         for (i = 0; i < 11; i++) g.z[14 + row * 11 + i] = ROW[i];
+        g.bb_state = 0;   /* z written directly: the brick box from the whole field */
         cg_button(&g, 1); cg_button(&g, 0);
         for (i = 0; i < 4; i++) cg_step(&g);
         score = g.score;
@@ -951,6 +988,7 @@ static void row_clear_by_the_ball(void)
     CHECK(to_play(), "level start not reached");
     for (i = 0; i < 176; i++) g.z[14 + i] = 0;
     for (i = 0; i < 11; i++) g.z[14 + 9 * 11 + i] = 14;
+    g.bb_state = 0;   /* z written directly: the brick box from the whole field */
     score = g.score;
     cg_button(&g, 1); cg_button(&g, 0);
     for (f = 0; f < 300 && !g.rub.on; f++) cg_step(&g);
@@ -972,6 +1010,7 @@ static void row_clear_and_other_bricks(void)
     CHECK(to_play(), "level start not reached");
     for (i = 0; i < 176; i++) g.z[14 + i] = 0;
     for (i = 0; i < 11; i++) { g.z[14 + 12 * 11 + i] = 1; g.z[14 + 8 * 11 + i] = 14; g.z[14 + i] = 1; }
+    g.bb_state = 0;   /* z written directly: the brick box from the whole field */
     cg_button(&g, 1); cg_button(&g, 0);
     cg_step(&g);
     g.by = 112 * CG_FIX; g.bvy = (cg_s16)(g.bvy < 0 ? g.bvy : -g.bvy);   /* just below row 12 (y 103..110), upwards */
@@ -994,6 +1033,7 @@ static void row_clear_and_lost_ball(void)
     cg_button(&g, 1); cg_button(&g, 0);
     for (i = 0; i < 4; i++) cg_step(&g);
     for (i = 0; i < 11; i++) g.z[14 + 3 * 11 + i] = 2;
+    g.bb_state = 0;   /* z written directly: the brick box from the whole field */
     CHECK(cg_row_clear(&g, 3, 10), "start");
     cg_step(&g);
     cg_key(&g, CG_KEY_LOSELIFE);
@@ -1010,7 +1050,7 @@ static int ball_in_picture(void)
 {
     cg_render(&rnd_r, &g, rnd_out);
     memcpy(idx_0, rnd_r.idx, sizeof idx_0);
-    g.view.bx = 100; g.view.by = 140; g.view.twoball = 1; g.view.b2x = 60; g.view.b2y = 150;
+    g.view.bx = 100; g.view.by = 140; g.view.xballs = 1; g.view.xbx[0] = 60; g.view.xby[0] = 150;
     cg_render(&rnd_r, &g, rnd_out);
     return memcmp(idx_0, rnd_r.idx, sizeof idx_0) != 0;
 }
@@ -1642,7 +1682,7 @@ static void intro2_space_and_enter_stop_early(void)
 }
 
 /* v2 (René 2026-12-23): in the game Space is the mouse button (held: down, then up), P pauses / resumes, O is the
- * second paddle's test key (was P) */
+ * three balls' test key (was the second paddle's; before that P) */
 static void space_is_the_button_p_pauses(void)
 {
     CgOptions o = opts();
@@ -1680,9 +1720,9 @@ static void space_is_the_button_p_pauses(void)
         key(CG_FK_UP, 0);
         CHECK(!cg_flow_game_paused(&f), "cursor up: resumes");
     }
-    key(CG_FK_CHAR, 'c'); key(CG_FK_CHAR, 'o');   /* cheat mode, the second paddle */
+    key(CG_FK_CHAR, 'c'); key(CG_FK_CHAR, 'o');   /* cheat mode, three balls */
     steps(1);
-    CHECK(f.game.twoschl && !cg_flow_game_paused(&f), "O: the second paddle (test key)");
+    CHECK(f.game.xballs == CG_XBALLS && !cg_flow_game_paused(&f), "O: three balls (test key)");
     /* the continue prompt: any key but Esc continues */
     {   CgOptions o2 = opts();
         int n;
@@ -1918,6 +1958,7 @@ int main(void)
     T(row_clear_and_lost_ball);
     T(difficulty_settings);
     T(bonus_caught_where_it_touches);
+    T(bonus_adds_balls_up_to_three);
     T(falling_bonus_shows_its_type);
     T(bonus_falls_at_half_the_ball_speed);
     T(continue_after_game_over);
