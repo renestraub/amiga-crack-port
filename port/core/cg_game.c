@@ -1890,13 +1890,8 @@ void cg_key(CgGame *g, int k)
         else if (g->phase == CG_PLAY) g->game_paused = 1;
         break;
     case CG_KEY_ENEMY: if (!g->away && g->loch_dir == 0) g->loch_dir = 1; break;
-    case CG_KEY_PAUSE:   /* Space; v2: at the continue prompt it continues */
-        if (g->phase == CG_CONTINUE) g->pressed = 1;
-        else g->game_paused = !g->game_paused;
-        break;
-    case CG_KEY_RESUME:
-        if (g->phase == CG_CONTINUE) g->pressed = 1;
-        else g->game_paused = 0;
+    case CG_KEY_PAUSE:   /* P (v2; was Space); not at the continue prompt */
+        if (g->phase != CG_CONTINUE) g->game_paused = !g->game_paused;
         break;
     case CG_KEY_LOSELIFE: die(g); break;
     case CG_KEY_ENLARGE: enlarge(g); break;

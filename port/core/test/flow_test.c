@@ -750,9 +750,9 @@ static int lose_all_lives(void)   /* frames until the continue prompt or the gam
     }
     return -1;
 }
-/* v2 (René 2026-12-23): Esc asks first. In the play: pause, a second Esc ends; Space, Enter (the button), Return on
- * the Amiga (CG_KEY_RESUME) go back. At the continue prompt: Esc ends, Space / Enter / Return continue. Elsewhere
- * (the fade in) Esc does nothing */
+/* v2 (René 2026-12-23): Esc asks first. In the play: pause, a second Esc ends; the button (a click, Space, Enter) or
+ * P go back. At the continue prompt: Esc ends, the button continues, P does nothing. Elsewhere (the fade in) Esc does
+ * nothing */
 static int ended(void) { cg_s32 sc, hl; int fin; return cg_result(&g, &sc, &fin, &hl) != CG_END_NONE || g.phase == CG_FADE || g.phase == CG_BLACK; }
 static void esc_asks_first(void)
 {
@@ -766,28 +766,24 @@ static void esc_asks_first(void)
     cg_step(&g);
     CHECK(g.phase == CG_PLAY && g.game_paused, "first Esc: paused");
     cg_key(&g, CG_KEY_PAUSE);
-    CHECK(!g.game_paused, "Space: back to the game");
+    CHECK(!g.game_paused, "P: back to the game");
     cg_key(&g, CG_KEY_QUIT);
     cg_button(&g, 1); cg_button(&g, 0);
-    CHECK(!g.game_paused, "Enter / a click: back to the game");
-    cg_key(&g, CG_KEY_QUIT);
-    cg_key(&g, CG_KEY_RESUME);
-    CHECK(!g.game_paused && !ended(), "Return (Amiga): back to the game");
+    CHECK(!g.game_paused && !ended(), "the button (a click, Space, Enter): back to the game");
     cg_key(&g, CG_KEY_QUIT);
     cg_key(&g, CG_KEY_QUIT);
     cg_step(&g);
     CHECK(ended(), "second Esc: the game ends (phase %d)", g.phase);
     /* the continue prompt */
-    for (k = 0; k < 3; k++) {
-        o = opts();
-        game_new(&o);
-        CHECK(lose_all_lives() >= 0 && g.phase == CG_CONTINUE, "%d: the continue prompt", k);
-        if (k == 0) cg_key(&g, CG_KEY_PAUSE);        /* Space */
-        else if (k == 1) cg_key(&g, CG_KEY_RESUME);  /* Return (Amiga) */
-        else { cg_button(&g, 1); cg_button(&g, 0); }   /* Enter / a click */
-        cg_step(&g);
-        CHECK(g.phase != CG_CONTINUE && !ended() && !g.game_paused && g.lives == 2, "%d: continues (phase %d)", k, g.phase);
-    }
+    o = opts();
+    game_new(&o);
+    CHECK(lose_all_lives() >= 0 && g.phase == CG_CONTINUE, "the continue prompt");
+    cg_key(&g, CG_KEY_PAUSE);   /* P: nothing */
+    cg_step(&g);
+    CHECK(g.phase == CG_CONTINUE && !g.game_paused, "P at the continue prompt: nothing");
+    cg_button(&g, 1); cg_button(&g, 0);   /* the button (a click, Space, Enter) */
+    cg_step(&g);
+    CHECK(g.phase != CG_CONTINUE && !ended() && !g.game_paused && g.lives == 2, "the button continues (phase %d)", g.phase);
     o = opts();
     game_new(&o);
     CHECK(lose_all_lives() >= 0 && g.phase == CG_CONTINUE, "the continue prompt again");
@@ -1598,6 +1594,36 @@ static void intro2_space_and_enter_stop_early(void)
     }
 }
 
+/* v2 (René 2026-12-23): in the game Space is the mouse button (held: down, then up), P pauses / resumes, O is the
+ * second paddle's test key (was P) */
+static void space_is_the_button_p_pauses(void)
+{
+    CgOptions o = opts();
+    flow_new(&o, CG_START_GAME, 0);
+    steps(25);
+    CHECK(cg_flow_screen(&f) == CG_FS_GAME && !cg_flow_ball_in_play(&f), "the ball waits");
+    cg_flow_key(&f, CG_FK_SPACE, 0, 1, 0);   /* down: the aim stops */
+    steps(3);
+    cg_flow_key(&f, CG_FK_SPACE, 0, 1, 1);   /* a key repeat: ignored */
+    CHECK(f.game.btn, "Space held = the button held");
+    cg_flow_key(&f, CG_FK_SPACE, 0, 0, 0);   /* up: the ball leaves */
+    steps(3);
+    CHECK(!f.game.btn && cg_flow_ball_in_play(&f) && !cg_flow_game_paused(&f), "Space released: the ball is in play, no pause");
+    key(CG_FK_CHAR, 'p');
+    steps(1);
+    CHECK(cg_flow_game_paused(&f), "P pauses");
+    key(CG_FK_CHAR, 'P');
+    steps(1);
+    CHECK(!cg_flow_game_paused(&f), "P again resumes");
+    key(CG_FK_CHAR, 'p');
+    key(CG_FK_SPACE, 0);
+    steps(1);
+    CHECK(!cg_flow_game_paused(&f), "Space (the button) resumes");
+    key(CG_FK_CHAR, 'c'); key(CG_FK_CHAR, 'o');   /* cheat mode, the second paddle */
+    steps(1);
+    CHECK(f.game.twoschl && !cg_flow_game_paused(&f), "O: the second paddle (test key)");
+}
+
 static void esc_in_the_menu_does_nothing(void)
 {
     CgOptions o = opts();
@@ -1832,6 +1858,7 @@ int main(void)
     T(intro2_herby_walks_through);
     T(menu_h_hall_of_fame_and_back);
     T(intro2_space_and_enter_stop_early);
+    T(space_is_the_button_p_pauses);
     T(esc_in_the_menu_does_nothing);
     T(start_in_the_idle_hall_of_fame);
     T(one_player_game_esc_no_entry_back_to_menu);

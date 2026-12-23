@@ -799,7 +799,7 @@ Runs at 50 Hz on vAmiga, confirmed by René.
 - Input: mouse counter JOY0DAT (2 counts = 1 paddle pixel, `cg_pointer_rel`), left button CIA-A PRA bit 6 (right
   button POTINP bit 10: ends the demo, like the left one).
   Keyboard without the OS: CIA-A serial register (ICR bit 3), handshake KDAT low for 3 raster lines (CRA bit 6),
-  raw code = ~byte rotated right; keys as in the other ports: Esc (v2: pause and ask, again: end), Space, Return / Enter (v2: back to the game, continue), C, X, Y/Z, M (v2), D, E/N, 0-5, L, K, S, R.
+  raw code = ~byte rotated right; keys as in the other ports: Esc (v2: pause and ask, again: end), P (v2: pause; was Space), Space / Return / Enter (v2: the left mouse button, held), C, X, Y/Z, M and O (v2), D, E/N, 0-5, L, K, S, R.
 - Time measurement (like `IFD TIME`), key T: the border is red while the frame's work runs and the POINTS field
   shows the most raster lines one frame needed during the last second. Off at the start (POINTS = the points).
 - Data block (120.5 KB, 84 KB packed): the frame is LZ-packed inside the block and unpacked into the screen at a

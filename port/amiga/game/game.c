@@ -1314,13 +1314,21 @@ static void snd_frame(void)
 }
 
 /* ---------------------------------------------------------------- the game loop */
+/* v2 (René 2026-12-23): Space, Return and Enter are the left mouse button (held while down, together with the mouse's),
+ * as the desktop's Space / Enter: a bit per key, set on its down code, cleared on its up code (k | $80) */
+static int key_button;
+static void key_button_track(int k)
+{
+    int bit = (k & 0x7f) == 0x40 ? 1 : (k & 0x7f) == 0x44 ? 2 : (k & 0x7f) == 0x43 ? 4 : 0;
+    if (k & 0x80) key_button &= ~bit; else key_button |= bit;
+}
+
 /* raw key codes (Amiga keyboard positions) -> the game keys of the ports (port/core/cg_flow.c) */
 static void game_key(int k)
 {
     switch (k) {
     case 0x45: cg_key(&g, CG_KEY_QUIT); break;        /* Esc: v2 pause with "ESC TO QUIT", again: end the game */
-    case 0x40: cg_key(&g, CG_KEY_PAUSE); break;       /* Space (v2: at the continue prompt: continue) */
-    case 0x44: case 0x43: cg_key(&g, CG_KEY_RESUME); break;   /* Return / Enter: v2 back to the game, continue */
+    case 0x19: cg_key(&g, CG_KEY_PAUSE); break;       /* P: v2 the pause (was Space; Space, Return, Enter: the button, key_button) */
     case 0x33: cg_key(&g, CG_KEY_CHEAT); break;       /* C */
     case 0x32: cg_key(&g, CG_KEY_NEXTLEVEL); break;   /* X */
     case 0x15: case 0x31: cg_key(&g, CG_KEY_PREVLEVEL); break;   /* Y / Z (QWERTZ) */
@@ -1332,7 +1340,7 @@ static void game_key(int k)
     case 0x28: cg_key(&g, CG_KEY_DOOR); break;        /* L */
     case 0x27: cg_key(&g, CG_KEY_ENEMY); break;       /* K */
     case 0x37: cg_key(&g, CG_KEY_MAGNET); break;      /* M: v2, cheat mode: the hold bonus */
-    case 0x19: cg_key(&g, CG_KEY_SECOND); break;      /* P: v2, cheat mode: the second paddle on / off */
+    case 0x18: cg_key(&g, CG_KEY_SECOND); break;      /* O: v2, cheat mode: the second paddle on / off (was P) */
     case 0x25: cg_key(&g, CG_KEY_HISCORE); break;     /* H: v2, cheat mode: the score makes a place in the hall of fame */
     case 0x21: cg_key(&g, CG_KEY_SOUND); break;       /* S */
     case 0x13: cg_key(&g, CG_KEY_RESTART); break;     /* R */
@@ -1499,6 +1507,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
     wait_line(WORK_LINE);
     copper_now();
     oldx = REG(JOY0DAT) & 0xff;
+    key_button = 0;   /* v2: no key held from the screen before */
     btn = mouse_left(); btn2 = mouse_right();
     if (btn) cg_button(&g, 1);
     /* v2 (René 2026-12-09): first the screen of the last step, then input and logic for the next one. One display
@@ -1544,11 +1553,11 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
             if (dl < 0) dl += 313;
         }
         if (show_time == 1) REG(COLOR00) = 0x0f0;   /* TIME: green during the logic */
-        while ((k = read_key()) >= 0) if (!(k & 0x80)) game_key(k);
+        while ((k = read_key()) >= 0) { key_button_track(k); if (!(k & 0x80)) game_key(k); }
 #ifdef BENCH
         bench_input(bench_f++);   /* the test bench: no mouse, the program steers */
 #else
-        b = mouse_left(); b2 = mouse_right();
+        b = mouse_left() || key_button; b2 = mouse_right();   /* v2: Space / Return / Enter as the left button */
         if (b != btn) { cg_button(&g, b); btn = b; }
         if (g.demo && b2 && !btn2) { cg_button(&g, 1); cg_button(&g, 0); }   /* demo: any mouse button ends it */
         btn2 = b2;

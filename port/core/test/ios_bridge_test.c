@@ -158,7 +158,7 @@ static void menu_test_area_name_entry(void)
     crack_free(f);
 }
 
-/* pause as the iOS auto-pause uses it: Space sets it (also while the level still fades in: it sticks), the picture
+/* pause as the iOS auto-pause uses it: P sets it (v2; was Space) (also while the level still fades in: it sticks), the picture
  * stays frozen, a tap resumes; the demo is never paused */
 static void pause_sticks_and_a_tap_resumes(void)
 {
@@ -166,7 +166,7 @@ static void pause_sticks_and_a_tap_resumes(void)
     crack_set_viewport(f, 844.0, 390.0);
     crack_step(f);
     CHECK(!crack_paused(f), "not paused");
-    tap_key(f, 0x20);   /* first frames: before the ball waits */
+    tap_key(f, 'p');   /* first frames: before the ball waits */
     CHECK(crack_paused(f), "paused");
     steps(f, 600);      /* far beyond the fade-in and the automatic launch */
     CHECK(crack_paused(f) && crack_screen(f) == CRACK_SCREEN_GAME, "still paused");
@@ -175,7 +175,7 @@ static void pause_sticks_and_a_tap_resumes(void)
     crack_free(f);
     d = crack_new(1, CRACK_START_DEMO, NULL);
     steps(d, 100);
-    tap_key(d, 0x20);
+    tap_key(d, 'p');
     CHECK(!crack_paused(d), "the demo is never paused");
     crack_free(d);
 }

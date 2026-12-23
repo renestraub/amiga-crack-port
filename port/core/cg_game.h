@@ -176,13 +176,12 @@ enum {
     CG_KEY_CHEAT, CG_KEY_NEXTLEVEL, CG_KEY_PREVLEVEL, CG_KEY_QUIT, CG_KEY_ENEMY,
     CG_KEY_MAGNET,  /* v2 test key (cheat mode): the hold (magnet) bonus 12 on */
     CG_KEY_SECOND,  /* v2 test key (cheat mode): the second paddle (bonus 17) on / off */
-    CG_KEY_HISCORE, /* v2 test key (cheat mode): the score makes place 99 of the hall of fame; the end goes there */
-    CG_KEY_RESUME   /* v2 (René 2026-12-23): Return / Enter where no mouse button stands in (Amiga): a pause ends,
-                     * the continue prompt continues */
+    CG_KEY_HISCORE  /* v2 test key (cheat mode): the score makes place 99 of the hall of fame; the end goes there */
 };
 /* v2 (René 2026-12-23): Esc asks first. In the play, CG_KEY_QUIT pauses with "ESC TO QUIT" under "GAME PAUSED"; a
- * second Esc ends the game, Space / Enter / a click go back to it. At the continue prompt Esc ends the game, Space /
- * Enter / a click continue. Elsewhere (fade in, explosion, level change) Esc does nothing; the demo ends at once. */
+ * second Esc ends the game, the mouse button (a click, Space, Enter) goes back to it. At the continue prompt Esc ends
+ * the game, the button continues. Elsewhere (fade in, explosion, level change) Esc does nothing; the demo ends at
+ * once. CG_KEY_PAUSE (P; was Space, now the button) pauses / resumes. */
 #define CG_PAUSE_Y 150           /* "GAME PAUSED" (x 80) */
 #define CG_QUIT_Y 163            /* "ESC TO QUIT" (x 80) under it, and under the continue prompt at CG_CONT_QUIT_Y */
 #define CG_CONT_QUIT_Y 168
