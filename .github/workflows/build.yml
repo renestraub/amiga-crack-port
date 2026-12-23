@@ -4,6 +4,7 @@
 #                       app, Amiga disk, iOS simulator app
 #   make test           the C core's host tests
 #   make check-assets   the original version's assets match tools/assets/original.sha256
+#   make converted      converted/ is made again from the original and must equal the committed one (macOS job only)
 # Next to it the Linux desktop app for x86_64 and arm64 (job "linux", in a Debian 12 container) and a start test of
 # it on Debian, Fedora and Ubuntu (job "linux-test").
 # When it runs: see "on:" below (pull requests; a merge only when it changes a cache key; tags; by hand). macOS minutes
@@ -21,7 +22,7 @@ name: Build
 # - a version tag always (GitHub does not apply path filters to tags); by hand (Actions tab -> Build -> Run workflow).
 # The macOS job does not run for pull requests (René 2026-12-22): since the repo is public its runner waited 4..30+
 # minutes in GitHub's queue, and it repeats the checks run on the Mac before every push (CLAUDE.md: make clean, build,
-# test, check-assets). PRs get the Linux jobs; the macOS job runs for tags (the release), pushes to main / v2 that
+# test, check-assets, converted). PRs get the Linux jobs; the macOS job runs for tags (the release), pushes to main / v2 that
 # change a cache key (the caches for the tag builds) and by hand.
 on:
   push:
@@ -95,6 +96,16 @@ jobs:
 
       - name: make check-assets
         run: make check-assets
+
+      # converted/ is generated (make converted, from amiga/data + amiga/source) but committed: made again here it
+      # must not change (catches a hand edit, or a converter change committed without running it). macOS only: the
+      # converters' PNG bytes are proven reproducible with the pinned Pillow on macOS; a Linux Pillow build may compress
+      # the same pixels differently. No ffmpeg needed: the MP3s are only encoded again when Music.bin changes.
+      - name: converted/ is reproducible
+        run: |
+          make converted
+          git status --porcelain converted/
+          test -z "$(git status --porcelain converted/)" || { echo "::error::make converted changed converted/"; exit 1; }
 
       # the results with the version in their names: the Amiga disk, the web build (zip) and the macOS desktop app
       # (zip, keeps the executable bit; not signed: macOS blocks the first start, see docs/BUILD.md "Versions and

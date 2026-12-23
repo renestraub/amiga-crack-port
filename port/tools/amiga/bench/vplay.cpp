@@ -58,7 +58,8 @@ int main(int argc, char **argv)
         v.set(Opt::MEM_SLOW_RAM, (i64)0);
     }
     v.set(Opt::MON_PALETTE, (i64)Palette::RGB);
-    v.set(Opt::AMIGA_WARP_MODE, (i64)(std::getenv("VPLAY_REALTIME") ? Warp::NEVER : Warp::ALWAYS));   // VPLAY_REALTIME=1: the picture is made every frame (snapshots of consecutive frames), at 50 frames a second
+    v.set(Opt::AMIGA_WARP_MODE, (i64)(std::getenv("VPLAY_REALTIME") ? Warp::NEVER : Warp::ALWAYS));   // VPLAY_REALTIME=1: at 50 frames a second
+    v.set(Opt::DENISE_FRAME_SKIPPING, (i64)0);   // a new picture every frame also in warp (default 16: every 17th)
     v.set(Opt::DC_SPEED, (i64)1);
     v.set(Opt::DC_AUTO_DSKSYNC, (i64)0);
     v.set(Opt::DC_LOCK_DSKSYNC, (i64)0);

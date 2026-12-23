@@ -77,8 +77,19 @@ The angle (dx) is only changed on the paddle edges; the paddle speed changes the
 - Paddle speed rules turn dy 1..3 into 3 and 4 into 5, i.e. the vertical speed can only grow when the paddle moves left.
 - A 6 px ball moves 2 px per x unit, so horizontal steps are coarse.
 
-## Open points (not yet read)
-`Flash`/`Flashlist` drawing, launch of the ball (`waitb`, `Kept2`, start direction), `smash`, `slow`, `twoball`, bonus effects (`bonus` values 9..17, `DoBonus`), `CheckColl`/enemies, laser, `Battle` mode.
+## Former open points (all read and ported by 2026-12-23)
+- Launch of the ball (`WaitStart`, `waitb`, `Kept2`, start direction): see "Additions found while porting" below.
+- `Flash` / `Flashlist` / `CreateFlash`: `CreateFlash` marks the grey bricks (type 7, frames from 1) and the
+  indestructible ones (type 8, frames from 149); `Flash` (every frame in `Haupt`) advances them and ends at 9 / 157.
+  Its `not Flashcnt` / `tst` gate never closes: `Flashcnt` starts at 1 (`dc.w 1`), so it alternates 1 / `$FFFE`, never
+  0. `FlashAll` (in `WaitStart`: game start, level start, lost life; 8 x `Flash`) has the same gate, so it always runs;
+  why René saw no flash at a level start in the original is still unexplained (the port follows the observation: after a
+  lost life only). v2: only type 8 flashes, at each game / level start and after a lost life.
+- `smash` and `slow`: never set in `game.s` (only tested, `CheckBlock` 6165 / `MoveSpr` 1103, and cleared by
+  `ClearBonus`): unused features; the port keeps the tests (v2 uses `slow` for its own slowing, `low_slow`).
+- `twoball`, the bonus effects (`bonus` 9..17), laser: `docs/BONUS_STATUS.md`.
+- `CheckColl` / enemies: `docs/game_analysis.md`, "Enemies".
+- `Battle` mode: not ported (v2: the menu item is gone, PR #12; `docs/GAMEPLAY_IMPROVEMENTS.md` item 14).
 
 ## Additions found while porting
 - `add d3,x` adds the *unsigned* byte: for dx=-1 the word x becomes x+255, so for left-moving balls (quadrants 3,4) the word compare `cmp #160,d1` in `testit` always skips the random pushes; only quadrants 1 and 2 get them. Byte operations (walls, store) are unaffected.

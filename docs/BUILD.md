@@ -13,8 +13,9 @@ No Rust and no Homebrew are needed (the Rust port was removed on 2026-12-05).
 
 All commands are run from the project root. The `Makefile` lists the entry points. The real work is in `port/scripts/`,
 which the GitHub workflow `.github/workflows/build.yml` calls as well (macOS runner: `make setup`, `make build`,
-`make test`, `make check-assets` on pushes to `main`, pull requests and by hand; the results — Amiga disk, web build,
-macOS desktop app — can be downloaded from the run's page for 14 days).
+`make test`, `make check-assets`, then `make converted` must leave `converted/` unchanged; it runs for version tags,
+pushes to `main` / `v2` that change a tool script or the workflow, and by hand; pull requests get the Linux jobs only.
+The results — Amiga disk, web build, macOS desktop app — can be downloaded from the run's page for 14 days).
 
 ## 1. Install (once)
 
