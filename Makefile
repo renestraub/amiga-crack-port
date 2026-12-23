@@ -134,7 +134,7 @@ amiga-loadtest:
 	KICK="$(KICK)" SPEED="$(SPEED)" FRAMES="$(FRAMES)" port/scripts/amiga_loadtest.sh
 
 amiga-bench:
-	FRAMES="$(FRAMES)" BALL3="$(BALL3)" RUBBLE="$(RUBBLE)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
+	FRAMES="$(FRAMES)" BALL3="$(BALL3)" RUBBLE="$(RUBBLE)" DEMO="$(DEMO)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
 
 ios-build:
 ifneq ($(DEVICE),)

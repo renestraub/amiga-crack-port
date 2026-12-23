@@ -57,8 +57,8 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   `port/tools/amiga/bench/`, built by `port/scripts/vamiga.sh`) and prints `report.py`: drawing per number of balls
   (median / 95 % / 99 % / max / over 112), sections, whole frame. **Before / after a drawing change:**
   `make amiga-bench BASE=HEAD` (uncommitted changes vs the last commit; any git ref, built in a worktree, or an ADF);
-  `BALL3=1` dummy third ball, `FRAMES=`, `SNAP=f1,f2` → `snap<f>.ppm`. Output `build/work/bench[-ball3]/`
-  (`report.txt`, `summary.txt` with the micro benchmark, `sections.csv`, `frames.csv`, `worst*.ppm`).
+  `BALL3=1` dummy third ball, `DEMO=1` the demo, `FRAMES=`, `SNAP=f1,f2` → `snap<f>.ppm`. Output `build/work/bench[-ball3|-demo]/`
+  (`report.txt`, `summary.txt` with the micro benchmark and the logic line: logic per frame and frames over 313 from `line()`, `$3E0..`, `sections.csv`, `frames.csv`, `worst*.ppm`).
   Measures with **beam stamps**: `STAMP(k)` stores VPOSR:VHPOSR at the end of each drawing section, published after
   the drawing (counter `$1C0`, stamps `$1C4..`, balls drawn `$1F0`; counter odd: `$40` further); counters `$1B8` frames with all balls, `$1BC`
   palette rebuilds; micro benchmark frames 100–107, one item per frame in the border → longs at `$180`. The colours
