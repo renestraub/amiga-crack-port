@@ -263,6 +263,7 @@ typedef struct {
     cg_s16 door_k;                 /* v2 item 46: the gate, 0 closed .. CG_DOOR_OPEN */
     cg_s16 cont_n;                /* v2 item 23: the continue countdown digit (phase CG_CONTINUE) */
     cg_s32 points, score, hi_score, place;
+    cg_u8 frozen;                  /* v2: the score is frozen (a continued game): its HUD digits in colour 7 */
     cg_u8 z[176], fkeep[176], fade[176], fade_t[176];   /* the brick cells (z[14..189] of CgGame), their kept flash frames, fade counters (z[542..]) and tiles (z[366..]) */
     CgRubble rub;                  /* v2 item 39 */
 } CgView;
@@ -363,6 +364,7 @@ typedef struct {
     /* state */
     cg_s16 phase;
     cg_u8 game_paused, cheat, quitting, finished, by_lives, sound_on, score_cheat;   /* score_cheat: CG_KEY_HISCORE used */
+    cg_u8 frozen;                  /* v2: continued (item 23): the score grows no more, the HUD shows it grey */
     cg_s16 lives, stc, place;
     cg_s16 life_move;              /* v2 item 58: frames left of a life icon's move: > 0 the newest rises, < 0 the
                                     * lost one (at index lives) sinks, 0 none */

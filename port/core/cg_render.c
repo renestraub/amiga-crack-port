@@ -304,14 +304,17 @@ static void draw_gate(CgRender *r, int door_k)
         for (rr = 0; rr < 5; rr++) r->idx[(CG_DOOR_Y - 3 + rr) * W + 210 + (rr < 3 ? rr : 4 - rr)] = 31;
 }
 
-static void hud_num(CgRender *r, int base, const char *s, int len)
+/* the digits in colour col: 31 (the copper's colour cycling), v2: 7 ($777 in every level, no copper change) for the
+ * frozen score of a continued game and its place and points (only the digits: colour 31 on those lines also colours the coins' ring and the
+ * laser shot) */
+static void hud_num(CgRender *r, int base, const char *s, int len, int col)
 {
     int k, rr, c;
     for (k = 0; k < len; k++) {
         int o = base - k, y0 = o / 40, xb = o % 40;
         for (rr = 0; rr < 10; rr++) {
             cg_u8 b = font_row(r, s[len - 1 - k], rr);
-            for (c = 0; c < 8; c++) r->idx[(y0 + rr) * W + xb * 8 + c] = (b >> (7 - c)) & 1 ? 31 : 0;
+            for (c = 0; c < 8; c++) r->idx[(y0 + rr) * W + xb * 8 + c] = (cg_u8)((b >> (7 - c)) & 1 ? col : 0);
         }
     }
 }
@@ -328,10 +331,11 @@ static void draw_hud(CgRender *r, const CgView *v)
     char p[7], s[7], h[7], pl[2];
     fmt7(v->points, p); fmt7(v->score, s); fmt7(v->hi_score, h);
     pl[0] = (char)('0' + v->place % 100 / 10); pl[1] = (char)('0' + v->place % 10);
-    hud_num(r, 1876, p, 7);
-    hud_num(r, 5556, s, 7);
-    hud_num(r, 7396, h, 7);
-    hud_num(r, 3717, pl, 2);
+    int c = v->frozen ? 7 : 31;   /* v2: a frozen score freezes its place and points too (they follow the score) */
+    hud_num(r, 1876, p, 7, c);
+    hud_num(r, 5556, s, 7, c);
+    hud_num(r, 7396, h, 7, 31);
+    hud_num(r, 3717, pl, 2, c);
 }
 
 /* v2: the text in colour TEXT_COL (original: OR 31, the copper's cycling colour, hard to read) with a drop shadow

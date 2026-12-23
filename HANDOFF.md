@@ -1,14 +1,14 @@
-# Handoff (2026-12-23: PRs #21-#24 merged: Amiga drawing tail, demo bench + logic line, three balls, gentle restart
-  after the pause)
+# Handoff (2026-12-23: PRs #21-#26 merged: Amiga drawing tail, demo bench + logic line, three balls, gentle restart
+  after the pause, web sound note)
 
-Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`, PRs #1-#24), `docs/GAMEPLAY_IMPROVEMENTS.md`, the
+Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`, PRs #1-#26), `docs/GAMEPLAY_IMPROVEMENTS.md`, the
 done log in `TODO.md` (top folder, git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (the one before
 covers #15-#20), `git show 747de73:HANDOFF.md`, `git show 0d29925:HANDOFF.md` (#1-#14).
 
 ## Current status
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
-- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `c971881` (#24), no open PRs. New work:
+- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `f770cbe` (#26), no open PRs. New work:
   `feature/<name>` from `v2`, one PR each, base `v2` (no stacked PRs). `v2` is protected: a commit on local `v2`
   never reaches GitHub (the last handoff sat there unpushed); handoff updates go through a PR too.
 - **Merged today (#15-#20: the previous form of this file):**
@@ -30,8 +30,11 @@ covers #15-#20), `git show 747de73:HANDOFF.md`, `git show 0d29925:HANDOFF.md` (#
     level 1). Profiler: `profile_game.py --balls --hard`.
   - #24 gentle restart after the pause box (item 68): the game stands still 25 frames (only the paddle moves), then
     the balls go from 25 % to full speed in 25 frames (`resume_t`, `wake_n`, `wake` = floor of every ball's `slow`).
-- **Last checks** (2026-12-23, on #24 merged with #23): `make clean && make build && make test && make check-assets &&
-  make converted` pass (79385 + 39 checks), `converted/` clean.
+  - #25 handoff; #26 web app sound note (`port/web/app/index.html` only): "Click, tap or press a key for sound" bold
+    22 px in a box at the bottom (`#msg.note`, `note()`); error "No sound in this browser (...)" clears after 5 s
+    (frees the lock hint). René tested it in the browser.
+- **Last checks** (2026-12-23, on #26 before the push): `make clean && make build && make test && make check-assets &&
+  make converted` pass, `converted/` clean. No Amiga bench run (no Amiga change since #24).
 
 ## Key technical findings (verified, do not re-investigate)
 - **Amiga logic time** is the limit with three balls, not the drawing: the logic runs during the picture (6-plane DMA
@@ -58,6 +61,7 @@ covers #15-#20), `git show 747de73:HANDOFF.md`, `git show 0d29925:HANDOFF.md` (#
 - **vplay recipes:** menu at ~2100 with clicks 400,700,1000,1900; a click at 2300 starts the game; keys
   `f:key:<raw dec>` (Esc 69, Space 64, Return 68, P 25, D 34). **Headless:** `--pause F`, `--level N`,
   `--screen menu --events "30:move:x:y"`.
+- **TODO.md rule:** a finished item moves to the top of "## Done (log)" (not just ticked).
 - Older findings (loading times, emulator tests, blitter clipping, vbcc rules, audio channels): `git show 0d29925:HANDOFF.md`.
 
 ## Not yet seen / confirmed by René

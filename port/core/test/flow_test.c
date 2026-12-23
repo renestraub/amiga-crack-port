@@ -320,11 +320,13 @@ static void demo_steers_the_angle(void)
     cg_s32 k, pvy;
     int i, f, n = 0, steep_n = 0, flat_n = 0, run = 0, max_run = 0, lost = 0, ph, end_f, a, hist[25] = {0}, used = 0,
         most = 0, m1 = 0, m2 = 0, step = 0, pstep = 0, jerk = 0, flying = 0, pk = 1, ended = 0, longest = 0, caught = 0,
-        missed = 0, q, pt[2], pv[2];
-    for (i = 0; i < 15; i++) {   /* 5 seeds per difficulty; a demo ends when its power runs out (the paddle explodes) */
+        missed = 0, q, pt[2], pv[2], diff_bad = 0;
+    for (i = 0; i < 15; i++) {   /* 5 seeds asking for each difficulty (the demo: always NORMAL); a demo ends when its
+                                  * power runs out (the paddle explodes) */
         o = opts(); o.demo = 1; o.seed = 0x13579bdfu + (cg_u32)i * 0x9e3779b9u;
         o.difficulty = (cg_u8)(i % 3 == 0 ? CG_DIFF_NORMAL : i % 3 == 1 ? CG_DIFF_EASY : CG_DIFF_HARD);
         game_new(&o);
+        if (g.opt.difficulty != CG_DIFF_NORMAL || g.enemies || g.ball_sub != CG_BALL_SUB) diff_bad++;
         ph = g.phase; pvy = 0; run = 0; m1 = g.mous_x; pstep = 0; pt[0] = pt[1] = 0; pv[0] = pv[1] = 0;
         for (f = 0; f < 20000; f++) {
             cg_step(&g);
@@ -361,6 +363,33 @@ static void demo_steers_the_angle(void)
     CHECK(caught > 20 && caught > 3 * missed, "demo enlarge bonus: %d caught, %d fallen through", caught, missed);
     CHECK(flying > 10000 && m2 <= 5 && jerk <= 2, "demo paddle: %d frames, at most %d px per frame, speed change %d px",
           flying, m2, jerk);
+    CHECK(!diff_bad, "demo difficulty: %d of 15 runs not NORMAL", diff_bad);
+}
+
+/* v2 (Amiga frame time): the HUD's hall-of-fame place is stepped up from the last one while the score rises, searched
+ * from place 1 only when it falls (a continue): the same place as a full search, at every list score -1 / = / +1
+ * (ties included), above place 1, then after a drop to 0 and in big jumps */
+static void hiscore_place_steps_up(void)
+{
+    CgOptions o = opts();
+    cg_s32 sc[400];
+    int i, j, n = 0, d2, bad = 0, changes = 0;
+    cg_s32 pplace = -1;
+    for (i = 99; i >= 0; i--) for (j = -1; j <= 1; j++) sc[n++] = hi_scores[i] + j;
+    sc[n++] = hi_scores[0] + 1000;
+    sc[n++] = 0;
+    for (i = 99; i >= 0; i -= 17) sc[n++] = hi_scores[i] + 1;
+    game_new(&o);
+    for (i = 0; i < n; i++) {
+        if (sc[i] < 0) continue;
+        g.score = sc[i];
+        cg_step(&g);
+        for (d2 = 1; d2 <= 100 && g.hi[d2 - 1] > g.score; d2++) {}
+        if (g.place != (d2 > 100 ? 0 : d2)) { bad++; if (bad < 4) printf("score %d: place %d, search %d\n", (int)g.score, (int)g.place, d2 > 100 ? 0 : d2); }
+        if (g.place != pplace) { changes++; pplace = g.place; }
+    }
+    CHECK(!bad && changes > 50, "hall-of-fame place: %d of %d scores differ from a full search (%d place changes)", bad, n,
+          changes);
 }
 
 /* v2 items 37 / 38: one glint at a time over the bonus bricks, in turn; every brick once in CG_GLINT_PERIOD frames, at most one glint
@@ -772,8 +801,8 @@ static void difficulty_settings(void)
 }
 
 /* v2 item 23 (René 2026-12-13): after the last life EASY / NORMAL offer to continue ("CONTINUE 9".."0", 10 s): a
- * click goes on at the level reached with 3 lives and score 0; no click: the game ends with the score as it was.
- * HARD and the demo end at once. */
+ * click goes on at the level reached with 3 lives and the score frozen (v2, René 2026-12-23: kept, it grows no more,
+ * shown grey); no click: the game ends with the score as it was. HARD and the demo end at once. */
 static int lose_all_lives(void)   /* frames until the continue prompt or the game's end */
 {
     int f;
@@ -871,13 +900,38 @@ static void continue_after_game_over(void)
         CHECK(g.phase == CG_CONTINUE && g.cont_n == 7, "%d: countdown at %d", d, g.cont_n);
         cg_button(&g, 1); cg_button(&g, 0);
         CHECK(to_play(), "%d: back in play", d);
-        CHECK(g.lives == 2 && g.score == 0 && g.level_no == 5 && g.kept, "%d: lives %d score %d level %d", d, g.lives,
-              (int)g.score, g.level_no);
-        /* again, no click: after the countdown the game ends with its score */
-        g.score = 777;
+        CHECK(g.lives == 2 && g.score == 1234 && g.frozen && g.level_no == 5 && g.kept, "%d: lives %d score %d frozen %d level %d",
+              d, g.lives, (int)g.score, g.frozen, g.level_no);
+        {   /* the frozen score: brick hits (the auto paddle) and a level change (the power tower's count) add nothing */
+            int k, before = 0, after = 0, max = 0, moved = 0;
+            cg_s32 pl = g.place, pt = g.points;   /* they follow the score: frozen too */
+            for (k = 0; k < 176; k++) if (g.z[14 + k]) before++;
+            cg_button(&g, 1); cg_button(&g, 0);   /* the launch (a click would end the auto paddle) */
+            cg_step(&g);
+            g.autop = 1;
+            for (f = 0; f < 1500; f++) {
+                cg_step(&g);
+                if (g.score > max) max = (int)g.score;
+                if (g.place != pl || g.points != pt) moved++;
+            }
+            for (k = 0; k < 176; k++) if (g.z[14 + k]) after++;
+            CHECK(after < before - 5 && max == 1234 && g.lives >= 1, "%d: frozen: bricks %d -> %d, score up to %d, lives %d", d,
+                  before, after, max, g.lives);
+            g.autop = 0; g.cheat = 1;
+            cg_key(&g, CG_KEY_NEXTLEVEL);
+            for (f = 0; f < 3000 && !(g.level_no == 6 && g.phase == CG_PLAY && g.kept); f++) {
+                cg_step(&g);
+                if (g.score > max) max = (int)g.score;
+                if (g.place != pl || g.points != pt) moved++;
+            }
+            g.cheat = 0;
+            CHECK(!moved, "%d: frozen: place / points changed in %d frames", d, moved);
+            CHECK(g.level_no == 6 && max == 1234, "%d: frozen: level %d, score up to %d", d, g.level_no, max);
+        }
+        /* again, no click: after the countdown the game ends with the frozen score */
         CHECK(lose_all_lives() >= 0 && g.phase == CG_CONTINUE, "%d: second prompt", d);
         for (f = 0; f < 700 && (r = cg_result(&g, &sc, &fin, &hl)) == CG_END_NONE; f++) cg_step(&g);
-        CHECK(r == CG_END_OVER && sc == 7770 && f >= 500, "%d: no click: end %d score %d after %d frames", d, r, (int)sc, f);
+        CHECK(r == CG_END_OVER && sc == 12340 && f >= 500, "%d: no click: end %d score %d after %d frames", d, r, (int)sc, f);
     }
     {   /* the demo: no prompt */
         CgOptions o = opts();
@@ -1981,6 +2035,7 @@ int main(void)
     T(low_ball_slowed);
     T(ball_never_steeper_than_5_degrees);
     T(demo_steers_the_angle);
+    T(hiscore_place_steps_up);
     T(bonus_bricks_glint_in_turn);
     T(row_clear_rubble);
     T(row_clear_by_the_ball);

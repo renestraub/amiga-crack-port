@@ -559,7 +559,7 @@ static void restart(CgGame *g)
     score_sound(g, 0);
     g->pending_next = 0;
     g->lives = start_lives(g);
-    g->score = 0; g->power = 0; g->power_soll = 0;
+    g->score = 0; g->frozen = 0; g->power = 0; g->power_soll = 0;
     for (k = 0; k < 25; k++) g->pw_col[k] = ORG[k];
     g->pw_d0 = -1;
     no_fall(g);
@@ -581,6 +581,20 @@ static cg_s32 get_position(const CgGame *g, cg_s32 sc)
     for (d2 = 1; d2 <= 100; d2++) if (!(g->hi[d2 - 1] > sc)) return d2;
     return 0;
 }
+/* v2 (Amiga frame time): the same place for a score that went up from the one of place d (1..100, 0 = below the
+ * list): the list falls, so the place only climbs; step up from d instead of searching from place 1 (a low score
+ * walked the whole list, ~4,000 cycles per brick hit). A pointer, no index math (vbcc). */
+static cg_s32 position_up(const CgGame *g, cg_s32 d, cg_s32 sc)
+{
+    const cg_s32 *h;
+    if (d == 0) d = 101;
+    h = g->hi + (d - 1);   /* h[-1] = place d - 1 */
+    while (d > 1 && !(h[-1] > sc)) { d--; h--; }
+    return d == 101 ? 0 : d;
+}
+/* v2 (René 2026-12-23): after a continue the score stays (g->frozen): the hall of fame gets the score of the first
+ * game over, the HUD shows it in grey */
+static void add_score(CgGame *g, cg_s32 n) { if (!g->frozen) g->score += n; }
 static void add_life(CgGame *g)
 {
     if (g->lives < SPARE_MAX) { g->lives++; g->life_move = CG_LIFE_F; }
@@ -589,8 +603,9 @@ static void add_life(CgGame *g)
 static void update_score(CgGame *g)
 {
     if (g->score != g->pos_score) {   /* place and points depend only on the score (the list does not change) */
+        if (g->pos_score >= 0 && g->score > g->pos_score) g->place = position_up(g, g->place, g->score);
+        else g->place = get_position(g, g->score);   /* the first time, or a lower score (a continue) */
         g->pos_score = g->score;
-        g->place = get_position(g, g->score);
         if (g->place == 1) g->points = 0;
         else g->points = g->hi[(g->place == 0 ? 100 : g->place) - 2] - g->score;
     }
@@ -1189,7 +1204,7 @@ static void clear_bonus(CgGame *g)
     g->smash = 0; g->hold = 0; g->ext = -1; g->laser = 0;   /* v2 (item 46): an open door stays */ auto_end(g);
     g->big_n = 0; g->big_end = 0;
 }
-static void cfall(CgGame *g) { g->score += 10; sfx_at(g, CG_SND_FANFARE, 35, 2, 170, PAD_MID(g)); }   /* SoundOn7 */
+static void cfall(CgGame *g) { add_score(g, 10); sfx_at(g, CG_SND_FANFARE, 35, 2, 170, PAD_MID(g)); }   /* SoundOn7 */
 /* v2 (René 2026-12-23): n more balls (16: two, 17: one), up to three in all, each at ball 1's place, upward,
  * 10..47.5 deg from vertical: the first to the other side than ball 1, the second to its side (the original's bonus
  * 16: one second ball, as the first) */
@@ -1315,10 +1330,10 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
     else if (tt <= 6) destroy = 1;
     else if (tt == 14) {
         int k;
-        g->score += 10;
+        add_score(g, 10);
         if (cg_row_clear(g, (int)row, (int)col)) {   /* v2 item 39: the rubble, from the next step on */
             loop_reset(g);
-            g->score += 5;
+            add_score(g, 5);
             if (g->smash) return 2;
             sfx_at(g, CG_SND_BRICK, 4, 0, 180, COL_MID(col));
             return 1;
@@ -1348,7 +1363,7 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
         if (tt != 14) fade_start(g, ci, tt);   /* v2: the brick fades out (a cleared row: the rubble) */
         g->z[ci] = 0;
         dirty(g, ci - 14);
-        g->score += 5;
+        add_score(g, 5);
         g->bricks_dirty = 1;
         if (g->smash) return 2;
         sfx_at(g, CG_SND_BRICK, 4, 0, 180, COL_MID(col));
@@ -1722,13 +1737,14 @@ static void die(CgGame *g)
     g->ext = 0; g->power = 0; g->phase = CG_EXPLODE; g->exp_k = 0; g->exp_x = g->mous_x; g->size = g->pad_base;
 }
 /* v2 item 23 (René 2026-12-13, as arcade machines): after the last life, EASY and NORMAL offer to continue at the
- * level reached (its bricks as they are) with 3 lives and the score reset to 0 (the score before is lost: declining
- * takes it to the hall of fame). Not on HARD, not in the demo or cheat mode. */
+ * level reached (its bricks as they are) with 3 lives. v2 (René 2026-12-23): the score stays as it is and grows no
+ * more (frozen, shown grey), so continuing or declining takes the same score to the hall of fame. Not on HARD, not in
+ * the demo or cheat mode. */
 static int can_continue(const CgGame *g) { return !g->demo && !g->cheat && g->opt.difficulty != CG_DIFF_HARD; }
 static void continue_game(CgGame *g)
 {
     g->pressed = 0;
-    g->lives = 2; g->life_move = 0; g->score = 0; g->stc = 0; g->pos_score = -1; g->by_lives = 0;
+    g->lives = 2; g->life_move = 0; g->frozen = 1; g->by_lives = 0;
     start_restore(g, 1);   /* as after a lost life: the power tower, the field flashes, then the ball waits */
 }
 static void quit_game(CgGame *g)
@@ -1847,7 +1863,7 @@ void cg_step(CgGame *g)
         break;
     case CG_PDOWN:
         g->power += 2;
-        g->score++;
+        add_score(g, 1);
         if (g->power <= 230) tower_show(g, div10(g->power));
         compose(g);
         if (g->power > 230) { g->phase = CG_LFADE; g->fade_n = 0; }
@@ -1925,7 +1941,7 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     for (i = 0; i < sizeof(*g); i++) p[i] = 0;
     g->a = a;
     g->opt = *o;
-    set_difficulty(g, o->difficulty);
+    set_difficulty(g, o->demo ? CG_DIFF_NORMAL : o->difficulty);   /* v2 (René 2026-12-23): the demo always NORMAL */
     for (i = 0; i < 100; i++) g->hi[i] = a->hiscore[i];
     i = (unsigned char)(o->stage - 'A');
     g->stage = i >= CG_STAGES ? CG_STAGES - 1 : (cg_s32)i;
@@ -2066,7 +2082,7 @@ void cg_view(const CgGame *g, CgView *v)
     v->aim_k = (cg_s16)cg_aim(g);
     v->magnet = g->hold != 0;
     v->kept = g->kept; v->door_k = g->door_k; v->cont_n = g->cont_n;
-    v->points = g->points; v->score = g->score; v->hi_score = g->hi_score; v->place = g->place;
+    v->points = g->points; v->score = g->score; v->frozen = g->frozen; v->hi_score = g->hi_score; v->place = g->place;
     v->level_no = g->level_no; v->pic_no = g->pic_no;
     for (i = 0; i < 176; i++) {
         v->z[i] = g->z[14 + i]; v->fkeep[i] = g->fkeep[i]; v->fade[i] = g->z[542 + i]; v->fade_t[i] = g->z[366 + i];
