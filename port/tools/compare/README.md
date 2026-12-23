@@ -6,6 +6,12 @@ headless`; until 2026-12-05 the Rust example `crack-core/examples/headless.rs`, 
 
 The scripts read the HTML version from `build/web`: run `make web-build` first.
 
+**Branch `main` only.** The HTML pages are the reference of the faithful version. On `v2` the core departs from them on
+purpose (ball model, effects, screens), so a comparison there shows those changes, not bugs. Run it from a `main`
+checkout (e.g. `git worktree add ../crack-main main`). Playwright is not in `tools/requirements.txt`: install it into
+the venv for a run (`.buildtools/venv/bin/pip install playwright`); the scripts drive the installed Google Chrome
+(`channel='chrome'`; `compare_js_dump.py`: `/usr/bin/google-chrome`).
+
 Local (Mac) version for the game, does both sides and the diff: `compare_game.py`
 
     python3 port/tools/compare/compare_game.py 0:1085:7 --seed 7                              # scripted input
