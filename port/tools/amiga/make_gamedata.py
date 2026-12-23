@@ -327,13 +327,12 @@ def intro2_block():
          'bobs': trimmed_sheet(f'{I}/img/herby_sheet.png', 64, 25),
          'text': topaz_bitmap('   \u00a9 1988-95 by Ren\u00e9 Straub', 80, 420, 3),           # Move(420, 10)
          'pal': words([(r // 17) << 8 | (g // 17) << 4 | (b // 17) for r, g, b in t['pal']]),
-         'mask': bytes(t['mask']), 'font': bytes(t['font']), 'scroll': words([len(t['text'])] + t['text'])}
-    an = b''
-    for k in ('1', '2', '3'):
-        an += words([len(t['seq'][k])] + t['seq'][k])
-    for k in ('1', '2', '3', '4'):
-        an += words([len(t['mov'][k])] + t['mov'][k])
-    e['anim'] = an
+         'mask': bytes(t['mask']), 'font': bytes(t['font'])}
+    # the animation tables and the scroller text as the C core reads them, from the C form (make_intro2.py: section 0
+    # anim, 1 scroll): v2 (René 2026-12-23) adds Herby 5's walk (sequence and move list 5) and the longer stop after
+    # HERBIE STONE there, which tables.json (the HTML reference's) does not have
+    cs = cgfx_sections(f'{I}/bin/intro2.bin')
+    e['anim'], e['scroll'] = cs[0], cs[1]
     e['sky'] = open(f'{I}/bin/sky.bin', 'rb').read()   # v2: count, then line, colour 29, colour 30 (make_intro2.py)
     e['hammer'] = sound_bank()[:HAMMER_BYTES]   # v2: BallStein (the first sample of the bank): 4 frames at 19705 Hz = 1576 bytes
     return e
