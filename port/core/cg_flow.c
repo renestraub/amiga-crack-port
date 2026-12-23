@@ -450,6 +450,7 @@ static void game_key(CgFlow *f, int k, int ch, int down, int repeat)
      * prompt continues); P or Esc pause (Esc asks, cg_game.h) */
     if (k == CG_FK_ENTER || k == CG_FK_SPACE) { if (!repeat) cg_button(&f->game, down); return; }
     if (!down || repeat) return;
+    if (k != CG_FK_ESCAPE && cg_box_key(&f->game)) return;   /* v2: any other key ends the pause / continues */
     if (k == CG_FK_ESCAPE) key = CG_KEY_QUIT;
     else if (k == CG_FK_CHAR) {
         if (ch >= 'A' && ch <= 'Z') ch += 32;

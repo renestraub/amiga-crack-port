@@ -840,40 +840,86 @@ static void draw_text(const char *T, int y, int b)
     }
 }
 
-/* "GAME PAUSED" at x 80, y 150 while paused; only on pause / resume, not per frame. v2 (René 2026-12-23): "ESC TO
- * QUIT" under it (cg_game.h CG_QUIT_Y), one frame later (two lines at once cost as much as the continue prompt, see
- * there). pause_drawn: 0 none, 1 the first line, 2 both */
-static int pause_drawn;
+/* v2 (René 2026-12-23): the pause and the continue prompt (item 23) are a box (cg_game.h CG_BOX_*, as cg_render.c):
+ * the inside at half brightness (plane 6 set), a white frame (colour 1: plane 1 set, planes 2..6 clear) with rounded
+ * corners, four text lines (draw_text: its shadow on plane 6 is lost in the half brightness, the letters clear it).
+ * Drawn in parts, one per frame (box_step 0: the box, 1..4: a line; the whole at once costs more than the drawing
+ * budget, as the continue prompt's 15 characters once did), then only the countdown digit when it changes. Taken away:
+ * the picture put back (5 planes, plane 6 cleared) and the bricks of rows 13..15 (y 111..134, under the box) with all
+ * shadows drawn again. The balls lie under the box (drawn before it, frozen meanwhile). */
+static int box_kind, box_step, box_digit;
 
-static void draw_pause(int on)
+/* x0..x1 (inclusive) of row y: white (colour 1, plane 6 clear) or the half brightness (plane 6 set) */
+static void box_span(int y, int x0, int x1, int white)
 {
-    if (!on) { restore(CG_PAUSE_Y, CG_QUIT_Y + 11, 5, 10); clear6(CG_PAUSE_Y, CG_QUIT_Y + 11, 5, 10); pause_drawn = 0; return; }
-    if (!pause_drawn) { draw_text("GAME PAUSED", CG_PAUSE_Y, 10); pause_drawn = 1; }
-    else { draw_text("ESC TO QUIT", CG_QUIT_Y, 10); pause_drawn = 2; }
+    cg_u8 *d = SCREEN + Y40(y) + (x0 >> 3);
+    int b, b1 = x1 >> 3, p;
+    for (b = x0 >> 3; b <= b1; b++, d++) {
+        cg_u8 m = 0xff, *q;
+        if (b == (x0 >> 3)) m = (cg_u8)(m & (0xff >> (x0 & 7)));
+        if (b == b1) m = (cg_u8)(m & (0xff << (7 - (x1 & 7))));
+        if (!white) { d[5 * PLANE] |= m; continue; }
+        *d |= m;
+        for (p = 1, q = d + PLANE; p < 6; p++, q += PLANE) *q &= (cg_u8)~m;
+    }
 }
 
-/* v2 item 23: the continue prompt "CONTINUE n" / "CLICK" (cg_game.h CG_CONT_*, x 80..167, y 140..166). Drawn whole when
- * it appears, then only the digit when it changes (once a second): the whole text with its shadow costs more than the
- * drawing budget (15 characters x 10 rows x 5 planes on the CPU), the frame overran and the picture flickered. n < 0 =
- * taken away. v2 (René 2026-12-23): "ESC TO QUIT" under it (CG_CONT_QUIT_Y), drawn in the frame after (draw_cont_quit) */
-static int cont_drawn = -1, cont_quit;
-
-static void draw_cont_quit(void) { draw_text("ESC TO QUIT", CG_CONT_QUIT_Y, 10); cont_quit = 1; }
-
-static void draw_continue(int n)
+static void box_part(int step)
 {
-    static char s[] = "CONTINUE 9";
-    if (n < 0 || cont_drawn < 0) {
-        restore(CG_CONT_Y, CG_CONT_QUIT_Y + 11, 5, 10); clear6(CG_CONT_Y, CG_CONT_QUIT_Y + 11, 5, 10);
-        cont_quit = 0;
+    int y;
+    BWAIT();
+    if (step == 0) {
+        for (y = CG_BOX_Y0 + 1; y < CG_BOX_Y1; y++) box_span(y, CG_BOX_X0 + 1, CG_BOX_X1 - 1, 0);
+        box_span(CG_BOX_Y0, CG_BOX_X0 + 2, CG_BOX_X1 - 2, 1); box_span(CG_BOX_Y1, CG_BOX_X0 + 2, CG_BOX_X1 - 2, 1);
+        for (y = CG_BOX_Y0 + 2; y <= CG_BOX_Y1 - 2; y++) { box_span(y, CG_BOX_X0, CG_BOX_X0, 1); box_span(y, CG_BOX_X1, CG_BOX_X1, 1); }
+        box_span(CG_BOX_Y0 + 1, CG_BOX_X0 + 1, CG_BOX_X0 + 1, 1); box_span(CG_BOX_Y0 + 1, CG_BOX_X1 - 1, CG_BOX_X1 - 1, 1);
+        box_span(CG_BOX_Y1 - 1, CG_BOX_X0 + 1, CG_BOX_X0 + 1, 1); box_span(CG_BOX_Y1 - 1, CG_BOX_X1 - 1, CG_BOX_X1 - 1, 1);
+        return;
     }
-    else { restore(CG_CONT_Y, CG_CONT_Y + 11, 9, 10); clear6(CG_CONT_Y, CG_CONT_Y + 11, 9, 10); }   /* the digit: byte 19 + its shadow */
-    if (n >= 0) {
-        s[9] = (char)('0' + n);
-        if (cont_drawn < 0) { draw_text(s, CG_CONT_Y, CG_CONT_X >> 3); draw_text("CLICK", CG_CONT2_Y, CG_CONT2_X >> 3); }
-        else draw_text(s + 9, CG_CONT_Y, (CG_CONT_X >> 3) + 9);
+    {   static char s[16];
+        const char *t = cg_box_text(box_kind, step - 1);
+        int n = 0;
+        while (t[n] && n < 15) { s[n] = t[n]; n++; }
+        s[n] = 0;
+        if (box_kind == CG_BOX_CONTINUE && step == 1) { s[9] = (char)('0' + box_digit); }
+        draw_text(s, cg_box_line_y(step - 1), cg_box_line_x(step - 1) >> 3);
     }
-    cont_drawn = n;
+}
+
+/* the countdown digit again: its word put back, half brightness, the digit (x 152..159, byte 19 of line 0) */
+static void box_digit_draw(void)
+{
+    static char s[2];
+    int y0 = cg_box_line_y(0), y, x = cg_box_line_x(0) + 72;
+    restore(y0, y0 + 11, x >> 4, x >> 4);
+    BWAIT();
+    for (y = y0; y < y0 + 11; y++) box_span(y, x & ~15, (x & ~15) + 15, 0);
+    s[0] = (char)('0' + box_digit);
+    draw_text(s, y0, x >> 3);
+}
+
+static void box_remove(void)
+{
+    int i;
+    restore(CG_BOX_Y0, CG_BOX_Y1 + 1, CG_BOX_X0 >> 4, CG_BOX_X1 >> 4);
+    clear6(CG_BOX_Y0, CG_BOX_Y1 + 1, CG_BOX_X0 >> 4, CG_BOX_X1 >> 4);
+    BWAIT();
+    for (i = 13 * 11; i < 176; i++) { drawn_t[i] = 0xff; brick_cell(i, 0); }
+    BWAIT();
+    shade_all();
+}
+
+/* once per frame: the box the game shows now (kind, countdown digit) */
+static void box_update(void)
+{
+    int kind = cg_box_kind(g.phase, g.game_paused), dg = g.phase == CG_CONTINUE ? g.cont_n : 0;
+    if (kind != box_kind) {
+        if (box_kind != CG_BOX_NONE) box_remove();
+        box_kind = kind; box_step = 0; box_digit = dg;
+    }
+    if (box_kind == CG_BOX_NONE) return;
+    if (box_step <= CG_BOX_LINES) { box_part(box_step); box_step++; }
+    else if (box_kind == CG_BOX_CONTINUE && dg != box_digit) { box_digit = dg; box_digit_draw(); }
 }
 
 /* life icons (MakeLives): min(lives, 5); v2: icon 15x7 with a drop shadow 2 down right on plane 6, at x 191 - 17 n,
@@ -989,8 +1035,7 @@ static void draw_screen(void)
     lives_sink = 0;
     hole_drawn = -1;
     gate_reset();
-    pause_drawn = 0;
-    cont_drawn = -1; cont_quit = 0;
+    box_kind = CG_BOX_NONE; box_step = 0;
     for (i = 0; i < 4; i++) { int k; hud_v[i] = -1; for (k = 0; k < 7; k++) hud_s[i][k] = 0; }
     scr_level = g.level_no; scr_pic = g.pic_no; scr_stage = g.stage;
 }
@@ -1081,10 +1126,7 @@ static void update_display(cg_s32 lines)
     if (g.hole_frame >= 0 && g.hole_frame != hole_drawn) draw_hole();
     STAMP(4);
     STAMP(5);   /* v2: no drops (the bamboos closed), section kept for the bench */
-    {   int paused = g.game_paused && g.phase == CG_PLAY, cn = g.phase == CG_CONTINUE ? g.cont_n : -1;
-        if (paused ? pause_drawn < 2 : pause_drawn) draw_pause(paused);   /* v2: its two lines in two frames */
-        if (cn != cont_drawn) draw_continue(cn);
-        else if (cn >= 0 && !cont_quit) draw_cont_quit(); }
+    box_update();   /* v2: the pause / continue box */
     if (g.phase == CG_EXPLODE && g.exp_k < 18) {   /* Explosion: frame exp_k at the paddle's last place */
         expl_x0 = 32 + g.exp_x;
         expl_blit(g.exp_k, expl_x0);
@@ -1326,6 +1368,7 @@ static void key_button_track(int k)
 /* raw key codes (Amiga keyboard positions) -> the game keys of the ports (port/core/cg_flow.c) */
 static void game_key(int k)
 {
+    if (k != 0x45 && cg_box_key(&g)) return;   /* v2: any key but Esc ends the pause / continues, nothing else */
     switch (k) {
     case 0x45: cg_key(&g, CG_KEY_QUIT); break;        /* Esc: v2 pause with "ESC TO QUIT", again: end the game */
     case 0x19: cg_key(&g, CG_KEY_PAUSE); break;       /* P: v2 the pause (was Space; Space, Return, Enter: the button, key_button) */

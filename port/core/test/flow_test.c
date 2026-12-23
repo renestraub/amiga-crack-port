@@ -1619,9 +1619,36 @@ static void space_is_the_button_p_pauses(void)
     key(CG_FK_SPACE, 0);
     steps(1);
     CHECK(!cg_flow_game_paused(&f), "Space (the button) resumes");
+    /* v2 (René 2026-12-23): any key but Esc ends the pause, its own action dropped */
+    {   int lives = f.game.lives, level = f.game.level_no;
+        key(CG_FK_CHAR, 'p'); steps(1);
+        key(CG_FK_CHAR, 'd');   /* lose a life: not while the box shows */
+        steps(1);
+        CHECK(!cg_flow_game_paused(&f) && f.game.lives == lives && f.game.phase == CG_PLAY, "D in the pause: resumes only");
+        key(CG_FK_ESCAPE, 0); steps(1);
+        key(CG_FK_CHAR, 'x');   /* next level (cheat key): not while the box shows */
+        steps(1);
+        CHECK(!cg_flow_game_paused(&f) && f.game.level_no == level, "X after Esc: resumes only");
+        key(CG_FK_ESCAPE, 0); steps(1);
+        key(CG_FK_UP, 0);
+        CHECK(!cg_flow_game_paused(&f), "cursor up: resumes");
+    }
     key(CG_FK_CHAR, 'c'); key(CG_FK_CHAR, 'o');   /* cheat mode, the second paddle */
     steps(1);
     CHECK(f.game.twoschl && !cg_flow_game_paused(&f), "O: the second paddle (test key)");
+    /* the continue prompt: any key but Esc continues */
+    {   CgOptions o2 = opts();
+        int n;
+        flow_new(&o2, CG_START_GAME, 0);
+        for (n = 0; n < 3000 && f.game.phase != CG_CONTINUE; n++) {
+            if (f.game.phase == CG_PLAY) key(CG_FK_CHAR, 'd');
+            cg_flow_step(&f);
+        }
+        CHECK(f.game.phase == CG_CONTINUE, "the continue prompt (phase %d)", f.game.phase);
+        key(CG_FK_CHAR, 'k');
+        steps(1);
+        CHECK(f.game.phase != CG_CONTINUE && cg_flow_screen(&f) == CG_FS_GAME && f.game.lives == 2, "a letter continues (phase %d)", f.game.phase);
+    }
 }
 
 static void esc_in_the_menu_does_nothing(void)

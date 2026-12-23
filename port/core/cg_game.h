@@ -160,13 +160,8 @@ typedef struct {
 enum {
     CG_PLAY, CG_EXPLODE, CG_SLIDE, CG_FLASHALL, CG_PDOWN, CG_PRESTORE, CG_LFADE, CG_HELL, CG_GAMEOVER,
     CG_FADE, CG_BLACK,
-    CG_CONTINUE   /* v2 (item 23): "CONTINUE n" / "CLICK" after the game over, EASY / NORMAL (CgGame.cont_n, cont_f) */
+    CG_CONTINUE   /* v2 (item 23): the continue prompt after the game over, EASY / NORMAL (CgGame.cont_n, cont_f; a box, CG_BOX_*) */
 };
-/* v2 item 23 (René 2026-12-13): the continue prompt's two text lines (game font, 8 px per character), top-left */
-#define CG_CONT_X 80
-#define CG_CONT_Y 140
-#define CG_CONT2_X 104
-#define CG_CONT2_Y 155
 enum { CG_SND_BRICK, CG_SND_WALL, CG_SND_PADDLE, CG_SND_EXPLOSION, CG_SND_FANFARE, CG_SND_SHOT, CG_SND_SCORE, CG_SND_PLOPP,
        CG_SND_CLOCK,   /* v2: the warning tick (byte 0), tock (2800) and the boom at the end (5600), art/clock_tick.wav */
        CG_SND_COUNT };
@@ -182,9 +177,21 @@ enum {
  * second Esc ends the game, the mouse button (a click, Space, Enter) goes back to it. At the continue prompt Esc ends
  * the game, the button continues. Elsewhere (fade in, explosion, level change) Esc does nothing; the demo ends at
  * once. CG_KEY_PAUSE (P; was Space, now the button) pauses / resumes. */
-#define CG_PAUSE_Y 150           /* "GAME PAUSED" (x 80) */
-#define CG_QUIT_Y 163            /* "ESC TO QUIT" (x 80) under it, and under the continue prompt at CG_CONT_QUIT_Y */
-#define CG_CONT_QUIT_Y 168
+/* v2 (René 2026-12-23): the pause and the continue prompt are a box: x CG_BOX_X0..X1, y CG_BOX_Y0..Y1, the inside at
+ * half brightness (the EHB shadow bit), a white frame (colour 1, the same in every level) with rounded corners (the
+ * corner pixel left out, the one diagonally inside set), four lines of white text (cg_box_text, cg_box_line_x / _y).
+ * Any key but Esc (and the mouse button) ends the pause / continues, the key's own action is dropped (cg_box_key). */
+#define CG_BOX_X0 64
+#define CG_BOX_X1 184
+#define CG_BOX_Y0 112
+#define CG_BOX_Y1 175
+#define CG_BOX_LINES 4
+enum { CG_BOX_NONE, CG_BOX_PAUSE, CG_BOX_CONTINUE };
+int cg_box_kind(int phase, int paused);   /* CG_BOX_* of a game phase and its pause flag */
+/* line i of box kind k; the continue prompt's first line "CONTINUE n" is drawn with the digit at its index 9 */
+const char *cg_box_text(int kind, int line);
+int cg_box_line_x(int line);              /* left edge (a multiple of 8: the Amiga draws text by bytes) */
+int cg_box_line_y(int line);              /* the letters' top row */
 enum { CG_END_NONE, CG_END_QUIT, CG_END_OVER, CG_END_DEMO };
 
 /* sound request like SoundOn* of game.s (Rust SoundEvent): looped = -1 one-shot, else the Paula period (0 = stop) */
@@ -365,6 +372,7 @@ void cg_pointer(CgGame *g, cg_s32 gx);            /* absolute pointer, game pixe
 void cg_pointer_rel(CgGame *g, cg_s32 dx);        /* relative paddle movement, game pixels x CG_FIX */
 void cg_button(CgGame *g, int down);
 void cg_key(CgGame *g, int key);
+int cg_box_key(CgGame *g);   /* v2: a key but Esc while the box shows: the pause ends / it continues; 1 = taken */
 int cg_row_clear(CgGame *g, int row, int col);    /* v2 item 39: starts the rubble of a brick row (0..15) from column col; 0 = one is running */
 /* v2 (2026-12-18): the screen fades (hall of fame, menu, intro 2) work on the 4-bit colour components as the Amiga's colour
  * registers: in, every component rises by 1 per frame until it is its value (up = the frame: min(c, up)); out, every

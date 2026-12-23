@@ -453,16 +453,25 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
                 }
         }
     }
-    if (v->game_paused && v->phase == CG_PLAY) {
-        print_text(r, "GAME PAUSED", 80, CG_PAUSE_Y);
-        print_text(r, "ESC TO QUIT", 80, CG_QUIT_Y);   /* v2: a second Esc ends the game */
-    }
-    if (v->phase == CG_CONTINUE) {   /* v2 item 23: the continue prompt with its countdown digit */
-        char s[] = "CONTINUE 9";
-        s[9] = (char)('0' + v->cont_n);
-        print_text(r, s, CG_CONT_X, CG_CONT_Y);
-        print_text(r, "CLICK", CG_CONT2_X, CG_CONT2_Y);
-        print_text(r, "ESC TO QUIT", 80, CG_CONT_QUIT_Y);   /* v2 (René 2026-12-23) */
+    {   /* v2 (René 2026-12-23): the pause / continue prompt (item 23) as a box (cg_game.h CG_BOX_*) */
+        int kind = cg_box_kind(v->phase, v->game_paused), i, x, y;
+        if (kind != CG_BOX_NONE) {
+            for (y = CG_BOX_Y0 + 1; y < CG_BOX_Y1; y++)   /* the inside at half brightness */
+                for (x = CG_BOX_X0 + 1; x < CG_BOX_X1; x++) r->idx[y * W + x] |= 32;
+            for (x = CG_BOX_X0 + 2; x <= CG_BOX_X1 - 2; x++) { r->idx[CG_BOX_Y0 * W + x] = 1; r->idx[CG_BOX_Y1 * W + x] = 1; }
+            for (y = CG_BOX_Y0 + 2; y <= CG_BOX_Y1 - 2; y++) { r->idx[y * W + CG_BOX_X0] = 1; r->idx[y * W + CG_BOX_X1] = 1; }
+            r->idx[(CG_BOX_Y0 + 1) * W + CG_BOX_X0 + 1] = 1; r->idx[(CG_BOX_Y0 + 1) * W + CG_BOX_X1 - 1] = 1;   /* the corners */
+            r->idx[(CG_BOX_Y1 - 1) * W + CG_BOX_X0 + 1] = 1; r->idx[(CG_BOX_Y1 - 1) * W + CG_BOX_X1 - 1] = 1;
+            for (i = 0; i < CG_BOX_LINES; i++) {
+                char s[16];
+                const char *t = cg_box_text(kind, i);
+                int n = 0;
+                while (t[n] && n < 15) { s[n] = t[n]; n++; }
+                s[n] = 0;
+                if (kind == CG_BOX_CONTINUE && i == 0) s[9] = (char)('0' + v->cont_n);
+                print_text(r, s, cg_box_line_x(i), cg_box_line_y(i));
+            }
+        }
     }
 }
 

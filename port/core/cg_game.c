@@ -1882,6 +1882,27 @@ void cg_button(CgGame *g, int down)
     if (down) { g->btn = 1; g->pressed = 1; auto_end(g); if (g->game_paused) g->game_paused = 0; }
     else g->btn = 0;
 }
+/* v2 (René 2026-12-23): the pause / continue box (cg_game.h CG_BOX_*) */
+int cg_box_kind(int phase, int paused)
+{
+    if (phase == CG_PLAY && paused) return CG_BOX_PAUSE;
+    return phase == CG_CONTINUE ? CG_BOX_CONTINUE : CG_BOX_NONE;
+}
+const char *cg_box_text(int kind, int line)
+{
+    static const char *const T[CG_BOX_LINES] = {"GAME PAUSED", "ESC TO QUIT", "ANY OTHER KEY", "TO CONTINUE"};
+    if (line < 0 || line >= CG_BOX_LINES) return "";
+    return kind == CG_BOX_CONTINUE && line == 0 ? "CONTINUE 9" : T[line];
+}
+int cg_box_line_x(int line) { return line == 2 ? 72 : 80; }   /* the lines centred on x 124 */
+int cg_box_line_y(int line) { static const cg_s16 Y[CG_BOX_LINES] = {118, 131, 147, 160}; return line >= 0 && line < CG_BOX_LINES ? Y[line] : 0; }
+int cg_box_key(CgGame *g)
+{
+    int kind = g->demo ? CG_BOX_NONE : cg_box_kind(g->phase, g->game_paused);
+    if (kind == CG_BOX_PAUSE) g->game_paused = 0;
+    else if (kind == CG_BOX_CONTINUE) g->pressed = 1;
+    return kind != CG_BOX_NONE;
+}
 void cg_key(CgGame *g, int k)
 {
     switch (k) {
