@@ -57,12 +57,14 @@ a better sound hint in the web app.
 - Done (v2, branch `feature/three-balls`, René 2026-12-23): up to three balls. Bonus 16 adds two balls (was one second
   ball), bonus 17 one (was the second paddle, item 32), both only up to three in all (a catch with three in play only
   scores). New balls start at ball 1, upward, fanned out (the first to the other side). Catching another bonus keeps
-  the balls (the original: ball 2 was gone); a lost ball is gone, the last one costs a life. Symbols: 16 three balls,
-  17 two balls. Cheat key O: three balls. Core: balls 2 and 3 in `xb[]` (`xballs`), moved by swapping into ball 1;
-  the collision tests only inside the box around the remaining bricks (`brick_box`). Amiga: three ball bobs (the
-  BALL3 dummy is gone; the bench and `TWOBALL=1` play with three real balls). Bench (HARD, three balls ~75 % of the
-  frames): drawing 99 % 104 lines; logic avg 120 lines, 1.6 % of the frames over 313 (left: several brick hits at once
-  with a row clear).
+  the balls (the original: ball 2 was gone); a lost ball is gone, the last one costs a life. With more than one ball
+  they are slower and come down apart (René 2026-12-23: three were hard to keep): 90, 80 and 70 % of the speed (ball 1
+  slows to 90 %, a new ball gets the fastest free one; `add_balls`, `sbase` / `xb[].base` as the floor of the ball's
+  `slow`); the last ball left gets its full speed back. Symbols: 16 three balls, 17 two balls. Cheat key O: three
+  balls. Core: balls 2 and 3 in `xb[]` (`xballs`), moved by swapping into ball 1; the collision tests only inside the
+  box around the remaining bricks (`brick_box`). Amiga: three ball bobs (the BALL3 dummy is gone; the bench and
+  `TWOBALL=1` play with three real balls). Bench (HARD, three balls ~75 % of the frames): drawing 99 % 103 lines; logic
+  avg 119 lines, 0.8 % of the frames over 313 (left: several brick hits at once with a row clear, `TODO.md`).
 - Priority: done
 
 ## Low

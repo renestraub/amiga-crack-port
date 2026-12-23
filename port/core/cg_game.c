@@ -1095,7 +1095,7 @@ static void start_ready(CgGame *g)
     g->xballs = 0; g->held = 0; g->kept = 1; g->waiter = 0; g->pressed = 0;
     g->raw_x = 0; g->mous_x = 1; g->hand_x = 1; g->pull = 0; g->pull_prev = 0;
     g->glide = 0; g->glide_v = 0;
-    g->slow = 0; g->sacc = 0;
+    g->slow = 0; g->sacc = 0; g->sbase = 0;
     g->bx = rest_x(g); g->by = BALL_REST * CG_FIX; ball_dir(g, &g->bvx, &g->bvy, LAUNCH_K, 1);
     g->lost = 0;
     set_raw(g, home(g));
@@ -1193,13 +1193,38 @@ static void cfall(CgGame *g) { g->score += 10; sfx_at(g, CG_SND_FANFARE, 35, 2, 
 /* v2 (René 2026-12-23): n more balls (16: two, 17: one), up to three in all, each at ball 1's place, upward,
  * 10..47.5 deg from vertical: the first to the other side than ball 1, the second to its side (the original's bonus
  * 16: one second ball, as the first) */
+/* v2 (René 2026-12-23: three balls were hard to keep): with more than one ball they are slower and come down apart:
+ * 90, 80 and 70 % of the speed (a slowing of eighths of the frame's sub-steps, the floor of slow: NORMAL's 24 eighths
+ * 2, 5, 7; HARD's 32: 3, 6, 10). Ball 1 at full speed slows to 90 %; a new ball gets the fastest of the three not in
+ * use. The last ball left gets its full speed back (ball_step) */
+static cg_u8 ball_base(const CgGame *g, int k)
+{   /* speed k (0 = 90 %, 1 = 80 %, 2 = 70 %) as eighths slower, rounded: 10, 20, 30 % of ball_sub * 8 */
+    static const cg_u8 PART[3] = {26, 51, 77};   /* 256ths */
+    return (cg_u8)((((cg_s32)g->ball_sub << 3) * PART[k] + 128) >> 8);
+}
+static cg_u8 free_base(const CgGame *g)
+{   /* the fastest of the three speeds that no ball has */
+    int k, i, used;
+    for (k = 0; k < 3; k++) {
+        cg_u8 v = ball_base(g, k);
+        used = g->sbase == v;
+        for (i = 0; i < g->xballs; i++) if (g->xb[i].base == v) used = 1;
+        if (!used) return v;
+    }
+    return ball_base(g, 2);
+}
 static void add_balls(CgGame *g, int n)
 {
+    if (n > 0 && g->xballs < CG_XBALLS && !g->sbase) {   /* ball 1 slows to 90 % */
+        g->sbase = ball_base(g, 0);
+        if (g->slow < g->sbase) g->slow = g->sbase;
+    }
     for (; n > 0 && g->xballs < CG_XBALLS; n--) {
         CgXBall *b = &g->xb[g->xballs];
         cg_s32 k = 4 + (rnd(g) & 15);
         int other = g->xballs == 0;
-        b->x = g->bx; b->y = g->by; b->slow = g->slow; b->acc = 0;
+        b->base = free_base(g);
+        b->x = g->bx; b->y = g->by; b->slow = g->slow > b->base ? g->slow : b->base; b->acc = 0;
         ball_dir(g, &b->vx, &b->vy, (g->bvx > 0) == other ? -k : k, 1);
         g->xballs++;
     }
@@ -1230,6 +1255,7 @@ static void swap_balls(CgGame *g, CgXBall *b)
     t = g->bvy; g->bvy = b->vy; b->vy = (cg_s16)t;
     t = g->slow; g->slow = b->slow; b->slow = (cg_u8)t;
     t = g->sacc; g->sacc = b->acc; b->acc = (cg_u8)t;
+    t = g->sbase; g->sbase = b->base; b->base = (cg_u8)t;
 }
 static void drop_ball(CgGame *g, CgXBall *b)
 {   /* the other ball b is gone: the last one takes its place */
@@ -1471,7 +1497,7 @@ static int move_ball(CgGame *g)
 {   /* returns 1 if the ball is lost (below the paddle) */
     int s, steps;
     cg_s32 x = CG_BALL_X(g), y = CG_BALL_Y(g);   /* the pixel position, carried from sub-step to sub-step */
-    if (g->slow && g->bvy < 0) g->slow--;   /* v2: flying up: back to full speed (low_slow) */
+    if (g->slow > g->sbase && g->bvy < 0) g->slow--;   /* v2: flying up: back to full speed (low_slow; a new ball: to its own) */
     steps = (g->ball_sub << 3) - g->slow + g->sacc;
     g->sacc = (cg_u8)(steps & 7);
     steps >>= 3;
@@ -1547,6 +1573,7 @@ static void ball_step(CgGame *g, int held)
         if (!(g->kept && !held)) swap_balls(g, b);   /* caught by the magnet: stays swapped in as ball 1 */
         b++;
     }
+    if (!g->xballs) g->sbase = 0;   /* v2: the last ball left speeds up again (one eighth per frame flying up) */
 }
 
 /* ---------------------------------------------------------------- laser (DoLaser + MoveShoot) */

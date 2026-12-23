@@ -530,7 +530,13 @@ static void bonus_adds_balls_up_to_three(void)
     fh = (m + 8 + 129) / 2;
     CHECK(fall_at(17, fh, 220) && g.xballs == 1, "17: a second ball (%d)", g.xballs);
     CHECK(g.xb[0].vy < 0, "the new ball flies up");
+    CHECK(g.sbase * 100 >= g.ball_sub * 8 * 7 && g.sbase * 100 <= g.ball_sub * 8 * 13,
+          "ball 1 at about 90 %% (%d of %d eighths slower)", g.sbase, g.ball_sub * 8);
+    CHECK(g.xb[0].base * 100 >= g.ball_sub * 8 * 17 && g.xb[0].base * 100 <= g.ball_sub * 8 * 23,
+          "the new ball at about 80 %% (%d of %d eighths slower)", g.xb[0].base, g.ball_sub * 8);
     CHECK(fall_at(16, fh, 220) && g.xballs == 2, "16 with two in play: tops up to three (%d)", g.xballs);
+    CHECK(g.xb[1].base * 100 >= g.ball_sub * 8 * 27 && g.xb[1].base * 100 <= g.ball_sub * 8 * 33,
+          "the third at about 70 %% (%d of %d eighths slower)", g.xb[1].base, g.ball_sub * 8);
     CHECK(fall_at(9, fh, 220) && g.xballs == 2 && g.laser, "the laser keeps the balls");
     {
         CgGame save = g;
@@ -544,6 +550,7 @@ static void bonus_adds_balls_up_to_three(void)
         g.xb[0].y = 260 * CG_FIX; g.xb[0].vy = 256; g.xb[1].y = 260 * CG_FIX; g.xb[1].vy = 256;
         cg_step(&g);
         CHECK(g.xballs == 0 && g.lives == lives && g.phase == CG_PLAY, "two balls lost: one flies on (%d, lives %d)", g.xballs, g.lives);
+        CHECK(!g.sbase, "the last ball gets its full speed back");
         g.by = 260 * CG_FIX; g.bvy = 256;
         for (k = 0; k < 3; k++) cg_step(&g);
         CHECK(g.phase != CG_PLAY || g.lives != lives, "the last ball lost ends the life");
