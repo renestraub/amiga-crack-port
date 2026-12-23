@@ -4,7 +4,7 @@
  * Phases: 40 black frames, the picture faded in (16 frames; the original revealed it in two interlaced rows per frame
  * from the top and the bottom, v2 2026-12-18: fade), the main animation (Herby 1..3 carve the stone, then Herby 4 on the
  * vine; v2: the logo is chipped out tile by tile at the Herbies' hammer strikes, counter ~260..510; the scroller from
- * counter 900), a click or counter 10420 starts the
+ * counter 900), a click or counter 10420 (v2: 5000, 1 min 40 s) starts the
  * fade out (16 frames, the picture without bobs and scroller fades to black, the music faded; the original cleared the
  * rows as revealed). cg_intro2_fade_up / _down give the fade every platform applies to the colours.
  * Each step also reports what changed for a platform that draws into its own pages (the Amiga): tile_new,

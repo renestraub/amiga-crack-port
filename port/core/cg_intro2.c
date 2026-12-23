@@ -8,6 +8,17 @@ static const cg_u8 TILE_ORDER[3][12] = {{34, 26, 35, 31, 25, 27, 30, 24, 32, 29,
                                         {5, 7, 0, 8, 3, 10, 4, 9, 1, 11, 6, 2}};
 static const cg_u8 TILES_AT[3][7] = {{2, 2, 2, 1, 2, 2, 1}, {2, 2, 2, 2, 2, 2, 0}, {2, 2, 2, 1, 2, 2, 1}};
 
+/* v2 (René 2026-12-23): intro 2 fades into the menu as soon as Herby 5 has jumped off the screen (WALK_START, about
+ * counter 3036, 61 s); without him (the original version's data) after 1 min 40 s, counter I2_END (the original:
+ * 10420, about 3.5 min). WALK_GONE: his picture's left edge past the screen's right edge (screen x = x - 384). */
+enum { I2_END = 5000, WALK_GONE = 384 + 320 };
+/* v2 (René 2026-12-23): Herby 5 walks through the picture from the left and jumps off at the right as the cracking
+ * Herbies do (make_intro2.py: sequence and move list 5), with the scroller's "STARRING: HERBIE STONE": he starts while
+ * STARRING scrolls in (counter 2721) and stands (make_intro2.py STARRING_WAIT: 2 s instead of 0.8 s), is about in the
+ * middle while HERBIE STONE stands (from about 2877), jumps at about 2990 and is off the screen at about 3036; the
+ * scroller's stop after HERBIE STONE (HERBIE_WAIT) lasts until the intro's end */
+enum { WALK_START = 2700 };
+
 static cg_s16 rdw(const cg_u8 *p, int i) { return (cg_s16)(p[2 * i] << 8 | p[2 * i + 1]); }
 
 static void music(CgIntro2 *s, int ev, int arg)
@@ -27,6 +38,10 @@ static void mk_bob(const CgIntro2 *s, CgI2Bob *b, int n, int x, int y, int img)
     b->seq = 0; b->nseq = 0; b->mv = 0; b->nmv = 0;
     for (k = 1; k <= 3; k++) { if (k == n) { b->nseq = rdw(a, 0); b->seq = a + 2; } a += 2 + 2 * rdw(a, 0); }
     for (k = 1; k <= 4; k++) { if (k == n) { b->nmv = rdw(a, 0); b->mv = a + 2; } a += 2 + 2 * rdw(a, 0); }
+    if (n == 5) {   /* v2: the walker (make_intro2.py: sequence 5, then move list 5; both empty in the original version) */
+        b->nseq = rdw(a, 0); b->seq = a + 2; a += 2 + 2 * rdw(a, 0);
+        b->nmv = rdw(a, 0); b->mv = a + 2;
+    }
 }
 
 /* Tarzan's swing starts at counter 800 in the original. The music's "blobb" (note C0A, tick 394 = counter 859) is
@@ -284,7 +299,10 @@ static void step_main(CgIntro2 *s)
 {
     CgI2Bob *b4 = s->bob4_in_list ? &s->list[0] : &s->bob4;
     int c = s->counter, k, d0;
-    if (c > 10420) { start_fade(s); return; }
+    if (c > I2_END || (c > WALK_START && s->nlist >= 2 && (s->list[1].img < 0 || s->list[1].x >= WALK_GONE))) {
+        start_fade(s);   /* Herby 5 (list[1] from WALK_START on) has jumped off the screen */
+        return;
+    }
     d0 = b4->x + 4;   /* Liane: the vine follows bob 4 before it moves */
     if (d0 == 378) d0 -= 20;
     d0 -= 246;
@@ -298,6 +316,11 @@ static void step_main(CgIntro2 *s)
     if (c >= 900) print_tick(s);
     s->counter++;
     if (s->counter == TARZAN_START) { s->list[0] = s->bob4; s->nlist = 1; s->bob4_in_list = 1; }
+    if (s->counter == WALK_START && s->nlist < 3) {   /* Herby 5 after Tarzan (list[0], gone by then) */
+        CgI2Bob *w = &s->list[s->nlist];
+        mk_bob(s, w, 5, 0, 0, 0);
+        if (w->nseq > 0 && w->nmv > 1) { w->x = rdw(w->mv, 0); w->y = rdw(w->mv, 1); w->pi = 2; s->nlist++; }
+    }
     if (s->counter == 466) music(s, CG_I2_PLAY, 0);
     if (s->counter == 1051) music(s, CG_I2_PLAY, 1);
 }

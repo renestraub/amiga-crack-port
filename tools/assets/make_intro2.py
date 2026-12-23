@@ -4,7 +4,7 @@ Needs: converted/gfx/{Intro2_Gfx,Intro2_Gfx2,HiBobs}.png, converted/bin/maske.bi
 converted/sound/music_song{A,B}.mp3 (or their edited copies in custom/)."""
 import io,json,os,sys
 sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__))))
-from assetlib import Assets, gfx_bytes, src
+from assetlib import Assets, gfx_bytes, src, ORIGINAL
 from PIL import Image
 def png(img):
     b=io.BytesIO(); img.save(b,'PNG',optimize=True); return b.getvalue()
@@ -90,12 +90,36 @@ import struct
 from assetlib import cgfx
 w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
 anim=b''.join(w16([len(seq[k])]+seq[k]) for k in (1,2,3))+b''.join(w16([len(mov[k])]+mov[k]) for k in (1,2,3,4))
+# v2 (René 2026-12-23): Herby 5 walks through the picture with "STARRING: HERBIE STONE" (cg_intro2.c WALK_START): the
+# Herbies' walk (1 px per frame, an image every 4 frames) from x 320 straight to 610, then Herby 2's jump (its -2 path
+# from x 611 on) and the jump images 19..22. Appended as sequence 5 and move list 5 after the four move lists; empty in
+# the original version (no walker).
+if ORIGINAL: seq5, mov5 = [], []
+else:
+    seq5 = list(range(13)) * 5 + list(range(7)) + [19, 20, 21] + [22] * 9 + [-2, -3]   # 72 walk images = 288 frames
+    mov5 = [320, 104, 610, 104] + mov[2][mov[2].index(-2):]
+    assert mov5[4:7] == [-2, 611, 103] and mov5[-2:] == [0, 0], mov5[:10]
+anim += w16([len(seq5)] + seq5) + w16([len(mov5)] + mov5)
 def masked(im):
     d=im.tobytes()   # RGBA
     return bytes((d[i]|0x80) if d[i+3]>127 else d[i] for i in range(0,len(d),4))
+# v2 (René 2026-12-23): "STARRING: HERBIE STONE" stays longer: the scroller's stop after it (the text's last one,
+# -1 80 = 1.6 s) becomes HERBIE_WAIT frames, the time a Herby walks through the picture (TODO.md). The HTML reference
+# (tables.json above) and the original version keep 80.
+HERBIE_WAIT = 250   # frames (5 s): longer than Herby 5's walk; the intro ends while it stands (cg_intro2.c WALK_GONE)
+STARRING_WAIT = 100   # frames (2 s); cg_intro2.c WALK_START follows it
+ctext = list(text)
+if not ORIGINAL:
+    i = max(k for k in range(len(ctext) - 1) if ctext[k] == -1)   # the last stop: after HERBIE STONE
+    assert ctext[i + 1] == 80 and bytes(c for c in ctext[i - 17:i] if c > 0).decode().strip() == 'HERBIE STONE', ctext[i - 17:i + 2]
+    ctext[i + 1] = HERBIE_WAIT
+    # René 2026-12-23: "STARRING:" stands longer too: the stop before it (-1 40 = 0.8 s) becomes STARRING_WAIT frames
+    j = max(k for k in range(i - 1) if ctext[k] == -1)
+    assert ctext[j + 1] == 40 and bytes(c for c in ctext[j - 14:j] if c > 0).decode().strip() == 'STARRING:', ctext[j - 14:j + 2]
+    ctext[j + 1] = STARRING_WAIT
 sky=sky_events()
 skyb=w16([len(sky)]+[v for e in sky for v in e])
 P._w('bin','sky.bin',skyb)
-P._w('bin','intro2.bin',cgfx([anim,w16([len(text)]+text),bytes(font),bytes(mk),bytes(c for p_ in pal for c in p_),
+P._w('bin','intro2.bin',cgfx([anim,w16([len(ctext)]+ctext),bytes(font),bytes(mk),bytes(c for p_ in pal for c in p_),
                               pic,st.tobytes()[0::3],masked(sheet),skyb]))
 print('written',P.write())
