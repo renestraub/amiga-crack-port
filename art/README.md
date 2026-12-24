@@ -81,6 +81,13 @@ original build (`ORIGINAL=1`), but only by v2 code.
 - 320 × 200 pixels, pixel = colour number 0..31 (palette: picture 1's, for viewing only). The picture covers x 16..223,
   y 6..199 of it; what shows is the top bar (y 0..5), the power tower and the HUD.
 - The original `frame_index.png` with the left bamboo's top end (y 0..5) 1 pixel left, to match the pictures.
+- HUD (René 2026-12-24): the SCORE and POINTS label blocks swapped (rows 12..57 ↔ 104..149, x 216..319; SCORE on top),
+  the two rows at each seam set to the nearest stone colour of their 3 × 3 mean; the value fields' corner pixels
+  likewise (one-pixel rounding). The renderers draw the digits in font rows 1..8 only, so the corners stay.
+- Labels (René 2026-12-24): POINTS replaced by **NEXT** (the points to the next hall-of-fame place): the board cleared
+  (letters filled from the stone around them), the letters drawn as sticks like the hand-made ones (wood 4 / 6, grey 7
+  next to it, black drop shadow down-right; bent sticks, overshooting ends; the E is the labels' rune E: '<' + middle
+  bar), 14 rows high; SCORE's sticks 1 px thicker to the left; HISCORE's drop shadow 1 px smaller (3 → 2 px black).
 - Read by `tools/assets/make_game.py` (`frame_index_v2.png`, `gfx.bin` section 0; Amiga via `make_gamedata.py`).
 
 ### `game_lives.png` — the life icon (v2)
