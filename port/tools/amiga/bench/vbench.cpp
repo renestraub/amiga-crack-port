@@ -10,7 +10,7 @@
 // is seen only at the first visible line: a drawing that ends in the blank is measured too long. Exact: the beam
 // stamps of game.c (the position at the end of each section, read from memory after every frame) give the drawing
 // and its sections; the colours give the whole frame (its end lies in the picture).
-// Writes <out>/frames.csv (frame, drawing, whole: colours), <out>/sections.csv (stamps: colour clocks per section,
+// Writes <out>/frames.csv (frame, drawing, whole: colours; rubble: the effect of a cleared row ran), <out>/sections.csv (stamps: colour clocks per section,
 // balls drawn)
 // and <out>/worst<k>.ppm (the pictures of the slowest drawings) and prints a summary.
 //   vbench <kick13.rom> <disk.adf> <frames> <out dir> [f1,f2,...]   (optional: <out>/snap<f>.ppm of these frames)
@@ -40,7 +40,9 @@ static const char *const SEC_NAME[NSEC] = {"put back under the balls", "bricks",
 static const int CLK = 227, FRAME_CLK = 313 * 227;   // colour clocks per line / per frame
 
 struct Sample { long frame; int draw, whole; };
-struct Stamps { long frame; int sec[NSEC]; int balls; };   // colour clocks per section, balls drawn ($1F0)
+struct Stamps { long frame; int sec[NSEC]; int balls, start; };   // colour clocks per section, balls drawn ($1F0 low
+// word), the drawing's start line ($1F0 high word, v2 2026-12-25; 245 on an older disk)
+static int limit_of(int start) { return 313 - start + 44; }   // lines from the drawing's start to the first picture line
 struct Worst { int draw; long frame; std::vector<u32> tex; };
 
 static void process(const void *, Message, std::exception_ptr) {}
@@ -95,6 +97,7 @@ int main(int argc, char **argv)
 
     std::vector<Sample> s;
     std::vector<Stamps> st;
+    std::vector<int> rub((size_t)frames, -1);   // per frame: the rubble effect ($238 of game.c, marker $234): 1 running, 0 not, -1 unknown
     std::vector<Worst> worst;
     std::vector<u32> tex((size_t)(Tex::width * Tex::height));
     long line = 0, red = -1, green = -1, last_cnt_f = -100, bad_stamps = 0, lost_stamps = 0;
@@ -131,7 +134,8 @@ int main(int argc, char **argv)
                     if (n == 2 && !ring) lost_stamps++;
                     for (u32 q = ring ? n : 1; q-- > 0;) {   // the older set first
                         const u32 a = ring && ((c - q) & 1) ? 0x204 : 0x1c4;
-                        Stamps x{f - (long)q, {0}, (int)rd32(a + 0x2c)};   // balls: 0 on a disk from before 2026-12-10
+                        const u32 bw = rd32(a + 0x2c);   // balls: 0 on a disk from before 2026-12-10
+                        Stamps x{f - (long)q, {0}, (int)(bw & 0xffff), bw >> 16 ? (int)(bw >> 16) : 245};
                         int prevc = clk(rd32(a)), ok = 1, tot = 0;
                         for (int k = 0; k < NSEC; k++) {
                             u32 p = rd32(a + 4 + 4 * (u32)k);
@@ -152,6 +156,7 @@ int main(int argc, char **argv)
                 last_cnt_f = f;
             }
         }
+        if (rd32(0x234) == 0xBE4C0006u) rub[(size_t)f] = (rd32(0x238) >> 16) & 1;
         v.videoPort.lockTexture();
         const u32 *t = v.videoPort.getTexture();
         std::copy(t, t + Tex::width * Tex::height, tex.begin());
@@ -220,27 +225,30 @@ int main(int argc, char **argv)
     // counters of game.c (BENCH): $1B8 frames with all three balls drawn, $1BC palette rebuilds
     std::printf("frames with all three balls drawn: %u; palette rebuilds: %u\n", rd32(0x1b8),
                 rd32(0x1bc));
+    if (rd32(0x234) == 0xBE4C0006u)   // game.c bench_publish / bench_catchup
+        std::printf("frames with the rubble effect of a cleared row: %u; catch-up steps run: %u, overruns in play without one (rubble, right after one): %u\n",
+                    rd32(0x23c), rd32(0x1f4), rd32(0x1fc));
     if (rd32(0x1a8) == 0xBE4C0005u)   // LASER: $1AC shots fired, $1B0 / $1B4 frames with 2 / 3 laser shots in flight
         std::printf("laser: %u shots fired; frames with 2 shots in flight: %u, with 3: %u\n", rd32(0x1ac), rd32(0x1b0), rd32(0x1b4));
     v.halt();
 
     FILE *csv = std::fopen((out + "/frames.csv").c_str(), "w");
     if (csv) {
-        std::fprintf(csv, "frame,drawing,whole\n");
-        for (auto &x : s) std::fprintf(csv, "%ld,%d,%d\n", x.frame, x.draw, x.whole);
+        std::fprintf(csv, "frame,drawing,whole,rubble\n");   // rubble: the effect of a cleared row ran in that frame (-1: an older disk)
+        for (auto &x : s) std::fprintf(csv, "%ld,%d,%d,%d\n", x.frame, x.draw, x.whole, x.frame >= 0 && x.frame < frames ? rub[(size_t)x.frame] : -1);
         std::fclose(csv);
     }
     csv = std::fopen((out + "/sections.csv").c_str(), "w");   // colour clocks per section (227 per raster line)
     if (csv) {
         std::fprintf(csv, "frame,total");
         for (int k = 0; k < NSEC; k++) std::fprintf(csv, ",s%d", k);
-        std::fprintf(csv, ",balls\n");
+        std::fprintf(csv, ",balls,start\n");
         for (auto &x : st) {
             int tot = 0;
             for (int k = 0; k < NSEC; k++) tot += x.sec[k];
             std::fprintf(csv, "%ld,%d", x.frame, tot);
             for (int k = 0; k < NSEC; k++) std::fprintf(csv, ",%d", x.sec[k]);
-            std::fprintf(csv, ",%d\n", x.balls);
+            std::fprintf(csv, ",%d,%d\n", x.balls, x.start);
         }
         std::fclose(csv);
     }
@@ -262,26 +270,29 @@ int main(int argc, char **argv)
         double sum[NSEC] = {0}, tsum = 0;
         int mx[NSEC] = {0};
         std::vector<int> tot;
+        long ov = 0, early = 0;   // over the frame's own limit (its start line); frames started early (before 245)
         for (auto &x : st) {
             int t = 0;
             for (int k = 0; k < NSEC; k++) { sum[k] += x.sec[k]; mx[k] = std::max(mx[k], x.sec[k]); t += x.sec[k]; }
             tot.push_back(t);
             tsum += t;
+            ov += t > limit_of(x.start) * CLK;
+            early += x.start < 245;
         }
         std::sort(tot.begin(), tot.end());
         if (n) {
-            long ov = std::count_if(tot.begin(), tot.end(), [](int t) { return t > LIMIT * CLK; });
             auto ln = [&](double p) { return (double)pct(tot, p) / CLK; };
             std::printf("drawing (beam stamps, %ld frames without a level change, %ld stamp sets dropped; raster lines):\n"
-                        "  average %.1f, median %.1f, 95%% %.1f, 99%% %.1f, max %.1f; over %d lines: %ld (%.2f %%)\n",
-                        n, bad_stamps, tsum / (double)n / CLK, ln(0.5), ln(0.95), ln(0.99), (double)tot.back() / CLK, LIMIT,
-                        ov, 100.0 * (double)ov / (double)n);
+                        "  average %.1f, median %.1f, 95%% %.1f, 99%% %.1f, max %.1f; over its limit: %ld (%.2f %%)\n"
+                        "  started early (line < 245, limit > %d): %ld frames (%.1f %%)\n",
+                        n, bad_stamps, tsum / (double)n / CLK, ln(0.5), ln(0.95), ln(0.99), (double)tot.back() / CLK,
+                        ov, 100.0 * (double)ov / (double)n, LIMIT, early, 100.0 * (double)early / (double)n);
             std::printf("sections of the drawing (raster lines average / max):\n");
             for (int k = 0; k < NSEC; k++)
                 std::printf("  %-40s %6.1f / %.0f\n", SEC_NAME[k], sum[k] / (double)n / CLK, (double)mx[k] / CLK);
         }
     }
-    std::printf("colours (all frames; the drawing too long when it ends in the vertical blank):\n");
+    std::printf("colours (all frames; the drawing too long when it ends in the vertical blank; over: against the 245 limit):\n");
     std::printf("  drawing:     average %.1f, median %d, 95%% %d, 99%% %d, max %d; over %d lines: %ld (%.2f %%)\n",
                 dm / (double)d.size(), pct(d, 0.5), pct(d, 0.95), pct(d, 0.99), d.back(), LIMIT, over, 100.0 * (double)over / (double)s.size());
     std::printf("  whole frame: average %.1f, median %d, 95%% %d, 99%% %d, max %d; over 313 lines: %ld\n",
