@@ -212,7 +212,10 @@ parameters: `stage=A..O`, `level=1..32`, `pic=1..8`, `coconut=0|1`, `cheat=1`, `
 
 Bonus test row in Stage A level 1: `CRACK_TEST_BONUS=all make web-build` (back to the original: `make web-build`).
 Another level as level 1: `CRACK_TEST_LEVEL=15 make amiga-run` plays Stage A level 15 first (not together with
-`CRACK_TEST_BONUS`; export it for every command of the test run, as the bonus row).
+`CRACK_TEST_BONUS`; export it for every command of the test run, as the bonus row). `CRACK_TEST_LEVEL=<name>` plays
+the test level `tools/assets/test_levels/<name>.txt` (the format of `art/demo_level.txt`) instead, e.g. `laser`
+(indestructible top row, grey stones, room for three laser shots: `make amiga-bench LASER=1` uses it). In cheat mode
+(C) key F turns the laser bonus on (as M the magnet, O three balls).
 The desktop and iOS apps embed the assets, so rebuild them afterwards (`make desktop-build`, `make ios-build`).
 
 ### Amiga version

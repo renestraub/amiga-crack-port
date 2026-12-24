@@ -465,6 +465,7 @@ static void game_key(CgFlow *f, int k, int ch, int down, int repeat)
         case 'x': key = CG_KEY_NEXTLEVEL; break;
         case 'y': case 'z': key = CG_KEY_PREVLEVEL; break;
         case 'm': key = CG_KEY_MAGNET; break;   /* v2, cheat mode: the hold bonus */
+        case 'f': key = CG_KEY_LASER; break;    /* v2, cheat mode: the laser bonus (fire) */
         case 'p': key = CG_KEY_PAUSE; break;    /* v2 (René 2026-12-23; was Space) */
         case 'o': key = CG_KEY_BALLS; break;    /* v2, cheat mode: three balls (was the second paddle; before that P) */
         case 'h': key = CG_KEY_HISCORE; break;  /* v2, cheat mode: the score makes a place in the hall of fame */

@@ -112,6 +112,19 @@ typedef struct {
     cg_s16 vx, vy;                 /* as bvx, bvy */
     cg_u8 slow, acc, base;         /* as slow, sacc, sbase */
 } CgXBall;
+/* v2 (René 2026-12-23): more than one laser shot in flight. Held button: a shot every CG_SHOT_GAP frames; a shot flies
+ * 6 px per frame from v 226 to 52 (30 frames), so up to CG_SHOTS at once, oldest (highest) first. The Amiga shows them
+ * all with sprite 6, one control word pair each down the screen (at least one line between them: 60 px here).
+ * v2 (René 2026-12-24): the laser overheats instead of blowing up the paddle: no shot while it would take the power
+ * past CG_LASER_HOT (the tower full; the paddle blows up past 240, the original's laser could do that). From
+ * CG_LASER_WARM (the tower's 7th lowest box, orange, grey) only every second shot adds power and the gap grows by
+ * 3 / 8 frame per power: 10 .. 28 frames;
+ * at CG_LASER_HOT the laser ends as an enlargement's time (big_step: boom, the tower empty, the power back) */
+#define CG_SHOTS 3
+#define CG_SHOT_GAP 10
+#define CG_LASER_WARM 180
+#define CG_LASER_HOT 230
+typedef struct { cg_s16 v, h; } CgShot;   /* sprite coordinates (the shot's top row, as the original's shot_v / h) */
 #define CG_GLINT_PERIOD 500
 #define CG_GLINT_MIN 50
 #define CG_GLINT_N 6
@@ -179,7 +192,8 @@ enum {
     CG_KEY_CHEAT, CG_KEY_NEXTLEVEL, CG_KEY_PREVLEVEL, CG_KEY_QUIT, CG_KEY_ENEMY,
     CG_KEY_MAGNET,  /* v2 test key (cheat mode): the hold (magnet) bonus 12 on */
     CG_KEY_BALLS,   /* v2 test key (cheat mode): three balls (as bonus 16) */
-    CG_KEY_HISCORE  /* v2 test key (cheat mode): the score makes place 99 of the hall of fame; the end goes there */
+    CG_KEY_HISCORE, /* v2 test key (cheat mode): the score makes place 99 of the hall of fame; the end goes there */
+    CG_KEY_LASER    /* v2 test key (cheat mode): the laser bonus 9 on */
 };
 /* v2 (René 2026-12-23): Esc asks first. In the play, CG_KEY_QUIT pauses with "ESC TO QUIT" under "GAME PAUSED"; a
  * second Esc ends the game, the mouse button (a click, Space, Enter) goes back to it. At the continue prompt Esc ends
@@ -251,7 +265,9 @@ typedef struct {
  * draws the state the Rust core drew (the explosion frame before exp_k counts on, the slide before slide_x moves ...).
  * The colours (palette, fades, power tower, colour cycling) are taken from CgGame when rendering, as in Rust. */
 typedef struct {
-    cg_s16 phase, slide_x, pad_x, size, shot_v, shot_h;
+    cg_s16 phase, slide_x, pad_x, size;
+    CgShot shot[CG_SHOTS];         /* v2: the laser shots in flight (shot_n of them), oldest first */
+    cg_u8 shot_n;
     struct { cg_s16 h, v, pic; } fall[CG_FALLS];   /* the falling bonuses, h = 0: none */
     cg_s16 en_v, en_h, en_t, en_data_t, en_data_f, bx, by, exp_k,   /* ball 1: screen pixels, top-left */ exp_x, lives, cur_d0, hole_frame;
     cg_s16 xbx[CG_XBALLS], xby[CG_XBALLS];   /* the other balls (xballs of them), as bx, by */
@@ -259,6 +275,7 @@ typedef struct {
     cg_u8 lv_slide, en_on, en_data_on, xballs, game_paused;
     cg_s16 aim_k;                  /* v2: the start aim pointer's angle index (cg_aim_dots), CG_AIM_OFF = none */
     cg_u8 magnet;                  /* v2: the hold bonus is on (the paddle's blue / red ends) */
+    cg_u8 laser;                   /* v2: the laser bonus is on (the same paddle picture, the ends in the laser colours) */
     cg_u8 kept;                    /* the ball waits on the paddle (it moves with the paddle: never blended) */
     cg_s16 door_k;                 /* v2 item 46: the gate, 0 closed .. CG_DOOR_OPEN */
     cg_s16 cont_n;                /* v2 item 23: the continue countdown digit (phase CG_CONTINUE) */
@@ -356,7 +373,10 @@ typedef struct {
                                      * this one, frames the empty tower stays after the time is up */
     cg_s16 duck, duck_hold;         /* v2: the other effects' gain is 256 - duck while a timed bonus ticks; frames it
                                      * stays after the boom before it fades out */
-    cg_s16 shot_v, shot_e, shot_h;
+    CgShot shot[CG_SHOTS];         /* v2: the laser shots in flight, oldest (highest) first */
+    cg_u8 shot_n, shot_t;          /* shots in flight; frames since the last one was fired (255: long ago) */
+    cg_s16 las_p0;                 /* v2: power_soll when the laser was caught: back to it when it overheats */
+    cg_u8 las_half;                /* v2: from CG_LASER_WARM every second shot adds power (toggles per shot) */
     /* enemies */
     cg_u8 away, en_on, en_data_on, en_col_on;
     cg_s16 loch_cnt, loch_dir, hole_frame, f2cnt, old_shap, en_data_t, en_data_f, en_c1, en_c2;
@@ -411,6 +431,7 @@ cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max);
 void cg_aim_dots(cg_s32 k, cg_s16 dx[CG_AIM_DOTS], cg_s16 dy[CG_AIM_DOTS]);
 cg_s32 cg_aim(const CgGame *g);   /* the pointer's angle index now, CG_AIM_OFF = not shown (never with a laser shot) */
 cg_s32 cg_magnet_glow(const CgGame *g);   /* v2 (item 50): the armed magnet's pulse, 0 = plain ends .. 8 = brightest */
+cg_s32 cg_laser_flash(const CgGame *g);   /* v2: the laser paddle's muzzle flash, 0 = the steady laser ends .. 8 = brightest */
 cg_s32 cg_mix_col(cg_s32 a, cg_s32 b, cg_s32 t);   /* $RGB colour a .. b by t / 8 (t 0..8) */
 #if CG_VIEW
 void cg_view(const CgGame *g, CgView *v);         /* the drawn state now (also used for g->view at compose) */

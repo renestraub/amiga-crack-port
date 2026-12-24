@@ -61,21 +61,6 @@ P.json('lives',lives)
 FONT=open(src('data/font.bin'),'rb').read()
 P.bin('font',FONT,'font.bin',component='common')
 
-# --- stage files A..O (32 levels x 190 bytes + 64), converted/stages = amiga/data/Stages (Stage_A, _N, _O recovered from the ADF; F/G are
-# the 1995 levels, the ADF has filler there)
-for L in 'ABCDEFGHIJKLMNO':
-    sb=bytearray(open(src(f'stages/Stage_{L}.raw'),'rb').read())
-    tbonus=os.environ.get('CRACK_TEST_BONUS')   # bonus tests only, default = original ADF data
-    tlevel=os.environ.get('CRACK_TEST_LEVEL')   # tests only (René 2026-12-23): CRACK_TEST_LEVEL=n plays Stage A level n as level 1
-    if L=='A' and tlevel:
-        n=int(tlevel)
-        assert 1<=n<=32 and not tbonus, 'CRACK_TEST_LEVEL: 1..32, not together with CRACK_TEST_BONUS (its row is level 1\'s)'
-        sb[0:190]=sb[(n-1)*190:n*190]
-    if L=='A' and tbonus:   # CRACK_TEST_BONUS="col:type,..." puts bonus bricks into the lowest brick row (row 5) of Stage A level 1 ("all" = types 9..17 in columns 1..9)
-        assert list(sb[14+5*11:14+6*11])==[3]*11 and all(v==0 for v in sb[14+6*11:14+176])
-        cells=[(1+k,9+k) for k in range(9)] if tbonus=='all' else [tuple(map(int,x.split(':'))) for x in tbonus.split(',')]
-        for bcol,btype in cells: sb[14+5*11+bcol]=btype
-    P.bin('stages.'+L,bytes(sb),f'Stage_{L}.raw','stages')
 # --- v2: the demo level (art/demo_level.txt, René 2026-12-23) -> stages/Demo.raw, 190 bytes as one level of a stage file
 def demo_level(path):
     lv=bytearray(190); rows=[]; cols=None
@@ -102,6 +87,27 @@ def demo_level(path):
     for i,c in enumerate(cols): lv[2+2*i:4+2*i]=c.to_bytes(2,'big')
     for r,row in enumerate(rows): lv[14+r*11:25+r*11]=bytes(row)
     return bytes(lv)
+# --- stage files A..O (32 levels x 190 bytes + 64), converted/stages = amiga/data/Stages (Stage_A, _N, _O recovered from the ADF; F/G are
+# the 1995 levels, the ADF has filler there)
+for L in 'ABCDEFGHIJKLMNO':
+    sb=bytearray(open(src(f'stages/Stage_{L}.raw'),'rb').read())
+    tbonus=os.environ.get('CRACK_TEST_BONUS')   # bonus tests only, default = original ADF data
+    tlevel=os.environ.get('CRACK_TEST_LEVEL')   # tests only (René 2026-12-23): CRACK_TEST_LEVEL=n plays Stage A level n as level 1
+    if L=='A' and tlevel:   # or CRACK_TEST_LEVEL=<name>: the test level tools/assets/test_levels/<name>.txt (the demo level's format)
+        assert not tbonus, 'CRACK_TEST_LEVEL: not together with CRACK_TEST_BONUS (its row is level 1\'s)'
+        if tlevel.isdigit():
+            n=int(tlevel)
+            assert 1<=n<=32, 'CRACK_TEST_LEVEL: 1..32 or the name of a test level'
+            sb[0:190]=sb[(n-1)*190:n*190]
+        else:
+            tpath=os.path.join(os.path.dirname(os.path.abspath(__file__)),'test_levels',tlevel+'.txt')
+            assert os.path.isfile(tpath), f'CRACK_TEST_LEVEL={tlevel}: no {tpath}'
+            sb[0:190]=demo_level(tpath)
+    if L=='A' and tbonus:   # CRACK_TEST_BONUS="col:type,..." puts bonus bricks into the lowest brick row (row 5) of Stage A level 1 ("all" = types 9..17 in columns 1..9)
+        assert list(sb[14+5*11:14+6*11])==[3]*11 and all(v==0 for v in sb[14+6*11:14+176])
+        cells=[(1+k,9+k) for k in range(9)] if tbonus=='all' else [tuple(map(int,x.split(':'))) for x in tbonus.split(',')]
+        for bcol,btype in cells: sb[14+5*11+bcol]=btype
+    P.bin('stages.'+L,bytes(sb),f'Stage_{L}.raw','stages')
 P.bin('stages.Demo',demo_level(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../art/demo_level.txt')),'Demo.raw','stages')
 # --- background pictures BackPic1..8 (CopyPic of game.s): one gray PNG 208 x (8*194), value = colour index, + 32-colour palette each
 pals=[]; rows=[]; rows_v2=[]
@@ -326,6 +332,12 @@ MAG_COL={9:0x6AF,10:0x24A,11:0xF66,12:0xA22}   # blue light, dark; red light, da
 # glow brighter. Events tagged 'arm' (kind 4 in gfx.bin) after the plain ones on the same line: the renderer applies
 # them only while armed; the Amiga writes its four magnet copper slots every frame (magnet.json 'armed').
 MAG_ARMED={9:0xADF,10:0x58F,11:0xFBB,12:0xF44}
+# v2 laser (bonus 9, René 2026-12-23): the laser draws the same paddle picture (no narrower laser paddle, no gun
+# pixel), its ends in a hot orange (both ends alike), at each shot a bright flash fading in 4 frames (cg_laser_flash).
+# Events tagged 'las' (kind 5: replace while the laser is on) and 'lfl' (kind 6: mixed in by the flash level) after
+# the armed ones; the Amiga writes them into the magnet's four copper slots (magnet.json 'laser', 'flash').
+LAS_COL={9:0xFA4,10:0xC52,11:0xFA4,12:0xC52}     # light, dark; the same on the right
+LAS_FLASH={9:0xFFE,10:0xFD8,11:0xFFE,12:0xFD8}
 def magnet_paddle(col,mask):
     w=max(c+1 for r in range(8) for c in range(48) if mask[r*48+c])
     def m(r,c,v):
@@ -336,13 +348,17 @@ def magnet_paddle(col,mask):
 padmag=[magnet_paddle(pad['col'][s],pad['mask'][s]) for s in range(6)]
 mag_events=[{'line':MAG_Y,'reg':r,'val':v,'tag':None} for r,v in sorted(MAG_COL.items())]
 arm_events=[{'line':MAG_Y,'reg':r,'val':v,'tag':['arm',i]} for i,(r,v) in enumerate(sorted(MAG_ARMED.items()))]
-assert sorted(MAG_ARMED)==sorted(MAG_COL)
-events=sorted(fd['events']+mag_events+arm_events,key=lambda e:e['line'])   # stable: the original order within a line
-assert [e for e in events if e not in mag_events+arm_events]==fd['events']
-P.json('magnet',{'events':mag_events,'armed':[e['val'] for e in arm_events],'paddle_col':padmag})
+las_events=[{'line':MAG_Y,'reg':r,'val':v,'tag':['las',i]} for i,(r,v) in enumerate(sorted(LAS_COL.items()))]
+lfl_events=[{'line':MAG_Y,'reg':r,'val':v,'tag':['lfl',i]} for i,(r,v) in enumerate(sorted(LAS_FLASH.items()))]
+assert sorted(MAG_ARMED)==sorted(MAG_COL)==sorted(LAS_COL)==sorted(LAS_FLASH)
+v2_events=mag_events+arm_events+las_events+lfl_events
+events=sorted(fd['events']+v2_events,key=lambda e:e['line'])   # stable: the original order within a line
+assert [e for e in events if e not in v2_events]==fd['events']
+P.json('magnet',{'events':mag_events,'armed':[e['val'] for e in arm_events],'laser':[e['val'] for e in las_events],
+                 'flash':[e['val'] for e in lfl_events],'paddle_col':padmag})
 evb=struct.pack('>H',len(events))
 for e in events:
-    t,ti=(0,0) if e['tag'] is None else ({'c1':1,'c2':2,'arm':4}[e['tag'][0]],e['tag'][1])
+    t,ti=(0,0) if e['tag'] is None else ({'c1':1,'c2':2,'arm':4,'las':5,'lfl':6}[e['tag'][0]],e['tag'][1])
     evb+=struct.pack('>HBBBBH',e['line'],e['reg'],t,ti,0,e['val']&0xffff)
 secs=[fi.tobytes(), np.vstack(rows_v2).astype(np.uint8).tobytes(), w16(v for p_ in pals for v in p_), w16(fd['init'][:32]), evb,
       struct.pack('>4H',len(fd['list1']),fd['end1'],len(fd['list2']),fd['end2'])+w16(fd['list1'])+w16(fd['list2']),

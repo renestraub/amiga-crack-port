@@ -105,7 +105,8 @@ def game_block():
     # kind 0 = fixed value, 1 = colour cycle 1 entry (value = index), 2 = cycle 2 entry, 3 = power tower band (value = k)
     # v2: with the magnet events (make_game.py: colours 9..12 at the paddle's top row), in line order, as kind 4 =
     # magnet end (value = the plain colour); after the list the 4 armed colours in the same order (item 50: game.c
-    # writes plain or armed into these slots every frame)
+    # writes plain or armed into these slots every frame), then the laser's 4 colours and its flash's 4 (v2: the laser
+    # paddle's ends, the same slots)
     mag = json.load(open(f'{A}/data/magnet.json'))
     ev, n = [], 1
     for x in sorted(fd['events'] + mag['events'], key=lambda x: x['line']):
@@ -115,8 +116,8 @@ def game_block():
             ev.append((x['line'], x['reg'], 3, n)); n += 1
         else:
             ev.append((x['line'], x['reg'], 4 if x in mag['events'] else 0, x['val']))
-    assert sum(t[2] == 4 for t in ev) == len(mag['armed']) == 4
-    e['events'] = words([len(ev)]) + b''.join(words(t) for t in ev) + words(mag['armed'])
+    assert sum(t[2] == 4 for t in ev) == len(mag['armed']) == len(mag['laser']) == len(mag['flash']) == 4
+    e['events'] = words([len(ev)]) + b''.join(words(t) for t in ev) + words(mag['armed'] + mag['laser'] + mag['flash'])
     mem1 = fd['list1'] + fd['list2']
     e['cycle'] = words([len(mem1), fd['end1'], len(fd['list2']), fd['end2']]) + words(mem1) + words(fd['list2'])
     bk = json.load(open(f'{A}/data/bricks.json'))   # v2: bricks without the black column (make_game.py)

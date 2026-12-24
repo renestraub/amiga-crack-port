@@ -158,7 +158,8 @@ static void build_layer(CgRender *r, const CgView *v)
 
 #define PADDLE_TOP 181   /* v2: the paddle's top row (the original 179; cg_game.c PAD_TOP + 5) */
 #define EXPL_TOP 172     /* the explosion's top row (the original 170), + 2 with the paddle */
-/* magnet: v2, the hold bonus is on: the paddle with the blue / red ends (make_game.py magnet_paddle) */
+/* magnet: v2, the hold or the laser bonus is on: the paddle with the coloured ends (make_game.py magnet_paddle; the
+ * colours 9..12: blue / red for the magnet, the laser's for the laser) */
 static void draw_paddle(CgRender *r, int x0, int ps, int shadow, int magnet)
 {
     const cg_u8 *col = (magnet ? r->sec[S_PADMAG] : r->sec[S_PADDLE]) + ps * 384, *mask = r->sec[S_PADDLE] + 6 * 384 + ps * 384;
@@ -395,7 +396,7 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
     if (v->phase == CG_PLAY || v->phase == CG_SLIDE || lfade_ok) {
         int sl = v->phase == CG_SLIDE;
         int x0 = sl ? v->slide_x : 32 + v->pad_x, ps = v->size;
-        draw_paddle(r, x0, ps, !sl, v->magnet && !sl);
+        draw_paddle(r, x0, ps, !sl, (v->magnet || v->laser) && !sl);
         if (v->phase != CG_LFADE) {
             /* v2: the balls as bobs (shadows first, then the balls), the sprites in front of them; hidden while the
              * paddle leaves through the door (René 2026-12-20: they hung frozen in the field) */
@@ -416,9 +417,9 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
                         if (px >= 0 && px < 320 && py >= 0 && py < 200) r->idx[py * W + px] = 31;
                     }
             }
-            if (v->shot_v != 0) {   /* laser shot */
-                static const cg_u16 SHOT[5] = {0x4002, 0xE007, 0xE007, 0x4002, 0};
-                int sx = 2 * v->shot_h - 129, sy = v->shot_v - 44;
+            for (i = 0; i < v->shot_n; i++) {   /* laser shots (v2: up to CG_SHOTS) */
+                static const cg_u16 SHOT[5] = {0x6006, 0xF00F, 0xF00F, 0xF00F, 0x6006};   /* v2 (René 2026-12-24): bolts 4 x 5 (were 3 x 4) */
+                int sx = 2 * v->shot[i].h - 129, sy = v->shot[i].v - 44;
                 for (rr = 0; rr < 5; rr++)
                     for (x = 0; x < 16; x++) {
                         int px = sx + x, py = sy + rr;
@@ -523,7 +524,15 @@ static const CgView *blend_view(const CgGame *g, int a, CgView *o)
         for (i = 0; i < CG_FALLS; i++)
             if (c->fall[i].h && c->fall[i].h == p->fall[i].h) o->fall[i].v = (cg_s16)lerp(p->fall[i].v, c->fall[i].v, a, 8);
     }
-    if (c->shot_v && p->shot_v) { o->shot_h = (cg_s16)lerp(p->shot_h, c->shot_h, a, 12); o->shot_v = (cg_s16)lerp(p->shot_v, c->shot_v, a, 12); }
+    {   /* v2: each shot from the one it was a step before (same h, 6 px lower); a new shot is shown as it is */
+        int i, j;
+        for (i = 0; i < c->shot_n; i++)
+            for (j = 0; j < p->shot_n; j++)
+                if (p->shot[j].h == c->shot[i].h && p->shot[j].v == c->shot[i].v + 6) {
+                    o->shot[i].v = (cg_s16)lerp(p->shot[j].v, c->shot[i].v, a, 12);
+                    break;
+                }
+    }
     if (c->en_on && p->en_on && c->en_v && p->en_v && c->en_t == p->en_t) {
         o->en_h = (cg_s16)lerp(p->en_h, c->en_h, a, 8); o->en_v = (cg_s16)lerp(p->en_v, c->en_v, a, 8);
     }
@@ -537,7 +546,7 @@ void cg_render_at(CgRender *r, const CgGame *g, int a, cg_u32 *out)
 {
     const cg_u8 *pal, *ev = r->sec[S_EVENTS], *cy = r->sec[S_CYCLE];
     cg_s32 st[32], c1v[16], c2v[32], f;
-    int i, y, x, k = 0, nev = rdu16(ev), pwn = 0, fading, glow = (int)cg_magnet_glow(g);
+    int i, y, x, k = 0, nev = rdu16(ev), pwn = 0, fading, glow = (int)cg_magnet_glow(g), flash = (int)cg_laser_flash(g);
     if (g->game_paused) {   /* Rust composes again while paused */
         CgView v;
         cg_view(g, &v);
@@ -587,6 +596,10 @@ void cg_render_at(CgRender *r, const CgGame *g, int a, cg_u32 *out)
                 st[5] = fading ? fade_col(val, f) : val;
             } else if (t == 4) {   /* v2 item 50: the armed magnet's ends, mixed into the plain colour set just before */
                 if (!fading && glow) st[reg] = cg_mix_col(st[reg], val, glow);
+            } else if (t == 5) {   /* v2: the laser's ends instead of the magnet's, while the laser is on */
+                if (!fading && g->laser) st[reg] = val;
+            } else if (t == 6) {   /* v2: the laser's muzzle flash, mixed into the laser's ends */
+                if (!fading && g->laser && flash) st[reg] = cg_mix_col(st[reg], val, flash);
             } else if (!fading) st[reg] = t == 1 ? c1v[ti] : t == 2 ? c2v[ti] : val;
         }
         for (i = 0; i < 32; i++) { p[i] = rgb(st[i], 0); ph[i] = rgb(st[i], 1); }

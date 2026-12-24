@@ -55,6 +55,7 @@
 ##                 (needs Kickstarts/kick13.rom; vAmiga core built into .buildtools/ once) -> build/work/bench/
 ##                   BASE=<git ref>|<file.adf>   also run a base version, report side by side (e.g. BASE=v2)
 ##                   RUBBLE=1  bench of the falling rubble (item 39)
+##                   LASER=1  bench of the laser: test level laser, laser always on, button held, three balls
 ##                   DEMO=1  the demo   FRAMES=20000   SNAP=f1,f2 (snapshots)   KICK=<rom>
 ##
 ## iOS (macOS only)
@@ -134,7 +135,7 @@ amiga-loadtest:
 	KICK="$(KICK)" SPEED="$(SPEED)" FRAMES="$(FRAMES)" port/scripts/amiga_loadtest.sh
 
 amiga-bench:
-	FRAMES="$(FRAMES)" RUBBLE="$(RUBBLE)" DEMO="$(DEMO)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
+	FRAMES="$(FRAMES)" RUBBLE="$(RUBBLE)" LASER="$(LASER)" DEMO="$(DEMO)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
 
 ios-build:
 ifneq ($(DEVICE),)

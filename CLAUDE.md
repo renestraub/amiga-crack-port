@@ -57,7 +57,8 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   `port/tools/amiga/bench/`, built by `port/scripts/vamiga.sh`) and prints `report.py`: drawing per number of balls
   (median / 95 % / 99 % / max / over 112), sections, whole frame. **Before / after a drawing change:**
   `make amiga-bench BASE=HEAD` (uncommitted changes vs the last commit; any git ref, built in a worktree, or an ADF);
-  `DEMO=1` the demo, `RUBBLE=1` the rubble, `FRAMES=`, `SNAP=f1,f2` → `snap<f>.ppm`. Output `build/work/bench[-demo|-rubble]/`
+  `DEMO=1` the demo, `RUBBLE=1` the rubble, `LASER=1` the laser (test level `laser`, laser always on, button held, three
+  balls; `summary.txt`: shots fired, frames with 2 / 3 in flight), `FRAMES=`, `SNAP=f1,f2` → `snap<f>.ppm`. Output `build/work/bench[-demo|-rubble|-laser]/`
   (`report.txt`, `summary.txt` with the micro benchmark and the logic line: logic per frame and frames over 313 from `line()`, `$3E0..`, `sections.csv`, `frames.csv`, `worst*.ppm`).
   Measures with **beam stamps**: `STAMP(k)` stores VPOSR:VHPOSR at the end of each drawing section, published after
   the drawing (counter `$1C0`, stamps `$1C4..`, balls drawn `$1F0`; counter odd: `$40` further); counters `$1B8` frames with all balls, `$1BC`
@@ -92,7 +93,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   digits, the coins' ring, the laser shot; v2: after a continue the frozen score, place and points in fixed grey
   colour 7), enemy
   colours 21/22 (v2: colours 9–12 = the magnet paddle's blue / red from the paddle's top row, y 181; they pulse while the
-  magnet is armed, `cg_magnet_glow`); each level picture sets colours 0–7 and 16–30 (incl. sprite / ball colours 17–19; v2:
+  magnet is armed, `cg_magnet_glow`; the laser's orange ends with a muzzle flash, `cg_laser_flash`); each level picture sets colours 0–7 and 16–30 (incl. sprite / ball colours 17–19; v2:
   the ball bob uses the fixed colours 0–7, `BALLCOL`).
 - Ball–enemy collision = emulated `CLXDAT` bit 9 in software (`enemy_hit`, frame just shown) — independent of how the
   ball is drawn.
@@ -126,7 +127,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 - Headless: `port/scripts/ctool.sh headless --run --seed 7 --script catch --frames 100,300 --out /tmp/c`.
 - Bonus test row: `CRACK_TEST_BONUS=all` (or `"col:type,..."`) — export it for every command of the run (each build
   re-makes the assets and drops it otherwise). `CRACK_TEST_LEVEL=n`: Stage A level n played as level 1 (the same way;
-  not with `CRACK_TEST_BONUS`).
+  not with `CRACK_TEST_BONUS`); `CRACK_TEST_LEVEL=<name>`: the test level `tools/assets/test_levels/<name>.txt` (e.g. `laser`).
 
 ## Runtime asset pipeline
 `amiga/data` + `amiga/source` → `make converted` (by hand; `tools/convert/`) → **`converted/`** (in git, never edited):

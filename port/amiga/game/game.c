@@ -57,9 +57,14 @@ static cg_u16 *col_top;                  /* the 32 colour values at the top of t
 static cg_u16 *ev_val[80];               /* value word of every colour event */
 static int nev;
 static cg_u16 *c1slot[9], *c2slot[23], *twslot[25];   /* the moving ones by cycle index / tower band */
-static cg_u16 *magslot[4], magcol[9 * 4];   /* v2 item 50: the magnet ends' slots (kind 4); their colours per pulse
-                                             * level 0 (plain) .. 8 (armed set), 4 each (cg_magnet_glow) */
-static cg_u16 spr_enemy[2][4 + 2 * 64], spr_bonus[2][CG_FALLS][2][4 + 2 * CG_FALL_H], spr_shot[2][4 + 2 * 16];   /* per copper list */
+static cg_u16 *magslot[4], magcol[9 * 4], lascol[9 * 4];   /* v2 item 50: the magnet ends' slots (kind 4); their colours per pulse
+                                             * level 0 (plain) .. 8 (armed set), 4 each (cg_magnet_glow); v2: the
+                                             * laser's the same per flash level (cg_laser_flash) */
+/* sprite 6: the start aim pointer (16 rows + the end words) or v2 the laser shots, one after the other down the screen
+ * (CG_SHOTS x (control words + 5 rows) + the end words) */
+#define SHOT_SLOT 12
+#define SHOT_WORDS (CG_SHOTS * SHOT_SLOT + 2 > 4 + 2 * 16 ? CG_SHOTS * SHOT_SLOT + 2 : 4 + 2 * 16)
+static cg_u16 spr_enemy[2][4 + 2 * 64], spr_bonus[2][CG_FALLS][2][4 + 2 * CG_FALL_H], spr_shot[2][SHOT_WORDS];   /* per copper list */
 static int spr_bonus_k[2][CG_FALLS], spr_enemy_h[2];   /* the picture in spr_bonus (cg_fall_pic), the enemy's height and */
 static cg_s32 spr_enemy_k[2] = {-1, -1};                /* picture key, per buffer */
 static cg_s32 spr_shot_k[2];   /* v2: what spr_shot holds: CG_AIM_OFF = the laser shot, else the start aim pointer's k */
@@ -113,7 +118,10 @@ static void build_copper(void)
                 else if (x[2] == 4 && nm < 4) {   /* the armed colours follow the event list (make_gamedata.py) */
                     int t;   /* once at the start: the multiplications of cg_mix_col do not matter here */
                     magslot[nm] = p + 1;
-                    for (t = 0; t <= 8; t++) magcol[4 * t + nm] = (cg_u16)cg_mix_col(x[3], e[1 + 4 * n + nm], t);
+                    for (t = 0; t <= 8; t++) {
+                        magcol[4 * t + nm] = (cg_u16)cg_mix_col(x[3], e[1 + 4 * n + nm], t);
+                        lascol[4 * t + nm] = (cg_u16)cg_mix_col(e[1 + 4 * n + 4 + nm], e[1 + 4 * n + 8 + nm], t);
+                    }
                     nm++;
                 }
             }
@@ -152,10 +160,11 @@ static void tower_values(void)
     for (i = 24; i; i--) CSLOT(*t++) = (cg_u16)*pc++;
 }
 
-/* v2 item 50: the magnet's ends, plain, or pulsing while it is armed (would catch now), every frame (4 copper words) */
+/* v2 item 50: the magnet's ends, plain, or pulsing while it is armed (would catch now), every frame (4 copper words);
+ * v2: while the laser is on the laser's ends, with its flash after a shot */
 static void magnet_values(void)
 {
-    const cg_u16 *c = magcol + (cg_magnet_glow(&g) << 2);   /* the pulse level's 4 colours */
+    const cg_u16 *c = g.laser ? lascol + (cg_laser_flash(&g) << 2) : magcol + (cg_magnet_glow(&g) << 2);   /* 4 colours */
     cg_u16 **s = magslot;
     int i;
     for (i = 4; i; i--) CSLOT(*s++) = *c++;
@@ -1219,7 +1228,7 @@ static void update_display(cg_s32 lines)
     SECTION(0x0ff, 7);
     if (show) {
         int sl = g.phase == CG_SLIDE, x0 = sl ? g.slide_x : 32 + pad_now(), ps = g.size;
-        paddle_blit(x0, ps, !sl, g.hold && !sl);
+        paddle_blit(x0, ps, !sl, (g.hold || g.laser) && !sl);   /* v2: the laser's ends as the magnet's */
         pad_on = 1; pad_x0 = x0;
     }
     SECTION(0xf80, 8);
@@ -1232,13 +1241,29 @@ static void update_display(cg_s32 lines)
 #endif
 }
 
-/* sprite 6: the laser shot (5 rows, colour 3 = register 31), the rows behind it zero (the end words) */
+/* sprite 6: the laser shots (5 rows each, colour 3 = register 31; v2: CG_SHOTS of them, each slot its control words and
+ * rows; shot_list ends the list after the last one in flight) */
 static void shot_image(cg_u16 *s)
 {
-    static const cg_u16 SHOT[5] = {0x4002, 0xE007, 0xE007, 0x4002, 0};
-    int i;
-    for (i = 0; i < 5; i++) { s[2 + 2 * i] = SHOT[i]; s[3 + 2 * i] = SHOT[i]; }
-    s[12] = 0; s[13] = 0;
+    static const cg_u16 SHOT[5] = {0x6006, 0xF00F, 0xF00F, 0xF00F, 0x6006};   /* v2 (René 2026-12-24): bolts 4 x 5 (were 3 x 4) */
+    int i, k;
+    for (k = 0; k < CG_SHOTS; k++, s += SHOT_SLOT) {
+        s[0] = 0; s[1] = 0;
+        for (i = 0; i < 5; i++) { s[2 + 2 * i] = SHOT[i]; s[3 + 2 * i] = SHOT[i]; }
+    }
+    s[0] = 0; s[1] = 0;
+}
+/* v2: the shots in flight down the screen with one sprite: oldest (highest) first, so in line order; between two
+ * shots at least CG_SHOT_GAP x 6 lines (the sprite DMA needs one line after a shot's end for the next control words) */
+static void shot_list(cg_u16 *s)
+{
+    const CgShot *t = g.shot;
+    int k;
+    for (k = g.shot_n; k; k--, t++, s += SHOT_SLOT) {   /* as spr_pos(s, v, h, 5): v 54..226, the end below 256 */
+        s[0] = (cg_u16)((t->v << 8) | (t->h & 255));
+        s[1] = (cg_u16)((t->v + 5) << 8);
+    }
+    s[0] = 0; s[1] = 0;   /* the end */
 }
 /* v2: sprite 6 as the start aim pointer of angle index k (cg_aim_dots; as cg_render.c): 16 rows from the ball's centre
  * y - 19, 16 columns from its centre x - 1 (k >= 0) or - 15 (k < 0); 2 x 2 dots in colour 3 (register 31, as the shot,
@@ -1306,7 +1331,7 @@ static void update_copper(void)
             aim_place(ss, aim, CG_BALL_X(&g));
         } else {
             if (spr_shot_k[b] != CG_AIM_OFF) { shot_image(ss); spr_shot_k[b] = CG_AIM_OFF; }
-            spr_pos(ss, g.shot_v, g.shot_h, g.shot_v ? 5 : 0);
+            shot_list(ss);
         }
         if (g.en_on && g.en_data_on && g.en.v) {   /* the picture only when frame / type / height change */
             cg_s32 key = ((cg_s32)g.en_data_t << 16) | ((cg_s32)(g.en.t & 0xff) << 8) | (g.en_data_f & 0xff);
@@ -1443,6 +1468,7 @@ static void game_key(int k)
     case 0x28: cg_key(&g, CG_KEY_DOOR); break;        /* L */
     case 0x27: cg_key(&g, CG_KEY_ENEMY); break;       /* K */
     case 0x37: cg_key(&g, CG_KEY_MAGNET); break;      /* M: v2, cheat mode: the hold bonus */
+    case 0x23: cg_key(&g, CG_KEY_LASER); break;       /* F: v2, cheat mode: the laser bonus (fire) */
     case 0x18: cg_key(&g, CG_KEY_BALLS); break;       /* O: v2, cheat mode: three balls (was the second paddle) */
     case 0x25: cg_key(&g, CG_KEY_HISCORE); break;     /* H: v2, cheat mode: the score makes a place in the hall of fame */
     case 0x21: cg_key(&g, CG_KEY_SOUND); break;       /* S */
@@ -1506,7 +1532,12 @@ void game_profile(void)
 #else
         cg_pointer(&g, (CG_BALL_X(&g) + 4) * CG_FIX);
 #endif
+#ifdef PROFILE_LASER   /* the laser on, the button held after the launch (as the bench's LASER=1) */
+        if (g.phase == CG_PLAY) g.laser = 1;
+        cg_button(&g, (i >= 26 && i < 28) || (i > 28 && !g.kept && !g.pending_next));
+#else
         cg_button(&g, i >= 26 && i < 28);
+#endif
         cg_step(&g);
 #ifdef PROFILE_BALLS
         force_balls();
@@ -1544,6 +1575,11 @@ static void bench_input(cg_s32 f)
     cg_pointer(&g, (t + 46) * CG_FIX);
     if (f == 26 || (f >= 300 && c300 == 0)) cg_button(&g, 1);
     if (f == 28 || (f >= 302 && c300 == 2)) cg_button(&g, 0);
+#ifdef BENCH_LASER
+    /* the button held: the laser fires as fast as it may; let go when the level is cleared (it waits for that) */
+    if (g.pending_next) { if (g.btn) cg_button(&g, 0); }
+    else if (f > 28 && !g.kept && !g.btn) cg_button(&g, 1);
+#endif
     if (++c250 == 250) { c250 = 0; ph = ph == 4 ? 0 : ph + 1; }
     if (++c300 == 300) c300 = 0;
 }
@@ -1560,6 +1596,20 @@ static void force_balls(void)
         cg_key(&g, CG_KEY_BALLS);
         g.cheat = c;
     }
+}
+#endif
+
+#ifdef BENCH_LASER
+/* the laser bench: the laser always on in play (another bonus caught ends it), counters for vbench: $1A8 marker, $1AC
+ * shots fired, $1B0 / $1B4 frames with 2 / 3 shots in flight. After cg_step. */
+static void bench_laser(void)
+{
+    volatile cg_u32 *c = (volatile cg_u32 *)0x1a8;
+    if (g.phase == CG_PLAY && !g.game_paused) g.laser = 1;
+    c[0] = 0xBE4C0005u;
+    if (g.shot_t == 0) c[1]++;
+    if (g.shot_n == 2) c[2]++;
+    if (g.shot_n == 3) c[3]++;
 }
 #endif
 
@@ -1687,6 +1737,9 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
 #endif
 #if defined(BENCH) || defined(TWOBALL)
         if (!g.demo) force_balls();
+#endif
+#ifdef BENCH_LASER
+        bench_laser();
 #endif
         snd_frame();
         if (g.phase == CG_PDOWN && !bg_pic) bg_begin((g.pic_no & 7) + 1);   /* the next level's picture (cg_game.c apply_level_change) */
