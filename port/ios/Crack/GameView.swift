@@ -22,6 +22,7 @@ final class GameView: UIView {
     private let padPill = CALayer()
     private var magnetShown = false
     private var magnetPressed = false
+    private var zoneLaser = false // v2 (René 2026-12-24): the zone serves the laser ("Fire Laser"), not the magnet
     private var defaultsObserver: NSObjectProtocol?
     private var activeObserver: NSObjectProtocol?
     private var audio: GameAudio?
@@ -310,9 +311,20 @@ final class GameView: UIView {
     }
 
     // Item 50: the magnet zone appears (fades in) while the hold bonus is on, and is bright while its finger is down.
+    // v2 (René 2026-12-24): also while the laser bonus is on, as "Fire Laser": the finger resting there holds the button,
+    // the laser fires on (the two bonuses are never on together: catching one ends the other).
     private func updateMagnet() {
-        let on = inGame && crack_magnet_on(flow)
+        let laser = inGame && crack_laser_on(flow)
+        let on = laser || (inGame && crack_magnet_on(flow))
         let pressed = magnetTouch != nil
+        if on && laser != zoneLaser {
+            zoneLaser = laser
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            magnetLabel.string = laser ? "Fire\nLaser" : "Arm\nMagnet"
+            CATransaction.commit()
+            styleMagnet(animated: false)
+        }
         guard on != magnetShown || pressed != magnetPressed else { return }
         magnetShown = on
         magnetPressed = pressed
@@ -324,9 +336,12 @@ final class GameView: UIView {
         CATransaction.setDisableActions(!animated)
         CATransaction.setAnimationDuration(0.3)
         magnetZone.opacity = magnetShown ? 1 : 0
-        // as the pad; held: bright, filled blue (the magnet is armed)
+        // as the pad; held: bright, filled blue (the magnet is armed) or orange (the laser fires)
         zoneStyle(magnetZone, strong: padStrong || magnetPressed)
-        if magnetPressed { magnetZone.fillColor = UIColor(red: 0.45, green: 0.7, blue: 1, alpha: 0.45).cgColor }
+        if magnetPressed {
+            magnetZone.fillColor = (zoneLaser ? UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 0.45)
+                                              : UIColor(red: 0.45, green: 0.7, blue: 1, alpha: 0.45)).cgColor
+        }
         CATransaction.commit()
     }
 

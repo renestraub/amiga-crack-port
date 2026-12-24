@@ -109,6 +109,9 @@ bool crack_aiming(CrackFlow *f);
 /* v2 item 50: the hold (magnet) bonus is on in the game: show the magnet zone; a second finger there holds the
  * button (crack_button down at its start, up when it lifts), which arms the magnet (it catches only then) */
 bool crack_magnet_on(CrackFlow *f);
+/* v2 (René 2026-12-24): the laser bonus is on in the game: the same zone ("Fire Laser"); a finger resting there holds
+ * the button, the laser fires on (a shot every few frames, until it overheats) */
+bool crack_laser_on(CrackFlow *f);
 /* Esc has an effect now (game; hall of fame only when Esc closes it): enable / dim a close button */
 bool crack_esc_enabled(CrackFlow *f);
 /* new high score: Herby stands in front of the list and the name can be typed (show a soft keyboard) */

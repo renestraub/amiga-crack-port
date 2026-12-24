@@ -125,6 +125,7 @@ int cg_flow_play_field(const CgFlow *f);
 int cg_flow_ball_in_play(const CgFlow *f);
 int cg_flow_aiming(const CgFlow *f);      /* v2: a ball waits for the player's launch (iOS: finger = held button) */
 int cg_flow_magnet_on(const CgFlow *f);   /* v2: the hold bonus is on in the game (iOS: the magnet zone) */
+int cg_flow_laser_on(const CgFlow *f);    /* v2: the laser bonus is on in the game (iOS: the same zone, "Fire Laser") */
 int cg_flow_hi_level(const CgFlow *f);
 int cg_flow_hiscore_list_pos(const CgFlow *f);      /* -1 on other screens */
 /* v2: the hall of fame list scrolls by hand now (browse, or the list after a name entry; not idle, not closing):

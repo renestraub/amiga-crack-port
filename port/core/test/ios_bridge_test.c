@@ -248,7 +248,7 @@ static void aiming_press_holds_release_launches(void)
 
 /* crack_magnet_on (iOS: the magnet zone for the second finger): off at the start, on with the hold bonus (cheat C,
  * then M), off again after a lost life; the demo never shows it */
-static void magnet_zone_follows_the_hold_bonus(void)
+static void magnet_zone_follows_the_hold_bonus(void)   /* and the laser bonus (v2) */
 {
     CrackFlow *f = crack_new(1, CRACK_START_GAME, NULL, NULL), *d = crack_new(1, CRACK_START_DEMO, NULL, NULL);
     int n;
@@ -259,6 +259,13 @@ static void magnet_zone_follows_the_hold_bonus(void)
     tap_key(f, 'c'); tap_key(f, 'm');
     crack_step(f);
     CHECK(crack_magnet_on(f), "on with the hold bonus");
+    CHECK(!crack_laser_on(f), "the laser off");
+    tap_key(f, 'f');   /* v2: the laser bonus ends the magnet: the zone serves the laser ("Fire Laser") */
+    crack_step(f);
+    CHECK(crack_laser_on(f) && !crack_magnet_on(f), "the laser on, the magnet off");
+    tap_key(f, 'm');
+    crack_step(f);
+    CHECK(crack_magnet_on(f) && !crack_laser_on(f), "the magnet again, the laser off");
     tap_key(f, 'd');
     crack_step(f);
     CHECK(!crack_magnet_on(f), "off after a lost life");
@@ -266,6 +273,9 @@ static void magnet_zone_follows_the_hold_bonus(void)
     tap_key(d, 'c'); tap_key(d, 'm');
     crack_step(d);
     CHECK(!crack_magnet_on(d), "never in the demo");
+    tap_key(d, 'f');
+    crack_step(d);
+    CHECK(!crack_laser_on(d), "the laser zone never in the demo");
     crack_free(f); crack_free(d);
 }
 

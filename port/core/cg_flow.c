@@ -191,6 +191,11 @@ int cg_flow_magnet_on(const CgFlow *f)
     const CgGame *g = &f->game;
     return f->screen == S_GAME && !g->demo && g->phase == CG_PLAY && g->hold;
 }
+int cg_flow_laser_on(const CgFlow *f)
+{
+    const CgGame *g = &f->game;
+    return f->screen == S_GAME && !g->demo && g->phase == CG_PLAY && g->laser;
+}
 int cg_flow_hi_level(const CgFlow *f) { return f->hi_level; }
 int cg_flow_hiscore_list_pos(const CgFlow *f) { return f->screen == S_HISCORE ? f->hi.img_x : -1; }
 int cg_flow_hiscore_scrolls(const CgFlow *f)
