@@ -142,6 +142,7 @@ bool crack_play_field(CrackFlow *f) { return f && cg_flow_play_field(&f->flow); 
 bool crack_ball_in_play(CrackFlow *f) { return f && cg_flow_ball_in_play(&f->flow); }
 bool crack_aiming(CrackFlow *f) { return f && cg_flow_aiming(&f->flow); }
 bool crack_magnet_on(CrackFlow *f) { return f && cg_flow_magnet_on(&f->flow); }
+bool crack_laser_on(CrackFlow *f) { return f && cg_flow_laser_on(&f->flow); }
 bool crack_esc_enabled(CrackFlow *f) { return f && cg_flow_esc_enabled(&f->flow); }
 bool crack_name_entry(CrackFlow *f) { return f && cg_flow_name_entry(&f->flow); }
 void crack_set_stage(CrackFlow *f, uint32_t letter) { if (f && letter < 128) cg_flow_set_menu_stage(&f->flow, (int)letter); }
