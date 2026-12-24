@@ -21,6 +21,7 @@ from assetlib import cgfx, load_jsonc
 from PIL import Image
 w16=lambda vs: b''.join(struct.pack('>H',v&0xffff) for v in vs)
 hd=load_jsonc(src('data/hiscore_data.jsonc'))
+assert hd.get('version')==1, 'data/hiscore_data.jsonc: not version 1'
 anim=b''.join(w16([len(SEQ[k])]+SEQ[k]) for k in ('seq1','seq2','seq3'))+b''.join(w16([len(SEQ[k])]+[v for c in SEQ[k] for v in (list(c)+[0,0,0])[:3]]) for k in ('coord1','coord3'))
 hpic=Image.open(src('data/hi_index.png')); hpic=hpic.convert('RGB').tobytes()[0::3] if hpic.mode!='L' else hpic.tobytes()
 # v2: the picture of art/hiscore_pic.png (the cave's upper left corner: a notch at rows 34..48 filled with stone, René

@@ -4,6 +4,7 @@ Every input through src(): converted/<path>, or its edited copy custom/<path>.""
 import os, sys, json, re, io, struct
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from assetlib import Assets, load_jsonc, cgfx, gfx_bytes, src
+import levels
 import numpy as np
 from PIL import Image
 P=Assets('game')
@@ -61,54 +62,31 @@ P.json('lives',lives)
 FONT=open(src('data/font.bin'),'rb').read()
 P.bin('font',FONT,'font.bin',component='common')
 
-# --- v2: the demo level (art/demo_level.txt, René 2026-12-23) -> stages/Demo.raw, 190 bytes as one level of a stage file
-def demo_level(path):
-    lv=bytearray(190); rows=[]; cols=None
-    for n,line in enumerate(open(path),1):
-        line=line.split('#')[0].strip()
-        if not line: continue
-        if line.startswith('colours:'):
-            cols=[int(c,16) for c in line[8:].split()]
-            assert len(cols)==6 and all(c<0x1000 for c in cols), f'{path}:{n}: 6 colours $RGB'
-            continue
-        cells=line.split(); assert len(cells)==11, f'{path}:{n}: 11 cells per row (has {len(cells)})'
-        row=[]
-        for c in cells:
-            if c=='.': v=0
-            elif c=='X': v=8
-            elif c=='E': v=11
-            elif c in '123456': v=int(c)
-            elif c[0]=='G' and c[1:].isdigit() and 1<=int(c[1:])<=8: v=7+((int(c[1:])&7)<<5)   # hits in bits 5..7, 0 = 8
-            elif c[0]=='B' and c[1:].isdigit() and 9<=int(c[1:])<=17: v=int(c[1:])
-            else: raise SystemExit(f'{path}:{n}: unknown cell {c!r}')
-            row.append(v)
-        rows.append(row)
-    assert cols and 1<=len(rows)<=16, f'{path}: a colours line and 1..16 grid rows'
-    for i,c in enumerate(cols): lv[2+2*i:4+2*i]=c.to_bytes(2,'big')
-    for r,row in enumerate(rows): lv[14+r*11:25+r*11]=bytes(row)
-    return bytes(lv)
-# --- stage files A..O (32 levels x 190 bytes + 64), converted/stages = amiga/data/Stages (Stage_A, _N, _O recovered from the ADF; F/G are
-# the 1995 levels, the ADF has filler there)
+# --- stage files A..O (32 levels x 190 bytes + 64) from the level JSON (tools/assets/levels.py, v2 2026-12-24):
+# converted/stages/Stage_<L>.json = amiga/data/Stages (Stage_A, _N, _O recovered from the ADF; F/G are the 1995 levels,
+# the ADF has filler there); the demo level and the test levels in the same format
+HERE=os.path.dirname(os.path.abspath(__file__))
 for L in 'ABCDEFGHIJKLMNO':
-    sb=bytearray(open(src(f'stages/Stage_{L}.raw'),'rb').read())
+    sb=bytearray(levels.stage_bytes(src(f'stages/Stage_{L}.json')))
     tbonus=os.environ.get('CRACK_TEST_BONUS')   # bonus tests only, default = original ADF data
     tlevel=os.environ.get('CRACK_TEST_LEVEL')   # tests only (René 2026-12-23): CRACK_TEST_LEVEL=n plays Stage A level n as level 1
-    if L=='A' and tlevel:   # or CRACK_TEST_LEVEL=<name>: the test level tools/assets/test_levels/<name>.txt (the demo level's format)
+    if L=='A' and tlevel:   # or CRACK_TEST_LEVEL=<name>: the test level tools/assets/test_levels/<name>.json (level JSON)
         assert not tbonus, 'CRACK_TEST_LEVEL: not together with CRACK_TEST_BONUS (its row is level 1\'s)'
         if tlevel.isdigit():
             n=int(tlevel)
             assert 1<=n<=32, 'CRACK_TEST_LEVEL: 1..32 or the name of a test level'
             sb[0:190]=sb[(n-1)*190:n*190]
         else:
-            tpath=os.path.join(os.path.dirname(os.path.abspath(__file__)),'test_levels',tlevel+'.txt')
+            tpath=os.path.join(HERE,'test_levels',tlevel+'.json')
             assert os.path.isfile(tpath), f'CRACK_TEST_LEVEL={tlevel}: no {tpath}'
-            sb[0:190]=demo_level(tpath)
+            sb[0:190]=levels.one_level_bytes(tpath)
     if L=='A' and tbonus:   # CRACK_TEST_BONUS="col:type,..." puts bonus bricks into the lowest brick row (row 5) of Stage A level 1 ("all" = types 9..17 in columns 1..9)
         assert list(sb[14+5*11:14+6*11])==[3]*11 and all(v==0 for v in sb[14+6*11:14+176])
         cells=[(1+k,9+k) for k in range(9)] if tbonus=='all' else [tuple(map(int,x.split(':'))) for x in tbonus.split(',')]
         for bcol,btype in cells: sb[14+5*11+bcol]=btype
     P.bin('stages.'+L,bytes(sb),f'Stage_{L}.raw','stages')
-P.bin('stages.Demo',demo_level(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../art/demo_level.txt')),'Demo.raw','stages')
+# v2: the demo level (art/demo_level.json, René 2026-12-23) -> stages/Demo.raw, 190 bytes as one level of a stage file
+P.bin('stages.Demo',levels.one_level_bytes(os.path.join(HERE,'../../art/demo_level.json')),'Demo.raw','stages')
 # --- background pictures BackPic1..8 (CopyPic of game.s): one gray PNG 208 x (8*194), value = colour index, + 32-colour palette each
 pals=[]; rows=[]; rows_v2=[]
 def index_rows(bp):
@@ -140,7 +118,9 @@ P.png('backpics_v2',bio.getvalue(),'BackPic1-8_index_v2.png')   # C core and Ami
 brows=GT['fspr1_rows']
 bframes=[brows[1+15*k:1+15*k+13] for k in range(11)]; assert len(bframes[10])==13
 P.json('bonus',[[list(r) for r in fr] for fr in bframes])
-P.json('hiscore_default',load_jsonc(src('data/hiscore_data.jsonc'))['entries'])
+_hd=load_jsonc(src('data/hiscore_data.jsonc'))
+assert _hd.get('version')==1, 'data/hiscore_data.jsonc: not version 1'
+P.json('hiscore_default',_hd['entries'])
 # --- enemies (DoLoch / DrawLoch / MoveF2Spr of game.s), one player only (Battle: Sp5 and the bombs are not exported)
 # hole: DrawLoch blits 48x7 px (5 planes) from the Back sheet x=272, y=42+8*LochCnt (LochCnt 0..10) to the top border at x=96, y=0
 # (destination Screen1+13: the blitter ignores bit 0 of the address -> byte 12); frame 0 = the closed border

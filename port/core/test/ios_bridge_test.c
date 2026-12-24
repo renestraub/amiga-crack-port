@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "crack.h"
+#include "hiscore_json.h"
 
 static int fails, checks;
 static const char *cur;
@@ -61,9 +62,9 @@ static void hall_of_fame_round_trip_as_json(void)
     const char *name = "RENE";
     CrackFlow *f, *g;
     int i, o = 0;
-    o += sprintf(json + o, "[");
+    o += sprintf(json + o, "{\"version\": 1, \"entries\": [");
     for (i = 0; i < 100; i++) o += sprintf(json + o, "%s[\"ZERO    \",0]", i ? "," : "");
-    sprintf(json + o, "]");
+    sprintf(json + o, "]}");
     f = crack_new(1, CRACK_START_GAME, json, NULL);
     steps(f, 20);
     tap_key(f, CRACK_KEY_ESCAPE);   /* v2: pauses and asks */
@@ -83,12 +84,37 @@ static void hall_of_fame_round_trip_as_json(void)
     }
     CHECK(crack_take_saved(f) == NULL, "taken once");
     crack_free(f);
-    CHECK(saved && !strncmp(saved, "[[\"RENE    \",", 13), "json %.40s", saved ? saved : "(none)");
+    CHECK(saved && !strncmp(saved, "{\"version\":1,\"entries\":[[\"RENE    \",", 36), "json %.50s", saved ? saved : "(none)");
     /* the stored list goes back into the next start */
     g = crack_new(2, CRACK_START_HISCORE, saved, NULL);
     steps(g, 10);
     crack_free(g);
     free(saved);
+}
+
+/* v2: the list's version: only version 1 is read; the former bare list and another version give the original list */
+static void hall_of_fame_json_version(void)
+{
+    static CgHiEntry list[100];
+    char json[4096], bare[4096];
+    int i, o = 0, b = 0;
+    for (i = 0; i < 100; i++) list[i].score = 0;
+    o += sprintf(json + o, "{\"version\":1,\"entries\":[");
+    b += sprintf(bare + b, "[");
+    for (i = 0; i < 100; i++) {
+        o += sprintf(json + o, "%s[\"N%02d     \",%d]", i ? "," : "", i, 1000 - i);
+        b += sprintf(bare + b, "%s[\"N%02d     \",%d]", i ? "," : "", i, 1000 - i);
+    }
+    sprintf(json + o, "]}");
+    sprintf(bare + b, "]");
+    CHECK(hiscore_from_json(json, list) && list[99].score == 901 && !memcmp(list[5].name, "N05     ", 8), "version 1 read");
+    CHECK(!hiscore_from_json(bare, list), "the former bare list is not read");
+    json[11] = '2';   /* {"version":2,... */
+    CHECK(!hiscore_from_json(json, list), "version 2 is not read");
+    json[11] = '1';
+    CHECK(hiscore_to_json(list, bare, sizeof bare) < HISCORE_JSON_MAX && !strncmp(bare, "{\"version\":1,\"entries\":[", 24),
+          "written %.30s", bare);
+    CHECK(hiscore_from_json(bare, list) && list[0].score == 1000, "the written list reads back");
 }
 
 static void bad_input_is_harmless(void)
@@ -299,6 +325,7 @@ int main(void)
     T(intro_frame_and_layout);
     T(tap_starts_a_game_from_the_menu);
     T(hall_of_fame_round_trip_as_json);
+    T(hall_of_fame_json_version);
     T(bad_input_is_harmless);
     T(demo_makes_sound_through_the_mixer);
     T(menu_test_area_name_entry);

@@ -45,8 +45,8 @@ static int captured;
 static double pixel_ratio = 1.0;   /* drawable pixels per window point (Retina: 2) */
 
 /* ---------------------------------------------------------------- the hall of fame and settings files */
-/* the platform's per-user data folder, as the former Rust app: hiscore.json, a JSON list of 100 [name, score / 10]
- * (SaveHiScore); v2: settings.json, the menu's settings (settings_json.h) */
+/* the platform's per-user data folder, as the former Rust app: hiscore.json, the hall of fame (SaveHiScore,
+ * hiscore_json.h); v2: settings.json, the menu's settings (settings_json.h) */
 static int data_path(char *dir, char *file, size_t n, const char *name)
 {
     const char *base;

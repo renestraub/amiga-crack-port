@@ -35,7 +35,9 @@ const FILES = [...'ABCDEFG'].map(c => `game/stages/Stage_${c}.raw`).concat([
 const STARTS = ['intro1', 'intro2', 'menu', 'game', 'demo', 'hiscore', 'hiscore-demo'];
 const KEYS = {Escape: 0, Enter: 1, ' ': 2, Backspace: 3, Delete: 3, ArrowUp: 4, ArrowDown: 5, ArrowLeft: 6, ArrowRight: 7,
               PageUp: 8, PageDown: 9, Home: 10, End: 11};
-const STORE = 'crack.c.hiscore.v1';   // the hall of fame list: 100 x (8 name characters, score / 10), base64
+// v2: the hall of fame list, the JSON of the desktop / iOS hiscore.json (port/host/hiscore_json.h):
+// {"version":1,"entries":[[name, score / 10], ...]}; in memory the core's 100 x (8 name characters, 32-bit score)
+const STORE = 'crack.hiscore.v2', HI_N = 100, HI_SIZE = 12;
 // v2: the menu's settings, the JSON of the desktop / iOS settings.json (port/host/settings_json.h)
 const SETTINGS = 'crack.settings.v1', DIFFS = ['easy', 'normal', 'hard'];
 const canvas = document.getElementById('c'), ctx = canvas.getContext('2d'), msg = document.getElementById('msg');
@@ -57,14 +59,7 @@ async function main() {
     u8().set(new Uint8Array(buf), p);
     w.wa_file(i, p, buf.byteLength);
   });
-  let stored = 0;
-  try {
-    const s = localStorage.getItem(STORE);
-    if (s) {
-      const b = Uint8Array.from(atob(s), c => c.charCodeAt(0));
-      if (b.length === 1200) { stored = w.wa_alloc(1200); u8().set(b, stored); }
-    }
-  } catch (e) { /* no storage */ }
+  const stored = loadHiscore();
   const start = Math.max(0, STARTS.indexOf(q.get('start') || 'intro1'));
   const seed = q.has('seed') ? Number(q.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
   const stage = (q.get('stage') || 'A').toUpperCase().charCodeAt(0);
@@ -135,10 +130,31 @@ function requestLock() {
   try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* refused */ }
 }
 
+// v2: the stored list into the core's memory (wa_alloc), 0 = none (no list, not version 1 or not 100 entries: the
+// original list)
+function loadHiscore() {
+  let j;
+  try { j = JSON.parse(localStorage.getItem(STORE)); } catch (e) { return 0; }
+  if (!j || j.version !== 1 || !Array.isArray(j.entries) || j.entries.length !== HI_N) return 0;
+  if (!j.entries.every(e => Array.isArray(e) && typeof e[0] === 'string' && Number.isInteger(e[1]))) return 0;
+  const p = w.wa_alloc(HI_N * HI_SIZE), v = new DataView(w.memory.buffer, p, HI_N * HI_SIZE);
+  j.entries.forEach(([name, score], i) => {
+    for (let k = 0; k < 8; k++) v.setUint8(i * HI_SIZE + k, k < name.length ? name.charCodeAt(k) & 255 : 32);
+    v.setInt32(i * HI_SIZE + 8, score, true);
+  });
+  return p;
+}
+
 function save() {
   const p = w.wa_take_saved(), s = w.wa_take_settings() >>> 0;
   if (p) {
-    try { localStorage.setItem(STORE, btoa(String.fromCharCode(...u8().subarray(p, p + 1200)))); } catch (e) { /* no storage */ }
+    const v = new DataView(w.memory.buffer, p, HI_N * HI_SIZE), entries = [];
+    for (let i = 0; i < HI_N; i++) {
+      let name = '';
+      for (let k = 0; k < 8; k++) name += String.fromCharCode(v.getUint8(i * HI_SIZE + k));
+      entries.push([name, v.getInt32(i * HI_SIZE + 8, true)]);
+    }
+    try { localStorage.setItem(STORE, JSON.stringify({version: 1, entries})); } catch (e) { /* no storage */ }
   }
   if (s) {
     const json = {version: 1, stage: String.fromCharCode(s & 255), difficulty: DIFFS[(s >> 8) & 255] || 'normal',

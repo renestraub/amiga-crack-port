@@ -110,10 +110,11 @@ original build (`ORIGINAL=1`), but only by v2 code.
 - Read by `tools/assets/make_game.py` (`game/sound/ClockTick.wav`, the C form; the Amiga sound bank via
   `make_gamedata.py`, `SMP` in `game.c`); the HTML reference does not use it.
 
-### `demo_level.txt` — the demo's level (v2)
-- A text file (René 2026-12-23): the 6 brick colours (`$RGB`) and a grid of up to 16 rows × 11 cells (`.` empty, `1`..`6`
-  coloured, `X` indestructible, `G<n>` grey stone with n hits, `E` enlarge bonus, `B<n>` bonus type n); the format is
-  explained at the top of the file. The demo always plays it, whatever stage the menu shows; clearing it ends the demo
+### `demo_level.json` — the demo's level (v2)
+- Level JSON (René 2026-12-23, JSON since 2026-12-24), the format of the stage files (`tools/assets/levels.py`):
+  `{"version": 1, "stage": "demo", "levels": [one level]}`; the level has `hits` (0), the 6 brick colours (`"rgb"`) and
+  a grid of up to 16 rows × 11 cells, one row per string (`.` empty, `1`..`6` coloured, `X` indestructible, `G<n>` grey
+  stone with n hits, `B<n>` bonus type n, `B11` = enlarge). The demo always plays it, whatever stage the menu shows; clearing it ends the demo
   (after the fanfare and the countdown). The demo catches only the enlarge bonus, and goes for it when it can without
   hurrying (`demo_bonus` in `cg_game.c`, docs/BALL_MODEL.md).
 - Read by `tools/assets/make_game.py` → `game/stages/Demo.raw` (190 bytes, one level of a stage file; asset id 24

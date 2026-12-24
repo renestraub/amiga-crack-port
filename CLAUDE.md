@@ -127,12 +127,13 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 - Headless: `port/scripts/ctool.sh headless --run --seed 7 --script catch --frames 100,300 --out /tmp/c`.
 - Bonus test row: `CRACK_TEST_BONUS=all` (or `"col:type,..."`) — export it for every command of the run (each build
   re-makes the assets and drops it otherwise). `CRACK_TEST_LEVEL=n`: Stage A level n played as level 1 (the same way;
-  not with `CRACK_TEST_BONUS`); `CRACK_TEST_LEVEL=<name>`: the test level `tools/assets/test_levels/<name>.txt` (e.g. `laser`).
+  not with `CRACK_TEST_BONUS`); `CRACK_TEST_LEVEL=<name>`: the test level `tools/assets/test_levels/<name>.json` (e.g. `laser`).
 
 ## Runtime asset pipeline
 `amiga/data` + `amiga/source` → `make converted` (by hand; `tools/convert/`) → **`converted/`** (in git, never edited):
 `gfx/*.png` indexed PNG (pixel = colour number, PLTE = original palette, bob sheets slot 32 = transparent) +
-`gfx.json` (offsets, `palette_editable`), `tables/*.json` (source tables), `stages/Stage_A-O.raw`, `bin/` (Bahn, Music,
+`gfx.json` (offsets, `palette_editable`), `tables/*.json` (source tables), `stages/Stage_A-O.json` (level JSON, `tools/assets/levels.py`; also
+`art/demo_level.json`, `tools/assets/test_levels/*.json`), `bin/` (Bahn, Music,
 maske), `sound/*.wav` + `music_song{A,B}.mp3`, `data/` (frame / menu / hall-of-fame tables and index PNGs).
 `custom/<same path>` overrides a converted file (checked: size, mode, editable palette slots). `art/`: v2 artwork, new
 (`menu_stone.png`, `menu_font.png` + `.json`: the v2 menu draws its texts at run time) or v2 reworks the HTML reference does not use (`game_pic1..8.png`, `game_frame.png`, `game_lives.png`),

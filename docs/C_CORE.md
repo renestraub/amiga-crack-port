@@ -217,6 +217,10 @@ hall of fame and the coconut game, the system pointer only when the flow wants i
 command line (`--start --stage --level --pic --seed --cheat --mute --resethi --help`).
 - The data is built in: `port/host/embed.py` writes `build/work/cobj/assets.c` (the 32 files of the web version, same
   ids, `port/host/assets_embed.h`); the hall of fame JSON is `port/host/hiscore_json.c` (shared with iOS).
+- v2 (2026-12-24): the stored files carry a format version. The hall of fame:
+  `{"version":1,"entries":[[name, score / 10], ...]}` (`hiscore_json.c`; the former bare list and other versions are
+  not read: the original list); the web app writes the same JSON in localStorage `crack.hiscore.v2` (JS converts the
+  core's 100 x 12 bytes).
 - v2 (2026-12-24): the menu's settings (stage, difficulty, music, effects) are stored too: `cg_flow_init` takes them
   (`CgSettings`, or 0; a value out of range keeps its start value), `cg_flow_take_settings` hands them out once after
   a change (`CG_SETTINGS_WAIT` = 25 frames after the last change, so a held STAGE button writes once, or at once when

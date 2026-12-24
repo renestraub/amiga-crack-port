@@ -4,11 +4,29 @@
 #include <string.h>
 #include "hiscore_json.h"
 
+static const char *skip_space(const char *p)
+{
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    return p;
+}
+
+/* the value after "key": (a key of the top object; names cannot hold it: 8 characters, quotes escaped), or 0 */
+static const char *value(const char *s, const char *key)
+{
+    const char *p = strstr(s, key);
+    if (!p) return 0;
+    p = skip_space(p + strlen(key));
+    return *p == ':' ? skip_space(p + 1) : 0;
+}
+
 int hiscore_from_json(const char *s, CgHiEntry *list)
 {
-    const char *p = s;
+    const char *p;
     int n = 0, i;
-    if (!s) return 0;
+    if (!s || *skip_space(s) != '{') return 0;
+    p = value(s, "\"version\"");   /* v2: an unknown version (or none: the former bare list) is not read */
+    if (!p || p[0] != '1' || (p[1] >= '0' && p[1] <= '9')) return 0;
+    if (!(p = value(s, "\"entries\"")) || *p != '[') return 0;
     while (n < 100 && (p = strchr(p, '"'))) {   /* ["name", score] */
         char name[8];
         char *end;
@@ -35,8 +53,9 @@ size_t hiscore_to_json(const CgHiEntry *list, char *out, size_t n)
 {
     size_t o = 0;
     int i, k;
+    const char *head = "{\"version\":1,\"entries\":[";
 #define PUT(c) do { if (o + 1 < n) out[o] = (c); o++; } while (0)
-    PUT('[');
+    for (; *head; head++) PUT(*head);
     for (i = 0; i < 100; i++) {
         char num[16];
         const char *q;
@@ -52,7 +71,7 @@ size_t hiscore_to_json(const CgHiEntry *list, char *out, size_t n)
         for (q = num; *q; q++) PUT(*q);
         PUT(']');
     }
-    PUT(']');
+    PUT(']'); PUT('}'); PUT('\n');
 #undef PUT
     if (n) out[o < n ? o : n - 1] = 0;
     return o;
