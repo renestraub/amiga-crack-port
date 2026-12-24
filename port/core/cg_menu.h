@@ -31,7 +31,8 @@
 
 /* the items and where they are drawn (art/README.md: the slab x 60..271) */
 enum { CG_MI_START, CG_MI_HISCORE, CG_MI_STAGE, CG_MI_DIFFICULTY, CG_MI_MUSIC, CG_MI_EFFECTS, CG_MENU_ITEMS };
-#define CG_MENU_LABEL_X 65       /* the labels' left edge (pen position; v2 2026-12-23: 74 -> 65, room for the buttons) */
+#define CG_MENU_LABEL_X 69       /* the labels' left edge (pen position; v2 2026-12-23: 74 -> 65, room for the buttons;
+                                  * 2026-12-24 upright font: 69, DIFFICULTY's shadow ends 6 px before its left button) */
 #define CG_MENU_VALUE_X 183      /* the values' column (186 -> 183) */
 #define CG_MENU_TEXT_Y 44        /* the letters' top row of line 0 */
 #define CG_MENU_LINE_H 20        /* rows per line (René 2026-12-21: 16 -> 20, a larger band to hit; the slab has the room) */
@@ -43,7 +44,7 @@ enum { CG_MI_START, CG_MI_HISCORE, CG_MI_STAGE, CG_MI_DIFFICULTY, CG_MI_MUSIC, C
 #define CG_MENU_VALUE_COL 29
 /* v2 (René 2026-12-23): STAGE and DIFFICULTY have a previous / next button left and right of the value: a square
  * carved into the slab (tools/assets/make_menu.py bakes it into the picture: keep its BUTTONS in step with these) with
- * a slanted triangle (cg_menu_arrow_row) drawn in the value colour, so it turns white with its line as the texts. The
+ * an upright triangle (cg_menu_arrow_row) drawn in the value colour, so it turns white with its line as the texts. The
  * right button sits after the item's widest value (STAGE: G, DIFFICULTY: NORMAL); 4 pixels between a text's shadow and
  * a square. The slab is x 58..274 (black at 57 / 275). */
 #define CG_MENU_BTN_W 12
@@ -110,7 +111,7 @@ int cg_menu_fade_down(const CgMenu *m);   /* the fade out's frame, 0 before it *
 /* ---------------------------------------------------------------- the menu font (art/menu_font.png, make_menu.py) */
 #define CG_MENU_FONT_MAXPAIRS 64
 typedef struct {
-    const cg_u8 *rows;           /* per char cell_h rows of (letter, shadow) big-endian longs, bit 31 = cell column 0 */
+    const cg_u8 *rows;           /* per char cell_h rows of (letter, outline) big-endian longs, bit 31 = cell column 0 */
     const cg_s8 *adv, *before;   /* per char: pen step after it; extra step before it */
     const cg_u8 *pairs; int npairs;   /* (a, b, delta, pad) bytes: kerning */
     int nchars, cell_w, cell_h, ox, oy, space;
@@ -120,8 +121,10 @@ int cg_menu_font_init(CgMenuFont *ft, const cg_u8 *data, cg_u32 len);   /* 0 = n
 /* a text laid out from pen position x: per glyph its char index and the x of its cell's left edge (the origin is
  * drawn at the pen); returns the number of glyphs (spaces only move the pen) */
 int cg_menu_font_layout(const CgMenuFont *ft, const char *text, int x, int *chr, int *cx, int max);
-/* the glyph rows: letter / shadow bits of row r of char c (bit 31 = cell column 0) */
+/* the glyph rows of row r of char c (bit 31 = cell column 0): the letter, its 1-px outline, and the shadow to draw in
+ * black before the letters (letter + outline, 1 px right and 1 px down: covers the outline; v2 2026-12-24) */
 cg_u32 cg_menu_font_letter(const CgMenuFont *ft, int c, int r);
+cg_u32 cg_menu_font_outline(const CgMenuFont *ft, int c, int r);
 cg_u32 cg_menu_font_shadow(const CgMenuFont *ft, int c, int r);
 
 #endif

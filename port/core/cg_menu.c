@@ -60,10 +60,11 @@ int cg_menu_button_at(int x, int y, int *dir)
     return -1;
 }
 
-/* the slanted triangles (1 pixel per 2 rows, as the menu font), placed in the 12 x 14 square */
+/* the upright triangles (as the menu font, René 2026-12-24), placed in the 12 x 14 square: back columns 3..6, on 4..7
+ * (with the shadow one right both are centred) */
 static const cg_u16 ARROW[2][CG_MENU_ARROW_H] = {
-    {0x0080, 0x0300, 0x0700, 0x1e00, 0x0e00, 0x0c00, 0x0400},   /* back */
-    {0x0200, 0x0600, 0x0700, 0x0f00, 0x0e00, 0x1800, 0x1000}};  /* on */
+    {0x0200, 0x0600, 0x0e00, 0x1e00, 0x0e00, 0x0600, 0x0200},   /* back */
+    {0x0800, 0x0c00, 0x0e00, 0x0f00, 0x0e00, 0x0c00, 0x0800}};  /* on */
 unsigned cg_menu_arrow_row(int dir, int r) { return r >= 0 && r < CG_MENU_ARROW_H ? ARROW[dir > 0][r] : 0; }
 
 /* ---------------------------------------------------------------- state */
@@ -310,4 +311,12 @@ int cg_menu_font_layout(const CgMenuFont *ft, const char *t, int x, int *chr, in
 }
 
 cg_u32 cg_menu_font_letter(const CgMenuFont *ft, int c, int r) { return rdl(ft->rows + 8 * (c * ft->cell_h + r)); }
-cg_u32 cg_menu_font_shadow(const CgMenuFont *ft, int c, int r) { return rdl(ft->rows + 8 * (c * ft->cell_h + r) + 4); }
+cg_u32 cg_menu_font_outline(const CgMenuFont *ft, int c, int r) { return rdl(ft->rows + 8 * (c * ft->cell_h + r) + 4); }
+/* v2 (René 2026-12-24): the picture has no shadow; it is letter + outline, 1 px right and 1 px down */
+cg_u32 cg_menu_font_shadow(const CgMenuFont *ft, int c, int r)
+{
+    const cg_u8 *p = ft->rows + 8 * (c * ft->cell_h + r);
+    cg_u32 s = rdl(p) | rdl(p + 4);
+    if (r > 0) s |= (rdl(p - 8) | rdl(p - 4)) >> 1;
+    return s;
+}

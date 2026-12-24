@@ -91,7 +91,8 @@ FONT_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-.'   # keep in step with por
 def menu_font():
     """big-endian: header 9 words (chars, cell w, cell h, origin x, origin y, space, label / value / hover colour $RGB),
     adv[chars] and before[chars] (signed bytes), pairs (word count, then a, b, delta bytes + 1 pad byte), then per char
-    cell h rows of (letter, shadow) longs, bit 31 = cell column 0 (port/core/cg_menu.c cg_menu_font_init)"""
+    cell h rows of (letter, outline) longs, bit 31 = cell column 0 (port/core/cg_menu.c cg_menu_font_init; v2
+    2026-12-24: the picture has no shadow, cg_menu_font_shadow makes it from letter + outline, 1 px right / down)"""
     spec = json.load(open(f'{ART}/menu_font.json'))
     assert spec['chars'] == FONT_CHARS, 'art/menu_font.json: chars changed (port/core/cg_menu.c FONT_CHARS)'
     cw, ch = spec['cell']; ox, oy = spec['origin']
@@ -100,8 +101,11 @@ def menu_font():
         f'art/menu_font.png: must be an indexed PNG of {cw * len(FONT_CHARS)} x {ch} (is {img.mode} {img.size})'
     a = np.array(img)
     bad = sorted(set(np.unique(a)) - {0, 26, 32})
-    assert not bad, f'art/menu_font.png: colours {bad}; only 26 (letter), 0 (outline / shadow), 32 (transparent)'
+    assert not bad, f'art/menu_font.png: colours {bad}; only 26 (letter), 0 (outline), 32 (transparent)'
     assert cw <= 32
+    ink = a != 32   # the shadow the menu code adds (1 px right / down) must stay in the cell
+    assert not ink[-1].any() and not ink[:, [k * cw + cw - 1 for k in range(len(FONT_CHARS))]].any(), \
+        'art/menu_font.png: letter + outline must leave the last row and column of each cell free (the shadow)'
     adv, before, rows = [], [], b''
     for k, c in enumerate(FONT_CHARS):
         cell = a[:, k * cw:(k + 1) * cw]
