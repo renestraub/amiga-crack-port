@@ -40,9 +40,9 @@ enum {
     K_MIN = 2,                                  /* v2: never steeper than 5 deg from vertical (min_angle) */
     AIM_MAX = 20,                               /* start aim: up to 50 deg either side of vertical */
     AIM_RATE = 2,                               /* start aim: frames per 2.5 deg step (a side to side swing 1.6 s) */
-    WAIT_AUTO = 250,                            /* start: the ball leaves by itself after 5 s without paddle movement */
+    WAIT_AUTO = 750,                            /* start: the ball leaves by itself after 15 s without paddle movement
+                                                 * (v2, René 2026-12-24: all difficulties; was 5 s, EASY 10 s) */
     CONT_N = 9, CONT_F = 50,                    /* v2 item 23: the continue countdown 9..0, 1 s per digit */
-    WAIT_AUTO_EASY = 500,                       /* the same, difficulty EASY: 10 s */
     PAD_EASY = 2,                               /* difficulty EASY: the normal paddle size (32 px) */
     PAD_NORMAL = 3,                             /* difficulty NORMAL: 30 px (HARD: 4, the original's 28 px) */
     SPIN_MAX = 12,                              /* paddle speed: 2 angle steps per px/frame, at most 12 (30 deg) */
@@ -1980,7 +1980,7 @@ static void set_difficulty(CgGame *g, int d)
     g->pad_base = d == CG_DIFF_EASY ? PAD_EASY : d == CG_DIFF_NORMAL ? PAD_NORMAL : 4;
     g->ball_sub = d == CG_DIFF_HARD ? 4 : CG_BALL_SUB;
     g->vel = d == CG_DIFF_HARD ? VEL85 : VEL;
-    g->wait_auto = d == CG_DIFF_EASY ? WAIT_AUTO_EASY : WAIT_AUTO;
+    g->wait_auto = WAIT_AUTO;
     g->enemies = d == CG_DIFF_HARD;
 }
 void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)

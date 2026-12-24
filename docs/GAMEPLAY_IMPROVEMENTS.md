@@ -536,7 +536,7 @@ Done and closed items, by number.
   vertical), so some levels are hard to start.
 - Improvement (René 2026-12-11: option B, auto launch option 2, of: paddle movement bends the launch / swinging aim
   pointer / hold-and-drag aiming / random start angle): a dotted pointer above the waiting ball swings between 50°
-  left and right; the click launches at its angle. The 5 s auto launch counts only while the paddle stands still.
+  left and right; the click launches at its angle. The auto launch (15 s since 2026-12-24, was 5 s) counts only while the paddle stands still.
   Details: `docs/BALL_MODEL.md` (Paddle). Not the demo / Auto paddle. Also for a ball held by the hold (magnet)
   bonus (René 2026-12-11): the pointer starts at the angle it would leave at; the magnet catches only while the
   button is held at the paddle (else the ball bounces), the next click launches; while the bonus is on, the
