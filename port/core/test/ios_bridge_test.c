@@ -217,7 +217,7 @@ static void ball_in_play_after_a_lost_life(void)
     CHECK(!crack_ball_in_play(f), "waits at the start");
     for (n = 0; !crack_ball_in_play(f) && n < 600; n++) { tap(f); crack_step(f); }
     CHECK(crack_ball_in_play(f), "a tap launches (%d frames)", n);
-    tap_key(f, 'd');
+    tap_key(f, 'c'); tap_key(f, 'b');   /* cheat mode, lose a life (v2: B, a test key) */
     crack_step(f);
     CHECK(!crack_ball_in_play(f), "lost life: not in play");
     for (n = 0; !crack_ball_in_play(f) && n < 1000; n++) crack_step(f);   /* explosion, wait, automatic launch */
@@ -266,7 +266,7 @@ static void magnet_zone_follows_the_hold_bonus(void)   /* and the laser bonus (v
     tap_key(f, 'm');
     crack_step(f);
     CHECK(crack_magnet_on(f) && !crack_laser_on(f), "the magnet again, the laser off");
-    tap_key(f, 'd');
+    tap_key(f, 'b');   /* lose a life (v2: B, a test key; cheat mode is on) */
     crack_step(f);
     CHECK(!crack_magnet_on(f), "off after a lost life");
     steps(d, 100);

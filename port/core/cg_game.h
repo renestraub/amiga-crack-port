@@ -368,6 +368,10 @@ typedef struct {
      * last pointer input was absolute (cg_pointer), not relative (cg_pointer_rel) */
     cg_u8 glide, abs_ptr;
     cg_s16 glide_v;
+    /* v2 keyboard play (René 2026-12-24): keys the paddle keys held (CG_KEYS_*, cg_keys), key_v the paddle's speed from
+     * them (CG_FIX per frame, key_paddle), key_moved: the keys moved it since the last absolute pointer input */
+    cg_u8 keys, key_moved, key_t;   /* key_t: frames held at the start speed (key_paddle) */
+    cg_s16 key_v;
     CgFall fall[CG_FALLS];
     cg_s16 big_n, big_f, big_end;   /* v2 item 60: the timed enlarged paddle: tower steps left (0 = none), frames of
                                      * this one, frames the empty tower stays after the time is up */
@@ -412,6 +416,14 @@ void cg_step(CgGame *g);                          /* one 50 Hz frame */
 void cg_pointer(CgGame *g, cg_s32 gx);            /* absolute pointer, game pixels x CG_FIX */
 void cg_pointer_rel(CgGame *g, cg_s32 dx);        /* relative paddle movement, game pixels x CG_FIX */
 void cg_button(CgGame *g, int down);
+/* v2 keyboard play (René 2026-12-24): the paddle keys held now (CG_KEYS_LEFT | CG_KEYS_RIGHT; the host sends every
+ * change, key repeat is not needed). In the play the paddle moves 1 px per frame for 6 frames, then accelerates by
+ * 0.5 px per frame to at most 6 px per frame, brakes by 3 px per frame when no key (or both) is held or the other one is, and stops at the field's
+ * edge; the demo and the auto bonus ignore it, as the mouse. After a key move an absolute pointer move glides the paddle
+ * back under the pointer. */
+#define CG_KEYS_LEFT 1
+#define CG_KEYS_RIGHT 2
+void cg_keys(CgGame *g, int held);
 void cg_key(CgGame *g, int key);
 int cg_box_key(CgGame *g);   /* v2: a key but Esc while the box shows: the pause ends / it continues; 1 = taken */
 int cg_row_clear(CgGame *g, int row, int col);    /* v2 item 39: starts the rubble of a brick row (0..15) from column col; 0 = one is running */

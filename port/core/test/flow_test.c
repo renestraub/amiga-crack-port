@@ -1912,7 +1912,7 @@ static void space_is_the_button_p_pauses(void)
     /* v2 (René 2026-12-23): any key but Esc ends the pause, its own action dropped */
     {   int lives = f.game.lives, level = f.game.level_no;
         key(CG_FK_CHAR, 'p'); steps(1);
-        key(CG_FK_CHAR, 'd');   /* lose a life: not while the box shows */
+        key(CG_FK_CHAR, 'b');   /* lose a life (a test key): not while the box shows */
         steps(1);
         CHECK(!cg_flow_game_paused(&f) && f.game.lives == lives && f.game.phase == CG_PLAY, "D in the pause: resumes only");
         key(CG_FK_ESCAPE, 0); steps(1);
@@ -1931,7 +1931,7 @@ static void space_is_the_button_p_pauses(void)
         int n;
         flow_new(&o2, CG_START_GAME, 0);
         for (n = 0; n < 3000 && f.game.phase != CG_CONTINUE; n++) {
-            if (f.game.phase == CG_PLAY) key(CG_FK_CHAR, 'd');
+            if (f.game.phase == CG_PLAY) cg_key(&f.game, CG_KEY_LOSELIFE);   /* (B: cheat mode only) */
             cg_flow_step(&f);
         }
         CHECK(f.game.phase == CG_CONTINUE, "the continue prompt (phase %d)", f.game.phase);
@@ -1939,6 +1939,83 @@ static void space_is_the_button_p_pauses(void)
         steps(1);
         CHECK(f.game.phase != CG_CONTINUE && cg_flow_screen(&f) == CG_FS_GAME && f.game.lives == 2, "a letter continues (phase %d)", f.game.phase);
     }
+}
+
+/* v2 keyboard play (René 2026-12-24): cursor / A D move the paddle with acceleration, cursor up / W are the button,
+ * the test keys only in cheat mode */
+static void keyboard_play(void)
+{
+    CgOptions o = opts();
+    cg_s32 x0, x;
+    int n, lives;
+    flow_new(&o, CG_START_GAME, 0);
+    for (n = 0; n < 600 && !(f.game.phase == CG_PLAY && f.game.kept); n++) cg_flow_step(&f);
+    CHECK(f.game.phase == CG_PLAY && f.game.kept, "waits at the start (phase %d)", f.game.phase);
+    cg_pointer(&f.game, 100 * CG_FIX);
+    steps(1);
+    x0 = f.game.raw_x;
+    cg_flow_key(&f, CG_FK_RIGHT, 0, 1, 0);
+    steps(1);
+    CHECK(f.game.raw_x - x0 == CG_FIX, "the first frame: 1 px (%d)", (int)(f.game.raw_x - x0));
+    steps(5);   /* 6 frames at 1 px */
+    CHECK(f.game.raw_x - x0 == 6 * CG_FIX && f.game.key_v == CG_FIX, "6 frames at 1 px (%d)", (int)(f.game.raw_x - x0));
+    steps(10);   /* 1.5, 2, ... 6 */
+    CHECK(f.game.key_v == 6 * CG_FIX && f.game.raw_x - x0 == 87 * CG_FIX / 2, "full speed after 16 frames, 43.5 px (%d %d)",
+          f.game.key_v, (int)(f.game.raw_x - x0));
+    cg_flow_key(&f, CG_FK_RIGHT, 0, 1, 1);   /* key repeat: nothing */
+    cg_flow_key(&f, CG_FK_RIGHT, 0, 0, 0);
+    x = f.game.raw_x;
+    steps(2);   /* 3 + 0 */
+    CHECK(f.game.key_v == 0 && f.game.raw_x - x == 3 * CG_FIX, "released: stops in 2 frames, 3 px (%d)", (int)(f.game.raw_x - x));
+    x = f.game.raw_x;
+    cg_flow_key(&f, CG_FK_CHAR, 'a', 1, 0);
+    cg_flow_key(&f, CG_FK_CHAR, 'd', 1, 0);   /* both: stands */
+    steps(3);
+    CHECK(f.game.raw_x == x, "both held: no movement");
+    cg_flow_key(&f, CG_FK_CHAR, 'd', 0, 0);
+    steps(2);
+    CHECK(f.game.raw_x - x == -2 * CG_FIX, "A: left (%d)", (int)(f.game.raw_x - x));
+    cg_flow_key(&f, CG_FK_CHAR, 'a', 0, 0);
+    cg_flow_key(&f, CG_FK_RIGHT, 0, 1, 0);   /* the other way: brakes first */
+    steps(1);
+    CHECK(f.game.key_v == 0, "reversed: braking (%d)", f.game.key_v);
+    steps(1);
+    CHECK(f.game.key_v == CG_FIX, "then the other way (%d)", f.game.key_v);
+    cg_flow_release_keys(&f);
+    CHECK(f.game.keys == 0 && f.kheld == 0, "focus lost: released");
+    steps(2);
+    CHECK(f.game.key_v == 0, "stopped");
+    for (n = 0; n < 200; n++) {   /* to the left edge: stops there */
+        if (!(n & 1)) cg_flow_key(&f, CG_FK_LEFT, 0, 1, 0);
+        steps(1);
+    }
+    CHECK(f.game.hand_x == 1 && f.game.key_v == 0, "the left edge (%d)", f.game.hand_x);
+    cg_flow_key(&f, CG_FK_LEFT, 0, 0, 0);
+    /* the button keys: held as one button */
+    cg_flow_key(&f, CG_FK_UP, 0, 1, 0);
+    CHECK(f.game.btn, "cursor up: the button");
+    cg_flow_key(&f, CG_FK_CHAR, 'W', 1, 0);
+    cg_flow_key(&f, CG_FK_UP, 0, 0, 0);
+    CHECK(f.game.btn, "W still held");
+    cg_flow_key(&f, CG_FK_CHAR, 'W', 0, 0);
+    CHECK(!f.game.btn, "all released");
+    steps(5);
+    /* the test keys: only in cheat mode */
+    lives = f.game.lives;
+    key(CG_FK_CHAR, 'b');
+    steps(1);
+    CHECK(f.game.lives == lives && f.game.phase == CG_PLAY, "B without cheat mode: nothing");
+    key(CG_FK_CHAR, 'c');
+    key(CG_FK_CHAR, 'b');
+    steps(1);
+    CHECK(f.game.phase != CG_PLAY, "B in cheat mode: a life lost (phase %d)", f.game.phase);
+    /* the demo ignores the keys */
+    o.demo = 1;
+    flow_new(&o, CG_START_DEMO, 0);
+    for (n = 0; n < 600 && f.game.phase != CG_PLAY; n++) cg_flow_step(&f);
+    cg_flow_key(&f, CG_FK_RIGHT, 0, 1, 0);
+    steps(3);
+    CHECK(f.game.key_v == 0, "demo: no key speed");
 }
 
 static void esc_in_the_menu_does_nothing(void)
@@ -2225,6 +2302,7 @@ int main(void)
     T(intro2_space_and_enter_stop_early);
     T(space_is_the_button_p_pauses);
     T(resume_after_pause_is_gentle);
+    T(keyboard_play);
     T(esc_in_the_menu_does_nothing);
     T(start_in_the_idle_hall_of_fame);
     T(one_player_game_esc_no_entry_back_to_menu);

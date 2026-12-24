@@ -257,6 +257,7 @@ static void new_game(CgFlow *f, int demo)
         o.demo = 1; o.level = f->hi_level; o.cheat = 0;
     }
     cg_init(&f->game, &f->ga, &o);
+    f->kheld = 0;
     cg_render_init(&f->gr, f->d.gfx, f->d.gfx_len);
 }
 
@@ -483,37 +484,79 @@ void cg_flow_mouse_motion(CgFlow *f, double dx, double dy)
     if (f->screen == S_HISCORE) hi_scroll(f, dy / 2.5);   /* COUNT_PX: mouse pixels per counter step */
 }
 
+/* v2 keyboard play (René 2026-12-24): the game keys held, a bit each: the paddle keys (cursor left / right, A / D) go
+ * to cg_keys, the button keys (Enter, Space, cursor up, W) to cg_button (down with the first, up with the last) */
+enum { KB_LEFT = 1, KB_A = 2, KB_RIGHT = 4, KB_D = 8, KB_ENTER = 16, KB_SPACE = 32, KB_UP = 64, KB_W = 128,
+       KB_PADL = KB_LEFT | KB_A, KB_PADR = KB_RIGHT | KB_D, KB_BTN = KB_ENTER | KB_SPACE | KB_UP | KB_W };
+static int game_key_bit(int k, int ch)
+{
+    switch (k) {
+    case CG_FK_LEFT: return KB_LEFT;
+    case CG_FK_RIGHT: return KB_RIGHT;
+    case CG_FK_UP: return KB_UP;
+    case CG_FK_ENTER: return KB_ENTER;
+    case CG_FK_SPACE: return KB_SPACE;
+    case CG_FK_CHAR:
+        if (ch == 'a' || ch == 'A') return KB_A;
+        if (ch == 'd' || ch == 'D') return KB_D;
+        if (ch == 'w' || ch == 'W') return KB_W;
+        return 0;
+    default: return 0;
+    }
+}
+static void game_keys_set(CgFlow *f, int held)
+{
+    int was = f->kheld;
+    f->kheld = held;
+    cg_keys(&f->game, ((held & KB_PADL) ? CG_KEYS_LEFT : 0) | ((held & KB_PADR) ? CG_KEYS_RIGHT : 0));
+    if (!(was & KB_BTN) != !(held & KB_BTN)) cg_button(&f->game, (held & KB_BTN) != 0);
+}
+void cg_flow_release_keys(CgFlow *f)
+{
+    if (f->screen == S_GAME) game_keys_set(f, 0);
+    else f->kheld = 0;
+}
+
 static void game_key(CgFlow *f, int k, int ch, int down, int repeat)
 {
-    int key;
-    /* Enter and v2 (René 2026-12-23) Space: the mouse button (held: launch, laser, magnet; a pause ends, the continue
-     * prompt continues); P or Esc pause (Esc asks, cg_game.h) */
-    if (k == CG_FK_ENTER || k == CG_FK_SPACE) { if (!repeat) cg_button(&f->game, down); return; }
+    int key, bit = game_key_bit(k, ch);
+    if (bit) {
+        /* the button keys: the mouse button (held: launch, laser, magnet; a pause ends, the continue prompt continues);
+         * the paddle keys: a pause ends / the continue prompt continues (as any key), the paddle moves while held */
+        if (repeat) return;
+        if (down && !(bit & KB_BTN)) cg_box_key(&f->game);   /* held on, the paddle moves after the pause */
+        game_keys_set(f, down ? f->kheld | bit : f->kheld & ~bit);
+        return;
+    }
+    /* P or Esc pause (Esc asks, cg_game.h) */
     if (!down || repeat) return;
     if (k != CG_FK_ESCAPE && cg_box_key(&f->game)) return;   /* v2: any other key ends the pause / continues */
     if (k == CG_FK_ESCAPE) key = CG_KEY_QUIT;
     else if (k == CG_FK_CHAR) {
         if (ch >= 'A' && ch <= 'Z') ch += 32;
         switch (ch) {
-        case 'd': key = CG_KEY_LOSELIFE; break;
+        case 's': key = CG_KEY_SOUND; break;
+        case 'c': key = CG_KEY_CHEAT; break;
+        case 'p': key = CG_KEY_PAUSE; break;    /* v2 (René 2026-12-23; was Space) */
+        /* v2 (René 2026-12-24): the test keys only in cheat mode (C), some of them were live in the play before;
+         * lose a life moved from D (now the paddle) to B */
+        case 'b': key = CG_KEY_LOSELIFE; break;
         case 'k': key = CG_KEY_ENEMY; break;
         case 'e': key = CG_KEY_ENLARGE; break;
         case 'n': key = CG_KEY_NORMAL; break;
         case 'r': key = CG_KEY_RESTART; break;
-        case 's': key = CG_KEY_SOUND; break;
         case 'l': key = CG_KEY_DOOR; break;
-        case 'c': key = CG_KEY_CHEAT; break;
         case 'x': key = CG_KEY_NEXTLEVEL; break;
         case 'y': case 'z': key = CG_KEY_PREVLEVEL; break;
-        case 'm': key = CG_KEY_MAGNET; break;   /* v2, cheat mode: the hold bonus */
-        case 'f': key = CG_KEY_LASER; break;    /* v2, cheat mode: the laser bonus (fire) */
-        case 'p': key = CG_KEY_PAUSE; break;    /* v2 (René 2026-12-23; was Space) */
-        case 'o': key = CG_KEY_BALLS; break;    /* v2, cheat mode: three balls (was the second paddle; before that P) */
-        case 'h': key = CG_KEY_HISCORE; break;  /* v2, cheat mode: the score makes a place in the hall of fame */
+        case 'm': key = CG_KEY_MAGNET; break;   /* the hold bonus */
+        case 'f': key = CG_KEY_LASER; break;    /* the laser bonus (fire) */
+        case 'o': key = CG_KEY_BALLS; break;    /* three balls (was the second paddle; before that P) */
+        case 'h': key = CG_KEY_HISCORE; break;  /* the score makes a place in the hall of fame */
         default:
             if (ch >= '0' && ch <= '5') key = CG_KEY_SIZE0 + (ch - '0');
             else return;
         }
+        if (key != CG_KEY_SOUND && key != CG_KEY_CHEAT && key != CG_KEY_PAUSE && !f->game.cheat) return;
     } else return;
     cg_key(&f->game, key);
 }

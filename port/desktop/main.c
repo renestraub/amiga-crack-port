@@ -311,6 +311,7 @@ static int handle(const SDL_Event *e)   /* 0: quit */
     case SDL_WINDOWEVENT:
         if (e->window.event == SDL_WINDOWEVENT_RESIZED) fix_aspect();
         if (e->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) viewport();
+        if (e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) cg_flow_release_keys(&flow);   /* no paddle key stays held */
         break;
     case SDL_MOUSEMOTION:
         if (captured) {   /* the paddle (game) or the hall of fame list: each ignores the other screen */
@@ -411,7 +412,7 @@ static const char *HELP =
     "Menu: pointer + click, Up/Down + Enter or Space, Left/Right the value, H hall of fame, click bottom right = name entry test, the buttons beside STAGE / DIFFICULTY (or left/right button on STAGE) = next/previous (hold to count), close the window to quit;\n"
     "idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n"
     "Hall of fame: mouse/wheel/arrows/PgUp/PgDn/Home/End scroll, H hidden credits, Esc close.\n"
-    "Game: click/Space/Enter = the button (launch, laser, magnet), P pause, Esc pause and ask (Esc again: end; any other key or a click: back), continue prompt: any key but Esc or a click continues, Esc end, mouse = paddle (captured while playing, free when paused), R restart, S sound, E/N paddle size, 0-5 size, D lose life, L door, C cheat (X next / Y previous level, M magnet bonus, F laser bonus, O three balls)\n";
+    "Game: click/Space/Enter/Up/W = the button (launch, laser, magnet), P pause, Esc pause and ask (Esc again: end; any other key or a click: back), continue prompt: any key but Esc or a click continues, Esc end, mouse = paddle (captured while playing, free when paused), Left/Right or A/D = paddle (accelerates), S sound, C cheat mode (R restart, E/N paddle size, 0-5 size, B lose life, K enemy, L door, X next / Y previous level, M magnet bonus, F laser bonus, O three balls, H hall of fame score)\n";
 
 int main(int argc, char **argv)
 {

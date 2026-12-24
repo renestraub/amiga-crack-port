@@ -1446,26 +1446,45 @@ static void snd_frame(void)
 }
 
 /* ---------------------------------------------------------------- the game loop */
-/* v2 (René 2026-12-23): Space, Return and Enter are the left mouse button (held while down, together with the mouse's),
- * as the desktop's Space / Enter: a bit per key, set on its down code, cleared on its up code (k | $80) */
-static int key_button;
+/* v2 (René 2026-12-23): Space, Return and Enter, v2 (2026-12-24) also cursor up and W, are the left mouse button (held
+ * while down, together with the mouse's), as the desktop's; v2 (2026-12-24) keyboard play: cursor left / right and A / D
+ * the paddle keys (cg_keys). A bit per key, set on its down code, cleared on its up code (k | $80). */
+static int key_button, key_pad;
 static void key_button_track(int k)
 {
-    int bit = (k & 0x7f) == 0x40 ? 1 : (k & 0x7f) == 0x44 ? 2 : (k & 0x7f) == 0x43 ? 4 : 0;
-    if (k & 0x80) key_button &= ~bit; else key_button |= bit;
+    int c = k & 0x7f, bit = 0, pad = 0;
+    switch (c) {
+    case 0x40: bit = 1; break;    /* Space */
+    case 0x44: bit = 2; break;    /* Return */
+    case 0x43: bit = 4; break;    /* Enter */
+    case 0x4c: bit = 8; break;    /* cursor up */
+    case 0x11: bit = 16; break;   /* W */
+    case 0x4f: pad = 1; break;    /* cursor left */
+    case 0x20: pad = 2; break;    /* A */
+    case 0x4e: pad = 4; break;    /* cursor right */
+    case 0x22: pad = 8; break;    /* D */
+    }
+    if (k & 0x80) { key_button &= ~bit; key_pad &= ~pad; }
+    else { key_button |= bit; key_pad |= pad; }
 }
 
 /* raw key codes (Amiga keyboard positions) -> the game keys of the ports (port/core/cg_flow.c) */
 static void game_key(int k)
 {
     if (k != 0x45 && cg_box_key(&g)) return;   /* v2: any key but Esc ends the pause / continues, nothing else */
+    /* v2 (René 2026-12-24): the test keys only in cheat mode (C), as cg_flow.c; lose a life moved from D to B */
+    switch (k) {
+    case 0x45: case 0x19: case 0x33: case 0x21: case 0x14:
+    case 0x0b: case 0x0c: case 0x4a: case 0x5e: break;   /* Esc P C S T, the volume keys: always */
+    default: if (!g.cheat) return;
+    }
     switch (k) {
     case 0x45: cg_key(&g, CG_KEY_QUIT); break;        /* Esc: v2 pause with "ESC TO QUIT", again: end the game */
     case 0x19: cg_key(&g, CG_KEY_PAUSE); break;       /* P: v2 the pause (was Space; Space, Return, Enter: the button, key_button) */
     case 0x33: cg_key(&g, CG_KEY_CHEAT); break;       /* C */
     case 0x32: cg_key(&g, CG_KEY_NEXTLEVEL); break;   /* X */
     case 0x15: case 0x31: cg_key(&g, CG_KEY_PREVLEVEL); break;   /* Y / Z (QWERTZ) */
-    case 0x22: cg_key(&g, CG_KEY_LOSELIFE); break;    /* D */
+    case 0x35: cg_key(&g, CG_KEY_LOSELIFE); break;    /* B (v2; was D, now the paddle) */
     case 0x12: cg_key(&g, CG_KEY_ENLARGE); break;     /* E */
     case 0x36: cg_key(&g, CG_KEY_NORMAL); break;      /* N */
     case 0x0a: cg_key(&g, CG_KEY_SIZE0); break;       /* 0 */
@@ -1479,8 +1498,8 @@ static void game_key(int k)
     case 0x21: cg_key(&g, CG_KEY_SOUND); break;       /* S */
     case 0x13: cg_key(&g, CG_KEY_RESTART); break;     /* R */
     case 0x14: show_time = show_time == 2 ? 0 : show_time + 1; break;   /* T: off / time / mouse (not in the original) */
-    case 0x4e: if (snd_vol <= 63) snd_vol++; break;   /* cursor right / left: volume (vol1, 0..64) */
-    case 0x4f: if (snd_vol > 0) snd_vol--; break;
+    case 0x0c: case 0x5e: if (snd_vol <= 63) snd_vol++; break;   /* = / keypad +, - / keypad -: volume (vol1, 0..64; */
+    case 0x0b: case 0x4a: if (snd_vol > 0) snd_vol--; break;      /* v2: was cursor right / left, now the paddle) */
     }
 }
 
@@ -1676,6 +1695,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
     copper_now();
     oldx = REG(JOY0DAT) & 0xff;
     key_button = 0;   /* v2: no key held from the screen before */
+    key_pad = 0;
     btn = mouse_left(); btn2 = mouse_right();
     if (btn) cg_button(&g, 1);
     /* v2 (René 2026-12-09): first the screen of the last step, then input and logic for the next one. One display
@@ -1731,6 +1751,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
 #else
         b = mouse_left() || key_button; b2 = mouse_right();   /* v2: Space / Return / Enter as the left button */
         if (b != btn) { cg_button(&g, b); btn = b; }
+        cg_keys(&g, ((key_pad & 3) ? CG_KEYS_LEFT : 0) | ((key_pad & 12) ? CG_KEYS_RIGHT : 0));   /* v2 keyboard play */
         if (g.demo && b2 && !btn2) { cg_button(&g, 1); cg_button(&g, 0); }   /* demo: any mouse button ends it */
         btn2 = b2;
 #endif
