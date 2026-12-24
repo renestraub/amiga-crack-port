@@ -1,4 +1,4 @@
-# Handoff (2026-12-24: #30-#38 merged; last: #38 levels as JSON + versioned hall of fame)
+# Handoff (2026-12-24: #30-#40 merged; last: #39 Linux AppImage, #40 web app on GitHub Pages)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPLAY_IMPROVEMENTS.md`, the done log in
 `TODO.md` (top folder, git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (the one before this covers
@@ -8,16 +8,23 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
 - **Branches:** `main` = faithful `v1.0.0`, no more work there (René 2026-12-24); `v2` = improved, `origin/v2` =
-  `e8d3bf0` (#38 JSON data). New work: `feature/<name>` from `origin/v2`, one PR each, base `v2` (no stacked PRs). Handoff
-  updates go through a PR too. **No PR (and no push for one) without René's OK.**
-- **Open PRs (2026-12-24):** `feature/desktop-release`: the Linux app as an AppImage (x86_64, arm64;
-  `port/scripts/appimage.sh`, pinned type2-runtime 20251108 + `mksquashfs`; icon `art/icon.png` = Herby from
-  `tools/assets/make_icon.py`); the release ships AppImages instead of tarballs. No Windows version (René 2026-12-24).
-  Never built on the Mac (no Linux / Docker here): CI is its first test. `feature/web-pages`: the v2 app on GitHub
-  Pages (https://renestraub.github.io/amiga-crack-port/; `.github/workflows/pages.yml`, `make web-pages`; only the
-  app, not the HTML reference pages, René 2026-12-24; deploys on pushes to v2 and by hand). René's one-time steps:
-  Settings -> Pages -> Source "GitHub Actions"; Settings -> Environments -> github-pages -> allow branch `v2`; after the
-  merge run the Pages workflow on v2 once if the merge did not deploy.
+  `d5345d6` (#40 GitHub Pages). New work: `feature/<name>` from `origin/v2`, one PR each, base `v2` (no stacked PRs).
+  Handoff updates go through a PR too. **No PR (and no push for one) without René's OK.** Branches cleaned up
+  2026-12-24: only `main` and `v2` left, locally and on GitHub (merged PR branches deleted, no agent worktrees).
+- **Web app online (#40, merged, `d5345d6`):** **https://renestraub.github.io/amiga-crack-port/** (the root forwards
+  to `app/`, query kept). `.github/workflows/pages.yml` builds on Linux and deploys `build/pages` (`make web-pages`:
+  only the v2 app, not the HTML reference pages, René 2026-12-24) on every push to v2 that is not docs-only, and by
+  hand (Actions -> Pages -> Run workflow). The app fetches `crack.wasm` and its data with `?v=<version>` (no stale
+  cache mix). GitHub settings done by René: Pages source "GitHub Actions", environment `github-pages` allows `main`
+  and `v2`. The first deploy failed with 404 (Pages enabled after the run started); a rerun of the failed job worked.
+  Checked: the site and `crack.wasm` load (HTTP 200), version `1.0.0+142.gd5345d6`; René has not yet played it there.
+- **Linux AppImage (#39, merged, `173450a`):** the release's Linux download is `crack-<v>-linux-<x86_64|arm64>.AppImage`
+  instead of the tarball: `port/scripts/appimage.sh` (Linux only, CI) = the pinned AppImage runtime (type2-runtime
+  `20251108`, sha256 in the script, cached in `.buildtools/appimage/`) + a zstd squashfs (`mksquashfs`) of an AppDir
+  with the unchanged program, `crack.desktop` and `art/icon.png` (Herby's first intro frame ×4, made once by
+  `tools/assets/make_icon.py`, now artwork). CI: `linux` builds it, `linux-test` runs it 10 s on Debian 12, Fedora,
+  Ubuntu 24.04 (both architectures, `APPIMAGE_EXTRACT_AND_RUN=1`: no FUSE in containers): all pass. No Windows
+  version (René 2026-12-24). First shipped by the next version tag; not yet run on a real Linux desktop.
 - **#38 (merged, `e8d3bf0`):** the levels as JSON, the single source: `converted/stages/Stage_A..O.json`
   replace the `.raw` (written by `copy_data.py` from `amiga/data/Stages`), `art/demo_level.json` (`"stage": "demo"`),
   `tools/assets/test_levels/laser.json` (`"stage": "laser"`), all read by `tools/assets/levels.py` (one grid row per
@@ -88,14 +95,13 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
 
 ## Not yet seen / confirmed by René
 - Not yet: the laser on the Amiga and on iOS (a tap fires one shot, a held finger fires on; desktop played); three
-  balls at the final 90 / 80 / 70 %; #24 gentle restart by hand; Linux arm64 slowness; OS-free boot on a real Amiga.
+  balls at the final 90 / 80 / 70 %; #24 gentle restart by hand; Linux arm64 slowness; OS-free boot on a real Amiga;
+  the web app played from github.io (desktop browser, phone); the AppImage on a real Linux desktop (icon, menu entry).
 
 ## Exact next step
-1. Watch the two open PRs' CI (AppImage: first real build and start test); after the merges: the Pages settings above,
-   the web link, move the desktop / web deploy items in `TODO.md` to the done log.
-2. Ask René which item is next. Open candidates (`TODO.md`, Game): item 22 power tower warning (proposal in `TODO.md`;
+1. Ask René which item is next. Open candidates (`TODO.md`, Game): item 22 power tower warning (proposal in `TODO.md`;
    the laser no longer fills the tower: now the enemy touch on HARD only), keyboard play (cursor / WASD with acceleration), the `brick_hit` / brick-redraw
    cost on HARD (`TODO.md` "Amiga frame time on HARD"); Amiga hall of fame save (raw MFM writer, `rawdisk.c`).
-3. `git switch -c feature/<name> origin/v2`; show a proposal (preview picture for visual work) first, code after OK.
-4. Before a PR: `make clean && make build && make test && make check-assets && make converted` (`converted/` clean);
+2. `git switch -c feature/<name> origin/v2`; show a proposal (preview picture for visual work) first, code after OK.
+3. Before a PR: `make clean && make build && make test && make check-assets && make converted` (`converted/` clean);
    Amiga drawing changes: `make amiga-bench BASE=origin/v2`; logic changes: the logic line in `summary.txt`.
