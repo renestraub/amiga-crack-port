@@ -41,8 +41,9 @@ coordinates, the random numbers, the coconut bonus game, and even the original's
 
 The ideas and their state are listed in [docs/GAMEPLAY_IMPROVEMENTS.md](docs/GAMEPLAY_IMPROVEMENTS.md).
 
-Downloads (Amiga disk, web build, macOS app) are on the
-[GitHub releases page](https://github.com/renestraub/amiga-crack-port/releases).
+Downloads (Amiga disk, web build, macOS app, Linux AppImage for x86_64 and arm64) are on the
+[GitHub releases page](https://github.com/renestraub/amiga-crack-port/releases). Linux: `chmod +x crack-*.AppImage`
+and start it (without FUSE: add `--appimage-extract-and-run`).
 
 ## Repository layout
 

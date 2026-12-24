@@ -5,8 +5,8 @@
 #   make test           the C core's host tests
 #   make check-assets   the original version's assets match tools/assets/original.sha256
 #   make converted      converted/ is made again from the original and must equal the committed one (macOS job only)
-# Next to it the Linux desktop app for x86_64 and arm64 (job "linux", in a Debian 12 container) and a start test of
-# it on Debian, Fedora and Ubuntu (job "linux-test").
+# Next to it the Linux desktop app for x86_64 and arm64, packed as an AppImage (job "linux", in a Debian 12 container),
+# and a start test of the AppImage on Debian, Fedora and Ubuntu (job "linux-test").
 # When it runs: see "on:" below (pull requests; a merge only when it changes a cache key; tags; by hand). macOS minutes
 # count ten times against a private repo's allowance; a run takes a few minutes.
 # Versions (port/scripts/version.sh): a release is a tag vMAJOR.MINOR.PATCH; pushing it builds as above and then
@@ -145,14 +145,15 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      # the headers SDL's build looks for (only for building: none of these is needed to run the program)
+      # the headers SDL's build looks for (only for building: none of these is needed to run the program);
+      # squashfs-tools packs the AppImage (port/scripts/appimage.sh)
       - name: Packages
         run: |
           apt-get update -q
           apt-get install -y -q --no-install-recommends pkg-config \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev \
             libwayland-dev wayland-protocols libxkbcommon-dev libegl-dev libdecor-0-dev libdrm-dev libgbm-dev \
-            libasound2-dev libpulse-dev libpipewire-0.3-dev
+            libasound2-dev libpulse-dev libpipewire-0.3-dev squashfs-tools
 
       - uses: actions/checkout@v7
         with:
@@ -191,11 +192,11 @@ jobs:
           objdump -T build/linux/crack | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
           ldd build/linux/crack
 
+      # the AppImage (the program, its menu entry and icon in one file): crack-<v>-linux-<arch>.AppImage
       - name: Package
         run: |
-          v=${{ steps.version.outputs.version }}
           mkdir -p dist
-          tar -czf "dist/crack-$v-linux-${{ matrix.arch }}.tar.gz" -C build/linux crack
+          mv "$(port/scripts/appimage.sh)" dist/
           ls -l dist
 
       - name: Keep the results
@@ -205,15 +206,16 @@ jobs:
           retention-days: 14
           path: dist/*
 
-      # the bare program for the start test (the images there may lack tar)
+      # the same AppImage for the start test, under a name without the version
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-test-binary-${{ matrix.arch }}
+          name: linux-test-appimage-${{ matrix.arch }}
           retention-days: 1
-          path: build/linux/crack
+          path: dist/*.AppImage
 
-  # the Linux program starts on other distributions: the demo runs 10 s with SDL's dummy video and sound drivers
-  # (no screen, no sound card) and is still running when timeout ends it; each architecture on its own runner
+  # the AppImage starts on other distributions: the demo runs 10 s with SDL's dummy video and sound drivers (no
+  # screen, no sound card) and is still running when timeout ends it; each architecture on its own runner. Containers
+  # have no FUSE, so the AppImage unpacks itself and runs from there (APPIMAGE_EXTRACT_AND_RUN, as without FUSE on a PC)
   linux-test:
     needs: linux
     runs-on: ${{ matrix.runner }}
@@ -230,15 +232,18 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          name: linux-test-binary-${{ matrix.arch }}
+          name: linux-test-appimage-${{ matrix.arch }}
       - name: Start
         shell: bash
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
         run: |
-          chmod +x crack # an artifact loses the executable bit
+          app=$(ls crack-*.AppImage)
+          chmod +x "$app" # an artifact loses the executable bit
           uname -m
-          ./crack --version
+          ./"$app" --version
           s=0
-          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 10 ./crack --start demo || s=$?
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 10 ./"$app" --start demo || s=$?
           if [[ $s != 124 ]]; then echo "::error::crack ended after less than 10 s (exit $s)"; exit 1; fi
           echo "ran 10 s"
 
@@ -252,7 +257,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          pattern: crack-${{ needs.macos.outputs.version }}* # the macOS job's results and the Linux tarballs
+          pattern: crack-${{ needs.macos.outputs.version }}* # the macOS job's results and the Linux AppImages
           merge-multiple: true
           path: dist
       - name: Release

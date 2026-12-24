@@ -154,3 +154,9 @@ original build (`ORIGINAL=1`), but only by v2 code.
 - `make_hiscore.py` uses it for the C form (`hiscore.bin`, also the Amiga block) and narrows the list window's mask
   to the pixels that are still black, so the names pass behind the stone. The sky and water (`hiscore_sky.json`,
   `hiscore_water.json`) are applied on top of it. The HTML reference keeps the original picture.
+
+### `icon.png` — the desktop app's icon (v2)
+- 256 × 256 **RGBA** (not indexed: no game screen shows it), transparent around Herby: his first intro frame
+  (`converted/gfx/Intro1_Bobs.png`, 51 × 49 pixels) scaled × 4 with sharp pixels, centred. Made once on 2026-12-24 by
+  `tools/assets/make_icon.py` (running it again overwrites hand edits).
+- Used by the Linux AppImage (`port/scripts/appimage.sh`: the menu entry's icon and `.DirIcon`); not by the build.

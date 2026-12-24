@@ -32,7 +32,7 @@ port/
   tools/web/       port/web/ + build/assets/ -> build/web/
   tools/amiga/     build/assets/ -> the Amiga data blocks and build/amiga/crack.adf
   tools/compare/   pixel comparison C core vs HTML pages
-  scripts/         build scripts, called by the Makefile
+  scripts/         build scripts, called by the Makefile (appimage.sh: the Linux AppImage, called by the GitHub workflow)
 build/
   assets/          graphics, sound and tables of all apps, by component (from converted/ + custom/)
   original/assets/ the same for the original version (converted/ only, make ... ORIGINAL=1)
