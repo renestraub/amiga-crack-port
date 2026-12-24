@@ -1,4 +1,4 @@
-# Handoff (2026-12-24: #30 menu font, #31 laser, #32 docs, #33 HUD merged; sound volume on `feature/volume`)
+# Handoff (2026-12-24: #30-#34 merged; PR #35 menu Herby test area + iOS stage picker freeze open)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPLAY_IMPROVEMENTS.md`, the done log in
 `TODO.md` (top folder, git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (the one before this covers
@@ -7,12 +7,16 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
 ## Current status
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
-- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `5853280` (#33). New work: `feature/<name>`
-  from `origin/v2`, one PR each, base `v2` (no stacked PRs). Handoff updates go through a PR too. No worktree; branches
-  (2026-12-24): `main`, `v2` and `feature/volume` (uncommitted, no PR yet).
-- **`feature/volume` (uncommitted):** `MASTER_GAIN` (`cg_mixer.c`) 0.2 -> 0.35 (-14 -> -9 dB) for desktop, iOS, web:
-  René found 0.2 and 0.28 a bit too low on iPhone, iPad and macOS; 0.35 ok (compared with the music player, iPad +
-  macOS). `make test` passes. Docs: `C_CORE.md` (mixer), `TODO.md`, this file.
+- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `ef31451` (#34 volume). New work:
+  `feature/<name>` from `origin/v2`, one PR each, base `v2` (no stacked PRs). Handoff updates go through a PR too.
+- **PR #35 open** (`feature/menu-herby-picker`, 2 commits + this file uncommitted): (1) the menu's name entry test
+  area is the top left Herby (x 14..59, y 2..73, `CG_MENU_HITEST_X0..Y1` in `cg_menu.h`), the bottom right corner is
+  gone; core, so every target incl. the Amiga mouse (Amiga key N stays); `flow_test.c` / `ios_bridge_test.c` tap
+  (36, 40). (2) iOS `GameView.swift`: the menu froze after the stage picker was closed by a tap outside its box;
+  `StagePicker` now swallows its touches, `closeStagePicker` / `clearTouch` reset the finger, the picker closes when
+  the menu idles away. Clean pre-PR checks pass (79,797 + 39), `converted/` clean. Installed on the iPad Air
+  (`DEVICE="iPad (4)"`) and the simulator; the freeze fix is not yet tried by hand.
+- **#34 volume (merged):** `MASTER_GAIN` 0.2 -> 0.35 (-9 dB), desktop / iOS / web.
 - **#33 HUD (merged, squashed as `5853280`):** SCORE on top (line 46), LEVEL · R · place
   (`--` below the list), **NEXT** (was POINTS: points to the next place, line 138), HISCORE. `art/game_frame.png`:
   label blocks swapped (seams smoothed), new NEXT label drawn as sticks (wood 4 / 6, grey 7, black shadow; rune E),
@@ -20,24 +24,11 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
   `font_digits`: rows 1..8 only (keeps the corners); `draw_hud` positions swapped, place 0 -> `--` (both renderers).
   `original.sha256` updated; README `game.png` / `game2.png` renewed. Label scripts + previews:
   `_backup/hud_labels_2026-12-24/` (`swap.py`, `next_label.py`, `thicken.py`, `hiscore_shadow.py`, the frame before).
-- **#30 menu font:** all 39 glyphs of `art/menu_font.png` redrawn upright by hand; the picture holds letter + 1-px
-  outline only, `cg_menu_font_shadow` draws the shadow (letter + outline, 1 px right / down); kerning computed for even
-  spacing (~3 px, 38 pairs, max 64); upright previous / next triangles; labels x 69 (`CG_MENU_LABEL_X`). Previews and
-  scripts: `_backup/menu_font_hand_2026-12-24/`. Checked by René on desktop and Amiga.
-- **#31 laser bonus:** paddle keeps its width; ends orange with a muzzle flash (`cg_laser_flash`, `gfx.bin` event kinds
-  5 / 6); held button fires every 10 frames, up to 3 shots in flight (`CgShot shot[CG_SHOTS]`; Amiga: sprite 6 reused
-  down the screen, `shot_list`); bolts 4 x 5 in cycling colour 31; shots hit the top row (dropped above v 50). Power
-  +2 per shot; from 180 (`CG_LASER_WARM`, the tower's 7th lowest box) every second shot (`las_half`) and the gap grows
-  10 .. 28 frames; at 230 (`CG_LASER_HOT`) no shot, the laser ends like an enlargement's time (boom, tower empty, power
-  back to the catch's, `las_p0`). Multi-ball keeps the laser. Tools: key F (cheat), headless `--laser F`,
-  `CRACK_TEST_LEVEL=laser` (`tools/assets/test_levels/`), `make amiga-bench LASER=1`, `profile_game.py --laser`.
-- **#32:** laser docs; README screenshots rendered headless (`ctool.sh headless`, 2x; intro 640 x 230 -> 460).
+- **#30 menu font, #31 laser, #32 docs:** see the PR descriptions and the previous form of this file.
 - **Before (#21-#27):** see `git log -p -- HANDOFF.md`.
 - **Last checks on #33** (2026-12-24): clean `make build && make test && make check-assets && make converted` pass
   (39 tests), `converted/` clean; `make amiga-bench BASE=HEAD`: "lives, HUD" 4.4 -> 4.4 (-0.1), drawing unchanged.
-- **Checks on #31**: `make clean && make build && make test && make check-assets && make converted`
-  pass (79,797 + 39 checks), `converted/` clean. Laser bench (final): drawing 3 balls 99 % 106.1 lines, max 132.7
-  (0.03 % over 112); 231 of 18,626 frames lost (1.24 %; normal bench 0.9 %).
+- **Laser bench (#31, final):** drawing 3 balls 99 % 106.1 lines, max 132.7 (0.03 % over 112); 1.24 % frames lost.
 
 ## Key technical findings (verified, do not re-investigate)
 - **Stale objects:** `cbuild_obj` (`port/scripts/cbuild.sh`) recompiles when the source is newer by `-nt`, which
@@ -65,6 +56,9 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
 - **Push only to an open PR:** `gh pr view <n> --json state` as its own step; René merges without saying so (#27, #31).
 - **Build env:** `CRACK_TEST_BONUS` / `CRACK_TEST_LEVEL` must be set for every build command of a run (any build without
   them remakes the normal assets). The Kickstart ROM is only in the main checkout (`KICK=` from a worktree).
+- **iOS touches:** a plain UIView subview passes unhandled touches up to `GameView`; if that view is removed while a
+  touch is live, its end / cancel never arrives and `touch` stays set (`touchesBegan` takes a finger only while nil):
+  overlays must swallow their touches. Device deploy: `make ios-run DEVICE="iPad (4)" START=menu` (iPad Air 5).
 - **zsh:** an unmatched glob (`rm $DIR/*.png` on an empty folder) aborts the whole `&&` chain.
 - Older findings (loading, emulator, blitter, audio, vplay recipes): `git show 0d29925:HANDOFF.md` and the previous
   form of this file.
@@ -72,11 +66,12 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
 ## Not yet seen / confirmed by René
 - Not yet: the new HUD on the Amiga (#33: `--`, the place box's rounded right corners after a place change, grey after
   a continue, T readout in NEXT); the laser on the Amiga and on iOS (a tap fires one shot, a held finger fires on; desktop played); three
-  balls at the final 90 / 80 / 70 %; #24 gentle restart by hand; iOS menu button taps and on-screen Esc / pause; #20
-  name entry typed in an app; Linux arm64 slowness; OS-free boot on a real Amiga.
+  balls at the final 90 / 80 / 70 %; #24 gentle restart by hand; #35 stage picker freeze fix on iPad (open picker,
+  tap outside, tap menu items) and the Herby tap; Linux arm64 slowness; OS-free boot on a real Amiga.
 
 ## Exact next step
-0. `feature/volume`: commit (volume + docs + this file) when René asks, run the pre-PR checks, push, PR to `v2`.
+0. PR #35: René tries the stage picker fix on the iPad. Commit this `HANDOFF.md` onto `feature/menu-herby-picker`
+   when René asks (`gh pr view 35 --json state` first; merged -> new branch from `origin/v2` + new PR).
 1. Ask René for his vAmiga check of #33 (list above); fixes on a new branch from `origin/v2`.
 2. Then ask which item is next. Open candidates (`TODO.md`, Game): item 22 power tower warning (proposal in `TODO.md`;
    the laser no longer fills the tower: now the enemy touch on HARD only), keyboard play (cursor / WASD with acceleration), remember menu settings, the `brick_hit` / brick-redraw
