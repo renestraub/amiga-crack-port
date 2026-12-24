@@ -1,4 +1,4 @@
-# Handoff (2026-12-24: #30-#37 merged; `feature/json-data` levels as JSON + versioned hall of fame, not yet pushed)
+# Handoff (2026-12-24: #30-#38 merged; last: #38 levels as JSON + versioned hall of fame)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPLAY_IMPROVEMENTS.md`, the done log in
 `TODO.md` (top folder, git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (the one before this covers
@@ -8,16 +8,24 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
 - **Branches:** `main` = faithful `v1.0.0`, no more work there (René 2026-12-24); `v2` = improved, `origin/v2` =
-  `33a50e7` (#37 docs). New work: `feature/<name>` from `origin/v2`, one PR each, base `v2` (no stacked PRs). Handoff
+  `e8d3bf0` (#38 JSON data). New work: `feature/<name>` from `origin/v2`, one PR each, base `v2` (no stacked PRs). Handoff
   updates go through a PR too. **No PR (and no push for one) without René's OK.**
-- **`feature/json-data` (local, uncommitted):** the levels as JSON, the single source: `converted/stages/Stage_A..O.json`
+- **Open PRs (2026-12-24):** `feature/desktop-release`: the Linux app as an AppImage (x86_64, arm64;
+  `port/scripts/appimage.sh`, pinned type2-runtime 20251108 + `mksquashfs`; icon `art/icon.png` = Herby from
+  `tools/assets/make_icon.py`); the release ships AppImages instead of tarballs. No Windows version (René 2026-12-24).
+  Never built on the Mac (no Linux / Docker here): CI is its first test. `feature/web-pages`: the v2 app on GitHub
+  Pages (https://renestraub.github.io/amiga-crack-port/; `.github/workflows/pages.yml`, `make web-pages`; only the
+  app, not the HTML reference pages, René 2026-12-24; deploys on pushes to v2 and by hand). René's one-time steps:
+  Settings -> Pages -> Source "GitHub Actions"; Settings -> Environments -> github-pages -> allow branch `v2`; after the
+  merge run the Pages workflow on v2 once if the merge did not deploy.
+- **#38 (merged, `e8d3bf0`):** the levels as JSON, the single source: `converted/stages/Stage_A..O.json`
   replace the `.raw` (written by `copy_data.py` from `amiga/data/Stages`), `art/demo_level.json` (`"stage": "demo"`),
   `tools/assets/test_levels/laser.json` (`"stage": "laser"`), all read by `tools/assets/levels.py` (one grid row per
   line; cells `.` `1`-`6` `X` `G<n>` `B<n>` `#hh`; `hits` and the 64-byte `tail` kept). Every built `.raw` is
   byte-identical (`original.sha256`: only `hiscore_data.json` changed, by its new `"version": 1`). Hall of fame JSON
   `{"version":1,"entries":[...]}` (desktop / iOS `hiscore_json.c`, web localStorage `crack.hiscore.v2` from JS); old
-  forms not read (never released). Clean pre-PR checks pass (79,804 + 48); `make amiga-bench LASER=1` runs. Not tried by
-  hand: the web hall of fame (no Node here to test the JS).
+  forms not read (never released). Clean pre-PR checks passed (79,804 + 48); `make amiga-bench LASER=1` runs. René
+  tried the web hall of fame (enter a name, reload): ok.
 - **#35 (merged, `1f8e8f8`):** (1) the menu's name entry test
   area is the top left Herby (x 14..59, y 2..73, `CG_MENU_HITEST_X0..Y1` in `cg_menu.h`), the bottom right corner is
   gone; core, so every target incl. the Amiga mouse (Amiga key N stays); `flow_test.c` / `ios_bridge_test.c` tap
@@ -83,7 +91,8 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
   balls at the final 90 / 80 / 70 %; #24 gentle restart by hand; Linux arm64 slowness; OS-free boot on a real Amiga.
 
 ## Exact next step
-1. #33 HUD checked by René in vAmiga (2026-12-24): ok, nothing to fix.
+1. Watch the two open PRs' CI (AppImage: first real build and start test); after the merges: the Pages settings above,
+   the web link, move the desktop / web deploy items in `TODO.md` to the done log.
 2. Ask René which item is next. Open candidates (`TODO.md`, Game): item 22 power tower warning (proposal in `TODO.md`;
    the laser no longer fills the tower: now the enemy touch on HARD only), keyboard play (cursor / WASD with acceleration), the `brick_hit` / brick-redraw
    cost on HARD (`TODO.md` "Amiga frame time on HARD"); Amiga hall of fame save (raw MFM writer, `rawdisk.c`).

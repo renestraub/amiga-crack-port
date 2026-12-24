@@ -5,7 +5,7 @@ There are three versions of the game for today's machines, all built from this r
 
 | Version | Code | Runs on |
 |---|---|---|
-| Desktop app | `port/desktop/` (C + SDL2) | macOS, Linux (Windows not yet) |
+| Desktop app | `port/desktop/` (C + SDL2) | macOS, Linux (AppImage) |
 | iOS app | `port/ios/` (Swift) + the C core through `port/ios/CrackCore/crack.h` | iPhone/iPad, simulator |
 | HTML version | `port/web/` (page sources) + the assets (`build/assets`, made from `converted/`) | any browser |
 
@@ -44,7 +44,7 @@ make setup
 - downloads the **iOS simulator** if none is installed (about 8 GB; this takes a while);
 - generates the Xcode project `port/ios/Crack.xcodeproj`.
 
-### Linux (desktop app only; Windows: not yet)
+### Linux (desktop app only)
 - `cc`, `make`, `python3` and the development headers SDL needs (Debian/Ubuntu; the list the GitHub workflow uses):
   `sudo apt install build-essential pkg-config libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev
   libxss-dev libxfixes-dev libwayland-dev wayland-protocols libxkbcommon-dev libegl-dev libdecor-0-dev libdrm-dev
@@ -55,6 +55,14 @@ make setup
 - The GitHub workflow (job `linux`) builds the Linux app in a Debian 12 container (glibc 2.36): it runs on Debian 12+,
   Fedora 37+, Ubuntu 23.04+ (job `linux-test` starts it on Debian 12, Fedora and Ubuntu 24.04), for x86_64 and arm64
   (aarch64; GitHub's `ubuntu-24.04-arm` runner).
+- **AppImage** (the release's Linux download): `port/scripts/appimage.sh` (after `make desktop-build`; needs
+  `mksquashfs`, Debian: `squashfs-tools`) packs `build/linux/crack` with a menu entry and the icon `art/icon.png` into
+  `build/linux/crack-<version>-linux-<x86_64|arm64>.AppImage`: the pinned AppImage runtime (AppImage/type2-runtime,
+  checksum in the script, downloaded once into `.buildtools/appimage/`) followed by a squashfs image, which is what
+  appimagetool makes. The program inside is the same file: SDL2 static, the data built in, no bundled libraries.
+  To run it: `chmod +x crack-*.AppImage`, then start it. It mounts itself with FUSE (most desktops have it); without
+  FUSE: `./crack-*.AppImage --appimage-extract-and-run` (or `APPIMAGE_EXTRACT_AND_RUN=1`, as the CI start test);
+  `--appimage-extract` unpacks it into `squashfs-root/` (the bare program: `squashfs-root/usr/bin/crack`).
 
 ### HTML version (optional)
 - Python 3. That is enough to serve the pages.
@@ -93,7 +101,7 @@ The desktop app is C (`port/desktop/main.c`) on SDL2 around the C core, with the
 built from its source release into `.buildtools/sdl2-2.32.10` (static library, checksum-pinned, `port/scripts/sdl.sh`)
 on the first `make desktop-build` or by `make setup`; it needs only `cc` and `make`, no Homebrew. On macOS the program
 links only system frameworks. (SDL2, not SDL3: SDL3 builds only with CMake.) Linux needs the X11/Wayland and ALSA/
-PulseAudio development headers for the SDL build; Windows is not done yet.
+PulseAudio development headers for the SDL build; there is no Windows version (René 2026-12-24: Linux and macOS only).
 Options:
 - `--start intro1|intro2|menu|game|demo|hiscore|hiscore-demo` (default `intro1`; `hiscore-demo` = the hall of fame as the idle menu shows it)
 - `--stage A..O`, `--level 1..32`, `--seed N`
@@ -297,8 +305,8 @@ git tag -a v0.2.0 -m "Crack 0.2.0"
 git push origin v0.2.0
 ```
 The GitHub workflow builds and tests the tag and publishes a GitHub release with `crack-0.2.0.adf`,
-`crack-0.2.0-web.zip`, `crack-0.2.0-macos.zip`, `crack-0.2.0-linux-x86_64.tar.gz` and
-`crack-0.2.0-linux-arm64.tar.gz`. Releases so far: `v0.1.0`, `v1.0.0` (baseline, 2026-12-09).
+`crack-0.2.0-web.zip`, `crack-0.2.0-macos.zip`, `crack-0.2.0-linux-x86_64.AppImage` and
+`crack-0.2.0-linux-arm64.AppImage` (up to v1.0.0: `.tar.gz` with the bare program). Releases so far: `v0.1.0`, `v1.0.0` (baseline, 2026-12-09).
 
 The desktop app is not signed or notarized, so macOS 15 blocks its first start ("cannot be opened"); right
 click -> Open no longer helps there. Either allow it once in System Settings -> Privacy & Security -> "Open
