@@ -26,8 +26,10 @@
 #define CG_MENU_FADE_OUT 16      /* v2: frames of the fade out (every component falls by 1 per frame; the music fades with it) */
 #define CG_MENU_H 200            /* v2: the picture's top 200 of 256 rows (only ground below; better ratio on iOS) */
 #define CG_MENU_IDLE 4800        /* MenuCnt limit: 96 s */
-#define CG_MENU_HITEST_X 288     /* name entry test area (bottom right corner): x >= 288, y >= 184 */
-#define CG_MENU_HITEST_Y 184
+#define CG_MENU_HITEST_X0 14     /* name entry test area, v2 (René 2026-12-24): the top left Herby, x 14..59, y 2..73 */
+#define CG_MENU_HITEST_X1 60     /* (art/menu_stone.png, left of the slab; was the bottom right corner x >= 288, y >= 184) */
+#define CG_MENU_HITEST_Y0 2
+#define CG_MENU_HITEST_Y1 74
 
 /* the items and where they are drawn (art/README.md: the slab x 60..271) */
 enum { CG_MI_START, CG_MI_HISCORE, CG_MI_STAGE, CG_MI_DIFFICULTY, CG_MI_MUSIC, CG_MI_EFFECTS, CG_MENU_ITEMS };

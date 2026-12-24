@@ -183,6 +183,7 @@ final class GameView: UIView {
             }
         }
         crack_step(flow)
+        if picker != nil && crack_screen(flow) != UInt32(CRACK_SCREEN_MENU) { closeStagePicker() } // the menu went idle
         if repress { // the paddle finger clicked while the magnet finger holds the button: hold it again
             repress = false
             if magnetTouch != nil { crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true) }
@@ -658,17 +659,29 @@ final class GameView: UIView {
         guard picker == nil else { return }
         let v = StagePicker(frame: bounds)
         v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        v.onPick = { [weak self, weak v] n in
-            v?.removeFromSuperview()
-            self?.picker = nil
+        v.onPick = { [weak self] n in
+            self?.closeStagePicker()
             self?.setStage(n)
         }
-        v.onCancel = { [weak self, weak v] in
-            v?.removeFromSuperview()
-            self?.picker = nil
-        }
+        v.onCancel = { [weak self] in self?.closeStagePicker() }
+        clearTouch()
         addSubview(v)
         picker = v
+    }
+
+    /// Removes the picker. The finger state is cleared too: a touch the view has lost track of would block every
+    /// later touch (touchesBegan takes a new finger only while `touch` is nil), so the menu would freeze.
+    private func closeStagePicker() {
+        picker?.removeFromSuperview()
+        picker = nil
+        clearTouch()
+    }
+
+    private func clearTouch() {
+        touch = nil
+        touchStart = nil
+        lastMove = nil
+        dragged = false
     }
 
     private func setStage(_ n: Int) { // n = 0 (A) ... 6 (G)
@@ -808,6 +821,14 @@ private final class StagePicker: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    // The picker keeps its touches: passed on (UIView's default) they reached the menu behind it, and a tap that closed
+    // the picker took the view out before its end or cancel arrived, so the menu kept a finger that never lifted and
+    // ignored every later touch (the menu froze).
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {}
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {}
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {}
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {}
 
     @objc private func tapped(_ g: UITapGestureRecognizer) {
         // buttons handle their own taps; this is the dimmed area around the box
