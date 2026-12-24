@@ -37,5 +37,6 @@ void rd_off(void);                                 /* the motor off (also when a
 int rd_busy(void);
 int rd_cyl(void);                                  /* the cylinder the head is at (-1: not known) */
 long rd_info(void);                                /* of the last error: track * 256 + retries used; also statistics: see rawdisk.c */
+extern long rd_tracks;                             /* tracks decoded since rd_init */
 
 #endif

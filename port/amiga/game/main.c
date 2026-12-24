@@ -71,6 +71,7 @@ int main(void)
     cg_u32 games = 0;
     sys_init();
     sys_takeover();   /* the machine is ours from here on: no OS access any more */
+    boot_screen();    /* v2: the bootblock's loading screen until intro 1 */
     if (disk_read(hilist, HILIST_DISK, HILIST_BYTES)) halt(0xf00);   /* LoadHiScore */
     intro1_run();
     intro2_run();

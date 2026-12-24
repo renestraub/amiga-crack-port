@@ -150,6 +150,43 @@ void sys_takeover(void)
     REG(DMACON) = 0x8640;   /* blitter DMA on at once (else bwait never ends), blitter nasty as the originals */
 }
 
+/* v2: the bootblock's loading screen (boot.s; MEM_BOOTSCR: the bar's row at the start, the copper list at BOOT_COP) stays
+ * on while the program loads until intro 1: the blocking loads keep it (no black copper list) and fill the bar from
+ * BOOT_BAR_PX to its end, BAR_STEP per track read (BAR_TRACKS: the high score list and intro 1's packed file) */
+#define BAR_W 160
+#define TRK(o, l) (((o) + (l) - 1) / 5632 - (o) / 5632 + 1)   /* tracks of a read of l bytes at offset o */
+#define BAR_TRACKS (TRK(HILIST_DISK, HILIST_BYTES) + TRK(INTRO1_DISK, 512) \
+                    + TRK(INTRO1_DISK + 512, ((12 + INTRO1_PK + 511) & ~511) - 512))
+#define BAR_STEP (((BAR_W - BOOT_BAR_PX) << 8) / BAR_TRACKS)
+static cg_u8 bar_on;
+static cg_u16 bar_fix;        /* the bar's end, 1/256 pixels */
+static long bar_seen;         /* rd_tracks shown */
+
+void boot_screen(void)
+{
+    cg_u32 a = (cg_u32)(MEM_BOOTSCR + BOOT_COP);
+    REG(COP1LCH) = (cg_u16)(a >> 16); REG(COP1LCL) = (cg_u16)a;   /* the copper is still in it: no COPJMP1 */
+    REG(DMACON) = 0x8380;     /* copper, bitplanes (sys_takeover stopped them; no sprites) */
+    bar_fix = BOOT_BAR_PX << 8;
+    bar_on = 1;
+}
+
+void boot_screen_end(void) { bar_on = 0; }
+
+static void bar_poll(void)    /* the tracks read since the last call into the bar */
+{
+    cg_u8 *row = MEM_BOOTSCR;
+    cg_u16 px, i;
+    if (!bar_on || bar_seen == rd_tracks) return;
+    for (; bar_seen != rd_tracks; bar_seen++) {
+        if (bar_fix < (BAR_W << 8)) bar_fix += BAR_STEP;
+    }
+    px = bar_fix >> 8;
+    if (px > BAR_W) px = BAR_W;
+    for (i = 0; i < (px >> 3); i++) row[i] = 0xff;
+    if (px & 7) row[px >> 3] |= (cg_u8)(0xff00 >> (px & 7));
+}
+
 /* ---------------------------------------------------------------- the music player (intro 2, menu, hall of fame) */
 CmPlayer music_player;        /* the C player (runtime.s music_level4 hands it the audio interrupts) */
 static int music_res;        /* the music file lies at MUSIC */
@@ -369,7 +406,8 @@ static int raw_read(void *d, long offset, long length)
 {
     int r = rd_start(d, offset, length);
     if (r) return r;
-    while ((r = rd_poll()) == RD_BUSY) ;
+    while ((r = rd_poll()) == RD_BUSY) bar_poll();
+    bar_poll();
     return r;
 }
 
@@ -377,6 +415,7 @@ static void raw_begin(void)
 {
     if (bg_state == BG_HEAD || bg_state == BG_BODY) raw_abort();
     rd_init(MEM_TRACKS, raw_cyl);
+    bar_seen = 0;   /* rd_init counts the tracks from 0 */
 }
 
 static void raw_finish(int err)   /* after a blocking read: the motor stays on (the next load of the screen starts at once,
@@ -436,7 +475,7 @@ int load_packed(cg_u8 *dst, long offset)
     return 0;
 #endif
     bwait();
-    set_copper(cop_black);
+    if (!bar_on) set_copper(cop_black);   /* (the loading screen stays: boot_screen) */
     t0 = tod();
     for (i = 0; ; i++) {
         err = raw_try_packed(dst, offset, &n);

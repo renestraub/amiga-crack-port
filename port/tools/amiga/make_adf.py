@@ -8,14 +8,24 @@ from fixed blocks into free chip memory (AllocMem), shuts the OS down, copies th
 
 The program is a raw binary linked for LOADADR (vlink -brawbin1 -T port/amiga/link.ld). Plain Python; needs vasm
 (.buildtools/amiga/vasmm68k_mot or --vasm)."""
-import argparse, os, struct, subprocess, tempfile
+import argparse, os, re, shutil, struct, subprocess, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 DISK_SIZE = 80 * 2 * 11 * 512            # DD floppy: 80 cylinders, 2 heads, 11 sectors of 512 bytes
+TRACK = 11 * 512
 LOADADR = 0x1000                         # link.ld, MEM_CODE in memmap.h; over the memory of the OS (until 2026-12-20 $11000)
-STACKLO, STACKTOP = 0x400, 0x1000        # MEM_STACK in memmap.h
+STACKTOP = 0x1000                        # the stack's top (MEM_STACK .. here)
 PROGMAX = 0x23000                        # $1000 .. $24000 on the disk (make_gamedata.py); the code limit is MEM_CODE_TOP (memmap.h)
 OFFSET = 2 * 512                         # program from block 2, right after the bootblock
+TEXT_BYTES = 20 * 10                     # the loading screen's text: 20 bytes x 10 rows (boot.s s_txt)
+
+
+def memmap():
+    """the boot code's addresses from port/amiga/game/memmap.h (the program uses the same)"""
+    src = open(f'{ROOT}/port/amiga/game/memmap.h').read()
+    v = {k: int(n, 0) for k, n in re.findall(r'^#define (\w+) \(?(?:\(cg_u8 \*\))?(0x[0-9a-fA-F]+|\d+)\)?\s', src, re.M)}
+    return {'STACKLO': v['MEM_BOOT_END'], 'STACKFILL': v['MEM_STACK'], 'BOOTSCR': v['MEM_BOOTSCR'],
+            'BOOTCOP': v['BOOT_COP'], 'BOOTPX': v['BOOT_BAR_PX']}
 
 
 def boot_checksum(block):
@@ -28,16 +38,24 @@ def boot_checksum(block):
     return (~s) & 0xFFFFFFFF
 
 
-def bootblock(vasm, loadsize, version=''):
+def bootblock(vasm, loadsize, version='', text=None):
     """the boot code; with a version, the Amiga version string "$VER: Crack <version>" (found by the AmigaDOS
-    Version command and disk tools) in the free end of the block, behind the code"""
+    Version command and disk tools) in the free end of the block, behind the code. text: the loading screen's text
+    (TEXT_BYTES, make_gamedata.py boot_text.bin; without it the screen shows the bar only)"""
     src = f'{ROOT}/port/amiga/boot/boot.s'
+    assert OFFSET < TRACK
+    reads = 1 + max(0, -(-(loadsize - (TRACK - OFFSET)) // TRACK))   # the first read to the end of track 0, then one per track
     with tempfile.TemporaryDirectory() as t:
         out = f'{t}/boot.bin'
-        defs = {'LOADADR': LOADADR, 'LOADSIZE': loadsize, 'OFFSET': OFFSET,
-                'STACKLO': STACKLO, 'STACKTOP': STACKTOP}
+        if text:
+            shutil.copy(text, f'{t}/boot_text.bin')
+            assert os.path.getsize(text) == TEXT_BYTES, f'{text}: not {TEXT_BYTES} bytes'
+        else:
+            open(f'{t}/boot_text.bin', 'wb').write(bytes(TEXT_BYTES))
+        defs = {'LOADADR': LOADADR, 'LOADSIZE': loadsize, 'OFFSET': OFFSET, 'STACKTOP': STACKTOP, **memmap()}
+        defs['BOOTSTEP'] = defs['BOOTPX'] * 256 // reads
         cmd = [vasm, '-quiet', '-m68000', '-Fbin', '-o', out, src] + [f'-D{k}={v}' for k, v in defs.items()]
-        subprocess.run(cmd, check=True)
+        subprocess.run(cmd, check=True, cwd=t)   # incbin "boot_text.bin" from here
         code = open(out, 'rb').read()
     assert len(code) <= 1024, f'bootblock too long: {len(code)} bytes'
     block = bytearray(code.ljust(1024, b'\0'))
@@ -56,6 +74,7 @@ def main():
     a.add_argument('--out', required=True, help='ADF to write')
     a.add_argument('--vasm', default=f'{ROOT}/.buildtools/amiga/vasmm68k_mot')
     a.add_argument('--version', default='', help='build version for the $VER string in the bootblock')
+    a.add_argument('--boot-text', help="the loading screen's text (make_gamedata.py boot_text.bin)")
     a.add_argument('--data', help='data block for the program (it loads it itself)')
     a.add_argument('--data-offset', type=lambda v: int(v, 0), default=0x10000, help='disk byte offset of --data')
     a.add_argument('--blob', action='append', default=[], metavar='FILE@OFFSET',
@@ -66,7 +85,7 @@ def main():
     assert loadsize <= PROGMAX, 'program too long'
     assert OFFSET + loadsize <= DISK_SIZE, 'program does not fit on the disk'
     disk = bytearray(DISK_SIZE)
-    disk[0:1024] = bootblock(o.vasm, loadsize, o.version)
+    disk[0:1024] = bootblock(o.vasm, loadsize, o.version, o.boot_text)
     disk[OFFSET:OFFSET + len(prog)] = prog
     extra = ''
     if o.data:
