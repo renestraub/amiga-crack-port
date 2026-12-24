@@ -5,9 +5,10 @@
 #define BASE 0x20000          /* the address the original music file's pointers are for */
 #define FOREVER 0xFFFFFFFFFFFFFFFFull
 /* master gain of the whole mix (desktop, iOS, web): music and effects reach full scale (the 8-bit samples use their
- * whole range), much louder than other apps' audio at the same device volume; 0.2 = about -14 dB (-10 dB was still
- * too loud on the iPad, René 2026-12-21) */
-#define MASTER_GAIN 0.2f
+ * whole range), much louder than other apps' audio at the same device volume; 0.35 = about -9 dB (René 2026-12-24,
+ * compared with the music player: 0.2 = -14 dB and 0.28 = -11 dB a bit too low on iPhone, iPad and macOS; before,
+ * 2026-12-21: -10 dB too loud on the iPad) */
+#define MASTER_GAIN 0.35f
 /* v2 (René 2026-12-21): Paula's channels are hard left / right; each side gets a part of the other (as emulators do),
  * an effect placed by the game (CgSound.pan) moves within the same range: left = SIDE_NEAR / SIDE_FAR */
 #define SIDE_NEAR 0.75f

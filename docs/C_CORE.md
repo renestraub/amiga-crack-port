@@ -160,6 +160,10 @@ machine68k (68000 emulator, `.buildtools/venv`) for the emulator test below.
   sound), the music (the C player `cg_music.c` on the Paula model with the audio interrupt, ticked every 1/50 s of
   output); it reads the effect WAV files itself. Checked against the Rust mixer: about 54 million stereo samples (four
   output rates, random effect and music requests, random block sizes), identical bit for bit.
+  v2: the whole mix is scaled by `MASTER_GAIN` 0.35 (about -9 dB; full-scale samples are far louder than other apps'
+  audio at the same device volume). History: 1.0, then 0.2 (-14 dB, -10 dB was too loud on the iPad, René
+  2026-12-21), 0.35 (René 2026-12-24: 0.2 a bit too low on iPhone, iPad and macOS, 0.28 still; checked against the
+  music player). Stereo: each side gets part of the other (`SIDE_NEAR` 0.75).
 - `cg_flow.c`: the screen flow of the desktop, iOS and web versions (not the Amiga: `main.c`), port of the former Rust
   flow.rs: the screen order, the loading pauses, the decisions (menu choice, DoHiScore, the idle toggle, HiStufe, the
   cheat flag, the game parked for the coconut game), the layout (letterbox) and the input routing, including what the
