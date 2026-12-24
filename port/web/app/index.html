@@ -27,6 +27,9 @@
 // URL: ?start=intro1|intro2|menu|game|demo|hiscore, ?seed=N, ?stage=A..G, ?level=1..32, ?cheat=1
 'use strict';
 console.info('Crack @CRACK_VERSION@');   // the build version (build_web.py fills it in)
+// the version in the data URLs: after a new deploy (GitHub Pages) the browser cannot mix this page with a cached
+// crack.wasm or data file of an older build
+const V = '?v=' + encodeURIComponent('@CRACK_VERSION@');
 const FILES = [...'ABCDEFG'].map(c => `game/stages/Stage_${c}.raw`).concat([
   'game/bin/Bahn.raw', 'game/bin/enemy.bin', 'game/bin/gfx.bin', 'intro1/bin/intro1.bin', 'intro2/bin/intro2.bin',
   'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin'],
@@ -48,9 +51,9 @@ const u8 = () => new Uint8Array(w.memory.buffer);
 
 async function main() {
   const q = new URLSearchParams(location.search);
-  const mod = await WebAssembly.instantiateStreaming(fetch('crack.wasm'), {});
+  const mod = await WebAssembly.instantiateStreaming(fetch('crack.wasm' + V), {});
   w = mod.instance.exports;
-  const files = await Promise.all(FILES.map(f => fetch(`../assets/${f}`).then(r => {
+  const files = await Promise.all(FILES.map(f => fetch(`../assets/${f}${V}`).then(r => {
     if (!r.ok) throw new Error(`${f}: ${r.status}`);
     return r.arrayBuffer();
   })));

@@ -1,0 +1,70 @@
+# The web app on GitHub Pages: https://renestraub.github.io/amiga-crack-port/ (the root forwards to app/).
+# Builds the app as on the developer Mac (`make web-pages` = port/scripts/web.sh --pages: the assets from converted/ +
+# custom/, crack.wasm with the pinned wasi-sdk) and publishes build/pages: only the app (app/index.html, crack.wasm,
+# the data files it fetches) and version.txt, not the HTML reference pages.
+# When it runs: a push to v2 (a merged PR) that changes something the app is built from (not documentation only), and
+# by hand (Actions tab -> Pages -> Run workflow). The permalink always shows the newest v2.
+# On Linux: the app's files do not depend on the build machine (WebAssembly, the data files), and the runner is
+# cheaper and starts at once (the macOS runner waits in GitHub's queue, see build.yml).
+# One-time setup on GitHub: Settings -> Pages -> Source "GitHub Actions"; Settings -> Environments -> github-pages ->
+# deployment branches: allow v2 (docs/BUILD.md "Web app on GitHub Pages").
+name: Pages
+
+on:
+  push:
+    branches: [v2]
+    paths-ignore: ["**.md", "docs/**", ".claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: # one deployment at a time; a running one is not cancelled (GitHub's advice for Pages)
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the version (port/scripts/version.sh) comes from git: the tags and the commit count
+
+      # the generators' Python, as on the developer Mac (the packages are pinned in tools/requirements.txt)
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      # wasi-sdk (clang + wasm-ld for crack.wasm); the key changes with the pinned version
+      - uses: actions/cache@v6
+        with:
+          path: .buildtools/wasi-sdk-*
+          key: wasi-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('port/scripts/wasi.sh') }}
+
+      - name: Build
+        run: |
+          port/scripts/wasi.sh
+          make web-pages
+          echo "Crack $(cat build/pages/version.txt)"
+          ls -R build/pages | head -40
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/pages
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/v2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write    # to publish the site
+      id-token: write # the deployment proves it comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}app/
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

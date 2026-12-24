@@ -315,6 +315,24 @@ Anyway" (after the first blocked start), or remove the quarantine flag of the do
 xattr -d com.apple.quarantine crack        # in the unpacked crack-X.Y.Z-macos folder
 ```
 
+### Web app on GitHub Pages
+The newest `v2` is playable at **https://renestraub.github.io/amiga-crack-port/** (the root forwards to `app/`,
+URL parameters included, e.g. `?start=menu`). The workflow `.github/workflows/pages.yml` publishes it on every push
+to `v2` that changes more than documentation, and by hand (Actions -> Pages -> Run workflow). It runs on Linux:
+`port/scripts/wasi.sh`, then `make web-pages`, which builds `build/web` and copies only the app into `build/pages`
+(`app/index.html`, `app/crack.wasm`, the 25 data files it fetches, `version.txt`; not the HTML reference pages).
+The app fetches its files with `?v=<version>`, so a browser does not mix a new page with an old cached
+`crack.wasm`. The hall of fame and the settings are kept in the browser's storage of `renestraub.github.io` (keys
+`crack.hiscore.v2`, `crack.settings.v1`): shared with no other site, but separate from `localhost:8000`.
+
+One-time setup on GitHub (repository settings, by the owner):
+1. Settings -> Pages -> Build and deployment -> Source: **GitHub Actions**.
+2. Settings -> Environments -> `github-pages` (created by step 1) -> Deployment branches and tags: add **`v2`**
+   (by default only the default branch `main` may deploy).
+3. Run the workflow once by hand (Actions -> Pages -> Run workflow, branch `v2`), or merge a PR into `v2`.
+
+Locally: `make web-pages`, then e.g. `python3 -m http.server -d build/pages 8001` and open http://localhost:8001/.
+
 ## 3. Test
 ```sh
 make test        # the C core's host tests: screens + flow (port/core/test/flow_test.c), the iOS app's C interface
