@@ -117,6 +117,29 @@ const CgHiEntry *cg_flow_take_saved(CgFlow *f)
     f->saved = 0;
     return f->saved_list;
 }
+const CgSettings *cg_flow_take_settings(CgFlow *f)
+{
+    if (!f->set_saved) return 0;
+    f->set_saved = 0;
+    return &f->set_last;
+}
+/* v2: follows the menu's settings; a change is handed out CG_SETTINGS_WAIT frames after the last one (a held STAGE
+ * button counts on: one file write, not one per step) or at once when the menu ends (now) */
+static void track_settings(CgFlow *f, const CgMenuOpt *o, int now)
+{
+    CgSettings *s = &f->set_last;
+    if (s->stage != o->stage || s->difficulty != o->difficulty || s->music != o->music || s->effects != o->effects) {
+        s->stage = o->stage;
+        s->difficulty = o->difficulty;
+        s->music = o->music;
+        s->effects = o->effects;
+        f->set_wait = CG_SETTINGS_WAIT;
+    }
+    if (f->set_wait > 0 && (now || --f->set_wait == 0)) {
+        f->set_wait = 0;
+        f->set_saved = 1;
+    }
+}
 int cg_flow_quit_requested(const CgFlow *f) { return f->quit; }
 int cg_flow_cursor_visible(const CgFlow *f) { return f->screen == S_MENU; }
 int cg_flow_screen(const CgFlow *f)
@@ -263,7 +286,8 @@ static void next_screen(CgFlow *f, int n, int mode, cg_s32 score)
     }
 }
 
-int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start, const CgHiEntry *stored)
+int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start, const CgHiEntry *stored,
+                 const CgSettings *settings)
 {
     unsigned char *p = (unsigned char *)f;
     unsigned int i;
@@ -283,7 +307,17 @@ int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start
     /* idle menu: demo first, then hall of fame, in turns (web/index.html: idleNext 'DEMO') */
     f->menu_opt.stage = opt->stage;
     f->menu_opt.difficulty = opt->difficulty <= CG_DIFF_HARD ? opt->difficulty : CG_DIFF_NORMAL;   /* the start value */
-    f->menu_opt.music = 1; f->menu_opt.effects = 1;   /* v2: not saved yet */
+    f->menu_opt.music = 1; f->menu_opt.effects = 1;
+    if (settings) {   /* v2: the stored settings */
+        if (settings->stage >= 'A' && settings->stage <= CG_STAGE_LAST) f->menu_opt.stage = settings->stage;
+        if (settings->difficulty <= CG_DIFF_HARD) f->menu_opt.difficulty = settings->difficulty;
+        if (settings->music <= 1) f->menu_opt.music = settings->music;
+        if (settings->effects <= 1) f->menu_opt.effects = settings->effects;
+    }
+    f->set_last.stage = f->menu_opt.stage;   /* what is stored: no write until the menu changes it */
+    f->set_last.difficulty = f->menu_opt.difficulty;
+    f->set_last.music = f->menu_opt.music;
+    f->set_last.effects = f->menu_opt.effects;
     f->menu_opt.idle_next = CG_M_DEMO; f->menu_opt.idle_frames = CG_MENU_IDLE;
     if (stored) { for (i = 0; i < 100; i++) f->stored[i] = stored[i]; f->has_stored = 1; }
     f->hi_level = 1;
@@ -325,9 +359,11 @@ void cg_flow_step(CgFlow *f)
             f->menu_music = f->menu.opt.music;
             music(f, f->menu_music ? CG_FM_PLAY : CG_FM_STOP, 1, 0.0f);
         }
+        track_settings(f, &f->menu.opt, 0);   /* v2: a change is stored after a pause */
         vol = cg_menu_music_volume(&f->menu);   /* v2: the music fades out with the wipe */
         if (vol >= 0 && f->music_on) music(f, CG_FM_VOLUME, 0, (float)vol / 128.0f);
         if (cg_menu_result(&f->menu, &choice, &r, &idle)) {
+            track_settings(f, &r, 1);   /* v2: stored now */
             /* the menu ends: its music stops (v2: faded out by now); v2: not into the hall of fame */
             if (f->music_on && choice != CG_M_HISC && choice != CG_M_HITEST) music(f, CG_FM_STOP, 0, 0.0f);
             f->menu_opt.stage = r.stage; f->menu_opt.difficulty = r.difficulty;

@@ -1654,7 +1654,7 @@ static void menu_stage_and_difficulty_buttons(void)
 static CgFlow f;
 static void flow_new(const CgOptions *o, int start, const CgHiEntry *stored)
 {
-    if (!cg_flow_init(&f, &fd, o, start, stored)) { printf("FAIL: cg_flow_init\n"); exit(1); }
+    if (!cg_flow_init(&f, &fd, o, start, stored, 0)) { printf("FAIL: cg_flow_init\n"); exit(1); }
 }
 static void steps(int n) { while (n-- > 0) cg_flow_step(&f); }
 static int run_until(int want, int max)
@@ -2132,6 +2132,48 @@ static void music_and_effects_switches(void)
     }
 }
 
+/* v2: the stored settings start the menu and the game; a change in the menu is handed out once, after a pause or
+ * when the menu ends; a value out of range keeps its start value */
+static void settings_stored_and_handed_out(void)
+{
+    CgOptions o = opts();
+    CgSettings in;
+    const CgSettings *out;
+    double x, y;
+    int i, n = 0;
+    in.stage = 'D'; in.difficulty = CG_DIFF_HARD; in.music = 0; in.effects = 0;
+    if (!cg_flow_init(&f, &fd, &o, CG_START_GAME, 0, &in)) { printf("FAIL: cg_flow_init\n"); exit(1); }
+    CHECK(f.game.opt.stage == 'D' && f.game.opt.difficulty == CG_DIFF_HARD, "the game: stage %c, difficulty %d",
+          f.game.opt.stage, f.game.opt.difficulty);   /* --start game: made in cg_flow_init */
+    CHECK(!f.menu_opt.music && !f.menu_opt.effects, "music and effects off");
+    in.stage = 'Z'; in.difficulty = 7; in.music = 0xFF; in.effects = 0;
+    if (!cg_flow_init(&f, &fd, &o, CG_START_MENU, 0, &in)) { printf("FAIL: cg_flow_init\n"); exit(1); }
+    CHECK(f.menu_opt.stage == o.stage && f.menu_opt.difficulty == o.difficulty && f.menu_opt.music == 1 &&
+          f.menu_opt.effects == 0, "out of range: start values");
+    cg_flow_set_viewport(&f, 1280.0, 800.0);
+    steps(60);
+    CHECK(!cg_flow_take_settings(&f), "no change: nothing to store");
+    at(100.5, cg_menu_item_y(CG_MI_MUSIC) + 4.5, &x, &y);   /* MUSIC OFF */
+    cg_flow_pointer(&f, x, y);
+    click(CG_PB_LEFT);
+    for (i = 0; i < CG_SETTINGS_WAIT + 5; i++) {
+        cg_flow_step(&f);
+        if ((out = cg_flow_take_settings(&f))) {
+            n++;
+            CHECK(out->music == 0 && out->effects == 0 && out->stage == o.stage, "music %d", out->music);
+        }
+    }
+    CHECK(n == 1, "handed out %d times", n);
+    cg_flow_set_menu_stage(&f, 'B');   /* then at once when the menu ends */
+    cg_flow_step(&f);
+    key(CG_FK_CHAR, 'h');
+    for (i = 0, n = 0; i < 200 && cg_flow_screen(&f) == CG_FS_MENU; i++) {
+        cg_flow_step(&f);
+        if ((out = cg_flow_take_settings(&f))) n += out->stage == 'B';
+    }
+    CHECK(n == 1 && i < CG_SETTINGS_WAIT + 40, "stored when the menu ends (%d, frame %d)", n, i);
+}
+
 #define T(fn) do { int f0 = fails; cur = #fn; fn(); printf("%s %s\n", fails == f0 ? "ok  " : "FAIL", #fn); } while (0)
 
 int main(void)
@@ -2193,6 +2235,7 @@ int main(void)
     T(level_changes_stay_in_the_game);
     T(menu_title_bar_and_c_do_nothing);
     T(music_and_effects_switches);
+    T(settings_stored_and_handed_out);
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "all ok", checks, fails);
     return fails != 0;
 }

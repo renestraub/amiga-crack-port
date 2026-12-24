@@ -65,11 +65,8 @@ final class GameView: UIView {
         UserDefaults.standard.register(defaults: [Self.leftHandedKey: false])
         let seed = UInt32(truncatingIfNeeded: UInt64(Date().timeIntervalSince1970 * 1000))
         let start = Self.startScreen()
-        if let json = HallOfFame.load() {
-            flow = json.withCString { crack_new(seed, start, $0) }
-        } else {
-            flow = crack_new(seed, start, nil)
-        }
+        let hiscore = Store.hallOfFame.load(), settings = Store.settings.load()
+        flow = withOptionalCString(hiscore) { h in withOptionalCString(settings) { s in crack_new(seed, start, h, s) } }
         audio = GameAudio(flow: flow)
         escButton.addAction(UIAction { [weak self] _ in self?.tapKey(UInt32(CRACK_KEY_ESCAPE)) }, for: .touchUpInside)
         pauseButton.addAction(UIAction { [weak self] _ in self?.togglePause() }, for: .touchUpInside)
@@ -189,7 +186,11 @@ final class GameView: UIView {
             if magnetTouch != nil { crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true) }
         }
         if let s = crack_take_saved(flow) {
-            HallOfFame.save(String(cString: s))
+            Store.hallOfFame.save(String(cString: s))
+            crack_string_free(s)
+        }
+        if let s = crack_take_settings(flow) {
+            Store.settings.save(String(cString: s))
             crack_string_free(s)
         }
     }
@@ -737,27 +738,43 @@ final class GameView: UIView {
     }
 }
 
-/// The hall of fame list (JSON from the core), in the app's Application Support folder.
-enum HallOfFame {
-    private static var url: URL? {
+/// A C string for an optional Swift string (nil stays NULL).
+private func withOptionalCString<R>(_ s: String?, _ body: (UnsafePointer<CChar>?) -> R) -> R {
+    guard let s = s else { return body(nil) }
+    return s.withCString { body($0) }
+}
+
+/// A JSON text from the core, as a file in the app's Application Support folder.
+struct JSONFile {
+    let name: String, what: String
+
+    private var url: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("hiscore.json")
+            .appendingPathComponent(name)
     }
 
-    static func load() -> String? {
+    func load() -> String? {
         guard let u = url else { return nil }
         return try? String(contentsOf: u, encoding: .utf8)
     }
 
-    static func save(_ json: String) {
+    func save(_ json: String) {
         guard let u = url else { return }
         do {
             try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
             try json.write(to: u, atomically: true, encoding: .utf8)
         } catch {
-            print("hall of fame not saved: \(error)")
+            print("\(what) not saved: \(error)")
         }
     }
+}
+
+/// The files the app stores.
+enum Store {
+    /// The hall of fame list.
+    static let hallOfFame = JSONFile(name: "hiscore.json", what: "hall of fame")
+    /// v2: the menu's settings (stage, difficulty, music, effects; the left-handed switch stays in UserDefaults).
+    static let settings = JSONFile(name: "settings.json", what: "settings")
 }
 
 /// Plain popup: stage letters A-G, 4 + 3; tapping outside the box cancels.

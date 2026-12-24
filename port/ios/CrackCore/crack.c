@@ -12,6 +12,7 @@
 #include "cg_mixer.h"
 #include "assets_embed.h"
 #include "hiscore_json.h"
+#include "settings_json.h"
 
 struct CrackAudio {
     CgMixer mixer;
@@ -34,14 +35,16 @@ static void audio_release(CrackAudio *a)
     if (!left) { pthread_mutex_destroy(&a->lock); free(a); }
 }
 
-/* hiscore_json: the stored list or NULL; an unreadable list gives the original list */
-CrackFlow *crack_new(uint32_t seed, uint32_t start, const char *hiscore_json)
+/* hiscore_json: the stored list or NULL; an unreadable list gives the original list; settings_json: the stored
+ * settings or NULL (unreadable: the start values) */
+CrackFlow *crack_new(uint32_t seed, uint32_t start, const char *hiscore_json, const char *settings_json)
 {
     static CgHiEntry stored[100];
     CrackFlow *f = calloc(1, sizeof *f);
     CgFlowData d;
     CgOptions o;
-    int i, has = 0;
+    CgSettings set;
+    int i, has = 0, has_set = 0;
     if (!f) return 0;
     memset(&d, 0, sizeof d);
     for (i = 0; i < CG_STAGES; i++) d.stages[i] = asset_data[A_STAGE_A + i];
@@ -52,8 +55,9 @@ CrackFlow *crack_new(uint32_t seed, uint32_t start, const char *hiscore_json)
     memset(&o, 0, sizeof o);
     o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = seed; o.difficulty = CG_DIFF_NORMAL;
     if (hiscore_json) has = hiscore_from_json(hiscore_json, stored);
+    if (settings_json) has_set = settings_from_json(settings_json, &set);
     if (start > CRACK_START_HISCORE_DEMO) start = CRACK_START_INTRO1;
-    if (!cg_flow_init(&f->flow, &d, &o, (int)start, has ? stored : 0)) { free(f); return 0; }
+    if (!cg_flow_init(&f->flow, &d, &o, (int)start, has ? stored : 0, has_set ? &set : 0)) { free(f); return 0; }
     return f;
 }
 
@@ -156,6 +160,16 @@ char *crack_take_saved(CrackFlow *f)
     if (!f || !(list = cg_flow_take_saved(&f->flow))) return 0;
     if (!(s = malloc(HISCORE_JSON_MAX))) return 0;
     hiscore_to_json(list, s, HISCORE_JSON_MAX);
+    return s;
+}
+
+char *crack_take_settings(CrackFlow *f)
+{
+    const CgSettings *set;
+    char *s;
+    if (!f || !(set = cg_flow_take_settings(&f->flow))) return 0;
+    if (!(s = malloc(SETTINGS_JSON_MAX))) return 0;
+    settings_to_json(set, s, SETTINGS_JSON_MAX);
     return s;
 }
 

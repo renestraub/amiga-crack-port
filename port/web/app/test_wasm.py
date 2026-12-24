@@ -39,7 +39,7 @@ def wasm_trace(seed, frames, start):
         p = fn('wa_alloc')(len(d))
         mem.write(store, d, p)
         fn('wa_file')(i, p, len(d))
-    assert fn('wa_init')(start, seed, ord('A'), 1, 0, 0), 'wa_init'
+    assert fn('wa_init')(start, seed, ord('A'), 1, 0, 0, -1), 'wa_init'   # -1: no stored settings
     assert fn('wa_audio_init')(44100.0), 'wa_audio_init'
     fn('wa_viewport')(960.0, 600.0)
     r, down, out = Rnd(seed), 0, []

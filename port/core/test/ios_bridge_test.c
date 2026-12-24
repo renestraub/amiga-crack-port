@@ -19,7 +19,7 @@ static void tap(CrackFlow *f) { crack_button(f, CRACK_BUTTON_LEFT, true); crack_
 
 static void intro_frame_and_layout(void)
 {
-    CrackFlow *f = crack_new(1, CRACK_START_INTRO1, NULL);
+    CrackFlow *f = crack_new(1, CRACK_START_INTRO1, NULL, NULL);
     CrackFrame fr;
     CrackLayout l;
     uint32_t i;
@@ -38,7 +38,7 @@ static void intro_frame_and_layout(void)
 
 static void tap_starts_a_game_from_the_menu(void)
 {
-    CrackFlow *f = crack_new(1, CRACK_START_MENU, NULL);
+    CrackFlow *f = crack_new(1, CRACK_START_MENU, NULL, NULL);
     CrackLayout l;
     int i;
     crack_set_viewport(f, 844.0, 390.0);
@@ -64,7 +64,7 @@ static void hall_of_fame_round_trip_as_json(void)
     o += sprintf(json + o, "[");
     for (i = 0; i < 100; i++) o += sprintf(json + o, "%s[\"ZERO    \",0]", i ? "," : "");
     sprintf(json + o, "]");
-    f = crack_new(1, CRACK_START_GAME, json);
+    f = crack_new(1, CRACK_START_GAME, json, NULL);
     steps(f, 20);
     tap_key(f, CRACK_KEY_ESCAPE);   /* v2: pauses and asks */
     crack_step(f);
@@ -85,7 +85,7 @@ static void hall_of_fame_round_trip_as_json(void)
     crack_free(f);
     CHECK(saved && !strncmp(saved, "[[\"RENE    \",", 13), "json %.40s", saved ? saved : "(none)");
     /* the stored list goes back into the next start */
-    g = crack_new(2, CRACK_START_HISCORE, saved);
+    g = crack_new(2, CRACK_START_HISCORE, saved, NULL);
     steps(g, 10);
     crack_free(g);
     free(saved);
@@ -93,7 +93,7 @@ static void hall_of_fame_round_trip_as_json(void)
 
 static void bad_input_is_harmless(void)
 {
-    CrackFlow *f = crack_new(1, 99, "not json");   /* unknown start -> intro 1, bad list -> original list */
+    CrackFlow *f = crack_new(1, 99, "not json", NULL);   /* unknown start -> intro 1, bad list -> original list */
     CHECK(f && crack_screen(f) == CRACK_SCREEN_INTRO1, "intro 1");
     crack_key(f, 0, true, false);        /* unknown key code */
     crack_key(f, 0xD800, true, false);   /* not a character */
@@ -108,7 +108,7 @@ static void bad_input_is_harmless(void)
 static void demo_makes_sound_through_the_mixer(void)
 {
     static float l[960], r[960];   /* one 50 Hz frame at 48 kHz */
-    CrackFlow *f = crack_new(7, CRACK_START_DEMO, NULL);
+    CrackFlow *f = crack_new(7, CRACK_START_DEMO, NULL, NULL);
     CrackAudio *a;
     int n, i, loud = 0, range = 1;
     CHECK(crack_screen(f) == CRACK_SCREEN_DEMO, "screen %u", crack_screen(f));
@@ -133,7 +133,7 @@ static void demo_makes_sound_through_the_mixer(void)
  * show its keyboard until the name is finished */
 static void menu_test_area_name_entry(void)
 {
-    CrackFlow *f = crack_new(1, CRACK_START_MENU, NULL);
+    CrackFlow *f = crack_new(1, CRACK_START_MENU, NULL, NULL);
     CrackLayout l;
     const char *name = "ABC";
     int n, i;
@@ -162,7 +162,7 @@ static void menu_test_area_name_entry(void)
  * stays frozen, a tap resumes; the demo is never paused */
 static void pause_sticks_and_a_tap_resumes(void)
 {
-    CrackFlow *f = crack_new(1, CRACK_START_GAME, NULL), *d;
+    CrackFlow *f = crack_new(1, CRACK_START_GAME, NULL, NULL), *d;
     crack_set_viewport(f, 844.0, 390.0);
     crack_step(f);
     CHECK(!crack_paused(f), "not paused");
@@ -173,7 +173,7 @@ static void pause_sticks_and_a_tap_resumes(void)
     tap(f);
     CHECK(!crack_paused(f), "a tap resumes");
     crack_free(f);
-    d = crack_new(1, CRACK_START_DEMO, NULL);
+    d = crack_new(1, CRACK_START_DEMO, NULL, NULL);
     steps(d, 100);
     tap_key(d, 'p');
     CHECK(!crack_paused(d), "the demo is never paused");
@@ -184,7 +184,7 @@ static void pause_sticks_and_a_tap_resumes(void)
  * true after a tap, false again after a lost life (D) until the next launch, also the automatic one */
 static void ball_in_play_after_a_lost_life(void)
 {
-    CrackFlow *f = crack_new(1, CRACK_START_GAME, NULL);
+    CrackFlow *f = crack_new(1, CRACK_START_GAME, NULL, NULL);
     int n;
     crack_set_viewport(f, 844.0, 390.0);
     steps(f, 5);
@@ -204,7 +204,7 @@ static void ball_in_play_after_a_lost_life(void)
  * never aims */
 static void aiming_press_holds_release_launches(void)
 {
-    CrackFlow *f = crack_new(1, CRACK_START_GAME, NULL), *d = crack_new(1, CRACK_START_DEMO, NULL);
+    CrackFlow *f = crack_new(1, CRACK_START_GAME, NULL, NULL), *d = crack_new(1, CRACK_START_DEMO, NULL, NULL);
     int n;
     crack_set_viewport(f, 844.0, 390.0);
     for (n = 0; !crack_aiming(f) && n < 100; n++) crack_step(f);
@@ -224,7 +224,7 @@ static void aiming_press_holds_release_launches(void)
  * then M), off again after a lost life; the demo never shows it */
 static void magnet_zone_follows_the_hold_bonus(void)
 {
-    CrackFlow *f = crack_new(1, CRACK_START_GAME, NULL), *d = crack_new(1, CRACK_START_DEMO, NULL);
+    CrackFlow *f = crack_new(1, CRACK_START_GAME, NULL, NULL), *d = crack_new(1, CRACK_START_DEMO, NULL, NULL);
     int n;
     crack_set_viewport(f, 844.0, 390.0);
     steps(f, 5);
@@ -243,11 +243,38 @@ static void magnet_zone_follows_the_hold_bonus(void)
     crack_free(f); crack_free(d);
 }
 
+/* v2: the menu's settings as JSON: read at the start, handed out after a change (once, after a pause) */
+static void settings_round_trip_as_json(void)
+{
+    CrackFlow *f = crack_new(1, CRACK_START_MENU, NULL,
+                             "{\"version\":1,\"stage\":\"C\",\"difficulty\":\"hard\",\"music\":false,\"effects\":true}");
+    char *s;
+    int i, n = 0;
+    steps(f, 60);
+    CHECK(crack_take_settings(f) == NULL, "nothing to store without a change");
+    crack_set_stage(f, 'E');
+    for (i = 0; i < 60; i++) {
+        crack_step(f);
+        if ((s = crack_take_settings(f))) {
+            n++;
+            CHECK(!strcmp(s, "{\"version\":1,\"stage\":\"E\",\"difficulty\":\"hard\",\"music\":false,\"effects\":true}\n"),
+                  "%s", s);
+            crack_string_free(s);
+        }
+    }
+    CHECK(n == 1, "handed out %d times", n);
+    crack_free(f);
+    f = crack_new(1, CRACK_START_MENU, NULL, "{\"version\":2}");   /* another version: the start values */
+    steps(f, 60);
+    CHECK(crack_take_settings(f) == NULL, "unknown version");
+    crack_free(f);
+}
+
 /* the former c_smoke.c: menu, H, the hall of fame, with sound */
 static void smoke(void)
 {
     static float l[882], r[882];
-    CrackFlow *f = crack_new(1, CRACK_START_MENU, NULL);
+    CrackFlow *f = crack_new(1, CRACK_START_MENU, NULL, NULL);
     CrackAudio *a = crack_audio_new(f, 44100.0);
     CrackFrame fr;
     int i;
@@ -279,6 +306,7 @@ int main(void)
     T(ball_in_play_after_a_lost_life);
     T(aiming_press_holds_release_launches);
     T(magnet_zone_follows_the_hold_bonus);
+    T(settings_round_trip_as_json);
     T(smoke);
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "all ok", checks, fails);
     return fails != 0;
