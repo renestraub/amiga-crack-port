@@ -34,6 +34,7 @@
 ##
 ## Web (the C core in WebAssembly, plus the HTML reference pages)
 ##   web-build     build the web version -> build/web (a static site)
+##   web-pages     web-build, then the GitHub Pages site -> build/pages (only the app; .github/workflows/pages.yml)
 ##   web-run       web-build, then serve build/web/ and open the app (/app/) in the browser (Ctrl+C stops)
 ##                   START=intro2|menu|game|demo|hiscore|hiscore-demo                  skip the intros
 ##                   PAGE=flow|game|intro1|intro2|menu|hiscore|coconut    open a page of the HTML reference instead
@@ -68,7 +69,7 @@
 ##                                                         ios-run installs and launches it (1 = first paired one)
 ##   ios-project   generate port/ios/Crack.xcodeproj (then: open port/ios/Crack.xcodeproj)
 .DEFAULT_GOAL := build
-.PHONY: help setup check-tools build test check-assets converted clean desktop-build desktop-run web-build web-run \
+.PHONY: help setup check-tools build test check-assets converted clean desktop-build desktop-run web-build web-pages web-run \
 	amiga-build amiga-run amiga-bench amiga-loadtest ios-build ios-run ios-project
 
 # ORIGINAL=1: the scripts see CRACK_ORIGINAL=1. The assets are made by the scripts themselves (web.sh --assets in the
@@ -120,6 +121,9 @@ desktop-run:
 
 web-build:
 	port/scripts/web.sh --build
+
+web-pages:
+	port/scripts/web.sh --pages
 
 web-run:
 	port/scripts/web.sh $(START_ARG) $(if $(PAGE),--page $(PAGE))

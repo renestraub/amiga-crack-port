@@ -6,6 +6,8 @@
 #   port/scripts/web.sh --page flow     a page of the HTML reference instead: flow | game | intro1 | intro2 | menu |
 #                                       hiscore | coconut (the original's coconut game: only here, v2 has none)
 #   port/scripts/web.sh --build         only build, no server
+#   port/scripts/web.sh --pages         build, then the GitHub Pages site build/pages (only the app; make web-pages,
+#                                       .github/workflows/pages.yml)
 #   port/scripts/web.sh --assets        only make the assets that changed (build/assets), no web build; also run
 #                                       by the desktop, iOS, Amiga and test builds before they use the assets
 #   port/scripts/web.sh --all-assets    make all assets, no web build (make check-assets)
@@ -27,6 +29,7 @@ while [[ $# -gt 0 ]]; do
         --start) start=${2:?--start needs a screen}; shift ;;
         --page) page=${2:?--page needs a page}; shift ;;
         --build) mode=build ;;
+        --pages) mode=pages ;;
         --assets) mode=assets ;;
         --all-assets) mode=all-assets ;;
         --setup) mode=setup ;;
@@ -104,7 +107,7 @@ done
 [[ $built -gt 0 ]] && echo "$built component(s) made in $out"
 [[ $mode == assets || $mode == all-assets ]] && exit 0
 command -v python3 >/dev/null || fail "python3 not found"
-python3 -I port/tools/web/build_web.py
+python3 -I port/tools/web/build_web.py ${mode/#pages/--pages}
 [[ $mode == serve ]] || exit 0
 
 # --- serve and open

@@ -11,6 +11,9 @@ This repository brings the game back. It holds the original sources and data and
 - **any web browser** (WebAssembly),
 - **the Amiga itself**: a new bare-metal version for an A500 with 512 KB, on a bootable disk image.
 
+**[▶ Play in the browser](https://renestraub.github.io/amiga-crack-port/)**: the newest v2, mouse and keyboard (on a
+phone or tablet with simple touch controls).
+
 All of them run one portable C core, so the game plays the same everywhere. The core was ported from the original
 assembler source, screen by screen; hand-written HTML pages served as the reference for that port.
 
@@ -90,7 +93,9 @@ make web-run                # build, serve on http://localhost:8000/ and open th
 make web-run START=game     # start at a given screen, as for the desktop
 make web-run PAGE=game      # open a page of the HTML reference instead
 ```
-`build/web` is a complete static site and can be copied to any web server.
+`build/web` is a complete static site and can be copied to any web server. `make web-pages` also makes
+`build/pages`, only the game, as published at https://renestraub.github.io/amiga-crack-port/ by the workflow
+`.github/workflows/pages.yml` (every merge into `v2`).
 
 ### iPhone / iPad
 ```sh

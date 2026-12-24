@@ -7,8 +7,9 @@
                            the data files it fetches (assets/<screen>/bin/*.bin, stages, sounds, the music file)
     version.txt            the build version (port/scripts/version.sh); the copied pages get it for @CRACK_VERSION@
 Plain Python, no packages (the WebAssembly build: clang and wasm-ld from wasi-sdk in .buildtools/, see wasi_sdk()).
-Files that do not belong to the build are removed from build/web."""
-import os, json, base64, shutil, subprocess
+Files that do not belong to the build are removed from build/web.
+--pages: also the site for GitHub Pages, build/pages (only the app; see the end of this file)."""
+import os, sys, json, base64, shutil, subprocess
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 SRC, OUT = f'{root}/port/web', f'{root}/build/web'
 # the assets: build/assets, for the original version (CRACK_ORIGINAL=1) build/original/assets (tools/assets/assetlib.py)
@@ -132,3 +133,30 @@ for d, _, files in os.walk(OUT, topdown=False):   # left over from an earlier bu
         if os.path.relpath(f'{d}/{f}', OUT).replace(os.sep, '/') not in made: os.remove(f'{d}/{f}')
     if d != OUT and not os.listdir(d): os.rmdir(d)
 print(f'build/web: {len(made)} files')
+
+# --pages: the site for GitHub Pages (.github/workflows/pages.yml) in build/pages: only the app (app/index.html,
+# app/crack.wasm, the data files it fetches) and version.txt, no HTML reference pages; the site's root forwards to
+# app/ (keeping ?start=... and the other parameters). Relative URLs only: the site lives below
+# https://<owner>.github.io/<repo>/. .nojekyll: the files are served as they are.
+if '--pages' in sys.argv:
+    SITE = f'{root}/build/pages'
+    if 'app/crack.wasm' not in made: raise SystemExit('--pages: the app was not built (wasi-sdk missing? make setup)')
+    shutil.rmtree(SITE, ignore_errors=True)
+    for rel in ['app/index.html', 'app/crack.wasm', 'version.txt'] + [f'assets/{p}' for p in APP_FILES]:
+        os.makedirs(os.path.dirname(f'{SITE}/{rel}'), exist_ok=True)
+        shutil.copyfile(f'{OUT}/{rel}', f'{SITE}/{rel}')
+    with open(f'{SITE}/index.html', 'w', encoding='utf-8') as h:
+        h.write(f'''<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Crack {VERSION}</title>
+<meta http-equiv="refresh" content="0; url=app/">
+<script>location.replace('app/' + location.search + location.hash);</script>
+</head>
+<body style="background:#000;color:#ccc;font-family:sans-serif"><p><a href="app/" style="color:#fff">Crack {VERSION}: play</a></p></body>
+</html>
+''')
+    open(f'{SITE}/.nojekyll', 'w').close()
+    n = sum(len(fs) for _, _, fs in os.walk(SITE))
+    print(f'build/pages: {n} files (the app for GitHub Pages)')
