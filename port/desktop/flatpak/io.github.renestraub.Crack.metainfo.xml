@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream data of the Flatpak (software centres show it). port/scripts/flatpak.sh fills in the release:
+     @VERSION@ = port/scripts/version.sh, @DATE@ = the date of the commit built. -->
+<component type="desktop-application">
+  <id>io.github.renestraub.Crack</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT AND LicenseRef-proprietary</project_license>
+  <name>Crack</name>
+  <summary>Break out the bricks with Herby Stone</summary>
+  <developer id="io.github.renestraub">
+    <name>René Straub</name>
+  </developer>
+  <description>
+    <p>
+      Crack is a port of the 1986 Amiga game of the same name, an Arkanoid-style brick breaker with the hero Herby
+      Stone. Steer the paddle, keep the ball in play and clear the bricks of each level; bonuses fall from broken
+      bricks, and the best scores go into the hall of fame.
+    </p>
+    <p>
+      The port keeps the original graphics, sounds and music and adds gameplay improvements.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.renestraub.Crack.desktop</launchable>
+  <url type="homepage">https://github.com/renestraub/amiga-crack-port</url>
+  <url type="bugtracker">https://github.com/renestraub/amiga-crack-port/issues</url>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

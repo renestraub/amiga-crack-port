@@ -44,9 +44,10 @@ coordinates, the random numbers, the coconut bonus game, and even the original's
 
 The ideas and their state are listed in [docs/GAMEPLAY_IMPROVEMENTS.md](docs/GAMEPLAY_IMPROVEMENTS.md).
 
-Downloads (Amiga disk, web build, macOS app, Linux AppImage for x86_64 and arm64) are on the
-[GitHub releases page](https://github.com/renestraub/amiga-crack-port/releases). Linux: `chmod +x crack-*.AppImage`
-and start it (without FUSE: add `--appimage-extract-and-run`).
+Downloads (Amiga disk, web build, macOS app, Linux AppImage and Flatpak for x86_64 and arm64) are on the
+[GitHub releases page](https://github.com/renestraub/amiga-crack-port/releases). Linux AppImage: `chmod +x
+crack-*.AppImage` and start it (without FUSE: add `--appimage-extract-and-run`). Linux Flatpak: `flatpak install --user
+crack-*.flatpak` (the runtime comes from Flathub), then `flatpak run io.github.renestraub.Crack` or the menu entry.
 
 ## Repository layout
 

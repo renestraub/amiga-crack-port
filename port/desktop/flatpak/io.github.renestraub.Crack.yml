@@ -1,0 +1,38 @@
+# The Flatpak of the Linux desktop app (port/scripts/flatpak.sh copies this file, the program and the files below into
+# build/linux/flatpak/src/ and runs flatpak-builder there; the sources are those copies, by name).
+# The program is build/linux/crack unchanged (as in the AppImage): built in the Debian 12 container (glibc 2.36; the
+# runtime's glibc is newer), SDL2 linked statically, the data built in. SDL loads Wayland / X11 / PulseAudio / GL from
+# the runtime at run time. Nothing is compiled here: the module only installs.
+# Hall of fame and settings: the program writes $XDG_DATA_HOME/crack/ (port/desktop/main.c data_path); Flatpak sets
+# XDG_DATA_HOME to ~/.var/app/io.github.renestraub.Crack/data, which is writable, so no file system permission.
+# Runtime: a supported freedesktop release (24.08 reached its end of life in 2026-08); bump on purpose.
+app-id: io.github.renestraub.Crack
+runtime: org.freedesktop.Platform
+runtime-version: "25.08"
+sdk: org.freedesktop.Sdk
+command: crack
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+modules:
+  - name: crack
+    buildsystem: simple
+    build-options:
+      no-debuginfo: true # a finished program: no debug extension, nothing to strip
+      strip: false
+    build-commands:
+      - install -Dm755 crack /app/bin/crack
+      - install -Dm644 io.github.renestraub.Crack.desktop /app/share/applications/io.github.renestraub.Crack.desktop
+      - install -Dm644 io.github.renestraub.Crack.metainfo.xml /app/share/metainfo/io.github.renestraub.Crack.metainfo.xml
+      - install -Dm644 io.github.renestraub.Crack.png /app/share/icons/hicolor/256x256/apps/io.github.renestraub.Crack.png
+    sources:
+      - type: file
+        path: crack
+      - type: file
+        path: io.github.renestraub.Crack.desktop
+      - type: file
+        path: io.github.renestraub.Crack.metainfo.xml
+      - type: file
+        path: io.github.renestraub.Crack.png

@@ -27,12 +27,13 @@ port/
   web/             the HTML version: page sources
   core/            the C core: screens, flow, renderers, mixer, music (all platforms); core/test: host tests and tools
   host/            shared by the host apps: built-in data (embed.py), hall of fame JSON
-  desktop/ ios/    the desktop app (C + SDL2) and the iOS app (Swift + the C bridge ios/CrackCore)
+  desktop/ ios/    the desktop app (C + SDL2; desktop/flatpak: the Flatpak's manifest, menu entry, metainfo) and the iOS
+                   app (Swift + the C bridge ios/CrackCore)
   amiga/           the new Amiga version on the C core
   tools/web/       port/web/ + build/assets/ -> build/web/
   tools/amiga/     build/assets/ -> the Amiga data blocks and build/amiga/crack.adf
   tools/compare/   pixel comparison C core vs HTML pages
-  scripts/         build scripts, called by the Makefile (appimage.sh: the Linux AppImage, called by the GitHub workflow)
+  scripts/         build scripts, called by the Makefile (appimage.sh / flatpak.sh: the Linux AppImage / Flatpak, called by the GitHub workflow)
 build/
   assets/          graphics, sound and tables of all apps, by component (from converted/ + custom/)
   original/assets/ the same for the original version (converted/ only, make ... ORIGINAL=1)

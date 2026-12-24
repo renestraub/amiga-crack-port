@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Crack
+Comment=Break out the bricks with Herby Stone (Amiga, 1986)
+Exec=crack
+Icon=io.github.renestraub.Crack
+Categories=Game;ArcadeGame;
+Terminal=false
