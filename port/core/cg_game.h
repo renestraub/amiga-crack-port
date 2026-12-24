@@ -104,13 +104,14 @@ typedef struct {
     cg_s16 y, dy;                  /* v and the speed per frame, in 1/64 px */
     cg_s16 t;                      /* the frame of its half turn */
 } CgFall;
-/* v2 (René 2026-12-23): up to three balls: ball 1 = bx, by, bvx, bvy, slow, sacc of CgGame, the others here (xballs of
+/* v2 (René 2026-12-23): up to three balls: ball 1 = b of CgGame, the others in xb (xballs of
  * them). Bonus 16 adds two, bonus 17 one, up to three in all; catching another bonus keeps them */
 #define CG_XBALLS 2
 typedef struct {
-    cg_s32 x, y;                   /* as bx, by */
-    cg_s16 vx, vy;                 /* as bvx, bvy */
-    cg_u8 slow, acc, base;         /* as slow, sacc, sbase */
+    cg_s32 x, y;                   /* the top-left screen pixel in CG_FIX units (CG_BALL_X / CG_BALL_Y: whole pixels) */
+    cg_s16 vx, vy;                 /* velocity per sub-step (CgGame.ball_sub sub-steps per frame) */
+    cg_u8 slow, acc, base;         /* v2: slowed by slow / 8 sub-steps per frame (acc: the eighths carried over), never
+                                    * below base (several balls: 90 / 80 / 70 % speed, add_balls); low_slow in cg_game.c */
 } CgXBall;
 /* v2 (René 2026-12-23): more than one laser shot in flight. Held button: a shot every CG_SHOT_GAP frames; a shot flies
  * 6 px per frame from v 226 to 52 (30 frames), so up to CG_SHOTS at once, oldest (highest) first. The Amiga shows them
@@ -232,8 +233,8 @@ typedef struct {
 #define CG_BALL_SUB 3                       /* sub-steps per frame, at most 1 px each: speed 3.0 px per frame (EASY,
                                                NORMAL; CgGame.ball_sub: HARD 4 sub-steps of 0.85 px) */
 #define CG_AIM_OFF 127                      /* cg_aim / CgView.aim_k: no start aim pointer */
-#define CG_BALL_X(g) ((cg_s32)((g)->bx >> 8))   /* whole screen pixels of ball 1 (xb[k].x / .y the same for the others) */
-#define CG_BALL_Y(g) ((cg_s32)((g)->by >> 8))
+#define CG_BALL_X(g) ((cg_s32)((g)->b.x >> 8))   /* whole screen pixels of ball 1 (xb[k].x / .y the same for the others) */
+#define CG_BALL_Y(g) ((cg_s32)((g)->b.y >> 8))
 #define CG_LIFE_F 18                        /* v2 item 58: frames a life icon takes to rise into / sink from its place */
 /* rows below its place (9 = below the screen) of the moving icon: m = life_move, > 0 rising, < 0 sinking */
 #define CG_LIFE_DY(m) ((m) > 0 ? ((m) + 1) >> 1 : (m) < 0 ? (CG_LIFE_F + (m)) >> 1 : 0)
@@ -340,22 +341,20 @@ typedef struct {
     cg_s32 raw_x, gx;              /* CG_FIX units */
     cg_u8 door;
     cg_s16 door_n, door_f;         /* v2 item 46: the timed door (NORMAL / HARD), as big_n / big_f; 0 = no limit */
-    /* ball (v2 ball model, docs/BALL_MODEL.md): bx, by = the visible ball's top-left screen pixel in CG_FIX units
-     * (CG_BALL_X / CG_BALL_Y: whole pixels); bvx, bvy = velocity per sub-step (CG_BALL_SUB sub-steps per frame) */
-    cg_s32 bx, by;
-    cg_s16 bvx, bvy, demo_rnd, demo_t, demo_pv;   /* demo_t: frames the demo has run (DEMO_T ends it); demo_pv: the demo
+    /* ball 1 (v2 ball model, docs/BALL_MODEL.md; the others: xb). v2: a CgXBall as the others, so move_ball works on
+     * any ball through a pointer (before: each other ball was swapped into ball 1's fields and back, twice a frame) */
+    CgXBall b;
+    const CgXBall *mb;             /* the ball move_ball is moving (0 outside it): begin takes the coin's speed from it */
+    cg_s16 demo_rnd, demo_t, demo_pv;   /* demo_t: frames the demo has run (DEMO_T ends it); demo_pv: the demo
                                                    * paddle's speed (CG_FIX per frame) */
     /* v2 (three balls on the Amiga): the box around the remaining bricks, screen pixels (bb_y0 > bb_y1: none; move_ball,
      * bricks_left), from rows bb_t..bb_b and columns bb_l..bb_r; bb_state 0 = from the whole field again (a new level,
      * dirty_all; code writing z directly sets it), 1 = shrink (a cell changed: dirty), 2 = right */
     cg_s16 bb_x0, bb_x1, bb_y0, bb_y1, bb_t, bb_b, bb_l, bb_r;
     cg_u8 bb_state;
-    cg_u8 sbase;                   /* v2: ball 1's slowing it never goes below (several balls: 90 / 80 / 70 % speed, add_balls) */
     /* v2 (René 2026-12-23): after the pause box the game stands still (only the paddle moves) for resume_t frames, then
      * the balls speed up from a quarter of their speed over wake_n frames: wake = the slowing every ball has at least */
     cg_u8 was_paused, resume_t, wake_n, wake;
-    cg_u8 slow, sacc;              /* v2: a ball turned low is slowed by slow / 8 sub-steps per frame (sacc: the
-                                    * eighths carried over), the other balls the same (low_slow in cg_game.c) */
     cg_s32 waiter;                 /* counts while the button is held: keep the full range */
     cg_u8 kept, demo, pressed, btn, lost, held;
     cg_u8 mag_t;                   /* v2 item 50: frames the magnet has been armed, 1..32 cycling (0 = not armed) */
