@@ -1,5 +1,5 @@
-# Handoff (2026-12-23: PRs #21-#26 merged: Amiga drawing tail, demo bench + logic line, three balls, gentle restart
-  after the pause, web sound note; #27 merged: frozen score after a continue, demo NORMAL, faster HUD place)
+# Handoff (2026-12-24: #30 menu font and #31 laser merged; before: #21-#27 Amiga drawing tail, demo bench, three
+  balls, gentle restart, web sound note, frozen score after a continue)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`, PRs #1-#26), `docs/GAMEPLAY_IMPROVEMENTS.md`, the
 done log in `TODO.md` (top folder, git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (the one before
@@ -46,12 +46,12 @@ covers #15-#20), `git show 747de73:HANDOFF.md`, `git show 0d29925:HANDOFF.md` (#
     frames 17 -> 14.
   - Tests `hiscore_place_steps_up`, `continue_after_game_over` (frozen score / place / points), demo NORMAL. René played
     the grey HUD after a continue: ok. The docs of #27 came after its merge: own PR (`feature/docs-after-27`).
-- **Last checks** (2026-12-23, on #27 before the push): `make clean && make build && make test && make check-assets &&
-  make converted` pass (79,393 + 39 checks), `converted/` clean; `make amiga-bench BASE=HEAD FRAMES=3000` above.
+- **Last checks** (2026-12-24, on #31 before the push): `make clean && make build && make test && make check-assets &&
+  make converted` pass (79,797 + 39 checks), `converted/` clean; `make amiga-bench LASER=1` on the final state (above).
 
 - **Menu font (#30, merged 2026-12-24):** upright hand-drawn font, the shadow drawn by the code
   (`cg_menu_font_shadow`), even kerning, upright buttons, labels x 69. Checked on desktop and Amiga.
-- **PR open: `feature/laser`** (from `origin/v2`, `origin/v2` with #30 merged in; René's decisions 2026-12-23 / 24):
+- **Laser (#31, merged 2026-12-24; René's decisions 2026-12-23 / 24):**
   improved laser bonus. Paddle keeps its width on every difficulty (size 5 / gun pixel no longer used); the ends in
   orange (magnet paddle picture, colours 9..12, new event kinds 5 / 6 in `gfx.bin`, `magnet.json` `laser` / `flash`)
   with a yellow-white muzzle flash per shot (`cg_laser_flash`); held button: a shot every 10 frames, up to 3 in flight
@@ -59,7 +59,7 @@ covers #15-#20), `git show 747de73:HANDOFF.md`, `git show 0d29925:HANDOFF.md` (#
   sprite 6 as a list down the screen (`shot_list`). Tests: `laser_fires_several_shots`, test key F, headless
   `--laser F`, `CRACK_TEST_LEVEL=laser` (named test levels, `tools/assets/test_levels/`), `make amiga-bench LASER=1`,
   `profile_game.py --laser --stage`. `flash_step` and `laser_step` with pointers (the laser's logic cost 4.2k -> 1.1k
-  cycles per frame). Laser bench: drawing as without the laser, 1.6 % of the frames over 313 (normal bench 0.9 %,
+  cycles per frame). Laser bench (final state): drawing as without the laser, 1.24 % of the frames over 313 (1.6 % before the overheating; normal bench 0.9 %,
   brick redraws of the extra hits: the open HARD frame-time item). `original.sha256` updated (gfx.bin, magnet.json).
   Played by René 2026-12-24, then: the shots hit the top row too (dropped above v 50, not 54); the laser overheats
   instead of blowing up the paddle (no shot past power 230, `CG_LASER_HOT`); from power 180 (`CG_LASER_WARM`, the
@@ -106,7 +106,6 @@ covers #15-#20), `git show 747de73:HANDOFF.md`, `git show 0d29925:HANDOFF.md` (#
   typed in an app; Linux arm64 slowness; OS-free boot on a real Amiga.
 
 ## Exact next step
-0. The laser PR (`feature/laser`): René merges it after CI.
 1. Ask René which item is next. Open candidates (`TODO.md`, Game): a clearer SCORE / POINTS HUD (idea to be defined),
    keyboard play (cursor / WASD paddle with acceleration), remember menu settings, the `brick_hit` /
    row-clear logic cost on HARD, item 22 power tower warning (proposal in `TODO.md`); Amiga hall of fame save (raw MFM
