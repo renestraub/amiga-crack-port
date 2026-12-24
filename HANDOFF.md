@@ -14,8 +14,7 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
   gone; core, so every target incl. the Amiga mouse (Amiga key N stays); `flow_test.c` / `ios_bridge_test.c` tap
   (36, 40). (2) iOS `GameView.swift`: the menu froze after the stage picker was closed by a tap outside its box;
   `StagePicker` now swallows its touches, `closeStagePicker` / `clearTouch` reset the finger, the picker closes when
-  the menu idles away. Installed on the iPad Air (`DEVICE="iPad (4)"`) and the simulator; the freeze fix is not yet
-  tried by hand.
+  the menu idles away. René checked both on the iPad Air (`DEVICE="iPad (4)"`): ok.
 - **#36 settings (merged, `a3db4e3`):** the menu's settings (stage, difficulty,
   music, effects) persist. Core: `cg_flow_init(..., stored, settings)` (`CgSettings` or 0; must be in init: `--start
   game` makes the game there), `cg_flow_take_settings` (once, 25 frames after the last change or when the menu ends).
@@ -73,11 +72,9 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
 ## Not yet seen / confirmed by René
 - Not yet: the new HUD on the Amiga (#33: `--`, the place box's rounded right corners after a place change, grey after
   a continue, T readout in NEXT); the laser on the Amiga and on iOS (a tap fires one shot, a held finger fires on; desktop played); three
-  balls at the final 90 / 80 / 70 %; #24 gentle restart by hand; #35 stage picker freeze fix on iPad (open picker,
-  tap outside, tap menu items) and the Herby tap; Linux arm64 slowness; OS-free boot on a real Amiga.
+  balls at the final 90 / 80 / 70 %; #24 gentle restart by hand; Linux arm64 slowness; OS-free boot on a real Amiga.
 
 ## Exact next step
-0. René tries the #35 stage picker fix on the iPad (open picker, tap outside, tap menu items).
 1. Ask René for his vAmiga check of #33 (list above); fixes on a new branch from `origin/v2`.
 2. Then ask which item is next. Open candidates (`TODO.md`, Game): item 22 power tower warning (proposal in `TODO.md`;
    the laser no longer fills the tower: now the enemy touch on HARD only), keyboard play (cursor / WASD with acceleration), the `brick_hit` / brick-redraw
