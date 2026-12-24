@@ -1609,8 +1609,8 @@ static void bench_input(cg_s32 f)
 }
 #endif
 
-#if defined(BENCH) || defined(TWOBALL) || defined(PROFILE_BALLS)
-/* test load (bench, TWOBALL=1 build): three balls whenever ball 1 flies high (the worst case of the drawing), with
+#if defined(BENCH) || defined(THREEBALL) || defined(PROFILE_BALLS)
+/* test load (bench, THREEBALL=1 build): three balls whenever ball 1 flies high (the worst case of the drawing), with
  * the core's test key (as bonus 16: add_balls, in cheat mode just for the call). After cg_step, before the drawing. */
 static void force_balls(void)
 {
@@ -1761,7 +1761,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         cg_step(&g);
         rub_lists();   /* v2 item 39 */
 #endif
-#if defined(BENCH) || defined(TWOBALL)
+#if defined(BENCH) || defined(THREEBALL)
         if (!g.demo) force_balls();
 #endif
 #ifdef BENCH_LASER

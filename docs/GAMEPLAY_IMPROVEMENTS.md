@@ -229,7 +229,7 @@ Done and closed items, by number.
   `slow`); the last ball left gets its full speed back. Symbols: 16 three balls, 17 two balls. Cheat key O: three
   balls. Core: balls 2 and 3 in `xb[]` (`xballs`), moved by swapping into ball 1; the collision tests only inside the
   box around the remaining bricks (`brick_box`). Amiga: three ball bobs (the BALL3 dummy is gone; the bench and
-  `TWOBALL=1` play with three real balls). Bench (HARD, three balls ~75 % of the frames): drawing 99 % 103 lines; logic
+  `THREEBALL=1` play with three real balls). Bench (HARD, three balls ~75 % of the frames): drawing 99 % 103 lines; logic
   avg 119 lines, 0.8 % of the frames over 313 (left: several brick hits at once with a row clear, `TODO.md`).
   #27 (2026-12-23, `FRAMES=3000`): the HUD's hall-of-fame place no longer searched from place 1 at every score change
   (`position_up`): frames lost 17 -> 14 of ~2,200 (0.6 %), whole frame 95 % 256 -> 248 lines; drawing with three balls

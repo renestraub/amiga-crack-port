@@ -235,7 +235,7 @@ make amiga-build                 # -> build/amiga/crack.adf
 make amiga-run                   # build, then open it in vAmiga
 make amiga-run ADF=amiga/disk/Crack.adf   # another disk, without building (here: the original)
 make amiga-run MODEL=A1200       # an Amiga 1200 (AGA, 2 MB chip RAM, Kickstarts/kick31.ROM) instead of the A500
-make amiga-run TWOBALL=1         # a test disk: three balls whenever one flies high (as port/scripts/amiga.sh)
+make amiga-run THREEBALL=1       # a test disk: three balls whenever one flies high (as port/scripts/amiga.sh)
 ```
 `make amiga-run` (`port/scripts/amiga_run.sh`, macOS) needs the vAmiga app in `/Applications` (vAmiga 5) and a
 Kickstart 1.3 ROM at `Kickstarts/kick13.rom` (copyrighted, git-ignored: bring your own; or `KICK=<rom>`). It writes
