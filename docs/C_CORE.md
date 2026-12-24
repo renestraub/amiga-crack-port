@@ -102,7 +102,12 @@ machine68k (68000 emulator, `.buildtools/venv`) for the emulator test below.
   whole frame from the timing colours of the border), keeps the 3 slowest pictures. `port/tools/amiga/bench/report.py`
   prints the statistics, with `BASE=` two runs side by side (a git ref is built in a worktree of
   `build/work/bench-base-src`, sharing `.buildtools/`). Usage: `docs/BUILD.md`; numbers: `HANDOFF.md`; the budget:
-  `CLAUDE.md` "Amiga frame budget".
+  `CLAUDE.md` "Amiga frame budget". Since #50 (2026-12-24/25) also: the drawing's start line in the high word of $1F0
+  (`sections.csv` column `start`; each frame checked against its own limit 313 - start + 44, 245 on older disks), the
+  rubble effect per frame ($234 marker, $238 state, $23C frames; `frames.csv` column `rubble`, `report.py` splits the
+  whole frame by it), catch-up counters ($1F4 steps run, $1FC overruns without one). An A/B test of a game.c change
+  without a commit: build the base disk yourself (`BENCH=1 port/scripts/amiga.sh`, copy the ADF), then `BASE=<adf>`;
+  compare runs on the same game path only (`frames with all three balls drawn` equal), else the counts are noise.
 
 ## Software renderer (`port/core/cg_render.c`, 2026-12-05)
 - The plan (René, 2026-12-05: "it's time to move everything to the C core"): 1. the game screen on the C core in the
@@ -812,7 +817,15 @@ Runs at 50 Hz on vAmiga, confirmed by René.
 - Display as in game.s: 320 x 200 lores, 6 bitplanes = Extra Half Brite (plane 6 = shadow). Copper list: palette
   at the top, then the colour events of `frame_data` per line (power tower, colour cycling), written each frame
   into the list; the static palette (base, level colours, picture, enemy colours 21/22, fade) only when it changes.
-  Fades: faded palette, no per-line changes (copperl2).
+  Fades: faded palette, no per-line changes (copperl2). v2 (#50): two copper lists (the back one written in the
+  logic phase); the cycle slots per list with the source lists' wrap written out (`c1s` / `c2s`, `cyc1` / `cyc2`), the
+  tower and magnet colours only when they differ from what that list holds (`tw_have` / `mg_have`, cleared by fades
+  and `build_copper`); sprite control words by `SPR_SET` in place, an off sprite not rewritten (`spr_fall_off`).
+- Frame loop (v2, `game_run`): at the start line first the bitplanes of the last step, then input, `cg_step`,
+  `update_copper`. Start line per frame (#50): 235 (`START_HI`, below the paddle) unless the next drawing touches
+  picture rows 191..199 early (`low_rows_due`: 245, `WORK_LINE`); the deferral limits (`BRICK_LATE` ...) count from
+  it. After a lost frame (`wait_frame` > 1) a catch-up step: two `cg_step` before the next drawing, not twice in a row,
+  not while the rubble runs (`rub_lists` makes one set of draw lists per step).
 - Blitter: picture copies (screen build, empty brick cells, paddle background, life icons; `restore`), clearing the
   shadow plane (`clear6`), the paddle (cookie cut with shift as `DrawSchlaeger`, 5 colour planes + shadow D = A|C;
   4-word blit with BLTALWM = 0, clipped at x 208 by a narrower blit whose last word is masked to the visible bits so
