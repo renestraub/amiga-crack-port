@@ -34,14 +34,19 @@ original build (`ORIGINAL=1`), but only by v2 code.
 ### `menu_font.png` — the main menu's font (v2 menu)
 - 858 × 13 pixels: 39 cells of 22 × 13, in the order `ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-.`.
 - The letter starts at cell pixel (1, 1) (`origin` in `menu_font.json`): rows 1..10 are the letter rows (as rows
-  40..49 of EDITOR in the picture; W reaches row 11). Around it a 1-px black outline (x 0, row 0 included) and the
-  1 / 1 shadow (1 px right, 1 px down; reaches row 12). Draw all shadows of a line first, then all letters, so a
-  shadow never covers the letter before it.
+  40..49 of EDITOR in the slanted font). Around it a 1-px black outline (x 0, row 0 included; rows 0..11). No shadow
+  in the picture (René 2026-12-24): the menu code draws it, letter + outline moved 1 px right and 1 px down
+  (`cg_menu_font_shadow`; it reaches row 12 and the column after the outline, so the last row and column of each
+  cell stay free; `make_menu.py` checks it). Draw all shadows of a line first, then all letters, so a shadow never
+  covers the letter before it.
 - Spacing: `menu_font.json`. The origin is drawn at the pen position; after a glyph the pen moves by its last letter
   column (from the origin), plus `adjust` (after the char), `adjust_before` (before the next char) and `kerning` (the
-  pair). Tuned with René 2026-12-12: T +1 on both sides, +1 before ":", A −1 before and +1 after; RM +1, FF −2,
-  CO +1, AG +2, TA −2, IC +1, CU +1, LT +2, MU +1, TS −1, SC +2, AL +1, RT +1, RE +1, FE −1, ST +1; a space is 8 px.
-- Colours: **26** = the letter, **0** = outline and shadow (black), **32** = transparent (magenta). No other colours.
+  pair). `adjust` / `adjust_before` tuned with René 2026-12-12 (T +1 on both sides, +1 before ":", A −1 before and
+  +1 after); a space is 8 px. The kerning of the upright font (2026-12-24) is computed for even spacing: per pair of the
+  menu's words the gap between the letters (per row, the rows above / below count as contact) is brought to
+  (narrowest + mean) / 2 ≈ 3 px, letters never touching (38 pairs; at most 64, `CG_MENU_FONT_MAXPAIRS`). NORMAL's
+  shadow then ends 5 px before its right button (≥ 4).
+- Colours: **26** = the letter, **0** = outline (black), **32** = transparent (magenta). No other colours.
   The menu draws the letter colour in a slot only the text uses, so the copper can change it per line (the
   original menu highlights the item under the pointer that way): labels (START, HISCORE, STAGE:, …) slot 26 =
   `$C98`, values (the selected option: A, NORMAL, ON, …) slot 29 = `$ECA`, both white `$FFF` on the line under the
@@ -52,7 +57,10 @@ original build (`ORIGINAL=1`), but only by v2 code.
   E D I T O R from EDITOR, B M from BATTLE MODE, C ':' from CONTROL:, G from the STAGE column, J K S from JOYSTICK, U
   from MOUSE, W from PLAYER TWO, F from OFF, '-' from COCONUT-GAME); H from the former `menu_stage_letters.png` (the stage letters A..O, 2026-12-10; removed with the menu rework); '.' the colon's
   lower dot. Drawn in the same style (2-px stems slanting 1 px per 2 rows, thin 1-px diagonals, serifs): Q, V, X, Z and
-  the digits (0 = the letter O). The picture's own shadows (up and right) were dropped for the outline and the 1 / 1 shadow.
+  the digits (0 = the letter O). The picture's own shadows (up and right) were dropped for the outline and the shadow.
+- Redrawn upright by hand on 2026-12-24 (René: the slant did not look good), all 39 glyphs: 2-px stems, thin 1-px
+  diagonals, serifs, round letters with even bowls, about the same widths as before. The previous / next buttons'
+  triangles (`port/core/cg_menu.c` ARROW) are upright too.
 - Read by `tools/assets/make_menu.py` (section 4 of `menu.bin`, `menufont.bin` for the Amiga menu block); drawn by
   `port/core/cg_menu_render.c` and `port/amiga/game/menu.c` (layout and texts: `port/core/cg_menu.c`).
 
