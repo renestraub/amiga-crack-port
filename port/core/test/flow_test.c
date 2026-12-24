@@ -2029,7 +2029,7 @@ static void menu_test_area_opens_the_name_entry(void)
     flow_new(&o, CG_START_MENU, 0);
     cg_flow_set_viewport(&f, 960.0, 600.0);
     steps(5);
-    at(300.0, 190.0, &x, &y);   /* the test area, bottom right corner (CG_MENU_HITEST_X / _Y) */
+    at(36.0, 40.0, &x, &y);   /* the test area, the top left Herby (CG_MENU_HITEST_X0..Y1) */
     cg_flow_pointer(&f, x, y);
     click(CG_PB_LEFT);
     run_until(CG_FS_HISCORE, 300);

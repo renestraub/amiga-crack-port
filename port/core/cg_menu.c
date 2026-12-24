@@ -150,7 +150,7 @@ void cg_menu_select(CgMenu *m, int item)
 void cg_menu_down(CgMenu *m, int b, int x, int y)
 {
     m->menu_cnt = 0;
-    if (b == CG_MB_LEFT && x >= CG_MENU_HITEST_X && x < CG_MENU_W && y >= CG_MENU_HITEST_Y && y < CG_MENU_H) {
+    if (b == CG_MB_LEFT && x >= CG_MENU_HITEST_X0 && x < CG_MENU_HITEST_X1 && y >= CG_MENU_HITEST_Y0 && y < CG_MENU_HITEST_Y1) {
         report(m, CG_M_HITEST, 0);
         return;
     }

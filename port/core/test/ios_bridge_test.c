@@ -141,7 +141,7 @@ static void menu_test_area_name_entry(void)
     crack_step(f);
     CHECK(!crack_name_entry(f) && !crack_esc_enabled(f), "menu: no close button");
     l = crack_layout(f);
-    crack_pointer(f, l.x + 300.0 * l.scale, l.y + 190.0 * l.scale);   /* the test area: bottom right corner */
+    crack_pointer(f, l.x + 36.0 * l.scale, l.y + 40.0 * l.scale);   /* the test area: the top left Herby */
     tap(f);
     for (n = 0; !crack_name_entry(f) && n < 800; n++) crack_step(f);
     CHECK(crack_name_entry(f) && crack_screen(f) == CRACK_SCREEN_HISCORE, "only after Herby walked in");

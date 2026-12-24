@@ -12,7 +12,7 @@
  * by both counters, held at the screen's edges; 2 counts = 1 pixel, the odd count carried over (René 2026-12-21: 1 count
  * = 1 pixel was too fast to hit an item), a move of PTR_FAST+ counts in a frame counts twice (a flick still crosses the screen);
  * the core takes the item under it (cg_menu_pointer / cg_menu_down with the position, as on the desktop: a click
- * beside the items chooses nothing; the name entry test corner bottom right). Left / right button choose (DIFFICULTY, STAGE: right = back;
+ * beside the items chooses nothing; the name entry test area: the top left Herby). Left / right button choose (DIFFICULTY, STAGE: right = back;
  * STAGE steps at once and counts on while held, faster and faster).
  * Keys: H = hall of fame (the original: Space; v2 René 2026-12-23: Space = Return), cursor up / down, cursor left / right = the value, Return = choose, N = name
  * entry test with the lowest score that makes the list (not in the original). After 4800 frames (96 s) without
