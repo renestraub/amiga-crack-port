@@ -141,7 +141,7 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
   one look (white frame, bright while the ball waits or paused, faint in play) and a two-line label
   ("Move Paddle" while the pad is bright, "Arm Magnet").
 - Laser (v2, 2026-12-24): while the laser bonus is on, the same zone shows "Fire Laser"; a finger resting there holds
-  the button and the laser fires on (until it overheats; the zone fills orange). A tap anywhere fires one shot.
+  the button and the laser fires on (slower once it is hot; the zone fills orange). A tap anywhere fires one shot.
 - Left-handed: Settings app → Crack → Left-handed: the pad on the left, the magnet zone over the score panel.
 - Test launch argument `--magnet` (with `--start game`): cheat mode + the magnet bonus at once, to see the zone
   (`make ios-run START=game` passes only `--start`; use `xcrun simctl launch <device> <bundle id> --start game --magnet`).

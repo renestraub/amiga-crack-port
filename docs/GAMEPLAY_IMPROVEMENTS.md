@@ -26,7 +26,7 @@ Amiga keeps them until switched off), a clearer HUD (René 2026-12-24: SCORE on 
 DIFFICULTY (#19, continue item 23), the web app's sound hint (#26), the improved laser bonus (kept, René 2026-12-21 /
 12-23 / 24, PR #31: the paddle keeps its width, orange ends with a muzzle flash instead of the gun pixel, up to
 three shots in flight with the button held, shots hit the top row, multi-ball keeps it; `TODO.md` Done log), the
-upright menu font (#30), item 22 (below: the power tower only for the timed bonuses).
+upright menu font (#30), item 22 (Done: the power tower only for the timed bonuses, #46).
 
 ## High
 
@@ -40,17 +40,8 @@ upright menu font (#30), item 22 (below: the power tower only for the timed bonu
 - v2 (René 2026-12-13): enemies only on difficulty HARD (EASY / NORMAL have none; `cg_game.c do_loch`).
 - v2 (René 2026-12-23): the demo always runs on NORMAL, whatever the menu's DIFFICULTY (`cg_init`), so it shows no
   enemies.
-
-### 22. Power tower warning (done differently, René 2026-12-24)
-- Area: UI/Score
-- Problem in the original: the paddle explodes when the power tower is used up, without warning.
-- Improvement idea: the tower blinks and/or a sound plays when only a few bands are left.
-- v2 (René 2026-12-24): no warning needed: the power no longer blows up the paddle. The tower shows only the time left
-  of a timed bonus (enlarge, door, laser on NORMAL / HARD, 60 s each): the clock ticks in the last 8 s (the lit boxes
-  blink, the other effects quieter), the gong when the bonus reverts. An enemy on the paddle does nothing (the
-  original: +30 power), a caught bonus no longer halves the power. The laser heats up (not shown): from 180 slower
-  fire, overheated at 230 it fires on at the slowest rate until its time is up. EASY: no time limits, no heat, the
-  tower stays full. The level change's countdown stays (from an empty tower: always the same score).
+- v2 (René 2026-12-24, #46): an enemy on the paddle does nothing (was: +30 power, the falling bonus cleared); a ball
+  hitting one still turns and the enemy is gone (`check_coll`). Maybe removed completely later (`TODO.md`).
 
 ## Medium
 
@@ -335,6 +326,18 @@ Done and closed items, by number.
   fallback, at most once per second after 15 s without progress. Turns in 40 test runs 10,738 → 544.
 - Done (v2, PR #9 ball model; René 2026-12-12: the slow hunts for the last bricks without a loop are fine with the
   ball model and the sticky bend of PR #14).
+
+### 22. Power tower warning
+- Area: UI/Score
+- Problem in the original: the paddle explodes when the power tower is used up, without warning.
+- Improvement idea: the tower blinks and/or a sound plays when only a few bands are left.
+- Done differently (v2, PR #46, René 2026-12-24): no warning needed, the power no longer blows up the paddle. The
+  tower shows only the time left of a timed bonus (enlarge, door, laser on NORMAL / HARD, 60 s each; item 60): the
+  clock ticks in the last 8 s (the lit boxes blink, the other effects quieter), the gong when the bonus reverts. An
+  enemy on the paddle does nothing (the original: +30 power), a caught bonus no longer halves the power. The laser
+  heats up (`las_heat`, not shown): from 180 slower fire, overheated at 230 it fires on at the slowest rate until its
+  time is up. EASY: no time limits, no heat, the tower stays full. The level change's countdown stays (from an empty
+  tower: always the same score, 1,160 points). The demo ends after 120 s.
 
 ### 23. Continue after game over
 - Area: Difficulty, UI/Score
@@ -653,9 +656,9 @@ Done and closed items, by number.
 - Problem in the original: the enlarged paddle lasts until the next bonus catch, lost ball or level change.
 - Done (v2, René 2026-12-14): on NORMAL and HARD it ends after 60 s (to be tuned: `BIG_BAND_F`, `cg_game.c`); EASY is
   unchanged. Meanwhile the power tower shows the time left instead of the power (a step every 2.7 s; the bottom two boxes share a
-  colour and turn grey together at the moment the paddle shrinks, shown for 0.5 s: `BIG_END_F`); the power keeps
-  counting and is shown again afterwards, the bands coming back one per frame (no jump; the same at the catch and at a
-  level change). Only frames with the ball in play count (not the pause or the start wait).
+  colour and turn grey together at the moment the paddle shrinks, shown for 0.5 s: `BIG_END_F`); afterwards the
+  tower comes back full, the bands one per frame (no jump; the same at the catch and at a level change; until #46 the
+  power was shown again). Since #46 (item 22) the laser has the same 60 s timer. Only frames with the ball in play count (not the pause or the start wait).
   Catching bonus 11 again restarts the 60 s.
 - Warning (v2, 2026-12-15): in the last 8 s of this time (and of the door's, item 46) a grandfather clock's tick-tock
   (`art/clock_tick.wav`, channel 3), the pause shrinking from 0.5 s to 0.18 s (25 ticks) and the pitch rising by a

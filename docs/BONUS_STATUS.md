@@ -1,10 +1,10 @@
 # Bonus status (2026-11-17)
 
-Falling bonuses (brick types 9..17, sprite 7 `fspr1`, catch -> `catchBonus()` in `port/web/game/game_demo.html`; every catch first runs `clearBonus()` (v2: except 10): smash, hold, level, laser, auto, twoball, twoschl, revers off, extend=-1, PowerSoll halved, +10 score, SoundOn7). v2 (2026-12-23): no `twoschl` / `revers` any more, and the balls in play stay (item 11).
+Falling bonuses (brick types 9..17, sprite 7 `fspr1`, catch -> `catchBonus()` in `port/web/game/game_demo.html`; every catch first runs `clearBonus()` (v2: except 10): smash, hold, level, laser, auto, twoball, twoschl, revers off, extend=-1, PowerSoll halved, +10 score, SoundOn7). v2 (2026-12-23): no `twoschl` / `revers` any more, and the balls in play stay (item 11). v2 (2026-12-24, #46): no power halving (the tower shows only the timed bonuses, item 22).
 
 | type | effect | state |
 |---|---|---|
-| 9 | laser (paddle graphic 5, hold button/Enter = shots, `laserStep`; v2, PR #31: the paddle keeps its width with orange ends, up to 3 shots in flight, overheats instead of blowing up the paddle: `cg_game.h` `CG_SHOTS`, `CG_LASER_WARM` / `CG_LASER_HOT`) | ported 2026-11-15 |
+| 9 | laser (paddle graphic 5, hold button/Enter = shots, `laserStep`; v2, PR #31: the paddle keeps its width with orange ends, up to 3 shots in flight; v2, #46: NORMAL / HARD a 60 s timer on the tower (clock, gong), the heat `las_heat` internal: slower fire from `CG_LASER_WARM`, at `CG_LASER_HOT` the slowest rate until the time is up; EASY no timer, no heat: `cg_game.h` `CG_SHOTS`) | ported 2026-11-15 |
 | 10 | extra life (`lives++`; v2: at most 5 lives = 4 spare icons; v2: keeps the active bonus) | ported 2026-11-17 |
 | 11 | enlarge paddle (the original: no effect while the second paddle is active; v2: no second paddle; v2: at the largest size the paddle stays as it is, the original shrinks it back to normal; v2 NORMAL / HARD: ends after 60 s, the power tower shows the time left) | ported |
 | 12 | hold (ball sticks to the paddle on every hit until a button press + release; ball y=217 while held; lasts until the next ClearBonus: any bonus catch, lost ball, level change) | ported 2026-11-17 |
