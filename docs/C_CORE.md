@@ -257,7 +257,8 @@ René (intros 2026-12-04).
   `port/scripts/amiga.sh` checks it with `port/tools/amiga/check_memmap.py` (no overlaps within a phase, the regions a
   load keeps clear of its read area below `LOAD_TOP`, code below $24000) and writes the map with the free gaps to
   `build/work/amiga*/memmap.txt`. The list below is the history; memmap.h is current.
-- Memory ($400..$7FFFF, the OS is gone): stack $400..$1000, code + data $1000..$13F74 (since 2026-12-20 from $1000, was $11000 and full; 64 KB free below the limit $24000, where
+- Memory ($400..$7FFFF, the OS is gone): stack $400..$1000 (v2 2026-12-24: the boot code's end loop at $400, the loading screen
+  at $410, the stack $600..$1000), code + data $1000..$13F74 (since 2026-12-20 from $1000, was $11000 and full; 64 KB free below the limit $24000, where
   the screens' memory starts; until 2026-12-04 $20000, the fixed address of the music player); BSS $78000..$7B788 (`link.ld`, limit $7BF00: the time measurement lay above; since 2026-12-21 limit $7E000 = `MEM_BSS_TOP`, the rubble work arrays at $7E000, the time measurement at $7FF00). Screen buffers and copper
   lists lie at fixed addresses per screen:
   - game: screen (6 planes x 8000) $24000, block $30000..$52F94 (GDATA, 2026-12-20 + 6 KB coin pictures, with the samples; 137 KB since the explosion frames were boxed, 2026-12-18), disk track buffer $54000 (since 2026-12-22 the common `MEM_TRACKS` $1DC00), next picture $58000, the chosen stage file
@@ -781,6 +782,23 @@ the number of loads. Read with `vplay ... "" "<peek addresses>"` (66 words from 
   failed, music ticks and audio interrupts as before the change. Stack: at most 752 of 3,072 bytes used. Also (2026-12-20)
   Kickstart 1.2, 1.3 and 3.1 (40.63) on an A500 and vAmiga's A1200 (`VPLAY_MODEL=A1200`, `make amiga-run MODEL=A1200`; its AGA is
   partial). Our `Kick20.rom` does not start in vAmiga even with a blank disk. Not tested: a real Amiga, 68030 / 68040.
+- **Loading screen (v2, 2026-12-24, idea René 2026-12-23):** instead of the Kickstart's screen (and the black screen after
+  it) LOADING. PLEASE WAIT (the game font, colour $AAF, line $8C, as intro 1's later loading text) and under it a bar of
+  160 x 4 pixels (line $9C; done $AAF, to do $333), from the bootblock's first read until intro 1. Copper only plus 1-2
+  bitplanes of 160 pixels (DDFSTRT $60), the bar = one row of 20 bytes repeated by the modulo -20, a second plane of $FF
+  the bar's background. `boot.s`: the screen (`scr`, 376 bytes: the bar's row, the background row, the text 20 x 10 from
+  `make_gamedata.py` `boot_text.bin`, the copper list at `BOOT_COP`) is copied into the first 4 KB of the AllocMem block
+  (unused: the program lies above), the OS's display goes with graphics `LoadView(NULL)` + 2 x `WaitTOF`, COP1LC points to
+  ours. The program is read one track per `DoIO` (the first read to the end of track 0) and the bar grows by `BOOTSTEP`
+  (`make_adf.py`: `BOOT_BAR_PX` x 256 / reads) to 120 pixels. Stage 2 copies the screen to `MEM_BOOTSCR` ($410, between the end
+  loop at $400 and the stack, now $600..$1000) and keeps copper and bitplane DMA on. The program (`main`): after
+  `sys_takeover`, `boot_screen()` turns them on again; while it is on, the blocking loads keep it (no black copper list)
+  and `raw_read` fills the bar from 120 to 160 by `BAR_STEP` per track (`hw.c`: tracks of the high score list and intro 1's
+  packed file, compile time); `intro1_run` ends it after its load. The addresses and offsets are in `memmap.h`;
+  `make_adf.py` reads them from there, `boot.s` checks the copper list's offset and the stack's limit. Bootblock: 938
+  bytes of code + data, 1024 with the `$VER` string. Checked in vAmiga (`vplay`, pictures every 20 frames): KS 1.3 (the
+  screen from about frame 220 to 580, the bar full before intro 1), KS 1.2, KS 3.1, A1200 68020, 68010: same loads as before;
+  `make amiga-loadtest` and `test_intros.py` pass.
 - Removed with the OS: every OS read, `sys_release`, `td_*`, `disk_keep`, `gfx_open`, `forbid`, `get_vbr`, `exec_base`, the OS
   vertical blank server for the music, and the hall of fame save (`disk_write`: new names stay in memory until a reset; the
   old code is in `2e5178f`; a raw writer and a common track buffer are open items).

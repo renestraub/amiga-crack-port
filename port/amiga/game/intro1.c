@@ -208,6 +208,7 @@ void intro1_run(void)
     int i, k;
     music_gone();
     if (load_block(DATA, INTRO1_DISK, d1, I1_COUNT)) halt(0xf00);
+    boot_screen_end();   /* v2: the loading screen stays until the copper list below replaces it */
     page[0] = PAGE0; page[1] = PAGE1;
     for (k = 0; k < 2; k++) {   /* both pages: the picture (the 22 words and 207 rows shown) */
         for (i = 0; i < 5; i++) {

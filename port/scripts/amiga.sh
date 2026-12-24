@@ -104,4 +104,4 @@ printf 'code + data: $%X .. $%X (limit $%X, %d bytes free), BSS: $78000 .. $%X (
 "$PY" port/tools/amiga/check_memmap.py port/amiga/game/memmap.h "$W" $dend $bend
 blobs=()
 while read -r b; do blobs+=(--blob "$b"); done < "$W/disk.txt"
-python3 port/tools/amiga/make_adf.py --program "$W/crack.bin" --out "build/amiga/crack$SUFFIX.adf" --version "$(port/scripts/version.sh)" "${blobs[@]}"
+python3 port/tools/amiga/make_adf.py --program "$W/crack.bin" --out "build/amiga/crack$SUFFIX.adf" --version "$(port/scripts/version.sh)" --boot-text "$W/boot_text.bin" "${blobs[@]}"

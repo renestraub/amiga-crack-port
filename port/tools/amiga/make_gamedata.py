@@ -395,6 +395,8 @@ def main():
     os.makedirs(o.out_dir, exist_ok=True)
     he, hilist = hisc_block()
     open(f'{o.out_dir}/hilist.bin', 'wb').write(hilist)
+    # v2: the bootblock's loading screen (make_adf.py --boot-text, boot.s s_txt): the text of intro 1's, 160 pixels wide
+    open(f'{o.out_dir}/boot_text.bin', 'wb').write(font_bitmap('LOADING. PLEASE WAIT', 20))
     files = []
     for fn, e, names in (('game', game_block(), GAME), ('menu', menu_block(), MENU), ('hisc', he, HISC),
                          ('intro1', intro1_block(), INTRO1), ('intro2', intro2_block(), INTRO2)):

@@ -111,6 +111,9 @@ void halt(cg_u16 colour);
 #define COP_END(p, list, n) do { (p)[0] = 0xffff; (p)[1] = 0xfffe; if ((p) + 2 > (list) + (n)) halt(0xf0f); } while (0)
 void sys_init(void);                    /* once: the black copper list, the exception vectors */
 void sys_takeover(void);                /* no interrupts, no DMA except the blitter */
+void boot_screen(void);                 /* v2, after sys_takeover: the bootblock's loading screen on again (MEM_BOOTSCR); the
+                                           blocking loads keep it and fill its bar */
+void boot_screen_end(void);             /* the loads before intro 1 are done: the loads show the black screen again */
 /* disk: every read is the own loader's (rawdisk.c): the machine stays ours, no OS. A failed read is tried again up to 3
  * times (the head is calibrated again), then the function returns the error: the callers stop with a red screen (halt).
  * The loader's two track buffers are MEM_TRACKS (memmap.h, every phase, below the screens' memory). The machine must be taken over (sys_takeover, main).

@@ -21,7 +21,13 @@
 
 /* ---------------------------------------------------------------- every phase */
 #define MEM_LOW 0x400                   /* the first byte after the exception vectors */
-#define MEM_STACK 0x400                 /* map all 3072: the stack, down from $1000 (make_adf.py, boot.s; filled with $A5) */
+#define MEM_BOOT_END 0x400              /* map all 12: the boot code's end loop, main's return address (boot.s STACKLO) */
+#define MEM_BOOTSCR ((cg_u8 *)0x410)    /* map all 496: v2, the loading screen of the bootblock (boot.s scr: the bar's row of 20 bytes
+                                           at the start, its copper list at BOOT_COP), on until intro 1 (hw.c boot_screen) */
+#define BOOT_COP 240                    /* the offset of its copper list (boot.s checks it) */
+#define BOOT_BAR_PX 120                 /* the bar's end after the bootblock's reads (of 160 pixels; the program fills the rest) */
+#define MEM_STACK 0x600                 /* map all 2560: the stack, down from $1000 (make_adf.py, boot.s; filled with $A5; at most
+                                           752 bytes used, 2026-12-20) */
 #define MEM_CODE 0x1000                 /* map all code: code + data (link.ld; the size from the link; until 2026-12-20 $11000) */
 #define MEM_CODE_TOP 0x1dc00            /* code + data must end below (until 2026-12-22 $24000) */
 #define MEM_TRACKS ((cg_u8 *)0x1dc00)   /* map all 25600: the own disk loader's two track buffers (rawdisk.c, RD_BUFS_SIZE; v2 since 2026-12-22, before one buffer per screen) */
