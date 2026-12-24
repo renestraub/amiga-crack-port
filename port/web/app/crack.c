@@ -112,6 +112,7 @@ EXPORT("wa_drag_begin") void wa_drag_begin(double x, double y) { cg_flow_drag_be
 EXPORT("wa_drag") void wa_drag(double dy) { cg_flow_drag(&flow, dy); }
 EXPORT("wa_mouse_motion") void wa_mouse_motion(double dx, double dy) { cg_flow_mouse_motion(&flow, dx, dy); }
 EXPORT("wa_key") void wa_key(int key, int ch, int down, int repeat) { cg_flow_key(&flow, key, ch, down, repeat); feed_mixer(); }
+EXPORT("wa_release_keys") void wa_release_keys(void) { cg_flow_release_keys(&flow); }
 EXPORT("wa_set_menu_stage") void wa_set_menu_stage(int letter) { cg_flow_set_menu_stage(&flow, letter); }
 EXPORT("wa_take_saved") const CgHiEntry *wa_take_saved(void) { return cg_flow_take_saved(&flow); }
 /* v2: the settings to store, packed (settings_pack), or 0 */

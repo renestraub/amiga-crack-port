@@ -232,6 +232,7 @@ function input() {
   };
   addEventListener('keydown', e => key(e, true));
   addEventListener('keyup', e => key(e, false));
+  addEventListener('blur', () => w.wa_release_keys());   // no paddle key stays held
   // touch: the finger is the pointer and the left button; moving it moves the paddle and scrolls the hall of fame
   let tx = 0, ty = 0;
   canvas.addEventListener('touchstart', e => {

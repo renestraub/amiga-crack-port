@@ -76,6 +76,7 @@ typedef struct {
     int fb_w, fb_h, fb_xdiv;
     double vw, vh, ls, lx, ly;               /* viewport; layout: scale, offset x, y */
     int has_cursor; double cx, cy;           /* the last pointer position (viewport) */
+    int kheld;                               /* v2 keyboard play: the game keys held (cg_flow.c KB_*) */
     CgSound snd[CG_FLOW_MAXSND]; int nsnd;
     CgFlowMusic mus[CG_FLOW_MAXMUS]; int nmus;
     int music_on;                            /* a song plays (v2: song B plays on between menu and hall of fame) */
@@ -107,6 +108,7 @@ void cg_flow_drag_begin(CgFlow *f, double x, double y);
 void cg_flow_drag(CgFlow *f, double dy);            /* touch drag: the hall of fame list follows */
 void cg_flow_mouse_motion(CgFlow *f, double dx, double dy);   /* raw mouse movement */
 void cg_flow_key(CgFlow *f, int key, int ch, int down, int repeat);   /* ch: the character of CG_FK_CHAR (Unicode) */
+void cg_flow_release_keys(CgFlow *f);   /* v2: the window lost the focus: every key counts as released */
 void cg_flow_set_menu_stage(CgFlow *f, int letter);
 /* outputs */
 int cg_flow_take_sounds(CgFlow *f, CgSound *out, int max);

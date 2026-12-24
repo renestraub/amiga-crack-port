@@ -1034,6 +1034,40 @@ static void hand_glide(CgGame *g)
     cg_s32 h = home(g), t = h < CG_FIX ? CG_FIX : h > TAB[g->size] * CG_FIX ? TAB[g->size] * CG_FIX : h;
     if (glide_to(g, t)) { g->glide = 0; set_raw(g, h); }
 }
+/* v2 keyboard play (René 2026-12-24, cg_game.h cg_keys): once per play frame, before the paddle is taken for the step.
+ * Held towards its movement (or from standing): KEY_SLOW frames at 1 px per frame (the precise short moves: a tap of
+ * 100 ms = 5 px), then 0.5 px per frame more up to 6 px per frame (after 16 frames; the field in about 0.65 s; the ball
+ * flies 3.0 / 3.4 px). Released, both held or the other one: braking by 3 px per frame (from full speed 2 frames, 3 px),
+ * then the other way. René 2026-12-24 after the first test drive: was 1 px rising by 0.75, braking by 1.5 (short
+ * moves overshot). Moves as cg_pointer_rel (the door, the paddle-speed bend of the ball); at the field's edge it stops. */
+enum { KEY_V0 = CG_FIX, KEY_SLOW = 6, KEY_ACC = CG_FIX / 2, KEY_VMAX = 6 * CG_FIX, KEY_BRAKE = 3 * CG_FIX };
+static void key_paddle(CgGame *g)
+{
+    cg_s32 v = g->key_v, x, hi;
+    int dir = 0;
+    if (g->demo || g->autop) { g->key_v = 0; return; }
+    if (g->keys == CG_KEYS_LEFT) dir = -1;
+    else if (g->keys == CG_KEYS_RIGHT) dir = 1;
+    if (dir == 0 || (dir > 0 && v < 0) || (dir < 0 && v > 0)) {   /* braking */
+        g->key_t = 0;
+        if (v > KEY_BRAKE) v -= KEY_BRAKE;
+        else if (v < -KEY_BRAKE) v += KEY_BRAKE;
+        else v = 0;
+    } else if (v == 0) { v = dir > 0 ? KEY_V0 : -KEY_V0; g->key_t = 1; }
+    else if (g->key_t < KEY_SLOW) g->key_t++;   /* the precision frames: 1 px each */
+    else if (v > 0) v = mini(v + KEY_ACC, KEY_VMAX);
+    else v = maxi(v - KEY_ACC, -KEY_VMAX);
+    g->key_v = (cg_s16)v;
+    if (v == 0) return;
+    g->abs_ptr = 0;
+    g->key_moved = 1;
+    if (g->glide) { g->glide = 0; g->glide_v = 0; }   /* on from where the paddle is */
+    x = g->raw_x + v;
+    hi = (TAB[g->size] + 1) * CG_FIX;
+    if (x <= -CG_FIX) { x = -CG_FIX; g->key_v = 0; }
+    else if (x >= hi) { x = hi; g->key_v = 0; }
+    set_raw(g, x);
+}
 /* the auto bonus ends (click or another bonus): with an absolute pointer the paddle glides back under it */
 static void auto_end(CgGame *g)
 {
@@ -1836,6 +1870,7 @@ void cg_step(CgGame *g)
         if (g->rub.on) row_step(g);   /* v2 item 39: in every phase (a ball lost meanwhile) */
         gate_step(g);
     }
+    if (g->phase != CG_PLAY || g->game_paused) g->key_v = 0;   /* v2 keyboard play: from standing after it */
     switch (g->phase) {
     case CG_PLAY:
         if (g->game_paused) { g->was_paused = 1; compose(g); break; }
@@ -1844,6 +1879,8 @@ void cg_step(CgGame *g)
             if (!g->kept) g->resume_t = RESUME_F;   /* (a ball held on the paddle must follow it: only the speed-up) */
             g->wake_n = WAKE_F;
         }
+        if (g->keys | g->key_v) key_paddle(g);   /* v2 keyboard play: as a pointer input, before the paddle is taken
+                                                  * for the step (no call without a key: the Amiga's logic time) */
         if (CG_RUB_HALT(g)) { compose(g); break; }   /* v2 item 39: the last row: no ball can be lost any more */
         handle_schlaeger(g);
         g->pull_prev = g->pull;
@@ -2020,13 +2057,16 @@ void cg_pointer(CgGame *g, cg_s32 gx)
     g->abs_ptr = 1;
     if (g->demo || g->autop) return;   /* demo / Auto: the mouse is ignored */
     g->gx = gx;
+    if (g->key_moved) { g->key_moved = 0; g->glide = 2; g->glide_v = 0; }   /* v2: after keys: glides back under it */
     if (g->glide) return;   /* v2: gliding back to it (hand_glide) */
     set_raw(g, home(g));
 }
+void cg_keys(CgGame *g, int held) { g->keys = (cg_u8)(held & (CG_KEYS_LEFT | CG_KEYS_RIGHT)); }
 void cg_pointer_rel(CgGame *g, cg_s32 dx)
 {
     cg_s32 v;
     g->abs_ptr = 0;
+    g->key_moved = 0;
     if (g->demo || g->autop) return;
     if (g->glide) { g->glide = 0; g->glide_v = 0; }   /* relative: on from where the paddle is */
     v = g->raw_x + dx;
