@@ -1,4 +1,4 @@
-# Handoff (2026-12-24: #30-#36 merged; last: #35 menu Herby test area + iOS stage picker freeze, #36 settings stored)
+# Handoff (2026-12-24: #30-#37 merged; `feature/json-data` levels as JSON + versioned hall of fame, not yet pushed)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPLAY_IMPROVEMENTS.md`, the done log in
 `TODO.md` (top folder, git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (the one before this covers
@@ -7,8 +7,17 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
 ## Current status
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
-- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `a3db4e3` (#36 settings). New work:
-  `feature/<name>` from `origin/v2`, one PR each, base `v2` (no stacked PRs). Handoff updates go through a PR too.
+- **Branches:** `main` = faithful `v1.0.0`, no more work there (René 2026-12-24); `v2` = improved, `origin/v2` =
+  `33a50e7` (#37 docs). New work: `feature/<name>` from `origin/v2`, one PR each, base `v2` (no stacked PRs). Handoff
+  updates go through a PR too. **No PR (and no push for one) without René's OK.**
+- **`feature/json-data` (local, uncommitted):** the levels as JSON, the single source: `converted/stages/Stage_A..O.json`
+  replace the `.raw` (written by `copy_data.py` from `amiga/data/Stages`), `art/demo_level.json` (`"stage": "demo"`),
+  `tools/assets/test_levels/laser.json` (`"stage": "laser"`), all read by `tools/assets/levels.py` (one grid row per
+  line; cells `.` `1`-`6` `X` `G<n>` `B<n>` `#hh`; `hits` and the 64-byte `tail` kept). Every built `.raw` is
+  byte-identical (`original.sha256`: only `hiscore_data.json` changed, by its new `"version": 1`). Hall of fame JSON
+  `{"version":1,"entries":[...]}` (desktop / iOS `hiscore_json.c`, web localStorage `crack.hiscore.v2` from JS); old
+  forms not read (never released). Clean pre-PR checks pass (79,804 + 48); `make amiga-bench LASER=1` runs. Not tried by
+  hand: the web hall of fame (no Node here to test the JS).
 - **#35 (merged, `1f8e8f8`):** (1) the menu's name entry test
   area is the top left Herby (x 14..59, y 2..73, `CG_MENU_HITEST_X0..Y1` in `cg_menu.h`), the bottom right corner is
   gone; core, so every target incl. the Amiga mouse (Amiga key N stays); `flow_test.c` / `ios_bridge_test.c` tap
@@ -70,13 +79,12 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
   form of this file.
 
 ## Not yet seen / confirmed by René
-- Not yet: the new HUD on the Amiga (#33: `--`, the place box's rounded right corners after a place change, grey after
-  a continue, T readout in NEXT); the laser on the Amiga and on iOS (a tap fires one shot, a held finger fires on; desktop played); three
+- Not yet: the laser on the Amiga and on iOS (a tap fires one shot, a held finger fires on; desktop played); three
   balls at the final 90 / 80 / 70 %; #24 gentle restart by hand; Linux arm64 slowness; OS-free boot on a real Amiga.
 
 ## Exact next step
-1. Ask René for his vAmiga check of #33 (list above); fixes on a new branch from `origin/v2`.
-2. Then ask which item is next. Open candidates (`TODO.md`, Game): item 22 power tower warning (proposal in `TODO.md`;
+1. #33 HUD checked by René in vAmiga (2026-12-24): ok, nothing to fix.
+2. Ask René which item is next. Open candidates (`TODO.md`, Game): item 22 power tower warning (proposal in `TODO.md`;
    the laser no longer fills the tower: now the enemy touch on HARD only), keyboard play (cursor / WASD with acceleration), the `brick_hit` / brick-redraw
    cost on HARD (`TODO.md` "Amiga frame time on HARD"); Amiga hall of fame save (raw MFM writer, `rawdisk.c`).
 3. `git switch -c feature/<name> origin/v2`; show a proposal (preview picture for visual work) first, code after OK.

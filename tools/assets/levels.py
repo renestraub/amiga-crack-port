@@ -1,0 +1,136 @@
+"""The level JSON (v2, René 2026-12-24): the one format of the stage files (converted/stages/Stage_A..O.json, written by
+tools/convert/copy_data.py from amiga/data/Stages), the demo level (art/demo_level.json) and the test levels
+(tools/assets/test_levels/<name>.json). tools/assets/make_game.py turns them back into the bytes the game reads
+(docs/game_analysis.md "Level format"): a level = 190 bytes, the word hits, 6 colour words $0RGB, 16 rows x 11 cells;
+a stage file = 32 levels + 64 bytes after them.
+
+    {"version": 1, "stage": "A",
+     "levels": [{"level": 1, "hits": 4, "colours": ["f44", "fa0", "ff0", "4d4", "4af", "c4f"],
+                 "grid": ["X  .  1  1  1  1  1  1  1  .  X", ...]}, ...],
+     "tail": "<the 64 bytes after the levels, hex>"}
+
+stage: "A".."O", "demo", or a test level's name; tail: stage files only. hits: the editor's setting, unused by the game
+(kept: the files give back the original bytes). grid: up to 16 rows of 11 cells, top row first (missing rows are
+empty), cells separated by spaces:
+    .      empty
+    1..6   a coloured brick (the colours 1..6)
+    X      indestructible (type 8)
+    G<n>   grey stone with n hits, 1..8 (type 7, the hits in bits 5..7, 8 = 0; EASY halves the hits)
+    B<n>   bonus brick of type n, 9..17 (11 = enlarge the paddle, the only bonus the demo catches)
+    #hh    any other byte (hex; none in the original stages)
+
+    python3 tools/assets/levels.py --check FILE.json ...   read each file and write it again: the same text"""
+import json, sys
+
+VERSION = 1
+LEVEL = 190          # bytes of one level
+LEVELS = 32          # levels of a stage file
+TAIL = 64            # bytes after them
+ROWS, COLS = 16, 11
+
+
+def cell_text(v):
+    """the cell code of a grid byte"""
+    t, h = v & 31, v >> 5
+    if v == 0: return '.'
+    if 1 <= v <= 6: return str(v)
+    if v == 8: return 'X'
+    if t == 7: return f'G{h or 8}'
+    if 9 <= v <= 17: return f'B{v}'
+    return f'#{v:02x}'
+
+
+def cell_byte(c, where):
+    """the grid byte of a cell code"""
+    if c == '.': return 0
+    if c in ('1', '2', '3', '4', '5', '6'): return int(c)
+    if c == 'X': return 8
+    if c[0] == 'G' and c[1:].isdigit() and 1 <= int(c[1:]) <= 8: return 7 + ((int(c[1:]) & 7) << 5)
+    if c[0] == 'B' and c[1:].isdigit() and 9 <= int(c[1:]) <= 17: return int(c[1:])
+    if c[0] == '#' and len(c) == 3:
+        try: return int(c[1:], 16)
+        except ValueError: pass
+    raise SystemExit(f'{where}: unknown cell {c!r}')
+
+
+def level_to_obj(b, n):
+    """level n (1..) of 190 bytes -> its JSON object"""
+    grid = []
+    for r in range(ROWS):
+        cells = [cell_text(v) for v in b[14 + r * COLS:14 + (r + 1) * COLS]]
+        grid.append(' '.join(c.ljust(2) for c in cells).rstrip())
+    return {'level': n, 'hits': int.from_bytes(b[0:2], 'big'),
+            'colours': [f'{int.from_bytes(b[2 + 2 * i:4 + 2 * i], "big"):03x}' for i in range(6)], 'grid': grid}
+
+
+def level_bytes(lv, where):
+    """a level's JSON object -> its 190 bytes"""
+    out = bytearray(LEVEL)
+    hits, cols, grid = lv.get('hits', 0), lv.get('colours'), lv.get('grid')
+    if not (isinstance(hits, int) and 0 <= hits < 0x10000): raise SystemExit(f'{where}: hits 0..65535')
+    if not (isinstance(cols, list) and len(cols) == 6): raise SystemExit(f'{where}: 6 colours "rgb"')
+    if not (isinstance(grid, list) and 1 <= len(grid) <= ROWS): raise SystemExit(f'{where}: 1..16 grid rows')
+    out[0:2] = hits.to_bytes(2, 'big')
+    for i, c in enumerate(cols):
+        try: v = int(c, 16)
+        except (TypeError, ValueError): v = -1
+        if not (isinstance(c, str) and len(c) == 3 and 0 <= v < 0x1000): raise SystemExit(f'{where}: colour {c!r}, "rgb"')
+        out[2 + 2 * i:4 + 2 * i] = v.to_bytes(2, 'big')
+    for r, row in enumerate(grid):
+        cells = row.split() if isinstance(row, str) else []
+        if len(cells) != COLS: raise SystemExit(f'{where}: row {r + 1}: 11 cells (has {len(cells)})')
+        out[14 + r * COLS:14 + (r + 1) * COLS] = bytes(cell_byte(c, f'{where}: row {r + 1}') for c in cells)
+    return bytes(out)
+
+
+def load(path):
+    """a level JSON file -> its object (the version and the levels checked)"""
+    obj = json.load(open(path, encoding='utf-8'))
+    if not isinstance(obj, dict) or obj.get('version') != VERSION:
+        raise SystemExit(f'{path}: not a level file of version {VERSION}')
+    if not (isinstance(obj.get('levels'), list) and obj['levels']): raise SystemExit(f'{path}: no levels')
+    return obj
+
+
+def stage_bytes(path):
+    """a stage file's JSON -> the stage file (32 levels + the tail)"""
+    obj = load(path)
+    if len(obj['levels']) != LEVELS: raise SystemExit(f'{path}: {LEVELS} levels (has {len(obj["levels"])})')
+    tail = bytes.fromhex(obj.get('tail', ''))
+    if len(tail) != TAIL: raise SystemExit(f'{path}: tail of {TAIL} bytes')
+    return b''.join(level_bytes(lv, f'{path}: level {n + 1}') for n, lv in enumerate(obj['levels'])) + tail
+
+
+def one_level_bytes(path):
+    """a file of one level (the demo, a test level) -> its 190 bytes"""
+    obj = load(path)
+    if len(obj['levels']) != 1: raise SystemExit(f'{path}: one level (has {len(obj["levels"])})')
+    return level_bytes(obj['levels'][0], f'{path}: level 1')
+
+
+def dumps(obj):
+    """the file text: one key per line, one grid row per line"""
+    out = ['{', f'  "version": {obj["version"]},', f'  "stage": {json.dumps(obj["stage"])},', '  "levels": [']
+    for i, lv in enumerate(obj['levels']):
+        out += ['    {', f'      "level": {lv["level"]},', f'      "hits": {lv["hits"]},',
+                f'      "colours": {json.dumps(lv["colours"])},', '      "grid": [']
+        out += [f'        {json.dumps(r)}' + (',' if k < len(lv['grid']) - 1 else '') for k, r in enumerate(lv['grid'])]
+        out += ['      ]', '    }' + (',' if i < len(obj['levels']) - 1 else '')]
+    out.append('  ]' + (',' if 'tail' in obj else ''))
+    if 'tail' in obj: out.append(f'  "tail": {json.dumps(obj["tail"])}')
+    return '\n'.join(out + ['}']) + '\n'
+
+
+def stage_text(data, stage):
+    """a stage file's bytes -> its JSON text"""
+    assert len(data) == LEVELS * LEVEL + TAIL, f'stage {stage}: {len(data)} bytes'
+    return dumps({'version': VERSION, 'stage': stage,
+                  'levels': [level_to_obj(data[n * LEVEL:(n + 1) * LEVEL], n + 1) for n in range(LEVELS)],
+                  'tail': data[LEVELS * LEVEL:].hex()})
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] != ['--check'] or len(sys.argv) < 3: raise SystemExit(__doc__.split('\n\n')[-1])
+    bad = [p for p in sys.argv[2:] if dumps(load(p)) != open(p, encoding='utf-8').read()]
+    print('level files: written as levels.py writes them' if not bad else f'different from levels.py: {bad}')
+    sys.exit(1 if bad else 0)

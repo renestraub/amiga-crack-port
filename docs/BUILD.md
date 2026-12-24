@@ -213,8 +213,9 @@ parameters: `stage=A..O`, `level=1..32`, `pic=1..8`, `coconut=0|1`, `cheat=1`, `
 Bonus test row in Stage A level 1: `CRACK_TEST_BONUS=all make web-build` (back to the original: `make web-build`).
 Another level as level 1: `CRACK_TEST_LEVEL=15 make amiga-run` plays Stage A level 15 first (not together with
 `CRACK_TEST_BONUS`; export it for every command of the test run, as the bonus row). `CRACK_TEST_LEVEL=<name>` plays
-the test level `tools/assets/test_levels/<name>.txt` (the format of `art/demo_level.txt`) instead, e.g. `laser`
-(indestructible top row, grey stones, room for three laser shots: `make amiga-bench LASER=1` uses it). In cheat mode
+the test level `tools/assets/test_levels/<name>.json` (level JSON, as the stages and `art/demo_level.json`:
+`tools/assets/levels.py`) instead, e.g. `laser` (indestructible top row, grey stones of 8 hits below, a low row of
+single bricks: the shots fly far and keep hitting, up to three in flight; `make amiga-bench LASER=1` uses it). In cheat mode
 (C) key F turns the laser bonus on (as M the magnet, O three balls).
 The desktop and iOS apps embed the assets, so rebuild them afterwards (`make desktop-build`, `make ios-build`).
 
@@ -360,9 +361,11 @@ Saved hall of fame (`hiscore.json`) and, v2, the menu's settings (`settings.json
 - Desktop, Windows: `%APPDATA%\Crack`
 - Desktop, Linux: `~/.local/share/crack`
 - iOS: the app's Application Support folder
-- Web: the browser's localStorage, `crack.c.hiscore.v1` (the list, base64) and `crack.settings.v1` (the settings JSON)
+- Web: the browser's localStorage, `crack.hiscore.v2` and `crack.settings.v1`, the same JSON texts
 
-`--resethi` deletes only the hall of fame. On the desktop `--stage` and `--difficulty` win over the stored settings,
+Both files carry a format version (2026-12-24): `{"version":1,"entries":[[name, score / 10], ...]}` (100 entries) and
+`{"version":1,"stage":"A","difficulty":"normal","music":true,"effects":true}`. A file of another version, or the
+hall of fame's former bare list, is not read (the original list, the start settings). `--resethi` deletes only the hall of fame. On the desktop `--stage` and `--difficulty` win over the stored settings,
 on the web `?stage=`.
 
 ## 5. Troubleshooting

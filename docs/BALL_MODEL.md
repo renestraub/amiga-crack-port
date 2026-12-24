@@ -58,7 +58,7 @@ the original's typical 3.6); walls at the field edges; a leading side on two bri
   Demo only (the bonus auto paddle 13 and the ball waiting on the paddle: centred under the ball). Test: `flow_test`
   `demo_steers_the_angle` (15 demos, 326 bounces at 17.5..55°, none steep, at most 1 flat in a row, no ball missed;
   the paddle at most 5 px per frame, its speed changing by at most 2 px between frames).
-- **The demo level and its length** (René 2026-12-23): the demo plays `art/demo_level.txt` (art/README.md). Its power
+- **The demo level and its length** (René 2026-12-23): the demo plays `art/demo_level.json` (art/README.md). Its power
   rises one step every `DEMO_POWER_F` = 20 frames (the original: 10), so it ends after at most about 96 s (240 steps;
   the enemy touching the paddle adds 30); a caught bonus no longer halves it in the demo, and a cleared level ends
   the demo after the fanfare, the countdown and the fade. Measured (15 demos): 73..98 s, 1..17 of the 64 bricks

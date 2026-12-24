@@ -89,6 +89,10 @@ Picture + copper gradient + highlighting + stage letter sprite as described abov
 
 ## Level format - verified with screenshots 015, 019, 020, 021
 Stage file = 32 levels x 190 bytes (+64 bytes junk). Level = word 'hits' (editor setting, unused by the game) + 6 colour words (brick types 1-6, $0RGB) + grid 16 rows x 11 columns (byte = row*11+col). Grid byte: low 5 bits = type (0 empty, 1-6 coloured, 7 grey stone, 8 flash, >=9 hidden bonus, drawn like 9), upper 3 bits = hit count of stone bricks.
+- The ports keep the levels as level JSON (v2, 2026-12-24): `converted/stages/Stage_A..O.json` (made from
+  `amiga/data/Stages` by `copy_data.py`), `art/demo_level.json`, `tools/assets/test_levels/*.json`; one grid row per
+  line, a cell = `.`, `1`..`6`, `X` (8), `G<n>` (7, n hits), `B<n>` (9..17) or `#hh`; `hits` and the 64 bytes after the
+  levels (`tail`) are kept, so `tools/assets/make_game.py` builds the same bytes (`tools/assets/levels.py`).
 - 015/021 = amiga/data/Stages/Stage_A level 1 (stone design, 5 columns, bonus brick type 14 at column 6 of the top row) - matches.
 - 020 = Stage_C level 1 (checkerboard orange/green) - matches.
 - 019 = the original Stage_A level 1 from the ADF (6 full rows of types 4,4,1,1,3,3) - matches.

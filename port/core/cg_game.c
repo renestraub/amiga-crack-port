@@ -229,7 +229,7 @@ const cg_u16 cg_glint_mask[CG_GLINT_N + 1][8] = {   /* a band of 3 pixels, leani
 };
 static void load_level(CgGame *g)
 {
-    /* v2 (René 2026-12-23): the demo always plays the demo level (art/demo_level.txt), also after clearing it */
+    /* v2 (René 2026-12-23): the demo always plays the demo level (art/demo_level.json), also after clearing it */
     const cg_u8 *lv = g->demo && g->a->demo ? g->a->demo : g->a->stages[g->stage] + (g->level_no - 1) * 190;
     int i;
     for (i = 0; i < 800; i++) g->z[i] = i < 190 ? lv[i] : 0;
