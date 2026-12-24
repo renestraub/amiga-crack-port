@@ -25,9 +25,8 @@ menu settings remembered after quitting (René 2026-12-24, PR #36: desktop / iOS
 Amiga keeps them until switched off), a clearer HUD (René 2026-12-24: SCORE on top, POINTS renamed NEXT and under the place, `--` for no place), three difficulties for the menu's
 DIFFICULTY (#19, continue item 23), the web app's sound hint (#26), the improved laser bonus (kept, René 2026-12-21 /
 12-23 / 24, PR #31: the paddle keeps its width, orange ends with a muzzle flash instead of the gun pixel, up to
-three shots in flight with the button held, shots hit the top row, multi-ball keeps it; the laser overheats instead of
-blowing up the paddle: from the tower's 7th lowest box the fire rate drops and the tower climbs half as fast, at power
-230 it ends like an enlargement's time; `TODO.md` Done log), the upright menu font (#30).
+three shots in flight with the button held, shots hit the top row, multi-ball keeps it; `TODO.md` Done log), the
+upright menu font (#30), item 22 (below: the power tower only for the timed bonuses).
 
 ## High
 
@@ -42,10 +41,16 @@ blowing up the paddle: from the tower's 7th lowest box the fire rate drops and t
 - v2 (René 2026-12-23): the demo always runs on NORMAL, whatever the menu's DIFFICULTY (`cg_init`), so it shows no
   enemies.
 
-### 22. Power tower warning
+### 22. Power tower warning (done differently, René 2026-12-24)
 - Area: UI/Score
 - Problem in the original: the paddle explodes when the power tower is used up, without warning.
 - Improvement idea: the tower blinks and/or a sound plays when only a few bands are left.
+- v2 (René 2026-12-24): no warning needed: the power no longer blows up the paddle. The tower shows only the time left
+  of a timed bonus (enlarge, door, laser on NORMAL / HARD, 60 s each): the clock ticks in the last 8 s (the lit boxes
+  blink, the other effects quieter), the gong when the bonus reverts. An enemy on the paddle does nothing (the
+  original: +30 power), a caught bonus no longer halves the power. The laser heats up (not shown): from 180 slower
+  fire, overheated at 230 it fires on at the slowest rate until its time is up. EASY: no time limits, no heat, the
+  tower stays full. The level change's countdown stays (from an empty tower: always the same score).
 
 ## Medium
 

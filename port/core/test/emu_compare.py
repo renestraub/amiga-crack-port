@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 W, T = f'{ROOT}/build/work/core', f'{ROOT}/.buildtools/amiga'
 NF = 32
 VBCC_OPT = ['-O=1']
-NAMES = ['frame', 'phase', 'bx', 'by', 'bvx', 'bvy', 'mous_x', 'size', 'score', 'lives', 'power', 'power_soll', 'seed',
+NAMES = ['frame', 'phase', 'bx', 'by', 'bvx', 'bvy', 'mous_x', 'size', 'score', 'lives', 'power', 'las_heat', 'seed',
          'kept', 'fall', 'fh', 'fv', 'shot_v', 'en_on', 'en.v', 'en.h', 'loch_cnt', 'hole_frame', 'grid+flash', 'pw_col',
          'xballs', 'xb0.x', 'xb0.y', 'place', 'points', 'nsnd', 'lcnt']
 PARAMS, LOAD, STAGES, BAHN, ENEMY, HISC, OUT, STACK, RET = 0x70000, 0x1000, 0x80000, 0x97000, 0x98400, 0x99400, 0x100000, 0x6F000, 0x6FF00

@@ -84,8 +84,8 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
 - **Laser shot positions:** from v 226 a shot passes 58 (row 1) and 52 (row 0, rows are `(v - 50) >> 3`); bolt
   columns `(h - 73) >> 3`, `(h - 81) >> 3`; field x 32..207, 11 columns of 16. Sprite 6 can only use colours 29 / 30 /
   31; 29 / 30 belong to every level picture, 31 is the copper-cycled colour (HUD digits, coins' ring, frame pixels).
-- **Power tower:** 25 bands (`pw_col`, `ORG`), power / 10 = bands grey from the top; the paddle blows up past 240;
-  power only falls by a bonus catch (halves) or the level change. Bands move in steps of 2 power per frame.
+- **Power tower:** 25 bands (`pw_col`, `ORG`); v2 (2026-12-24) only the timed bonuses' time (`big_n` / `door_n` /
+  `las_n`, `power_step`) and the level change's countdown (power / 10 grey, 2 power per frame); no power in play.
 - **Amiga logic time** is the limit with three balls, not the drawing: slow frames are brick redraws of several hits at
   once (`draw_cell`, `restore`, `brick_cell`, `clear6`) and `brick_hit` incl. the row clear (~5,500 cycles).
 - **Timing colours cannot measure the logic** (it often ends in the vertical blank); use the bench's logic line.
