@@ -5,6 +5,8 @@
 # Options (environment, as make passes them):
 #   FRAMES=20000          frames to emulate (the game starts after about 400; 20,000 take about 20 s)
 #   RUBBLE=1              the bench of the falling rubble (item 39): its time per frame in summary.txt, rubble*.ppm
+#   LASER=1               the bench of the laser (v2): test level laser, the laser always on, the button held, three
+#                         balls; summary.txt counts the frames with 2 / 3 shots in flight
 #   DEMO=1                the demo instead of the game (it steers itself, a new seed each time): the logic of
 #                         demo_paddle shows in the whole frame
 #   SNAP=f1,f2,...        save these frames as <out>/snap<f>.ppm
@@ -13,7 +15,7 @@
 #                         uncommitted changes against the last commit), BASE=HEAD~1
 #   BASE=<file.adf>       compare with a bench disk built before
 #   KICK=<rom>            Kickstart 1.3 (default Kickstarts/kick13.rom; git-ignored, not in the repository)
-# Output: build/work/bench[-rubble|-demo]/ (summary.txt = vbench's own summary, report.txt, frames.csv, sections.csv,
+# Output: build/work/bench[-rubble|-laser|-demo]/ (summary.txt = vbench's own summary, report.txt, frames.csv, sections.csv,
 # worst1..3.ppm, snap<f>.ppm), the base run in build/work/bench[...]-base/.
 set -euo pipefail
 cd "$(dirname "$0")/../.." # project root
@@ -23,6 +25,8 @@ RUBBLE=${RUBBLE:-}
 [[ $RUBBLE == 0 ]] && RUBBLE=""
 DEMO=${DEMO:-}
 [[ $DEMO == 0 ]] && DEMO=""
+LASER=${LASER:-}
+[[ $LASER == 0 ]] && LASER=""
 SNAP=${SNAP:-}
 BASE=${BASE:-}
 KICK=${KICK:-Kickstarts/kick13.rom}
@@ -31,13 +35,13 @@ PY=.buildtools/venv/bin/python
 
 [[ -f $KICK ]] || { echo "error: no Kickstart 1.3 at $KICK (git-ignored; put your kick13.rom there or set KICK=)" >&2; exit 1; }
 
-suffix=${RUBBLE:+_rubble}${DEMO:+_demo}
+suffix=${RUBBLE:+_rubble}${LASER:+_laser}${DEMO:+_demo}
 out=build/work/bench${suffix//_/-}
 adf=build/amiga/crack_bench$suffix.adf
 
 vbench=$(port/scripts/vamiga.sh | tail -1)   # builds the vAmiga core once (a few minutes), then only vbench
 echo "bench disk: $adf"
-BENCH=1 RUBBLE=$RUBBLE DEMO=$DEMO port/scripts/amiga.sh >/dev/null
+BENCH=1 RUBBLE=$RUBBLE LASER=$LASER DEMO=$DEMO port/scripts/amiga.sh >/dev/null
 
 base_adf=""
 if [[ $BASE ]]; then
@@ -52,7 +56,7 @@ if [[ $BASE ]]; then
         trap 'git worktree remove --force "$wt" 2>/dev/null || true' EXIT
         ln -s "$PWD/.buildtools" "$wt/.buildtools"   # the pinned tools, not built again
         echo "base: $BASE ($(git log -1 --format='%h %s' "$rev"))"
-        (cd "$wt" && BENCH=1 RUBBLE=$RUBBLE DEMO=$DEMO port/scripts/amiga.sh >/dev/null) \
+        (cd "$wt" && BENCH=1 RUBBLE=$RUBBLE LASER=$LASER DEMO=$DEMO port/scripts/amiga.sh >/dev/null) \
             || { echo "error: the base does not build (BENCH=1 port/scripts/amiga.sh in $wt)" >&2; exit 1; }
         base_adf=$out-base.adf
         cp "$wt/build/amiga/crack_bench$suffix.adf" "$base_adf" 2>/dev/null \

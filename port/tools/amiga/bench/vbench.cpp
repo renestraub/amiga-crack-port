@@ -220,6 +220,8 @@ int main(int argc, char **argv)
     // counters of game.c (BENCH): $1B8 frames with all three balls drawn, $1BC palette rebuilds
     std::printf("frames with all three balls drawn: %u; palette rebuilds: %u\n", rd32(0x1b8),
                 rd32(0x1bc));
+    if (rd32(0x1a8) == 0xBE4C0005u)   // LASER: $1AC shots fired, $1B0 / $1B4 frames with 2 / 3 laser shots in flight
+        std::printf("laser: %u shots fired; frames with 2 shots in flight: %u, with 3: %u\n", rd32(0x1ac), rd32(0x1b0), rd32(0x1b4));
     v.halt();
 
     FILE *csv = std::fopen((out + "/frames.csv").c_str(), "w");

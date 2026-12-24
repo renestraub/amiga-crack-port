@@ -491,20 +491,24 @@ static void glint_step(CgGame *g)
 #define SHINE_WAIT 160
 static void flash_step(CgGame *g)
 {
-    int i, any = 0;
+    cg_u8 *f = g->fl, *e = g->fl + 176;
+    int any = 0;
     if (!g->fl_any) return;   /* nothing flashes: the loop would change nothing */
-    for (i = 0; i < 176; i++) {
-        if (g->fl[i] == 0) continue;
+    for (; f < e; f++) {   /* pointers (vbcc: no index arithmetic for the many empty cells) */
+        cg_u8 v = *f;
+        int i;
+        if (!v) continue;
         any = 1;   /* stays set while a flash waits under an empty cell (z = 0 skips it, as in Rust) */
-        if (g->fl[i] >= SHINE_WAIT) {   /* waiting for its turn in the wave (gone meanwhile: no shine) */
-            if (g->z[14 + i] == 0) g->fl[i] = 0;
-            else if (--g->fl[i] < SHINE_WAIT) g->fl[i] = 149;
+        i = (int)(f - g->fl);
+        if (v >= SHINE_WAIT) {   /* waiting for its turn in the wave (gone meanwhile: no shine) */
+            if (g->z[14 + i] == 0) *f = 0;
+            else { v--; *f = v < SHINE_WAIT ? 149 : v; }
             continue;
         }
         if (g->z[14 + i] == 0) continue;
-        g->fl[i]++;
-        if (g->fl[i] == 9 || g->fl[i] == 157) { g->fl[i] = 0; continue; }
-        g->fkeep[i] = g->fl[i];
+        v++;
+        if (v == 9 || v == 157) { *f = 0; continue; }
+        *f = v; g->fkeep[i] = v;
         g->bricks_dirty = 1;
         dirty(g, i);
     }
@@ -535,7 +539,7 @@ static void level_change(CgGame *g, cg_s32 dir, int after_slide)
 static void finish_level_change(CgGame *g)
 {
     g->size = g->pad_base; g->ext = 0; g->ex_cnt = 0; g->door = 0; g->door_k = 0; g->smash = 0; g->hold = 0; g->laser = 0; g->autop = 0;
-    g->shot_v = 0; no_fall(g);
+    g->shot_n = 0; g->shot_t = 255; no_fall(g);
     g->big_n = 0; g->big_end = 0;
     load_level(g);
     start_ready(g);
@@ -703,6 +707,11 @@ static void big_step(CgGame *g)
     if (g->door_n && !--g->door_f) {
         g->door_f = BIG_BAND_F;
         if (--g->door_n == 0) { g->door = 0; g->big_end = BIG_END_F; boom = 1; }   /* time is up: the gate closes */
+    }
+    /* v2 (René 2026-12-24): the laser overheated (the tower at CG_LASER_HOT): it ends as an enlargement's time, the
+     * paddle back to normal, the tower empty, then back to the power when the laser was caught */
+    if (g->laser && g->power_soll > CG_LASER_HOT - 2 && g->power >= g->power_soll) {
+        g->laser = 0; g->power_soll = g->las_p0; g->big_end = BIG_END_F; boom = 1;
     }
     i = warn_tick(g, 1);
     if (i >= 0 && g->sound_on)   /* tick, tock, tick ...: the two halves of the sample, at their own pitch */
@@ -1139,10 +1148,10 @@ static void start_ready(CgGame *g)
  * paddle (LAUNCH_K). Also a ball held by the hold bonus (René 2026-12-11; before: it left as it came): the pointer
  * starts at the angle the ball would leave at. */
 static int aiming(const CgGame *g) { return g->kept && !g->demo && !g->autop; }
-/* shown in play; hidden while a laser shot still flies (it can, when the hold bonus replaced the laser), which has
+/* shown in play; hidden while laser shots still fly (it can, when the hold bonus replaced the laser), which has
  * the same sprite on the Amiga */
 /* v2 (René 2026-12-23): hidden while paused (it lay over "ESC TO QUIT") */
-cg_s32 cg_aim(const CgGame *g) { return g->phase == CG_PLAY && aiming(g) && !g->shot_v && !g->game_paused ? g->aim_k : CG_AIM_OFF; }
+cg_s32 cg_aim(const CgGame *g) { return g->phase == CG_PLAY && aiming(g) && !g->shot_n && !g->game_paused ? g->aim_k : CG_AIM_OFF; }
 /* v2 (item 50, René 2026-12-11/12): the hold bonus is armed, i.e. it would catch a ball meeting the paddle now (as
  * check_pad: on, button held, no ball held by it); shown in play only. Touch (iOS): a second finger on the magnet zone holds the button.
  * While armed the paddle's ends pulse (mag_t, counted at the end of cg_step): a triangle of 32 frames (0.64 s) from
@@ -1217,6 +1226,13 @@ static void clear_bonus(CgGame *g)
     g->smash = 0; g->hold = 0; g->ext = -1; g->laser = 0;   /* v2 (item 46): an open door stays */ auto_end(g);
     g->big_n = 0; g->big_end = 0;
 }
+/* v2 (René 2026-12-23): the multi-ball bonuses end the other bonuses, not the laser */
+static void keep_laser(CgGame *g)
+{
+    cg_u8 l = g->laser;
+    clear_bonus(g);
+    g->laser = l;
+}
 static void cfall(CgGame *g) { add_score(g, 10); sfx_at(g, CG_SND_FANFARE, 35, 2, 170, PAD_MID(g)); }   /* SoundOn7 */
 /* v2 (René 2026-12-23): n more balls (16: two, 17: one), up to three in all, each at ball 1's place, upward,
  * 10..47.5 deg from vertical: the first to the other side than ball 1, the second to its side (the original's bonus
@@ -1265,12 +1281,12 @@ static void catch_bonus(CgGame *g, int type)
     switch (type) {
     case 11: clear_bonus(g); enlarge(g); cfall(g); break;   /* v2 (item 59): never shrinks */
     case 15: clear_bonus(g); open_door(g); cfall(g); break;   /* the gate opens (gate_step) */
-    case 16: if (g->xballs < CG_XBALLS) { clear_bonus(g); add_balls(g, 2); } cfall(g); break;   /* v2: three balls */
-    case 17: if (g->xballs < CG_XBALLS) { clear_bonus(g); add_balls(g, 1); } cfall(g); break;   /* v2: one more ball (was the second paddle, item 32) */
+    case 16: if (g->xballs < CG_XBALLS) { keep_laser(g); add_balls(g, 2); } cfall(g); break;   /* v2: three balls */
+    case 17: if (g->xballs < CG_XBALLS) { keep_laser(g); add_balls(g, 1); } cfall(g); break;   /* v2: one more ball (was the second paddle, item 32) */
     case 10: add_life(g); cfall(g); break;   /* v2 (item 61): the active bonus stays */
     case 12: clear_bonus(g); g->hold = 1; cfall(g); break;
     case 13: clear_bonus(g); g->autop = 1; if (!g->demo) g->glide = 1; cfall(g); break;   /* v2: glides to the ball */
-    case 9: clear_bonus(g); g->laser = 1; cfall(g); break;
+    case 9: clear_bonus(g); g->laser = 1; g->las_p0 = g->power_soll; g->las_half = 0; cfall(g); break;   /* v2: the power to go back to */
     default: clear_bonus(g); cfall(g); break;
     }
 }
@@ -1616,23 +1632,46 @@ static void ball_step(CgGame *g, int held)
 }
 
 /* ---------------------------------------------------------------- laser (DoLaser + MoveShoot) */
+/* v2 (René 2026-12-23): the paddle keeps its width (the original: the 28 px laser paddle, size 5, narrower than EASY's
+ * and NORMAL's); its ends show the laser (cg_laser_flash). Up to CG_SHOTS shots fly at once: held button, one every
+ * CG_SHOT_GAP frames (the original: one shot, a new one when it was gone, about every 29 frames), +2 power each (the
+ * original +5: about the same power per second). Each shot as the original's: its two bolts test the brick under
+ * each, the first hit ends it */
 static void laser_step(CgGame *g)
 {
-    int hit = 0, k;
-    static const cg_s32 OFF[2] = {73, 81};
-    if (g->laser) g->size = 5;
-    if (g->laser && g->size == 5 && g->btn && g->shot_v == 0) {
-        g->shot_v = 226; g->shot_e = 231;   /* v2: + 2, the paddle 2 px lower */ g->shot_h = (((g->mous_x & 255) >> 1) + 84) & 255;
-        g->power_soll += 5;
+    CgShot *s = g->shot, *d = g->shot, *e;
+    cg_s16 low, gap;
+    if (g->shot_t < 255) g->shot_t++;
+    /* v2 (René 2026-12-24): the fire rate drops from CG_LASER_WARM on (the power shown by the tower), the laser
+     * stops before CG_LASER_HOT */
+    if (g->power < CG_LASER_WARM) gap = CG_SHOT_GAP;
+    else { gap = (cg_s16)(g->power - CG_LASER_WARM); gap = (cg_s16)(CG_SHOT_GAP + ((gap + (gap << 1)) >> 3)); }   /* 3 / 8 */
+    if (g->laser && g->btn && g->shot_n < CG_SHOTS && g->shot_t >= gap && g->power_soll <= CG_LASER_HOT - 2) {
+        CgShot *n = g->shot + g->shot_n;
+        n->v = 226;   /* v2: + 2, the paddle 2 px lower */
+        n->h = (cg_s16)((((g->mous_x & 255) >> 1) + 84) & 255);
+        g->shot_n++;
+        g->shot_t = 0;
+        /* v2 (René 2026-12-24): from CG_LASER_WARM only every second shot adds power (the tower climbs half as fast) */
+        if (g->power_soll < CG_LASER_WARM || (g->las_half ^= 1)) g->power_soll += 2;
         sfx_at(g, CG_SND_SHOT, 13, 3, 180, PAD_MID(g));
     }
-    if (g->shot_v == 0) return;
-    g->shot_v -= 6; g->shot_e -= 6;
-    if (g->shot_v < 54) { g->shot_v = 0; return; }
-    for (k = 0; k < 2; k++)   /* the original's units (sprite x, y); a brick destroyed under smash: on to k = 1 */
-        if (brick_hit(g, (g->shot_h - OFF[k]) >> 3, (g->shot_v - 50) >> 3) == 1) { hit = 1; break; }
-    if (hit) g->shot_v = 0;
+    /* the lowest brick row: below it every cell is empty (the brick box only shrinks in a level), brick_hit would
+     * return 0 without doing anything (the Amiga: most shots fly in the empty field, two calls a shot cost) */
+    low = g->bb_state != 2 ? BRICK_ROWS - 1 : g->bb_t > g->bb_b ? -1 : g->bb_b;
+    for (e = s + g->shot_n; s < e; s++) {   /* oldest first; the ones left stay in order (pointers: vbcc) */
+        cg_s16 v = (cg_s16)(s->v - 6), row = (cg_s16)((v - 50) >> 3);
+        /* v2 (René 2026-12-24): dropped above row 0's top (50), not at 54 as the original: from v 226 (+ 2) the shots
+         * pass 58 (row 1) and 52, which the 54 dropped untested (the top row stayed) */
+        if (v < 50) continue;
+        /* the original's units (sprite x, y), its two bolts; a brick destroyed under smash (2): on to the other one */
+        if (row <= low && (brick_hit(g, (s->h - 73) >> 3, row) == 1 || brick_hit(g, (s->h - 81) >> 3, row) == 1)) continue;
+        d->v = v; d->h = s->h; d++;
+    }
+    g->shot_n = (cg_u8)(d - g->shot);
 }
+/* the laser paddle's ends: steady, at each shot a flash (8, the brightest) that fades in 4 frames */
+cg_s32 cg_laser_flash(const CgGame *g) { return g->laser && g->shot_t < 4 ? 8 - 2 * g->shot_t : 0; }
 
 /* ---------------------------------------------------------------- enemies (DoLoch / DrawLoch / MoveF2Spr / CheckColl) */
 static void do_loch(CgGame *g)
@@ -1743,7 +1782,7 @@ static void die(CgGame *g)
     if (g->phase != CG_PLAY || g->game_paused) return;
     sfx_at(g, CG_SND_EXPLOSION, 16, 0, 180, PAD_MID(g));   /* the paddle explodes */
     sfx_at(g, CG_SND_EXPLOSION, 16, 1, 180, PAD_MID(g));
-    no_fall(g); g->shot_v = 0;   /* v2: a falling bonus ends here (the original: only its sprite) */
+    no_fall(g); g->shot_n = 0;   /* v2: a falling bonus ends here (the original: only its sprite) */
     g->en_on = 0;   /* Explosion: clr.l fspr2 (Away stays set until WaitStart) */
     clear_bonus(g);
     g->door = 0; g->door_n = 0;   /* a lost life closes the gate */
@@ -1957,6 +1996,7 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     g->stage = i >= CG_STAGES ? CG_STAGES - 1 : (cg_s32)i;
     g->level_no = mini(32, maxi(1, o->level));
     g->pic_no = mini(8, maxi(1, o->pic));
+    g->shot_n = 0; g->shot_t = 255;
     g->size = g->pad_base; g->mous_x = 60; g->hand_x = 60; g->raw_x = 60 * CG_FIX; g->gx = 120 * CG_FIX; g->pad_x = 60;
     g->bx = 44 * CG_FIX; g->by = BALL_REST * CG_FIX; ball_dir(g, &g->bvx, &g->bvy, LAUNCH_K, 1); g->kept = 1;
     g->demo = o->demo;
@@ -2046,6 +2086,9 @@ void cg_key(CgGame *g, int k)
     case CG_KEY_MAGNET:   /* v2 (René 2026-12-11, a test case): as catching bonus 12, without score and sound */
         if (g->cheat && !g->demo && g->phase == CG_PLAY && !g->game_paused) { clear_bonus(g); g->hold = 1; }
         break;
+    case CG_KEY_LASER:   /* v2 (2026-12-23, a test case): as catching bonus 9, without score and sound */
+        if (g->cheat && !g->demo && g->phase == CG_PLAY && !g->game_paused) { clear_bonus(g); g->laser = 1; g->las_p0 = g->power_soll; g->las_half = 0; }
+        break;
     case CG_KEY_BALLS:   /* v2 (René 2026-12-23): three balls, as catching bonus 16, without score and sound */
         if (g->cheat && !g->demo && g->phase == CG_PLAY && !g->game_paused && !g->kept) add_balls(g, CG_XBALLS);
         break;
@@ -2082,7 +2125,8 @@ void cg_view(const CgGame *g, CgView *v)
         const CgFall *f = &g->fall[i];
         v->fall[i].h = (cg_s16)(f->type ? f->h : 0); v->fall[i].v = f->v; v->fall[i].pic = (cg_s16)(f->type ? cg_fall_pic(f) : 0);
     }
-    v->shot_v = g->shot_v; v->shot_h = g->shot_h;
+    v->shot_n = g->shot_n;
+    for (i = 0; i < CG_SHOTS; i++) v->shot[i] = g->shot[i];
     v->en_on = g->en_on; v->en_v = g->en.v; v->en_h = g->en.h; v->en_t = g->en.t;
     v->en_data_on = g->en_data_on; v->en_data_t = g->en_data_t; v->en_data_f = g->en_data_f;
     v->bx = (cg_s16)CG_BALL_X(g); v->by = (cg_s16)CG_BALL_Y(g); v->xballs = g->xballs;
@@ -2090,7 +2134,7 @@ void cg_view(const CgGame *g, CgView *v)
     v->exp_k = g->exp_k; v->exp_x = g->exp_x; v->lives = g->lives; v->game_paused = g->game_paused;
     v->cur_d0 = g->cur_d0; v->hole_frame = g->hole_frame;
     v->aim_k = (cg_s16)cg_aim(g);
-    v->magnet = g->hold != 0;
+    v->magnet = g->hold != 0; v->laser = g->laser != 0;
     v->kept = g->kept; v->door_k = g->door_k; v->cont_n = g->cont_n;
     v->points = g->points; v->score = g->score; v->frozen = g->frozen; v->hi_score = g->hi_score; v->place = g->place;
     v->level_no = g->level_no; v->pic_no = g->pic_no;

@@ -49,6 +49,26 @@ covers #15-#20), `git show 747de73:HANDOFF.md`, `git show 0d29925:HANDOFF.md` (#
 - **Last checks** (2026-12-23, on #27 before the push): `make clean && make build && make test && make check-assets &&
   make converted` pass (79,393 + 39 checks), `converted/` clean; `make amiga-bench BASE=HEAD FRAMES=3000` above.
 
+- **Menu font (#30, merged 2026-12-24):** upright hand-drawn font, the shadow drawn by the code
+  (`cg_menu_font_shadow`), even kerning, upright buttons, labels x 69. Checked on desktop and Amiga.
+- **PR open: `feature/laser`** (from `origin/v2`, `origin/v2` with #30 merged in; René's decisions 2026-12-23 / 24):
+  improved laser bonus. Paddle keeps its width on every difficulty (size 5 / gun pixel no longer used); the ends in
+  orange (magnet paddle picture, colours 9..12, new event kinds 5 / 6 in `gfx.bin`, `magnet.json` `laser` / `flash`)
+  with a yellow-white muzzle flash per shot (`cg_laser_flash`); held button: a shot every 10 frames, up to 3 in flight
+  (`CgShot shot[CG_SHOTS]`, `shot_n`, `shot_t`), +2 power each; multi-ball keeps the laser (`keep_laser`). Amiga:
+  sprite 6 as a list down the screen (`shot_list`). Tests: `laser_fires_several_shots`, test key F, headless
+  `--laser F`, `CRACK_TEST_LEVEL=laser` (named test levels, `tools/assets/test_levels/`), `make amiga-bench LASER=1`,
+  `profile_game.py --laser --stage`. `flash_step` and `laser_step` with pointers (the laser's logic cost 4.2k -> 1.1k
+  cycles per frame). Laser bench: drawing as without the laser, 1.6 % of the frames over 313 (normal bench 0.9 %,
+  brick redraws of the extra hits: the open HARD frame-time item). `original.sha256` updated (gfx.bin, magnet.json).
+  Played by René 2026-12-24, then: the shots hit the top row too (dropped above v 50, not 54); the laser overheats
+  instead of blowing up the paddle (no shot past power 230, `CG_LASER_HOT`); from power 180 (`CG_LASER_WARM`, the
+  tower's 7th lowest box) every second shot adds power and the gap grows 10 .. 28 frames; at 230 the laser ends as an
+  enlargement's time (boom, tower empty, power back to the catch's, `las_p0`); bolts 4 x 5 (were 3 x 4); the shots
+  keep the cycling colour 31 (René: no solid colour, it would need 29 / 30 of the pictures or stop the HUD cycling).
+  Pitfall found: `cbuild_obj` compares mtimes by the second: a source edited within the second of its compile keeps
+  the stale object (`touch` the file a second later).
+
 ## Key technical findings (verified, do not re-investigate)
 - **Amiga logic time** is the limit with three balls, not the drawing: the logic runs during the picture (6-plane DMA
   slows the CPU). Bench HARD, three balls ~75 % of the frames: drawing 99 % 103 lines; logic avg 119 lines, **0.8 %**
@@ -82,13 +102,13 @@ covers #15-#20), `git show 747de73:HANDOFF.md`, `git show 0d29925:HANDOFF.md` (#
 ## Not yet seen / confirmed by René
 - Confirmed today on the Amiga: continue-prompt box, intro 2 skip, pause box over low bricks (A 7), shine wave (A 15),
   three balls with slower extra balls (played with 85 / 70 %; the final 90 / 80 / 70 % not yet played).
-- Not yet: #24 gentle restart played by hand; iOS menu button taps and on-screen Esc / pause buttons; #20 name entry
+- Not yet: the laser on the Amiga and on iOS (a tap fires one shot, a held finger fires on; desktop played); #24 gentle restart played by hand; iOS menu button taps and on-screen Esc / pause buttons; #20 name entry
   typed in an app; Linux arm64 slowness; OS-free boot on a real Amiga.
 
 ## Exact next step
+0. The laser PR (`feature/laser`): René merges it after CI.
 1. Ask René which item is next. Open candidates (`TODO.md`, Game): a clearer SCORE / POINTS HUD (idea to be defined),
-   the menu font (slant looks bad: previews first),
-   keyboard play (cursor / WASD paddle with acceleration), laser items, remember menu settings, the `brick_hit` /
+   keyboard play (cursor / WASD paddle with acceleration), remember menu settings, the `brick_hit` /
    row-clear logic cost on HARD, item 22 power tower warning (proposal in `TODO.md`); Amiga hall of fame save (raw MFM
    writer, `rawdisk.c`).
 2. `git switch -c feature/<name> origin/v2`; show a proposal (preview picture for visual work) first, code after OK.

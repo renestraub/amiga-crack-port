@@ -564,6 +564,106 @@ static void shine_runs_as_a_wave(void)
     for (i = 0; i < 176; i++) if ((g.z[14 + i] & 15) == 8) { brown++; if (!seen[i]) missing++; }
     CHECK(brown > 30 && most <= 8 && !missing, "%d brown bricks: at most %d at a time, %d never shone", brown, most, missing);
 }
+/* v2 (René 2026-12-23): the laser keeps the paddle's width on every difficulty; with the button held it fires a shot
+ * every CG_SHOT_GAP frames, several in flight at once (oldest highest, at least the gap apart), +2 power each; the
+ * shots hit bricks; it ends the magnet, a multi-ball bonus keeps it */
+static void laser_fires_several_shots(void)
+{
+    int d, f, i, fh, most, fired, hits, bad;
+    for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
+        CgOptions o = opts();
+        cg_s32 z0;
+        o.difficulty = (cg_u8)d;
+        game_new(&o);
+        CHECK(to_play(), "%d: level start not reached", d);
+        for (i = 2 * 11; i < 176; i++) g.z[14 + i] = 0;   /* only the top two rows: the shots fly far (as test level laser) */
+        cg_pointer(&g, 120 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
+        for (i = 0; i < 6; i++) cg_step(&g);
+        CHECK(!g.kept, "%d: ball launched", d);
+        fh = (32 + g.mous_x + 8 + 129) / 2;
+        g.hold = 1;
+        CHECK(fall_at(9, fh, 220) && g.laser && !g.hold, "%d: the laser on, the magnet off", d);
+        CHECK(g.size == g.pad_base, "%d: the paddle keeps its size (%d, not %d)", d, g.size, g.pad_base);
+        cg_button(&g, 1);
+        for (z0 = 0, i = 0; i < 176; i++) z0 += (g.z[14 + i] & 31) != 0;
+        for (most = fired = bad = 0, f = 0; f < 120; f++) {
+            int t0 = g.shot_t;
+            cg_s32 p0 = g.power_soll;
+            cg_pointer(&g, (40 + (f & 63) * 2) * CG_FIX);   /* sweep: shots under different columns */
+            if (g.by > 150 * CG_FIX && g.bvy > 0) g.bvy = (cg_s16)-g.bvy;   /* the ball stays in the air */
+            cg_step(&g);
+            if (g.shot_t == 0) {
+                fired++;
+                if (t0 < CG_SHOT_GAP - 1 || g.power_soll != p0 + 2) bad++;
+            }
+            if (g.shot_n > most) most = g.shot_n;
+            for (i = 1; i < g.shot_n; i++) if (g.shot[i].v - g.shot[i - 1].v < 6 * CG_SHOT_GAP - 6) bad++;
+            CHECK(g.size == g.pad_base, "%d: the size stays (frame %d)", d, f);
+        }
+        for (hits = 0, i = 0; i < 176; i++) hits += (g.z[14 + i] & 31) != 0;
+        hits = z0 - hits;
+        CHECK(!bad && most == CG_SHOTS && fired >= 120 / CG_SHOT_GAP - 1, "%d: %d shots, up to %d in flight, %d wrong", d, fired, most, bad);
+        CHECK(hits > 0, "%d: shots destroyed bricks (%d)", d, hits);
+        CHECK(cg_aim(&g) == CG_AIM_OFF, "%d: no aim pointer", d);
+        cg_button(&g, 0);
+        {   /* the top row: a shot reaches row 0 (René 2026-12-24: from v 226 the original's drop at 54 skipped it);
+             * one shot under columns 4 / 5 (h 120), only row 0 filled, the ball parked mid-field (no speed) */
+            int left = 0;
+            cg_s16 bvx = g.bvx, bvy = g.bvy;
+            cg_s32 by = g.by;
+            g.by = 150 * CG_FIX; g.bvx = 0; g.bvy = 0;
+            for (i = 0; i < 176; i++) g.z[14 + i] = 0;
+            for (i = 0; i < 11; i++) g.z[14 + i] = 3;
+            g.shot_n = 1; g.shot[0].v = 226; g.shot[0].h = 120;
+            for (f = 0; f < 40 && g.shot_n; f++) cg_step(&g);
+            for (i = 0; i < 11; i++) left += (g.z[14 + i] & 31) != 0;
+            CHECK(!g.shot_n && left == 10, "%d: a shot destroys a brick of the top row (%d left)", d, left);
+            /* the paddle at its right stop, the button held: the top row's right columns go (column 0 keeps the level) */
+            for (i = 0; i < 11; i++) g.z[14 + i] = 0;
+            g.z[14] = 4; g.z[14 + 8] = 4; g.z[14 + 9] = 4; g.z[14 + 10] = 4;
+            cg_pointer(&g, 400 * CG_FIX);
+            cg_button(&g, 1);
+            for (f = 0; f < 100; f++) cg_step(&g);
+            cg_button(&g, 0);
+            for (f = 0; f < 40; f++) cg_step(&g);
+            CHECK(g.laser && g.z[14] && !g.z[14 + 9] && !g.z[14 + 10], "%d: from the right stop the shots clear the top row's columns 9 / 10 (%d %d)",
+                  d, g.z[14 + 9], g.z[14 + 10]);
+            {   /* René 2026-12-24: from CG_LASER_WARM the fire rate drops gradually; the laser overheats (no shot past
+                 * CG_LASER_HOT), the paddle does not blow up; then the laser ends (as an enlargement's time) and the
+                 * power goes back to where it was when the laser was caught */
+                int lives = g.lives, top = 0, shots = 0, last = -1, gap0 = 0, gapn = 0, worse = 0, end = -1;
+                g.power = CG_LASER_WARM - 10; g.power_soll = CG_LASER_WARM - 10; g.las_p0 = 40; g.las_half = 0;
+                cg_button(&g, 1);
+                for (f = 0; f < 1500; f++) {
+                    cg_step(&g);
+                    if (g.shot_t == 0) {
+                        if (last >= 0) {
+                            if (!gap0) gap0 = f - last;
+                            if (f - last < gapn || f - last > gapn + 2) worse += gapn != 0;   /* never shorter, no jump */
+                            gapn = f - last;
+                        }
+                        last = f; shots++;
+                    }
+                    if (g.power > top) top = g.power;
+                    if (end < 0 && !g.laser) end = f;
+                }
+                cg_button(&g, 0);
+                CHECK(g.phase == CG_PLAY && g.lives == lives && top <= CG_LASER_HOT && shots == 4 + (CG_LASER_HOT - CG_LASER_WARM),   /* 5 to WARM, then every second (the 1st, 3rd, ...) adds 2 */
+                      "%d: the laser overheats: %d shots, power up to %d, lives %d -> %d", d, shots, top, lives, g.lives);
+                CHECK(gap0 == CG_SHOT_GAP && !worse && gapn >= CG_SHOT_GAP + 15 && gapn <= CG_SHOT_GAP + 20,
+                      "%d: the fire rate drops gradually: gap %d first, %d last, %d steps wrong", d, gap0, gapn, worse);
+                CHECK(end > last && !g.laser && g.power_soll == 40 && g.power == 40,
+                      "%d: then the laser ends (frame %d, last shot %d), the power back (%d / %d)", d, end, last, g.power_soll, g.power);
+                g.laser = 1;   /* on for the checks below */
+            }
+            g.by = by; g.bvx = bvx; g.bvy = bvy;
+        }
+        g.xballs = 0;
+        fh = (32 + g.mous_x + 8 + 129) / 2;
+        CHECK(fall_at(17, fh, 220) && g.xballs == 1 && g.laser, "%d: a multi-ball bonus keeps the laser", d);
+        CHECK(fall_at(11, fh, 220) && !g.laser, "%d: another bonus ends it", d);
+    }
+}
 /* v2 (René 2026-12-23): bonus 16 adds two balls, 17 one, up to three; another catch keeps them */
 static void bonus_adds_balls_up_to_three(void)
 {
@@ -2063,6 +2163,7 @@ int main(void)
     T(difficulty_settings);
     T(bonus_caught_where_it_touches);
     T(bonus_adds_balls_up_to_three);
+    T(laser_fires_several_shots);
     T(shine_runs_as_a_wave);
     T(falling_bonus_shows_its_type);
     T(bonus_falls_at_half_the_ball_speed);

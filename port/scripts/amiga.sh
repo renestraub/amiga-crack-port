@@ -12,6 +12,8 @@
 #   HIDEMO=1: build/amiga/crack_hidemo.adf instead, straight into the hall of fame's name entry for place 99 (Herby walks
 #            in, the name is typed, he jumps away), again and again (main.c, HIDEMO; for pictures with vplay)
 #   RUBBLE=1: with BENCH=1, the bench of the falling rubble (item 39, game/rubble.h): *_rubble.adf
+#   LASER=1: with BENCH=1, the bench of the laser (v2): the test level laser (CRACK_TEST_LEVEL, no bonus test row),
+#            the laser always on and the button held (several shots in flight), three balls as always: *_laser.adf
 #   DEMO=1: with BENCH=1, the bench of the demo (it steers itself, a new seed each time; main.c / game.c, BENCH_DEMO):
 #            *_demo.adf
 # Tools: vasm, vlink and vbcc, built from pinned sources into .buildtools/ by port/scripts/amiga_tools.sh (run here when
@@ -20,7 +22,11 @@ set -euo pipefail
 cd "$(dirname "$0")/../.." # project root
 BENCH=${BENCH:-}
 [[ $BENCH == 0 ]] && BENCH=""
-if [[ $BENCH ]]; then export CRACK_TEST_BONUS=${CRACK_TEST_BONUS:-all}; fi
+LASER=${LASER:-}
+[[ $LASER == 0 ]] && LASER=""
+[[ -z $LASER || $BENCH ]] || { echo "LASER=1 needs BENCH=1" >&2; exit 1; }
+if [[ $LASER ]]; then export CRACK_TEST_LEVEL=laser; unset CRACK_TEST_BONUS
+elif [[ $BENCH ]]; then export CRACK_TEST_BONUS=${CRACK_TEST_BONUS:-all}; fi
 TWOBALL=${TWOBALL:-}
 [[ $TWOBALL == 0 ]] && TWOBALL=""
 RUBBLE=${RUBBLE:-}
@@ -31,7 +37,7 @@ DEMO=${DEMO:-}
 [[ -z $DEMO || $BENCH ]] || { echo "DEMO=1 needs BENCH=1" >&2; exit 1; }
 HIDEMO=${HIDEMO:-}
 [[ $HIDEMO == 0 ]] && HIDEMO=""
-SUFFIX=${BENCH:+_bench}${TWOBALL:+_twoball}${HIDEMO:+_hidemo}${RUBBLE:+_rubble}${DEMO:+_demo}   # ADF name and work folder of a test build
+SUFFIX=${BENCH:+_bench}${TWOBALL:+_twoball}${HIDEMO:+_hidemo}${RUBBLE:+_rubble}${LASER:+_laser}${DEMO:+_demo}   # ADF name and work folder of a test build
 port/scripts/amiga_tools.sh >/dev/null
 port/scripts/web.sh --assets # build/assets (not in git): made or brought up to date first
 VBCC=.buildtools/amiga/vbccm68k
@@ -50,7 +56,7 @@ asm68() {
 cc68() {
     local base
     base=$(basename "$1" .c)
-    "$VBCC" -quiet -c99 -cpu=68000 -O=1 ${BENCH:+-DBENCH} ${TWOBALL:+-DTWOBALL} ${HIDEMO:+-DHIDEMO} ${RUBBLE:+-DRUBBLE} ${DEMO:+-DBENCH_DEMO} -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
+    "$VBCC" -quiet -c99 -cpu=68000 -O=1 ${BENCH:+-DBENCH} ${TWOBALL:+-DTWOBALL} ${HIDEMO:+-DHIDEMO} ${RUBBLE:+-DRUBBLE} ${DEMO:+-DBENCH_DEMO} ${LASER:+-DBENCH_LASER} -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
     asm68 "$W/$base.s"
 }
 

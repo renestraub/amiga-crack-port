@@ -58,14 +58,17 @@ def main():
                    help='frames over this many cycles (default one PAL frame): count, game phases, hot functions')
     a.add_argument('--balls', action='store_true', help='three balls whenever ball 1 flies high (as the bench)')
     a.add_argument('--hard', action='store_true', help='difficulty HARD (4 ball sub-steps, enemies) instead of NORMAL')
+    a.add_argument('--laser', action='store_true', help='the laser always on, the button held (as make amiga-bench LASER=1)')
+    a.add_argument('--stage', default=f'{ROOT}/build/assets/game/stages/Stage_A.raw',
+                   help='the stage file (e.g. one made with CRACK_TEST_LEVEL=laser)')
     o = a.parse_args()
-    syms = build(o.frames, o.opt, o.lose, o.door, ['-DPROFILE_BALLS'] * o.balls + ['-DPROFILE_HARD'] * o.hard)
+    syms = build(o.frames, o.opt, o.lose, o.door, ['-DPROFILE_BALLS'] * o.balls + ['-DPROFILE_HARD'] * o.hard + ['-DPROFILE_LASER'] * o.laser)
     addrs = [x for x, _ in syms]
     mc = m.Machine(m.CPUType.M68000, 16384)   # 16 MB: the custom chip and CIA addresses are plain memory here
     mem, cpu, R = mc.mem, mc.cpu, m.Register
     mem.w_block(LOAD, open(f'{W}/game.bin', 'rb').read())
     mem.w_block(DATA, open(f'{ROOT}/build/work/amiga/game.bin', 'rb').read())
-    mem.w_block(0x6C400, open(f'{ROOT}/build/assets/game/stages/Stage_A.raw', 'rb').read())   # STAGEBUF (game.c)
+    mem.w_block(0x6C400, open(o.stage, 'rb').read())   # STAGEBUF (game.c)
     mem.w_block(0x6E000, open(f'{ROOT}/build/work/amiga/pic0.bin', 'rb').read())   # PICBUF: picture 1 (no disk)
     mem.w8(0xBFE001, 0x40)   # CIA-A PRA: left mouse button not pressed
     mem.w16(RET, 0x60FE)
