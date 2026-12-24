@@ -65,7 +65,8 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   (`report.txt`, `summary.txt` with the micro benchmark and the logic line: logic per frame and frames over 313 from `line()`, `$3E0..`, `sections.csv`, `frames.csv`, `worst*.ppm`).
   Measures with **beam stamps**: `STAMP(k)` stores VPOSR:VHPOSR at the end of each drawing section, published after
   the drawing (counter `$1C0`, stamps `$1C4..`, balls drawn `$1F0`; counter odd: `$40` further); counters `$1B8` frames with all balls, `$1BC`
-  palette rebuilds; micro benchmark frames 100–107, one item per frame in the border → longs at `$180`. The colours
+  palette rebuilds, `$238` rubble effect (`frames.csv` column `rubble`), `$1F4` / `$1FC` catch-up steps run / overruns
+  without one, the start line in the high word of `$1F0` (`sections.csv` column `start`); micro benchmark frames 100–107, one item per frame in the border → longs at `$180`. The colours
   alone mismeasure the drawing: the vertical blank has no picture lines (a drawing ending there counts until line ~26).
 - Three-ball test load for manual play: `THREEBALL=1 port/scripts/amiga.sh` → `build/amiga/crack_threeball.adf` (normal
   game; `force_balls` in `game.c` makes three balls whenever ball 1 flies high, as the bench does).

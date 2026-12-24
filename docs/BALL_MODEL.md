@@ -18,9 +18,12 @@ the original's typical 3.6); walls at the field edges; a leading side on two bri
 ## The new model
 
 ### State
-- Position `bx, by`: the visible ball's top-left pixel in screen coordinates, in 1/256 px (`CG_FIX`, `cg_s32`).
-- Velocity `bvx, bvy`: 1/256 px per sub-step (`cg_s16`, at most 256). The other balls (v2: up to two more, `xb[]`,
-  `xballs`) the same; each frame they are swapped into ball 1's place and moved by the same code (`swap_balls`).
+- Each ball is a `CgXBall` (`cg_game.h`): ball 1 is `g->b`, the others (v2: up to two more) `g->xb[]` (`xballs` of
+  them). Position `x, y`: the visible ball's top-left pixel in screen coordinates, in 1/256 px (`CG_FIX`, `cg_s32`);
+  velocity `vx, vy`: 1/256 px per sub-step (`cg_s16`, at most 256); `slow`, `acc`, `base`: the slowing (below).
+  `move_ball` and its helpers take the ball as a pointer (2026-12-24, #50; before, every other ball was swapped into
+  ball 1's fields and back each frame); `swap_balls` only where a ball becomes ball 1 (ball 1 lost, the magnet catches
+  another ball). `g->mb` = the ball being moved, for the falling coin's speed (`begin`).
 - `CG_BALL_X(g)` / `CG_BALL_Y(g)` give whole pixels; `CgView` gets them; renderers and the Amiga `ball_box` use
   screen pixels directly (no `2h − 129`). The drawn image is still the original sprite's (ball in columns 9..14,
   rows 1..6), drawn at (x − 9, y − 1).
@@ -76,14 +79,16 @@ the original's typical 3.6); walls at the field edges; a leading side on two bri
   the ball frame by frame up to 250 frames ahead, every frame. 68000 (`emu_compare.py --demo --steps`, cg_step only,
   no DMA slowdown): frames with a falling bonus median 61,320 -> 33,080 cycles, max 91,746 (202 lines) -> 51,978 (114
   lines); all demo frames median 24,600 (the game with the catch script: 16,250, max 36,402).
-- Walls, bricks and paddle reflect by negating `bvx` or `bvy`, so the speed stays exactly constant and no
+- Walls, bricks and paddle reflect by negating `vx` or `vy`, so the speed stays exactly constant and no
   multiplication runs during play, which keeps the Amiga cheap.
 
 ### Movement and brick collision (sweep)
 Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 px. Each sub-step:
-1. Move x by `bvx / n`. If the ball's leading side (right edge when moving right, left edge otherwise) enters a
-   brick cell (at most 2 cells: the ball spans at most 2 rows), hit those bricks, undo the x move and negate `bvx`
-   (unless every brick hit was destroyed under `smash`).
+1. Move x by `vx / n`. If the ball's leading side (right edge when moving right, left edge otherwise) enters a
+   brick cell (at most 2 cells: the ball spans at most 2 rows), hit those bricks, undo the x move and negate `vx`
+   (unless every brick hit was destroyed under `smash`). The bricks are tested only when the leading side enters
+   another column (x) / row (y) (#50): the cells the ball covers hold nothing it could hit and bricks never appear
+   during play, so a side still in its cells finds nothing; the same result, far fewer tests.
 2. The same for y with the top / bottom edge (at most 2 columns).
 3. Walls: left at x 32, right at x 208 (the field edges, where the bricks end), top at y 6 (top of the picture,
    brick row 0). Reflect by negating, as for bricks.
@@ -181,7 +186,7 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
 - Multi-ball bonus (v2, GAMEPLAY_IMPROVEMENTS.md item 11; the original's 16: one second ball, mirrored x, random
   `VEL` entry): 16 adds two balls, 17 one, up to three in all (`add_balls`). They start at ball 1's place, upward,
   10..47.5° from vertical, the first to the other side than ball 1, the second to its side. With more than one ball
-  they fly at 90, 80 and 70 % of the speed (`sbase`, `xb[].base`: the floor of the ball's `slow`); the last ball left
+  they fly at 90, 80 and 70 % of the speed (`base` of each ball: the floor of its `slow`); the last ball left
   gets its full speed back. A lost ball is gone; the last one costs a life.
 - Lost: the ball's top is below y 200 (off screen; the original: sprite y > 250).
 - Auto paddle (bonus 13) and demo: the paddle centre `auto_off` px beside the ball's (a new random offset −8..7
