@@ -163,8 +163,8 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
   the waiting ball swings between 50° left and 50° right of vertical, one 2.5° step every 2 frames (1.6 s side to
   side), starting at the old launch angle 32.5° right (`LAUNCH_K`) and moving towards vertical. The click freezes its
   angle (while the button is held; the ball and the pointer still move with the paddle, René 2026-12-11: they
-  stayed behind before) and the release launches at its angle. Auto launch after 5 s (`WAIT_AUTO`, 250
-  frames as before) counted only while the paddle stands still: any paddle movement restarts the count, so the
+  stayed behind before) and the release launches at its angle. Auto launch after 15 s (`WAIT_AUTO`, 750
+  frames, all difficulties; René 2026-12-24: 5 s, as in the original, and EASY's 10 s were too early) counted only while the paddle stands still: any paddle movement restarts the count, so the
   player is never rushed while moving to a spot. The count also runs while the button is held (angle locked) and
   launches then too (René 2026-12-11; before, as the original: only after the release). Not for the demo and the Auto paddle (fixed `LAUNCH_K`, as before).
   Also for a ball held by the hold bonus (see below). Hidden while a laser shot still flies (same sprite on the

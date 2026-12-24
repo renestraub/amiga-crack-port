@@ -266,7 +266,7 @@ static void ball_never_steeper_than_5_degrees(void)
     CgOptions o = opts();
     cg_s32 k;
     int i, bad = 0, flying = 0, lo = 0, hi = 0, t = 0, dir = 4, end_f;
-    /* the aim pointer: 200 frames of swinging (no paddle movement, so no auto launch before 250) */
+    /* the aim pointer: 200 frames of swinging (no paddle movement, so no auto launch before 750) */
     game_new(&o);
     CHECK(to_play(), "level start not reached");
     for (i = 0; i < 200; i++) {
@@ -821,7 +821,7 @@ static void falling_bonus_shows_its_type(void)
 }
 static void difficulty_settings(void)
 {
-    static const int SIZE[3] = {2, 3, 4}, LAUNCH[3] = {501, 251, 251}, SPARE[3] = {4, 2, 2};
+    static const int SIZE[3] = {2, 3, 4}, LAUNCH[3] = {751, 751, 751}, SPARE[3] = {4, 2, 2};
     static const cg_s32 SPEED[3] = {768, 768, 870};   /* px per frame x 256: 3 x 256, 3 x 256, 4 x 217.5 */
     int d, f, launched;
     for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
@@ -833,7 +833,7 @@ static void difficulty_settings(void)
         CHECK(g.size == SIZE[d] && g.pad_base == SIZE[d], "%d: paddle size %d", d, g.size);
         CHECK(g.lives == SPARE[d], "%d: %d spare lives at the start", d, g.lives);   /* item 63: EASY 5 lives */
         /* the auto launch: frames of waiting without paddle movement or click */
-        for (f = 0, launched = 0; f < 600 && !launched; f++) { cg_step(&g); launched = !g.kept; }
+        for (f = 0, launched = 0; f < 900 && !launched; f++) { cg_step(&g); launched = !g.kept; }
         CHECK(launched && f >= LAUNCH[d] - 2 && f <= LAUNCH[d] + 2, "%d: auto launch after %d frames", d, f);
         /* speed: 10 frames, straight from the paddle upward (the field's lowest bricks are far above) */
         x0 = g.bx; y0 = g.by;
