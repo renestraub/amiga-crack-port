@@ -1,4 +1,4 @@
-# Handoff (2026-12-24: #30-#40 merged; last: #39 Linux AppImage, #40 web app on GitHub Pages)
+# Handoff (2026-12-24: #30-#43 merged; last: #42 auto launch 15 s, #43 iOS Fire Laser zone; keyboard play in PR #44)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPLAY_IMPROVEMENTS.md`, the done log in
 `TODO.md` (top folder, git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (the one before this covers
@@ -8,9 +8,26 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
 - **Branches:** `main` = faithful `v1.0.0`, no more work there (René 2026-12-24); `v2` = improved, `origin/v2` =
-  `d5345d6` (#40 GitHub Pages). New work: `feature/<name>` from `origin/v2`, one PR each, base `v2` (no stacked PRs).
-  Handoff updates go through a PR too. **No PR (and no push for one) without René's OK.** Branches cleaned up
-  2026-12-24: only `main` and `v2` left, locally and on GitHub (merged PR branches deleted, no agent worktrees).
+  `9ae8ab5` (#43). New work: `feature/<name>` from `origin/v2`, one PR each, base `v2` (no stacked PRs).
+  Handoff updates go through a PR too. **No PR (and no push for one) without René's OK.** Cleaned up 2026-12-24 after
+  #42 / #43: their worktrees and branches gone (GitHub deleted the remote ones); left: `main`, `v2` and
+  `feature/keyboard-play` (PR #44).
+- **Keyboard play (PR #44, open, `90db81a` on `feature/keyboard-play`; done by René 2026-12-24):** ← / → and A / D move the paddle
+  (core `cg_keys` + `key_paddle` in `cg_game.c`: 6 frames at 1 px, then +0.5 px per frame up to 6 px per frame,
+  braking 3 px per frame; René's first drive with 1 px rising by 0.75 / braking 1.5: short moves overshot). ↑ / W = the
+  button (the flow tracks held keys as bits, `cg_flow.c KB_*`). The test keys R E N 0-5 K L X Y M F O H only in cheat
+  mode; lose a life B (was D, now the paddle). Focus lost releases the keys (`cg_flow_release_keys`: desktop
+  `FOCUS_LOST`, web `blur`). Amiga: raw keys in `game.c` (`key_pad`), volume moved to `-` / `=` and keypad `+` / `-`.
+  After keys, an absolute pointer move glides the paddle back (`key_moved` -> `glide = 2`). `flow_test keyboard_play`;
+  `make test` passes (79,822 + 52). René tested it and called it done; the ball's bend at full key speed stays (up to
+  the 30° cap). Bench vs `origin/v2`: the plain call of `key_paddle` every frame cost +1.4 lines of logic (the same game
+  until frame 2114, so not the path); `cg_step` now calls it only while a key is held or the paddle still moves: +0.2
+  lines (logic average 118.9 vs 118.6, 127 vs 123 frames lost). Clean pre-PR checks passed.
+- **#43 iOS Fire Laser zone (merged, `9ae8ab5`):** while the laser bonus is on, the magnet zone shows "Fire Laser"; a
+  finger resting there holds the button, the laser fires on (orange fill; the magnet's blue). Bridge
+  `crack_laser_on` over `cg_flow_laser_on` (read only). René played it on the iPhone: ok.
+- **#42 auto launch (merged, `a1a40ca`):** the waiting ball launches by itself after 15 s (`WAIT_AUTO` 750) on every
+  difficulty (was 5 s, EASY 10 s; `WAIT_AUTO_EASY` gone). Deployed to René's iPhone.
 - **Web app online (#40, merged, `d5345d6`):** **https://renestraub.github.io/amiga-crack-port/** (the root forwards
   to `app/`, query kept). `.github/workflows/pages.yml` builds on Linux and deploys `build/pages` (`make web-pages`:
   only the v2 app, not the HTML reference pages, René 2026-12-24) on every push to v2 that is not docs-only, and by
@@ -85,23 +102,34 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
   (menu, `gfx.bin`, `magnet.json`): `port/scripts/check_assets.sh --update-original` on intended changes.
 - **Push only to an open PR:** `gh pr view <n> --json state` as its own step; René merges without saying so (#27, #31).
 - **Build env:** `CRACK_TEST_BONUS` / `CRACK_TEST_LEVEL` must be set for every build command of a run (any build without
-  them remakes the normal assets). The Kickstart ROM is only in the main checkout (`KICK=` from a worktree).
+  them remakes the normal assets). The Kickstart ROM is only in the main checkout (`KICK=` from a worktree). A binary
+  started without `make` keeps the test level it was built with (René saw the laser level as "Stage A level 1").
+- **Worktrees for parallel uncommitted work:** `git worktree add ../amiga-crack-port-<x> -b feature/<x> origin/v2`, then
+  symlink `.buildtools` and `port/ios/Local.xcconfig` from the main checkout (`.buildtools` is in the local
+  `.git/info/exclude`: the `.gitignore` pattern `.buildtools/` does not match a symlink). Combined phone builds: a
+  detached worktree with both diffs applied.
+- **Squash merges:** `git branch -d` refuses a merged branch; check `git diff <branch tip> <merge commit>` is empty, then `-D`.
 - **iOS touches:** a plain UIView subview passes unhandled touches up to `GameView`; if that view is removed while a
   touch is live, its end / cancel never arrives and `touch` stays set (`touchesBegan` takes a finger only while nil):
   overlays must swallow their touches. Device deploy: `make ios-run DEVICE="iPad (4)" START=menu` (iPad Air 5).
+- **vbcc calls cost:** a plain call of a small static function every frame (`key_paddle`, nothing to do) measured
+  +1.4 raster lines of logic in the bench; guard such calls in `cg_step` (`if (g->keys | g->key_v)`). To tell a real
+  cost from a changed game path, compare `sections.csv` `balls` per frame between the runs, then the logic
+  (`frames.csv` whole - drawing) over the shared frames only.
 - **zsh:** an unmatched glob (`rm $DIR/*.png` on an empty folder) aborts the whole `&&` chain.
 - Older findings (loading, emulator, blitter, audio, vplay recipes): `git show 0d29925:HANDOFF.md` and the previous
   form of this file.
 
 ## Not yet seen / confirmed by René
-- Not yet: the laser on the Amiga and on iOS (a tap fires one shot, a held finger fires on; desktop played); three
+- Laser: iOS (tap and the Fire Laser zone, #43), Amiga and desktop played by René 2026-12-24 (ok); no click when the
+  overheating blocks a shot (decided). Not yet: the 15 s auto launch (#42) played; three
   balls at the final 90 / 80 / 70 %; #24 gentle restart by hand; Linux arm64 slowness; OS-free boot on a real Amiga;
   the web app played from github.io (desktop browser, phone); the AppImage on a real Linux desktop (icon, menu entry).
 
 ## Exact next step
-1. Ask René which item is next. Open candidates (`TODO.md`, Game): item 22 power tower warning (proposal in `TODO.md`;
-   the laser no longer fills the tower: now the enemy touch on HARD only), keyboard play (cursor / WASD with acceleration), the `brick_hit` / brick-redraw
-   cost on HARD (`TODO.md` "Amiga frame time on HARD"); Amiga hall of fame save (raw MFM writer, `rawdisk.c`).
+1. Keyboard play: PR #44 open; René merges (check `gh pr view 44 --json state` before any push to it).
+   Other open candidates (`TODO.md`, Game): item 22 power tower warning (proposal in `TODO.md`), the `brick_hit` /
+   brick-redraw cost on HARD (`TODO.md` "Amiga frame time on HARD"); Amiga hall of fame save (raw MFM writer, `rawdisk.c`).
 2. `git switch -c feature/<name> origin/v2`; show a proposal (preview picture for visual work) first, code after OK.
 3. Before a PR: `make clean && make build && make test && make check-assets && make converted` (`converted/` clean);
    Amiga drawing changes: `make amiga-bench BASE=origin/v2`; logic changes: the logic line in `summary.txt`.
