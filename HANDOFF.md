@@ -1,4 +1,4 @@
-# Handoff (2026-12-24: #30-#34 merged; PR #35 menu Herby test area + iOS stage picker freeze open)
+# Handoff (2026-12-24: #30-#36 merged; last: #35 menu Herby test area + iOS stage picker freeze, #36 settings stored)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPLAY_IMPROVEMENTS.md`, the done log in
 `TODO.md` (top folder, git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (the one before this covers
@@ -7,15 +7,21 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
 ## Current status
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
-- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `ef31451` (#34 volume). New work:
+- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `a3db4e3` (#36 settings). New work:
   `feature/<name>` from `origin/v2`, one PR each, base `v2` (no stacked PRs). Handoff updates go through a PR too.
-- **PR #35 open** (`feature/menu-herby-picker`, 2 commits + this file uncommitted): (1) the menu's name entry test
+- **#35 (merged, `1f8e8f8`):** (1) the menu's name entry test
   area is the top left Herby (x 14..59, y 2..73, `CG_MENU_HITEST_X0..Y1` in `cg_menu.h`), the bottom right corner is
   gone; core, so every target incl. the Amiga mouse (Amiga key N stays); `flow_test.c` / `ios_bridge_test.c` tap
   (36, 40). (2) iOS `GameView.swift`: the menu froze after the stage picker was closed by a tap outside its box;
   `StagePicker` now swallows its touches, `closeStagePicker` / `clearTouch` reset the finger, the picker closes when
-  the menu idles away. Clean pre-PR checks pass (79,797 + 39), `converted/` clean. Installed on the iPad Air
-  (`DEVICE="iPad (4)"`) and the simulator; the freeze fix is not yet tried by hand.
+  the menu idles away. René checked both on the iPad Air (`DEVICE="iPad (4)"`): ok.
+- **#36 settings (merged, `a3db4e3`):** the menu's settings (stage, difficulty,
+  music, effects) persist. Core: `cg_flow_init(..., stored, settings)` (`CgSettings` or 0; must be in init: `--start
+  game` makes the game there), `cg_flow_take_settings` (once, 25 frames after the last change or when the menu ends).
+  Desktop / iOS `settings.json` next to `hiscore.json` (`port/host/settings_json.c`, bridge `crack_take_settings`),
+  web localStorage `crack.settings.v1` (JSON from JS, `wa_take_settings` packed). `--stage` / `--difficulty` / `?stage=`
+  win; `--resethi` keeps the settings. Clean pre-PR checks passed (79,804 + 43); René tried macOS, iPad and web: ok.
+  `test_wasm.py` not run (no `wasmtime` in the venv).
 - **#34 volume (merged):** `MASTER_GAIN` 0.2 -> 0.35 (-9 dB), desktop / iOS / web.
 - **#33 HUD (merged, squashed as `5853280`):** SCORE on top (line 46), LEVEL · R · place
   (`--` below the list), **NEXT** (was POINTS: points to the next place, line 138), HISCORE. `art/game_frame.png`:
@@ -66,15 +72,12 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
 ## Not yet seen / confirmed by René
 - Not yet: the new HUD on the Amiga (#33: `--`, the place box's rounded right corners after a place change, grey after
   a continue, T readout in NEXT); the laser on the Amiga and on iOS (a tap fires one shot, a held finger fires on; desktop played); three
-  balls at the final 90 / 80 / 70 %; #24 gentle restart by hand; #35 stage picker freeze fix on iPad (open picker,
-  tap outside, tap menu items) and the Herby tap; Linux arm64 slowness; OS-free boot on a real Amiga.
+  balls at the final 90 / 80 / 70 %; #24 gentle restart by hand; Linux arm64 slowness; OS-free boot on a real Amiga.
 
 ## Exact next step
-0. PR #35: René tries the stage picker fix on the iPad. Commit this `HANDOFF.md` onto `feature/menu-herby-picker`
-   when René asks (`gh pr view 35 --json state` first; merged -> new branch from `origin/v2` + new PR).
 1. Ask René for his vAmiga check of #33 (list above); fixes on a new branch from `origin/v2`.
 2. Then ask which item is next. Open candidates (`TODO.md`, Game): item 22 power tower warning (proposal in `TODO.md`;
-   the laser no longer fills the tower: now the enemy touch on HARD only), keyboard play (cursor / WASD with acceleration), remember menu settings, the `brick_hit` / brick-redraw
+   the laser no longer fills the tower: now the enemy touch on HARD only), keyboard play (cursor / WASD with acceleration), the `brick_hit` / brick-redraw
    cost on HARD (`TODO.md` "Amiga frame time on HARD"); Amiga hall of fame save (raw MFM writer, `rawdisk.c`).
 3. `git switch -c feature/<name> origin/v2`; show a proposal (preview picture for visual work) first, code after OK.
 4. Before a PR: `make clean && make build && make test && make check-assets && make converted` (`converted/` clean);

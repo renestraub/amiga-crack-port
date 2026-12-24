@@ -20,8 +20,9 @@ section; move an item by moving its block.
 ## Priority
 
 Next up. Also open (René 2026-12-12): nudge a ball running straight up / down
-along a side wall (since the ball model no ball flies closer than 5° to vertical, `BALL_MODEL.md`), remember the menu
-settings. Done since: a clearer HUD (René 2026-12-24: SCORE on top, POINTS renamed NEXT and under the place, `--` for no place), three difficulties for the menu's
+along a side wall (since the ball model no ball flies closer than 5° to vertical, `BALL_MODEL.md`). Done since: the
+menu settings remembered after quitting (René 2026-12-24, PR #36: desktop / iOS `settings.json`, web localStorage; the
+Amiga keeps them until switched off), a clearer HUD (René 2026-12-24: SCORE on top, POINTS renamed NEXT and under the place, `--` for no place), three difficulties for the menu's
 DIFFICULTY (#19, continue item 23), the web app's sound hint (#26), the improved laser bonus (kept, René 2026-12-21 /
 12-23 / 24, PR #31: the paddle keeps its width, orange ends with a muzzle flash instead of the gun pixel, up to
 three shots in flight with the button held, shots hit the top row, multi-ball keeps it; the laser overheats instead of
