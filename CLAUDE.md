@@ -64,9 +64,8 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   the drawing (counter `$1C0`, stamps `$1C4..`, balls drawn `$1F0`; counter odd: `$40` further); counters `$1B8` frames with all balls, `$1BC`
   palette rebuilds; micro benchmark frames 100–107, one item per frame in the border → longs at `$180`. The colours
   alone mismeasure the drawing: the vertical blank has no picture lines (a drawing ending there counts until line ~26).
-- Three-ball test load for manual play: `TWOBALL=1 port/scripts/amiga.sh` → `build/amiga/crack_twoball.adf` (normal
-  game; `force_balls` in `game.c` makes three balls whenever ball 1 flies high, as the bench does; the name is from
-  the two-ball days).
+- Three-ball test load for manual play: `THREEBALL=1 port/scripts/amiga.sh` → `build/amiga/crack_threeball.adf` (normal
+  game; `force_balls` in `game.c` makes three balls whenever ball 1 flies high, as the bench does).
 - Cost model (measured in the border, colour clocks, 227 = one line): a blit call ≈ 300 (setup: call, address math,
   register writes, wait); per extra plane with the common registers written once ≈ 220 (the blitter holds the bus,
   setup and blit do not overlap). Rules for vbcc code in the drawing: no multiplications (it widens them to 32 × 32,
@@ -117,7 +116,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 - Amiga: `make amiga-build` → `build/amiga/crack.adf` (vbcc `-c99 -cpu=68000 -O=1`, vasm, vlink `-brawbin1` with
   `port/amiga/link.ld`: code+data $1000..$24000, BSS $78000..$7E000 (`MEM_BSS_TOP`); `amiga.sh` checks the limits). Run in vAmiga:
   A500, Kickstart 1.3, 512 KB chip, PAL — `make amiga-run` (`amiga_run.sh`: writes the workspace
-  `build/amiga/crack.vamiga`, quits a running vAmiga, opens it; `ADF=`, `KICK=`, `TWOBALL=1`).
+  `build/amiga/crack.vamiga`, quits a running vAmiga, opens it; `ADF=`, `KICK=`, `THREEBALL=1`).
 - Desktop: `make desktop-run START=menu|game|demo|hiscore|hiscore-demo` (→ `build/macos/crack`).
 - Web: `make web-run` (serve `build/web` on :8000, opens the app `/app/`; `START=menu|game|...` as desktop, `PAGE=flow|game|...`
   opens an HTML reference page instead), `make web-build`.

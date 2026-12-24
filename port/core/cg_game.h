@@ -115,11 +115,10 @@ typedef struct {
 /* v2 (René 2026-12-23): more than one laser shot in flight. Held button: a shot every CG_SHOT_GAP frames; a shot flies
  * 6 px per frame from v 226 to 52 (30 frames), so up to CG_SHOTS at once, oldest (highest) first. The Amiga shows them
  * all with sprite 6, one control word pair each down the screen (at least one line between them: 60 px here).
- * v2 (René 2026-12-24): the laser overheats instead of blowing up the paddle: no shot while it would take the power
- * past CG_LASER_HOT (the tower full; the paddle blows up past 240, the original's laser could do that). From
- * CG_LASER_WARM (the tower's 7th lowest box, orange, grey) only every second shot adds power and the gap grows by
- * 3 / 8 frame per power: 10 .. 28 frames;
- * at CG_LASER_HOT the laser ends as an enlargement's time (big_step: boom, the tower empty, the power back) */
+ * v2 (René 2026-12-24): the laser heats up (las_heat, not shown: the power tower shows only the timed bonuses), +2 per
+ * shot; from CG_LASER_WARM only every second shot adds heat and the gap grows by 3 / 8 frame per heat: 10 .. 28 frames;
+ * at CG_LASER_HOT (overheated) it fires on at 28 frames. On NORMAL / HARD the laser is a timed bonus as the enlarged
+ * paddle (60 s on the tower, clock, gong); on EASY no time limit and no heat (always 10 frames) */
 #define CG_SHOTS 3
 #define CG_SHOT_GAP 10
 #define CG_LASER_WARM 180
@@ -344,7 +343,8 @@ typedef struct {
     /* ball (v2 ball model, docs/BALL_MODEL.md): bx, by = the visible ball's top-left screen pixel in CG_FIX units
      * (CG_BALL_X / CG_BALL_Y: whole pixels); bvx, bvy = velocity per sub-step (CG_BALL_SUB sub-steps per frame) */
     cg_s32 bx, by;
-    cg_s16 bvx, bvy, demo_rnd, pw_cnt2, demo_pv;   /* demo_pv: the demo paddle's speed (CG_FIX per frame) */
+    cg_s16 bvx, bvy, demo_rnd, demo_t, demo_pv;   /* demo_t: frames the demo has run (DEMO_T ends it); demo_pv: the demo
+                                                   * paddle's speed (CG_FIX per frame) */
     /* v2 (three balls on the Amiga): the box around the remaining bricks, screen pixels (bb_y0 > bb_y1: none; move_ball,
      * bricks_left), from rows bb_t..bb_b and columns bb_l..bb_r; bb_state 0 = from the whole field again (a new level,
      * dirty_all; code writing z directly sets it), 1 = shrink (a cell changed: dirty), 2 = right */
@@ -379,8 +379,8 @@ typedef struct {
                                      * stays after the boom before it fades out */
     CgShot shot[CG_SHOTS];         /* v2: the laser shots in flight, oldest (highest) first */
     cg_u8 shot_n, shot_t;          /* shots in flight; frames since the last one was fired (255: long ago) */
-    cg_s16 las_p0;                 /* v2: power_soll when the laser was caught: back to it when it overheats */
-    cg_u8 las_half;                /* v2: from CG_LASER_WARM every second shot adds power (toggles per shot) */
+    cg_s16 las_heat, las_n, las_f; /* v2: the laser's heat (0..CG_LASER_HOT); its timer as big_n / big_f */
+    cg_u8 las_half;                /* v2: from CG_LASER_WARM every second shot adds heat (toggles per shot) */
     /* enemies */
     cg_u8 away, en_on, en_data_on, en_col_on;
     cg_s16 loch_cnt, loch_dir, hole_frame, f2cnt, old_shap, en_data_t, en_data_f, en_c1, en_c2;
@@ -394,8 +394,9 @@ typedef struct {
                                     * lost one (at index lives) sinks, 0 none */
     cg_s16 cont_n, cont_f;         /* v2 item 23: the continue countdown digit 9..0, frames left of it */
     cg_s32 score, hi_score, points, pos_score;   /* pos_score: score of place/points (cache) */
-    cg_s16 pw_d0;                  /* power/10 that pw_col shows (power_step cache), -1 = recompute */
-    cg_s16 power, power_soll, pw_col[25], rp_k, rp_next, fade_n, hell_play, exp_k, exp_x, go_wait, black_wait;
+    cg_s16 pw_d0;                  /* the band level pw_col shows (power_step cache), -1 = recompute */
+    /* power: v2 only the level change's countdown (CG_PDOWN) fills the tower with it; 0 in play */
+    cg_s16 power, pw_col[25], rp_k, rp_next, fade_n, hell_play, exp_k, exp_x, go_wait, black_wait;
     cg_u32 seed, frame;
     cg_s32 hi[100];
     /* sound events since the last cg_take_sounds */

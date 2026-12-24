@@ -7,8 +7,8 @@
 #   BENCH=1: build/amiga/crack_bench.adf instead, the test bench for the frame time (make amiga-bench): straight into
 #            the game, the paddle steered by the program, the bonus test row (CRACK_TEST_BONUS, default all), cheat
 #            mode (no game over), time measurement on (main.c / game.c, BENCH)
-#   TWOBALL=1: build/amiga/crack_twoball.adf instead, the normal game (mouse) with three balls whenever ball 1 flies
-#            high (bonus 16 as a constant test load; game.c force_balls, TWOBALL; the name from the two-ball days)
+#   THREEBALL=1: build/amiga/crack_threeball.adf instead, the normal game (mouse) with three balls whenever ball 1 flies
+#            high (bonus 16 as a constant test load; game.c force_balls, THREEBALL)
 #   HIDEMO=1: build/amiga/crack_hidemo.adf instead, straight into the hall of fame's name entry for place 99 (Herby walks
 #            in, the name is typed, he jumps away), again and again (main.c, HIDEMO; for pictures with vplay)
 #   RUBBLE=1: with BENCH=1, the bench of the falling rubble (item 39, game/rubble.h): *_rubble.adf
@@ -27,8 +27,8 @@ LASER=${LASER:-}
 [[ -z $LASER || $BENCH ]] || { echo "LASER=1 needs BENCH=1" >&2; exit 1; }
 if [[ $LASER ]]; then export CRACK_TEST_LEVEL=laser; unset CRACK_TEST_BONUS
 elif [[ $BENCH ]]; then export CRACK_TEST_BONUS=${CRACK_TEST_BONUS:-all}; fi
-TWOBALL=${TWOBALL:-}
-[[ $TWOBALL == 0 ]] && TWOBALL=""
+THREEBALL=${THREEBALL:-}
+[[ $THREEBALL == 0 ]] && THREEBALL=""
 RUBBLE=${RUBBLE:-}
 [[ $RUBBLE == 0 ]] && RUBBLE=""
 [[ -z $RUBBLE || $BENCH ]] || { echo "RUBBLE=1 needs BENCH=1" >&2; exit 1; }
@@ -37,7 +37,7 @@ DEMO=${DEMO:-}
 [[ -z $DEMO || $BENCH ]] || { echo "DEMO=1 needs BENCH=1" >&2; exit 1; }
 HIDEMO=${HIDEMO:-}
 [[ $HIDEMO == 0 ]] && HIDEMO=""
-SUFFIX=${BENCH:+_bench}${TWOBALL:+_twoball}${HIDEMO:+_hidemo}${RUBBLE:+_rubble}${LASER:+_laser}${DEMO:+_demo}   # ADF name and work folder of a test build
+SUFFIX=${BENCH:+_bench}${THREEBALL:+_threeball}${HIDEMO:+_hidemo}${RUBBLE:+_rubble}${LASER:+_laser}${DEMO:+_demo}   # ADF name and work folder of a test build
 port/scripts/amiga_tools.sh >/dev/null
 port/scripts/web.sh --assets # build/assets (not in git): made or brought up to date first
 VBCC=.buildtools/amiga/vbccm68k
@@ -56,7 +56,7 @@ asm68() {
 cc68() {
     local base
     base=$(basename "$1" .c)
-    "$VBCC" -quiet -c99 -cpu=68000 -O=1 ${BENCH:+-DBENCH} ${TWOBALL:+-DTWOBALL} ${HIDEMO:+-DHIDEMO} ${RUBBLE:+-DRUBBLE} ${DEMO:+-DBENCH_DEMO} ${LASER:+-DBENCH_LASER} -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
+    "$VBCC" -quiet -c99 -cpu=68000 -O=1 ${BENCH:+-DBENCH} ${THREEBALL:+-DTHREEBALL} ${HIDEMO:+-DHIDEMO} ${RUBBLE:+-DRUBBLE} ${DEMO:+-DBENCH_DEMO} ${LASER:+-DBENCH_LASER} -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
     asm68 "$W/$base.s"
 }
 

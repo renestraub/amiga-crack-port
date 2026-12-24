@@ -49,7 +49,7 @@
 ##                   ADF=<file.adf>   run that disk, no build (amiga-run only)
 ##                   FASTDISK=0       real drive timing (amiga-run; default: vAmiga's turbo drive, loads ~3x faster)
 ##                   MOUSEVEL=<n>     vAmiga mouse velocity in % (amiga-run; default 66: no wrong-way paddle on fast moves)
-##                   TWOBALL=1        test disk: three balls whenever one flies high -> crack_twoball.adf
+##                   THREEBALL=1      test disk: three balls whenever one flies high -> crack_threeball.adf
 ##   amiga-loadtest  test of the own disk loader (rawdisk.c) in vAmiga at real drive speed -> build/amiga/loadtest.adf
 ##                 (SPEED=1|2|4|8|-1, FRAMES=3000, KICK=<rom>)
 ##   amiga-bench   frame bench: the BENCH disk in the vAmiga core (vbench), report of the drawing time per frame
@@ -129,10 +129,10 @@ web-run:
 	port/scripts/web.sh $(START_ARG) $(if $(PAGE),--page $(PAGE))
 
 amiga-build:
-	TWOBALL="$(TWOBALL)" port/scripts/amiga.sh
+	THREEBALL="$(THREEBALL)" port/scripts/amiga.sh
 
 amiga-run:
-	MODEL="$(MODEL)" KICK="$(KICK)" ADF="$(ADF)" FASTDISK="$(FASTDISK)" MOUSEVEL="$(MOUSEVEL)" TWOBALL="$(TWOBALL)" \
+	MODEL="$(MODEL)" KICK="$(KICK)" ADF="$(ADF)" FASTDISK="$(FASTDISK)" MOUSEVEL="$(MOUSEVEL)" THREEBALL="$(THREEBALL)" \
 		port/scripts/amiga_run.sh
 
 amiga-loadtest:

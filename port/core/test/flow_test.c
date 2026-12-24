@@ -116,7 +116,7 @@ static void demo_mode_ends(void)
     CgOptions o = opts();
     cg_s32 score, hl; int fin, r = CG_END_NONE, i;
     o.demo = 1; o.level = 3;
-    /* by itself (the power tower runs out, one ball): DemoEnd with the level reached */
+    /* by itself (v2: after 120 s, one ball): DemoEnd with the level reached */
     game_new(&o);
     CHECK(g.lives == 0, "lives %d", (int)g.lives);
     for (i = 0; i < 20000; i++) {
@@ -291,7 +291,7 @@ static void ball_never_steeper_than_5_degrees(void)
                 if (g.kept && g.phase == CG_PLAY) { cg_button(&g, 1); cg_button(&g, 0); }
             }
             cg_step(&g);
-            if (cg_result(&g, &k, &end_f, &k) != CG_END_NONE) break;   /* the demo ends when its power runs out */
+            if (cg_result(&g, &k, &end_f, &k) != CG_END_NONE) break;   /* the demo ends after 120 s */
             if (g.phase != CG_PLAY || g.kept) continue;
             flying++;
             if (steep(g.bvx) || (g.xballs && steep(g.xb[0].vx))) bad++;
@@ -305,7 +305,7 @@ static void ball_never_steeper_than_5_degrees(void)
  * quarter of the bounces; holding still, 300 of 335 left at the launch angle), the paddle moves smoothly (at most
  * 5 px per frame, its speed changing by at most 2 px from frame to frame; René 2026-12-23: a jump back under the ball
  * in the hit frame looked jumpy), and it still never misses the ball. René 2026-12-23: the demo plays the demo level,
- * ends within 240 power steps (DEMO_POWER_F = 20 frames each, a cleared level ends it too) and goes for the enlarge
+ * ends after 120 s (René 2026-12-24: 6000 frames, a cleared level ends it earlier) and goes for the enlarge
  * bonus (2026-12-23: 31 of 38 caught; by luck alone 82 of 138 in longer runs) */
 static int angle_k(cg_s32 vx)
 {
@@ -321,8 +321,8 @@ static void demo_steers_the_angle(void)
     int i, f, n = 0, steep_n = 0, flat_n = 0, run = 0, max_run = 0, lost = 0, ph, end_f, a, hist[25] = {0}, used = 0,
         most = 0, m1 = 0, m2 = 0, step = 0, pstep = 0, jerk = 0, flying = 0, pk = 1, ended = 0, longest = 0, caught = 0,
         missed = 0, q, pt[2], pv[2], diff_bad = 0;
-    for (i = 0; i < 15; i++) {   /* 5 seeds asking for each difficulty (the demo: always NORMAL); a demo ends when its
-                                  * power runs out (the paddle explodes) */
+    for (i = 0; i < 15; i++) {   /* 5 seeds asking for each difficulty (the demo: always NORMAL); a demo ends after
+                                  * 120 s */
         o = opts(); o.demo = 1; o.seed = 0x13579bdfu + (cg_u32)i * 0x9e3779b9u;
         o.difficulty = (cg_u8)(i % 3 == 0 ? CG_DIFF_NORMAL : i % 3 == 1 ? CG_DIFF_EASY : CG_DIFF_HARD);
         game_new(&o);
@@ -358,7 +358,7 @@ static void demo_steers_the_angle(void)
     CHECK(n > 200 && max_run <= 2 && !lost, "demo: %d bounces, %d steep, %d flat, run %d, %d balls lost", n, steep_n,
           flat_n, max_run, lost);
     CHECK(used >= 8 && most * 4 <= n, "demo angles: %d used, the most frequent %d of %d bounces", used, most, n);
-    CHECK(ended == 15 && longest < 240 * 20 + 400, "demo end: %d of 15 runs ended, the longest after %d frames", ended,
+    CHECK(ended == 15 && longest > 6000 - 100 && longest <= 6000, "demo end: %d of 15 runs ended, the longest after %d frames", ended,
           longest);
     CHECK(caught > 20 && caught > 3 * missed, "demo enlarge bonus: %d caught, %d fallen through", caught, missed);
     CHECK(flying > 10000 && m2 <= 5 && jerk <= 2, "demo paddle: %d frames, at most %d px per frame, speed change %d px",
@@ -565,8 +565,8 @@ static void shine_runs_as_a_wave(void)
     CHECK(brown > 30 && most <= 8 && !missing, "%d brown bricks: at most %d at a time, %d never shone", brown, most, missing);
 }
 /* v2 (René 2026-12-23): the laser keeps the paddle's width on every difficulty; with the button held it fires a shot
- * every CG_SHOT_GAP frames, several in flight at once (oldest highest, at least the gap apart), +2 power each; the
- * shots hit bricks; it ends the magnet, a multi-ball bonus keeps it */
+ * every CG_SHOT_GAP frames, several in flight at once (oldest highest, at least the gap apart), +2 heat each (EASY:
+ * none); the shots hit bricks; it ends the magnet, a multi-ball bonus keeps it */
 static void laser_fires_several_shots(void)
 {
     int d, f, i, fh, most, fired, hits, bad;
@@ -583,18 +583,19 @@ static void laser_fires_several_shots(void)
         fh = (32 + g.mous_x + 8 + 129) / 2;
         g.hold = 1;
         CHECK(fall_at(9, fh, 220) && g.laser && !g.hold, "%d: the laser on, the magnet off", d);
+        CHECK((d == CG_DIFF_EASY) == !g.las_n, "%d: the laser's timer %d (EASY: none)", d, g.las_n);
         CHECK(g.size == g.pad_base, "%d: the paddle keeps its size (%d, not %d)", d, g.size, g.pad_base);
         cg_button(&g, 1);
         for (z0 = 0, i = 0; i < 176; i++) z0 += (g.z[14 + i] & 31) != 0;
         for (most = fired = bad = 0, f = 0; f < 120; f++) {
             int t0 = g.shot_t;
-            cg_s32 p0 = g.power_soll;
+            cg_s32 p0 = g.las_heat;
             cg_pointer(&g, (40 + (f & 63) * 2) * CG_FIX);   /* sweep: shots under different columns */
             if (g.by > 150 * CG_FIX && g.bvy > 0) g.bvy = (cg_s16)-g.bvy;   /* the ball stays in the air */
             cg_step(&g);
             if (g.shot_t == 0) {
                 fired++;
-                if (t0 < CG_SHOT_GAP - 1 || g.power_soll != p0 + 2) bad++;
+                if (t0 < CG_SHOT_GAP - 1 || g.las_heat != (d == CG_DIFF_EASY ? 0 : p0 + 2)) bad++;
             }
             if (g.shot_n > most) most = g.shot_n;
             for (i = 1; i < g.shot_n; i++) if (g.shot[i].v - g.shot[i - 1].v < 6 * CG_SHOT_GAP - 6) bad++;
@@ -628,32 +629,46 @@ static void laser_fires_several_shots(void)
             for (f = 0; f < 40; f++) cg_step(&g);
             CHECK(g.laser && g.z[14] && !g.z[14 + 9] && !g.z[14 + 10], "%d: from the right stop the shots clear the top row's columns 9 / 10 (%d %d)",
                   d, g.z[14 + 9], g.z[14 + 10]);
-            {   /* René 2026-12-24: from CG_LASER_WARM the fire rate drops gradually; the laser overheats (no shot past
-                 * CG_LASER_HOT), the paddle does not blow up; then the laser ends (as an enlargement's time) and the
-                 * power goes back to where it was when the laser was caught */
-                int lives = g.lives, top = 0, shots = 0, last = -1, gap0 = 0, gapn = 0, worse = 0, end = -1;
-                g.power = CG_LASER_WARM - 10; g.power_soll = CG_LASER_WARM - 10; g.las_p0 = 40; g.las_half = 0;
+            {   /* René 2026-12-24: from CG_LASER_WARM the fire rate drops gradually; overheated (CG_LASER_HOT) the
+                 * laser fires on at the slowest rate, the paddle does not blow up; on NORMAL / HARD it ends with its
+                 * timer (the tower shows it, the gong), on EASY it never heats and never ends, the tower stays full */
+                int lives = g.lives, top = 0, hot = 0, last = -1, gap0 = 0, gapn = 0, worse = 0, end = -1,
+                    grey = 0, booms = 0, k;
+                g.las_heat = CG_LASER_WARM - 10; g.las_half = 0;
+                if (d != CG_DIFF_EASY) { g.las_n = 1; g.las_f = 1200; }   /* the last tower step: 24 s left */
                 cg_button(&g, 1);
-                for (f = 0; f < 1500; f++) {
+                for (f = 0; f < 1300; f++) {
+                    CgSound sv[CG_MAXSND];
+                    int ns;
                     cg_step(&g);
+                    ns = (int)cg_take_sounds(&g, sv, CG_MAXSND);
+                    for (k = 0; k < ns; k++) if (sv[k].snd == CG_SND_CLOCK && sv[k].offset > 2800) booms++;
                     if (g.shot_t == 0) {
                         if (last >= 0) {
                             if (!gap0) gap0 = f - last;
                             if (f - last < gapn || f - last > gapn + 2) worse += gapn != 0;   /* never shorter, no jump */
                             gapn = f - last;
                         }
-                        last = f; shots++;
+                        last = f;
+                        if (g.las_heat >= CG_LASER_HOT) hot++;
                     }
-                    if (g.power > top) top = g.power;
+                    if (g.las_heat > top) top = g.las_heat;
                     if (end < 0 && !g.laser) end = f;
+                    if (g.power) bad++;
+                    if (g.laser) for (k = 1; k < 24; k++) grey += g.pw_col[k] == 0xa9b;
                 }
                 cg_button(&g, 0);
-                CHECK(g.phase == CG_PLAY && g.lives == lives && top <= CG_LASER_HOT && shots == 4 + (CG_LASER_HOT - CG_LASER_WARM),   /* 5 to WARM, then every second (the 1st, 3rd, ...) adds 2 */
-                      "%d: the laser overheats: %d shots, power up to %d, lives %d -> %d", d, shots, top, lives, g.lives);
-                CHECK(gap0 == CG_SHOT_GAP && !worse && gapn >= CG_SHOT_GAP + 15 && gapn <= CG_SHOT_GAP + 20,
-                      "%d: the fire rate drops gradually: gap %d first, %d last, %d steps wrong", d, gap0, gapn, worse);
-                CHECK(end > last && !g.laser && g.power_soll == 40 && g.power == 40,
-                      "%d: then the laser ends (frame %d, last shot %d), the power back (%d / %d)", d, end, last, g.power_soll, g.power);
+                CHECK(g.phase == CG_PLAY && g.lives == lives && !bad, "%d: lives %d -> %d, power not 0 in %d frames", d, lives, g.lives, bad);
+                if (d == CG_DIFF_EASY) {
+                    CHECK(g.laser && top == CG_LASER_WARM - 10 && gapn == CG_SHOT_GAP && !grey && !booms,
+                          "%d: EASY: on, heat %d, gap %d, %d grey bands, %d gongs", d, top, gapn, grey, booms);
+                } else {
+                    CHECK(top == CG_LASER_HOT && hot > 5, "%d: the laser overheats (heat %d) and fires on (%d shots hot)", d, top, hot);
+                    CHECK(gap0 == CG_SHOT_GAP && !worse && gapn == CG_SHOT_GAP + 18,
+                          "%d: the fire rate drops gradually: gap %d first, %d last, %d steps wrong", d, gap0, gapn, worse);
+                    CHECK(end >= 1195 && end <= 1201 && !g.laser && grey && booms == 1,
+                          "%d: then the laser ends with its timer (frame %d, last shot %d, %d gongs)", d, end, last, booms);
+                }
                 g.laser = 1;   /* on for the checks below */
             }
             g.by = by; g.bvx = bvx; g.bvy = bvy;
@@ -663,6 +678,34 @@ static void laser_fires_several_shots(void)
         CHECK(fall_at(17, fh, 220) && g.xballs == 1 && g.laser, "%d: a multi-ball bonus keeps the laser", d);
         CHECK(fall_at(11, fh, 220) && !g.laser, "%d: another bonus ends it", d);
     }
+}
+/* v2 (René 2026-12-24): an enemy on the paddle line does nothing (the original: +30 power, the bonus cleared, the
+ * enemy gone with a plopp, past 240 power the paddle blew up): type 0 held over the paddle for 30 frames, the ball
+ * parked mid-field */
+static void enemy_on_paddle_does_nothing(void)
+{
+    CgOptions o = opts();
+    int i, plopp = 0, gone = 0;
+    o.difficulty = CG_DIFF_HARD;
+    game_new(&o);
+    CHECK(to_play(), "level start not reached");
+    cg_pointer(&g, 120 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
+    for (i = 0; i < 6; i++) cg_step(&g);
+    CHECK(!g.kept, "ball launched");
+    g.hold = 1;   /* a bonus the touch would have ended */
+    for (i = 0; i < 30; i++) {
+        CgSound sv[CG_MAXSND];
+        int k, ns;
+        g.by = 100 * CG_FIX; g.bvx = 0; g.bvy = 0;
+        g.en_on = 1; g.away = 1; g.en.t = 0; g.en.path = 0; g.f2cnt = 0; g.en.v = 215;
+        g.en.h = (cg_s16)(((g.mous_x & 255) >> 1) + 74 + 8);
+        cg_step(&g);
+        ns = (int)cg_take_sounds(&g, sv, CG_MAXSND);
+        for (k = 0; k < ns; k++) plopp += sv[k].snd == CG_SND_PLOPP;
+        gone += !g.en_on;
+    }
+    CHECK(!gone && !plopp && g.hold && !g.power && g.phase == CG_PLAY, "enemy on the paddle: %d frames gone, %d plopps, "
+          "hold %d, power %d, phase %d", gone, plopp, g.hold, g.power, g.phase);
 }
 /* v2 (René 2026-12-23): bonus 16 adds two balls, 17 one, up to three; another catch keeps them */
 static void bonus_adds_balls_up_to_three(void)
@@ -2283,6 +2326,7 @@ int main(void)
     T(bonus_caught_where_it_touches);
     T(bonus_adds_balls_up_to_three);
     T(laser_fires_several_shots);
+    T(enemy_on_paddle_does_nothing);
     T(shine_runs_as_a_wave);
     T(falling_bonus_shows_its_type);
     T(bonus_falls_at_half_the_ball_speed);
