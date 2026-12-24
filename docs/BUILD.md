@@ -355,11 +355,15 @@ The vAmiga core (GPL v3) is a test tool only and never part of the game.
 | `build/web`, `build/macos` (`linux`, `windows`), `build/ios` | Finished builds (git-ignored) |
 | `build/work/` | Temporary files: C objects, test tools, Xcode (git-ignored) |
 
-Saved hall of fame:
-- Desktop, macOS: `~/Library/Application Support/Crack/hiscore.json`
+Saved hall of fame (`hiscore.json`) and, v2, the menu's settings (`settings.json`: stage, difficulty, music, effects):
+- Desktop, macOS: `~/Library/Application Support/Crack/`
 - Desktop, Windows: `%APPDATA%\Crack`
 - Desktop, Linux: `~/.local/share/crack`
 - iOS: the app's Application Support folder
+- Web: the browser's localStorage, `crack.c.hiscore.v1` (the list, base64) and `crack.settings.v1` (the settings JSON)
+
+`--resethi` deletes only the hall of fame. On the desktop `--stage` and `--difficulty` win over the stored settings,
+on the web `?stage=`.
 
 ## 5. Troubleshooting
 - **"Xcode not selected"**: run `sudo xcode-select -s /Applications/Xcode.app`.

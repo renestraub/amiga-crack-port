@@ -9,8 +9,8 @@
  * xdiv = pixels per lores pixel horizontally), shown at the layout (scale and offset of a lores pixel in the viewport,
  * letterboxed); it reports the viewport size and the input in viewport coordinates; it plays the sound requests
  * (cg_flow_take_sounds, for cg_mixer_play) and the music requests (cg_flow_take_music), stores the hall of fame list
- * (cg_flow_take_saved) and passes it back to cg_flow_init; it shows the system pointer when cg_flow_cursor_visible
- * and ends when cg_flow_quit_requested.
+ * (cg_flow_take_saved) and the menu's settings (cg_flow_take_settings, v2) and passes them back to cg_flow_init; it
+ * shows the system pointer when cg_flow_cursor_visible and ends when cg_flow_quit_requested.
  * Floating point: the layout and the pointer coordinates are doubles (host only); compile with -ffp-contract=off. */
 #ifndef CG_FLOW_H
 #define CG_FLOW_H
@@ -36,6 +36,14 @@ enum { CG_FM_PLAY, CG_FM_VOLUME, CG_FM_STOP };   /* music requests */
 #define CG_FLOW_MAXMUS 256
 
 typedef struct { int ev, song; float vol; } CgFlowMusic;
+
+/* v2: the menu's settings the front ends store (desktop / iOS: settings.json, settings_json.h; web: localStorage) */
+typedef struct {
+    char stage;          /* 'A'..CG_STAGE_LAST */
+    cg_u8 difficulty;    /* CG_DIFF_* */
+    cg_u8 music, effects;   /* 1 = on */
+} CgSettings;
+#define CG_SETTINGS_WAIT 25   /* frames without a change in the menu before the settings are handed out to store */
 
 /* the data, all from build/assets (pointers stay valid as long as the flow) */
 typedef struct {
@@ -72,13 +80,17 @@ typedef struct {
     CgFlowMusic mus[CG_FLOW_MAXMUS]; int nmus;
     int music_on;                            /* a song plays (v2: song B plays on between menu and hall of fame) */
     int saved; CgHiEntry saved_list[100];
+    CgSettings set_last;                     /* v2: the settings last seen in the menu (stored or to store) */
+    int set_wait, set_saved;                 /* frames until they are handed out; 1 = to take (cg_flow_take_settings) */
     int quit, drag_ok;
     cg_u32 fb[712 * 284];                    /* the largest picture (intro 1) */
 } CgFlow;
 
-/* opt: game options (stage, level, pic, seed, cheat); stored: the saved list (100 entries) or 0; returns 0 when
- * the data is not readable */
-int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start, const CgHiEntry *stored);
+/* opt: game options (stage, level, pic, seed, cheat); stored: the saved list (100 entries) or 0; settings: the
+ * stored settings or 0 (v2; 0: stage and difficulty from opt, music and effects on; a value out of range keeps that
+ * start value); returns 0 when the data is not readable */
+int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start, const CgHiEntry *stored,
+                 const CgSettings *settings);
 void cg_flow_step(CgFlow *f);
 const cg_u32 *cg_flow_frame(CgFlow *f, int *w, int *h, int *xdiv);
 /* item 40: the same, the moving objects a / 256 of the way from the step before to the last one (a = the time since
@@ -100,6 +112,9 @@ void cg_flow_set_menu_stage(CgFlow *f, int letter);
 int cg_flow_take_sounds(CgFlow *f, CgSound *out, int max);
 int cg_flow_take_music(CgFlow *f, CgFlowMusic *out, int max);
 const CgHiEntry *cg_flow_take_saved(CgFlow *f);     /* the list after a name entry (once), else 0 */
+/* v2: the settings to store (once) after the menu changed them: CG_SETTINGS_WAIT frames after the last change, or when
+ * the menu ends; else 0 */
+const CgSettings *cg_flow_take_settings(CgFlow *f);
 int cg_flow_screen(const CgFlow *f);                /* CG_FS_* */
 int cg_flow_quit_requested(const CgFlow *f);
 int cg_flow_cursor_visible(const CgFlow *f);

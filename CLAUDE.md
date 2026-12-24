@@ -32,7 +32,7 @@ Deeper docs: `docs/C_CORE.md` (core + Amiga version), `docs/BUILD.md`, `docs/PRO
 | Layer | Path | Notes |
 |---|---|---|
 | Portable C core (C99, no libc, no platform calls) | `port/core/cg_*.c/.h` | logic per screen: `cg_game` (game), `cg_intro1/2`, `cg_menu`, `cg_hiscore` (v2: no coconut game; `main` keeps `cg_coconut`); `cg_flow` (screen sequence), `cg_mixer` (Paula-like 4-channel mix), `cg_music` (C port of the original 68000 music player); software renderers `cg_*render.c` → 320×200/256 `0x00RRGGBB` (game: `cg_render.c`) |
-| Host glue (desktop, iOS, tests) | `port/host/` | `embed.py` compiles the assets into `assets.c` (ids in `assets_embed.h`), `hiscore_json.c` |
+| Host glue (desktop, iOS, tests) | `port/host/` | `embed.py` compiles the assets into `assets.c` (ids in `assets_embed.h`), `hiscore_json.c`, `settings_json.c` (menu settings) |
 | Desktop | `port/desktop/main.c` | C + SDL2 (built from source into `.buildtools/`, static); steps `cg_flow` on a 20 ms timer, no vsync |
 | iOS | `port/ios/` | Swift app over the C bridge `port/ios/CrackCore` (`crack.h`); project from `project.yml` (XcodeGen) |
 | Web | `port/web/app/crack.c` + `index.html` | WebAssembly via **wasi-sdk** (clang + wasm-ld, `-nostdlib -mbulk-memory`), JS host loads the C-form assets from `build/web/assets` |

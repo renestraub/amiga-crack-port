@@ -72,8 +72,9 @@ enum {
     CRACK_BUTTON_RIGHT = 2,
 };
 
-/* hiscore_json: the list from crack_take_saved, or NULL for the original hall of fame */
-CrackFlow *crack_new(uint32_t seed, uint32_t start, const char *hiscore_json);
+/* hiscore_json: the list from crack_take_saved, or NULL for the original hall of fame; settings_json (v2): the
+ * menu's settings from crack_take_settings, or NULL for the start values */
+CrackFlow *crack_new(uint32_t seed, uint32_t start, const char *hiscore_json, const char *settings_json);
 void crack_free(CrackFlow *f);
 
 void crack_step(CrackFlow *f);
@@ -121,6 +122,8 @@ bool crack_quit_requested(CrackFlow *f);
 
 /* hall of fame JSON to store, or NULL; free with crack_string_free */
 char *crack_take_saved(CrackFlow *f);
+/* v2: the menu's settings JSON to store (after a change), or NULL; free with crack_string_free */
+char *crack_take_settings(CrackFlow *f);
 void crack_string_free(char *s);
 
 /* Sound: a mixer at the output sample rate, fed by crack_step. crack_audio_render runs on the audio thread

@@ -51,13 +51,27 @@ EXPORT("wa_file") void wa_file(int id, const cg_u8 *p, cg_u32 len)
     else if (id == 15 + CG_SND_COUNT) data.demo = p;
 }
 
-/* stored: 0 or 100 entries of 12 bytes (8 name characters, the score / 10 as a 32-bit little-endian number) */
-EXPORT("wa_init") int wa_init(int start, cg_u32 seed, int stage, int level, int cheat, const CgHiEntry *stored)
+/* the settings as one number for JS: stage | difficulty << 8 | music << 16 | effects << 24 (a byte out of range:
+ * that value is not stored) */
+static cg_u32 settings_pack(const CgSettings *s)
+{
+    return (cg_u32)(cg_u8)s->stage | (cg_u32)s->difficulty << 8 | (cg_u32)s->music << 16 | (cg_u32)s->effects << 24;
+}
+
+/* stored: 0 or 100 entries of 12 bytes (8 name characters, the score / 10 as a 32-bit little-endian number);
+ * settings: v2, the stored settings packed (settings_pack), 0xFFFFFFFF = none */
+EXPORT("wa_init") int wa_init(int start, cg_u32 seed, int stage, int level, int cheat, const CgHiEntry *stored,
+                              cg_u32 settings)
 {
     CgOptions o;
+    CgSettings s;
     o.stage = (char)stage; o.level = level; o.pic = 1; o.seed = seed; o.cheat = (cg_u8)cheat; o.demo = (cg_u8)(start == CG_START_DEMO);
     o.difficulty = CG_DIFF_NORMAL; o.bonus_s = 0;
-    return cg_flow_init(&flow, &data, &o, start, stored);
+    s.stage = (char)(settings & 0xFF);
+    s.difficulty = (cg_u8)(settings >> 8);
+    s.music = (cg_u8)(settings >> 16);
+    s.effects = (cg_u8)(settings >> 24);
+    return cg_flow_init(&flow, &data, &o, start, stored, settings != 0xFFFFFFFFu ? &s : 0);
 }
 
 EXPORT("wa_audio_init") int wa_audio_init(double rate)
@@ -100,6 +114,12 @@ EXPORT("wa_mouse_motion") void wa_mouse_motion(double dx, double dy) { cg_flow_m
 EXPORT("wa_key") void wa_key(int key, int ch, int down, int repeat) { cg_flow_key(&flow, key, ch, down, repeat); feed_mixer(); }
 EXPORT("wa_set_menu_stage") void wa_set_menu_stage(int letter) { cg_flow_set_menu_stage(&flow, letter); }
 EXPORT("wa_take_saved") const CgHiEntry *wa_take_saved(void) { return cg_flow_take_saved(&flow); }
+/* v2: the settings to store, packed (settings_pack), or 0 */
+EXPORT("wa_take_settings") cg_u32 wa_take_settings(void)
+{
+    const CgSettings *s = cg_flow_take_settings(&flow);
+    return s ? settings_pack(s) : 0;
+}
 EXPORT("wa_screen") int wa_screen(void) { return cg_flow_screen(&flow); }
 EXPORT("wa_quit") int wa_quit(void) { return cg_flow_quit_requested(&flow); }
 EXPORT("wa_cursor_visible") int wa_cursor_visible(void) { return cg_flow_cursor_visible(&flow); }

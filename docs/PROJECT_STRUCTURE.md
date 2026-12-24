@@ -210,7 +210,7 @@ were committed as `port/assets`).
 | Path | Content |
 |---|---|
 | `port/desktop/main.c` | the desktop app (C + SDL2, 2026-12-05): window, picture, input, sound, hall of fame file |
-| `port/host/` | shared by the host apps: `embed.py` writes the data into `build/work/cobj/assets.c` (ids in `assets_embed.h`), `hiscore_json.c` |
+| `port/host/` | shared by the host apps: `embed.py` writes the data into `build/work/cobj/assets.c` (ids in `assets_embed.h`), `hiscore_json.c`, `settings_json.c` (v2) |
 | `port/ios/CrackCore/` | the iOS app's C interface (`crack.h`, `crack.c`, `module.modulemap`: Swift `import CrackCore`) |
 | `port/core/cg_game.c/.h` | the game screen logic (all platforms) |
 | `port/core/cg_flow.c/.h`, `cg_mixer.c/.h` | screen flow and sound output (desktop, iOS, web) |

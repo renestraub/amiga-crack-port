@@ -36,6 +36,8 @@ const STARTS = ['intro1', 'intro2', 'menu', 'game', 'demo', 'hiscore', 'hiscore-
 const KEYS = {Escape: 0, Enter: 1, ' ': 2, Backspace: 3, Delete: 3, ArrowUp: 4, ArrowDown: 5, ArrowLeft: 6, ArrowRight: 7,
               PageUp: 8, PageDown: 9, Home: 10, End: 11};
 const STORE = 'crack.c.hiscore.v1';   // the hall of fame list: 100 x (8 name characters, score / 10), base64
+// v2: the menu's settings, the JSON of the desktop / iOS settings.json (port/host/settings_json.h)
+const SETTINGS = 'crack.settings.v1', DIFFS = ['easy', 'normal', 'hard'];
 const canvas = document.getElementById('c'), ctx = canvas.getContext('2d'), msg = document.getElementById('msg');
 const pic = document.createElement('canvas'), pctx = pic.getContext('2d');
 let w, mem, audio = null;
@@ -66,7 +68,8 @@ async function main() {
   const start = Math.max(0, STARTS.indexOf(q.get('start') || 'intro1'));
   const seed = q.has('seed') ? Number(q.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
   const stage = (q.get('stage') || 'A').toUpperCase().charCodeAt(0);
-  if (!w.wa_init(start, seed, stage, Number(q.get('level') || 1), q.get('cheat') === '1' ? 1 : 0, stored))
+  if (!w.wa_init(start, seed, stage, Number(q.get('level') || 1), q.get('cheat') === '1' ? 1 : 0, stored,
+                 loadSettings(q.has('stage'))))
     throw new Error('the data is not readable');
   note('Click, tap or press a key for sound');
   resize();
@@ -133,9 +136,26 @@ function requestLock() {
 }
 
 function save() {
-  const p = w.wa_take_saved();
-  if (!p) return;
-  try { localStorage.setItem(STORE, btoa(String.fromCharCode(...u8().subarray(p, p + 1200)))); } catch (e) { /* no storage */ }
+  const p = w.wa_take_saved(), s = w.wa_take_settings() >>> 0;
+  if (p) {
+    try { localStorage.setItem(STORE, btoa(String.fromCharCode(...u8().subarray(p, p + 1200)))); } catch (e) { /* no storage */ }
+  }
+  if (s) {
+    const json = {version: 1, stage: String.fromCharCode(s & 255), difficulty: DIFFS[(s >> 8) & 255] || 'normal',
+                  music: ((s >> 16) & 255) !== 0, effects: (s >>> 24) !== 0};
+    try { localStorage.setItem(SETTINGS, JSON.stringify(json)); } catch (e) { /* no storage */ }
+  }
+}
+
+// v2: the stored settings packed for wa_init (stage | difficulty << 8 | music << 16 | effects << 24; a byte 255 or a
+// stage 0: keep the start value), 0xFFFFFFFF = none; ?stage= wins over the stored stage
+function loadSettings(urlStage) {
+  let j;
+  try { j = JSON.parse(localStorage.getItem(SETTINGS)); } catch (e) { return 0xFFFFFFFF; }
+  if (!j || j.version !== 1) return 0xFFFFFFFF;
+  const st = !urlStage && typeof j.stage === 'string' && j.stage.length === 1 ? j.stage.charCodeAt(0) & 255 : 0;
+  const d = DIFFS.indexOf(j.difficulty), b = v => v === true ? 1 : v === false ? 0 : 255;
+  return (st | (d < 0 ? 255 : d) << 8 | b(j.music) << 16 | b(j.effects) << 24) >>> 0;
 }
 
 function startAudio() {   // browsers start the sound only after a user action

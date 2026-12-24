@@ -23,6 +23,7 @@
 #include "cg_mixer.h"
 #include "assets_embed.h"   /* the data, built in (port/host/embed.py) */
 #include "hiscore_json.h"
+#include "settings_json.h"
 #include "version.h"        /* crack_version (port/scripts/version.sh) */
 
 #define FRAME_MS 20.0   /* 50 Hz like the Amiga (PAL) */
@@ -43,9 +44,10 @@ static int tex_w, tex_h, cursor_shown = -1;
 static int captured;
 static double pixel_ratio = 1.0;   /* drawable pixels per window point (Retina: 2) */
 
-/* ---------------------------------------------------------------- the hall of fame file (SaveHiScore) */
-/* the platform's per-user data folder, as the former Rust app: a JSON list of 100 [name, score / 10] */
-static int hiscore_path(char *dir, char *file, size_t n)
+/* ---------------------------------------------------------------- the hall of fame and settings files */
+/* the platform's per-user data folder, as the former Rust app: hiscore.json, a JSON list of 100 [name, score / 10]
+ * (SaveHiScore); v2: settings.json, the menu's settings (settings_json.h) */
+static int data_path(char *dir, char *file, size_t n, const char *name)
 {
     const char *base;
 #if defined(__APPLE__)
@@ -59,9 +61,10 @@ static int hiscore_path(char *dir, char *file, size_t n)
     else if ((base = getenv("HOME"))) snprintf(dir, n, "%s/.local/share/crack", base);
     else return 0;
 #endif
-    snprintf(file, n, "%s/hiscore.json", dir);
+    snprintf(file, n, "%s/%s", dir, name);
     return 1;
 }
+static int hiscore_path(char *dir, char *file, size_t n) { return data_path(dir, file, n, "hiscore.json"); }
 
 static int load_hiscore(CgHiEntry *list)
 {
@@ -85,6 +88,30 @@ static void save_hiscore(const CgHiEntry *list)
     make_dir(dir);   /* fails when it exists; a missing parent (Linux: ~/.local/share) shows at fopen */
     n = hiscore_to_json(list, json, sizeof json);
     if (!(fp = fopen(path, "wb")) || fwrite(json, 1, n, fp) != n) fprintf(stderr, "hall of fame not saved (%s)\n", path);
+    if (fp) fclose(fp);
+}
+
+static int load_settings(CgSettings *s)
+{
+    char dir[1024], path[1100], buf[1024];
+    size_t len;
+    FILE *fp;
+    if (!data_path(dir, path, sizeof dir, "settings.json") || !(fp = fopen(path, "rb"))) return 0;
+    len = fread(buf, 1, sizeof buf - 1, fp);
+    fclose(fp);
+    buf[len] = 0;
+    return settings_from_json(buf, s);
+}
+
+static void save_settings(const CgSettings *s)
+{
+    char dir[1024], path[1100], json[SETTINGS_JSON_MAX];
+    FILE *fp;
+    size_t n;
+    if (!data_path(dir, path, sizeof dir, "settings.json")) return;
+    make_dir(dir);
+    n = settings_to_json(s, json, sizeof json);
+    if (!(fp = fopen(path, "wb")) || fwrite(json, 1, n, fp) != n) fprintf(stderr, "settings not saved (%s)\n", path);
     if (fp) fclose(fp);
 }
 
@@ -363,10 +390,12 @@ static void fps_count(int steps)
 static void step(void)
 {
     const CgHiEntry *saved;
+    const CgSettings *set;
     int show;
     cg_flow_step(&flow);
     feed_mixer();
     if ((saved = cg_flow_take_saved(&flow))) save_hiscore(saved);
+    if ((set = cg_flow_take_settings(&flow))) save_settings(set);
     show = cg_flow_cursor_visible(&flow);
     if (show != cursor_shown) {
         SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE);   /* the system pointer is only used in the menu */
@@ -390,7 +419,8 @@ int main(int argc, char **argv)
     static CgHiEntry stored[100];
     CgFlowData d;
     CgOptions o;
-    int start = CG_START_INTRO1, mute = 0, reset_hi = 0, i, running = 1;
+    CgSettings set;
+    int start = CG_START_INTRO1, mute = 0, reset_hi = 0, i, running = 1, has_set, set_stage = 0, set_diff = 0;
     int blend = !getenv("CRACK_BLEND") || strcmp(getenv("CRACK_BLEND"), "0") != 0;   /* item 40: CRACK_BLEND=0 = off */
     double next, last_present = 0;
     SDL_Event ev;
@@ -400,11 +430,11 @@ int main(int argc, char **argv)
     o.seed = (cg_u32)time(NULL) ^ (cg_u32)SDL_GetPerformanceCounter();
     for (i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
-        if (!strcmp(a, "--stage")) { o.stage = (char)(v[0] >= 'a' && v[0] <= 'z' ? v[0] - 32 : v[0] ? v[0] : 'A'); i++; }
+        if (!strcmp(a, "--stage")) { set_stage = 1; o.stage = (char)(v[0] >= 'a' && v[0] <= 'z' ? v[0] - 32 : v[0] ? v[0] : 'A'); i++; }
         else if (!strcmp(a, "--level")) { o.level = atoi(v) > 0 ? atoi(v) : 1; i++; }
         else if (!strcmp(a, "--pic")) { o.pic = atoi(v) > 0 ? atoi(v) : 1; i++; }
         else if (!strcmp(a, "--seed")) { o.seed = (cg_u32)strtoul(v, NULL, 10); i++; }
-        else if (!strcmp(a, "--difficulty")) { o.difficulty = (cg_u8)(v[0] == 'e' || v[0] == 'E' ? CG_DIFF_EASY : v[0] == 'h' || v[0] == 'H' ? CG_DIFF_HARD : CG_DIFF_NORMAL); i++; }
+        else if (!strcmp(a, "--difficulty")) { set_diff = 1; o.difficulty = (cg_u8)(v[0] == 'e' || v[0] == 'E' ? CG_DIFF_EASY : v[0] == 'h' || v[0] == 'H' ? CG_DIFF_HARD : CG_DIFF_NORMAL); i++; }
         else if (!strcmp(a, "--cheat")) o.cheat = 1;
         else if (!strcmp(a, "--timer")) { o.bonus_s = (cg_u8)(atoi(v) > 0 && atoi(v) < 60 ? atoi(v) : 0); i++; }
         else if (!strcmp(a, "--mute")) mute = 1;
@@ -429,7 +459,10 @@ int main(int argc, char **argv)
     d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
     d.intro1 = asset_data[A_INTRO1]; d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
     d.hiscore = asset_data[A_HISCORE];
-    if (!cg_flow_init(&flow, &d, &o, start, load_hiscore(stored) ? stored : 0)) {
+    has_set = load_settings(&set);   /* v2: --stage and --difficulty win over the stored ones */
+    if (has_set && set_stage) set.stage = 0;
+    if (has_set && set_diff) set.difficulty = 0xFF;
+    if (!cg_flow_init(&flow, &d, &o, start, load_hiscore(stored) ? stored : 0, has_set ? &set : 0)) {
         fprintf(stderr, "the data is not readable\n");
         return 1;
     }

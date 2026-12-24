@@ -217,6 +217,12 @@ hall of fame and the coconut game, the system pointer only when the flow wants i
 command line (`--start --stage --level --pic --seed --cheat --mute --resethi --help`).
 - The data is built in: `port/host/embed.py` writes `build/work/cobj/assets.c` (the 32 files of the web version, same
   ids, `port/host/assets_embed.h`); the hall of fame JSON is `port/host/hiscore_json.c` (shared with iOS).
+- v2 (2026-12-24): the menu's settings (stage, difficulty, music, effects) are stored too: `cg_flow_init` takes them
+  (`CgSettings`, or 0; a value out of range keeps its start value), `cg_flow_take_settings` hands them out once after
+  a change (`CG_SETTINGS_WAIT` = 25 frames after the last change, so a held STAGE button writes once, or at once when
+  the menu ends). Desktop and iOS: `settings.json` (`port/host/settings_json.c`,
+  `{"version":1,"stage":"A","difficulty":"normal","music":true,"effects":true}`), next to `hiscore.json`; web: the
+  same JSON in localStorage `crack.settings.v1` (written by JS from `wa_take_settings`). The Amiga stores nothing.
 - SDL2 2.32.10 from the source release, static, in `.buildtools/sdl2-2.32.10` (`port/scripts/sdl.sh`: pinned sha256,
   `configure` with `PKG_CONFIG=false` so no Homebrew library is found). The program (3.7 MB) links only system
   frameworks. SDL2 instead of SDL3: SDL3 needs CMake (here only from Homebrew).
