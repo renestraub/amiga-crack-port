@@ -4,7 +4,7 @@ Falling bonuses (brick types 9..17, sprite 7 `fspr1`, catch -> `catchBonus()` in
 
 | type | effect | state |
 |---|---|---|
-| 9 | laser (paddle graphic 5, hold button/Enter = shots, `laserStep`) | ported 2026-11-15 |
+| 9 | laser (paddle graphic 5, hold button/Enter = shots, `laserStep`; v2, PR #31: the paddle keeps its width with orange ends, up to 3 shots in flight, overheats instead of blowing up the paddle: `cg_game.h` `CG_SHOTS`, `CG_LASER_WARM` / `CG_LASER_HOT`) | ported 2026-11-15 |
 | 10 | extra life (`lives++`; v2: at most 5 lives = 4 spare icons; v2: keeps the active bonus) | ported 2026-11-17 |
 | 11 | enlarge paddle (the original: no effect while the second paddle is active; v2: no second paddle; v2: at the largest size the paddle stays as it is, the original shrinks it back to normal; v2 NORMAL / HARD: ends after 60 s, the power tower shows the time left) | ported |
 | 12 | hold (ball sticks to the paddle on every hit until a button press + release; ball y=217 while held; lasts until the next ClearBonus: any bonus catch, lost ball, level change) | ported 2026-11-17 |
