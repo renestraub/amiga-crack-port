@@ -49,8 +49,8 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   buffers; COP1LC → the copper starts it at the next vertical blank, with the bobs). The bitplane drawing must end
   before the picture starts: **313 − 245 + 44 = 112 raster lines** (≈ 50,000 CPU cycles). The logic may run during
   the picture; the whole frame must stay < 313 lines.
-- Raster bars: key **T** in the game sets `COLOR00` (`$DFF180`) red while drawing, green during the logic; HUD POINTS =
-  max lines of the last second as `drawing*1000 + whole`.
+- Raster bars: key **T** in the game sets `COLOR00` (`$DFF180`) red while drawing, green during the logic; HUD POINTS (v2:
+  NEXT, the third field) = max lines of the last second as `drawing*1000 + whole`.
 - Bench (no manual play): **`make amiga-bench`** (needs the git-ignored `Kickstarts/kick13.rom`) builds the BENCH disk
   `build/amiga/crack_bench.adf` (straight into Stage A L1, difficulty HARD, program-steered paddle, three balls whenever ball 1
   flies high, bonus test row `all`, cheat = no game over, T on), runs it in the pinned vAmiga core (`vbench`,

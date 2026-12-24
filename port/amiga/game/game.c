@@ -323,10 +323,10 @@ static int font_digits(int base, const char *s, int n, char *old, int max, int g
         if (!max) return 0;
         max--;
         old[k] = s[k];
-        gl = font + GLYPH(s[k]);
-        d = SCREEN + base - (n - 1 - k);
-        for (r = 0; r < 10; r++, d += 40) {
-            cg_u8 v = gl[r], w = grey ? 0 : v;
+        gl = font + GLYPH(s[k]) + 1;   /* v2: rows 1..8 only, as cg_render.c hud_num (the fields' rounded corners) */
+        d = SCREEN + base - (n - 1 - k) + 40;
+        for (r = 1; r < 9; r++, d += 40) {
+            cg_u8 v = *gl++, w = grey ? 0 : v;
             d[0] = v; d[PLANE] = v; d[2 * PLANE] = v; d[3 * PLANE] = w; d[4 * PLANE] = w;
         }
     }
@@ -1105,7 +1105,8 @@ static int show_time;
  * none in a frame whose drawing is already HUD_LATE lines on. */
 static void draw_hud(cg_s32 lines)
 {
-    static const int BASE[4] = {1876, 5556, 7396, 3717};
+    /* points, score, hi score, place; v2 (René 2026-12-24): score on top (line 46), points below the place (138) */
+    static const int BASE[4] = {5556, 1876, 7396, 3717};
     static int next;
     cg_s32 v[4];
     int i, n, done;
@@ -1119,7 +1120,11 @@ static void draw_hud(cg_s32 lines)
     v[0] = show_time ? 0x40000000 + lines : g.points; v[1] = g.score; v[2] = g.hi_score; v[3] = g.place;
     for (n = 0, i = next; n < 4; n++, i = (i + 1) & 3) {
         if (v[i] == hud_v[i]) continue;
-        if (i == 3) { num(s, v[i], 2); done = font_digits(BASE[i], s, 2, hud_s[i], HUD_DIGITS, hud_grey); }
+        if (i == 3) {
+            if (v[i]) num(s, v[i], 2);
+            else { s[0] = '-'; s[1] = '-'; }   /* v2: below the hall of fame: no place */
+            done = font_digits(BASE[i], s, 2, hud_s[i], HUD_DIGITS, hud_grey);
+        }
         else if (i == 0 && show_time) { num(s, lines, 7); done = font_digits(BASE[i], s, 7, hud_s[i], HUD_DIGITS, 0); }   /* raster lines / mouse */
         else { num(s, v[i], 6); s[6] = '0'; done = font_digits(BASE[i], s, 7, hud_s[i], HUD_DIGITS, i != 2 && hud_grey); }
         if (done) { hud_v[i] = v[i]; next = (i + 1) & 3; }

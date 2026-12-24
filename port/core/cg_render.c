@@ -307,13 +307,14 @@ static void draw_gate(CgRender *r, int door_k)
 
 /* the digits in colour col: 31 (the copper's colour cycling), v2: 7 ($777 in every level, no copper change) for the
  * frozen score of a continued game and its place and points (only the digits: colour 31 on those lines also colours the coins' ring and the
- * laser shot) */
+ * laser shot). v2: only font rows 1..8 (the digits and '-' use rows 1..7): rows 0 and 9 stay the frame's, which keeps
+ * the rounded corners of the value fields (the place field's right corners lie in its last cell) */
 static void hud_num(CgRender *r, int base, const char *s, int len, int col)
 {
     int k, rr, c;
     for (k = 0; k < len; k++) {
         int o = base - k, y0 = o / 40, xb = o % 40;
-        for (rr = 0; rr < 10; rr++) {
+        for (rr = 1; rr < 9; rr++) {
             cg_u8 b = font_row(r, s[len - 1 - k], rr);
             for (c = 0; c < 8; c++) r->idx[(y0 + rr) * W + xb * 8 + c] = (cg_u8)((b >> (7 - c)) & 1 ? col : 0);
         }
@@ -332,9 +333,11 @@ static void draw_hud(CgRender *r, const CgView *v)
     char p[7], s[7], h[7], pl[2];
     fmt7(v->points, p); fmt7(v->score, s); fmt7(v->hi_score, h);
     pl[0] = (char)('0' + v->place % 100 / 10); pl[1] = (char)('0' + v->place % 10);
+    if (v->place == 0) { pl[0] = '-'; pl[1] = '-'; }   /* v2: below the hall of fame: no place */
     int c = v->frozen ? 7 : 31;   /* v2: a frozen score freezes its place and points too (they follow the score) */
-    hud_num(r, 1876, p, 7, c);
-    hud_num(r, 5556, s, 7, c);
+    /* v2 (René 2026-12-24): SCORE on top (line 46), POINTS (to the next place) below the place (line 138) */
+    hud_num(r, 5556, p, 7, c);
+    hud_num(r, 1876, s, 7, c);
     hud_num(r, 7396, h, 7, 31);
     hud_num(r, 3717, pl, 2, c);
 }
