@@ -48,11 +48,6 @@ Empty: René picks the next item (`HANDOFF.md`, "Exact next step"). Finished wor
 - Problem in the original: the editor "Construction" (`amiga/source/constr.s`) is a separate program and not ported.
 - Improvement idea: port it (desktop first) to build and change levels; maybe share levels.
 
-### 24. Save and resume (iOS)
-- Area: Platform
-- Problem in the ports: if iOS ends the app in the background, the running game is lost.
-- Improvement idea: save the game state when the app is left and offer to resume at the next start.
-
 ### 25. Haptics (iOS)
 - Area: Platform, Audio
 - Improvement idea: a light vibration on paddle and brick hits (and a stronger one for the explosion); can be switched off.
@@ -364,6 +359,25 @@ Done and closed items, by number.
   in colour 7 ($777 in every level, no copper change) instead of colour 31: `cg_render.c hud_num`, Amiga `game.c
   font_digits` (planes 0..2 only). Not by the copper: colour 31 on the score's lines also colours the falling coins'
   ring and the laser shot.
+
+### 24. Save and resume (iOS)
+- Area: Platform
+- Problem in the ports: if iOS ends the app in the background, the running game is lost.
+- Improvement idea: save the game state when the app is left and offer to resume at the next start.
+- Done (v2, branch `feature/ios-save-resume`, 2026-12-25; René: an exact snapshot, straight into the paused game):
+  when the app is left (`willResignActive` after the auto pause, again at `didEnterBackground`) a running game is
+  written to `game.save` (Application Support): the whole game state as raw bytes (`CgFlowSnap`, `cg_flow.h`; the
+  pointers set again after loading), guarded by a format version, the size, a layout fingerprint, the app's
+  version / build / executable date and a checksum; another build's save is refused and deleted silently. At the next
+  start the intros are skipped and the game shows at once, paused (a level change or explosion runs on into the pause
+  box; at the continue prompt the countdown starts again at 9); a tap continues. The file is deleted once the game
+  runs on, when it ends and outside the game (menu, new game). Saved: the game screen in play, at a (re)start, an
+  explosion, a level change, the game over's wait and the continue prompt; not the demo, the end's fade, the intros,
+  the menu or the hall of fame (a pending name entry is not saved). Sound: the game plays no music; a song still
+  playing is stopped, effects start fresh. Desktop / web: not done (no need: they are not ended in the background).
+  Tests: `ios_bridge_test.c` `snapshot_restore_is_exact` (NORMAL and HARD with cheat keys, three balls, magnet,
+  laser, a save in the level change's slide; restored into a flow on the menu; 2,000 frames compared picture by
+  picture, then the state byte by byte), `snapshot_mismatch_is_refused`, `restored_game_waits_paused`.
 
 ### 31. Music in the menu
 - Area: Audio

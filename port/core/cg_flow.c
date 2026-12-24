@@ -221,7 +221,7 @@ const cg_u32 *cg_flow_frame_at(CgFlow *f, int a, int *w, int *h, int *xdiv)
 }
 
 /* ---------------------------------------------------------------- screens */
-static void set_screen(CgFlow *f, int s)
+static void show_screen(CgFlow *f, int s)   /* the screen and its picture size (no input) */
 {
     static const int DIMS[5][3] = {{712, 284, 2}, {640, 230, 2}, {CG_MENU_W, CG_MENU_H, 1}, {320, 200, 1}, {320, 200, 1}};
     f->screen = s;
@@ -231,6 +231,10 @@ static void set_screen(CgFlow *f, int s)
         for (i = 0; i < f->fb_w * f->fb_h; i++) f->fb[i] = 0;
         compute_layout(f);
     }
+}
+static void set_screen(CgFlow *f, int s)
+{
+    show_screen(f, s);
     if (f->has_cursor) {
         double x, y;
         to_screen(f, f->cx, f->cy, &x, &y);
@@ -605,4 +609,135 @@ void cg_flow_key(CgFlow *f, int k, int ch, int down, int repeat)
         if (down && (k == CG_FK_ESCAPE || k == CG_FK_SPACE || k == CG_FK_ENTER)) cg_intro2_click(&f->i2);
         break;
     }
+}
+
+/* ---------------------------------------------------------------- v2 item 24: save and resume (CgFlowSnap) */
+static cg_u32 fnv(cg_u32 h, const void *p, cg_u32 n)
+{
+    const cg_u8 *b = (const cg_u8 *)p;
+    cg_u32 i;
+    for (i = 0; i < n; i++) {
+        h ^= b[i];
+        h *= 16777619u;
+    }
+    return h;
+}
+static cg_u32 fnv_u32(cg_u32 h, cg_u32 v) { return fnv(h, &v, 4); }
+#define SNAP_OFS(base, field) ((cg_u32)((const cg_u8 *)&(field) - (const cg_u8 *)(base)))
+/* the layout of the saved structs in this build: sizes, the offsets of fields spread over CgGame, CG_VIEW, the byte
+ * order and the pointer size (a change of any of them refuses the older saves) */
+static cg_u32 snap_layout(const CgFlowSnap *s)
+{
+    const CgGame *g = &s->game;
+    cg_u32 h = 2166136261u;
+    h = fnv_u32(h, (cg_u32)sizeof(CgFlowSnap));
+    h = fnv_u32(h, (cg_u32)sizeof(CgGame));
+    h = fnv_u32(h, (cg_u32)sizeof(CgOptions));
+    h = fnv_u32(h, (cg_u32)sizeof(CgMenuOpt));
+    h = fnv_u32(h, (cg_u32)sizeof(CgXBall));
+    h = fnv_u32(h, (cg_u32)sizeof(CgRubble));
+    h = fnv_u32(h, (cg_u32)sizeof(CgFall));
+    h = fnv_u32(h, (cg_u32)sizeof(CgEnemy));
+    h = fnv_u32(h, (cg_u32)sizeof(CgSound));
+    h = fnv_u32(h, (cg_u32)sizeof(void *));
+    h = fnv_u32(h, (cg_u32)CG_BIG_ENDIAN);
+    h = fnv_u32(h, SNAP_OFS(s, s->game));
+    h = fnv_u32(h, SNAP_OFS(g, g->opt));
+    h = fnv_u32(h, SNAP_OFS(g, g->z));
+    h = fnv_u32(h, SNAP_OFS(g, g->rub));
+    h = fnv_u32(h, SNAP_OFS(g, g->glint_c));
+    h = fnv_u32(h, SNAP_OFS(g, g->loop_h));
+    h = fnv_u32(h, SNAP_OFS(g, g->b));
+    h = fnv_u32(h, SNAP_OFS(g, g->xb));
+    h = fnv_u32(h, SNAP_OFS(g, g->fall));
+    h = fnv_u32(h, SNAP_OFS(g, g->shot));
+    h = fnv_u32(h, SNAP_OFS(g, g->en));
+    h = fnv_u32(h, SNAP_OFS(g, g->phase));
+    h = fnv_u32(h, SNAP_OFS(g, g->score));
+    h = fnv_u32(h, SNAP_OFS(g, g->seed));
+    h = fnv_u32(h, SNAP_OFS(g, g->hi));
+    h = fnv_u32(h, SNAP_OFS(g, g->snd));
+#if CG_VIEW
+    h = fnv_u32(h, 1u);
+    h = fnv_u32(h, (cg_u32)sizeof(CgView));
+    h = fnv_u32(h, SNAP_OFS(g, g->view));
+    h = fnv_u32(h, SNAP_OFS(g, g->prev));
+#else
+    h = fnv_u32(h, 0u);
+#endif
+    return h;
+}
+/* FNV-1a over the bytes from build to the end (all but the five header words) */
+static cg_u32 snap_sum(const CgFlowSnap *s)
+{
+    cg_u32 at = SNAP_OFS(s, s->build);
+    return fnv(2166136261u, (const cg_u8 *)s + at, (cg_u32)sizeof(CgFlowSnap) - at);
+}
+int cg_flow_can_snapshot(const CgFlow *f)
+{
+    const CgGame *g = &f->game;
+    return f->screen == S_GAME && !g->demo && g->phase != CG_FADE && g->phase != CG_BLACK;
+}
+int cg_flow_snapshot(const CgFlow *f, const char *build, CgFlowSnap *s)
+{
+    unsigned char *p = (unsigned char *)s;
+    cg_u32 i;
+    if (!cg_flow_can_snapshot(f)) return 0;
+    for (i = 0; i < sizeof(*s); i++) p[i] = 0;   /* the padding too: the same game gives the same bytes */
+    s->magic = CG_SNAP_MAGIC;
+    s->version = CG_SNAP_VERSION;
+    s->size = (cg_u32)sizeof(*s);
+    for (i = 0; build && build[i] && i < CG_SNAP_BUILD - 1; i++) s->build[i] = build[i];
+    s->opt = f->opt;
+    s->menu_opt = f->menu_opt;
+    s->hi_level = f->hi_level;
+    for (i = 0; i < 100; i++) s->hi_scores[i] = f->hi_scores[i];
+    {
+        const unsigned char *src = (const unsigned char *)&f->game;
+        unsigned char *dst = (unsigned char *)&s->game;
+        for (i = 0; i < sizeof(CgGame); i++) dst[i] = src[i];
+    }
+    s->game.a = 0;   /* no addresses in the file (they differ per process): cg_relink sets them after a restore */
+    s->game.vel = 0;
+    s->game.mb = 0;
+    s->layout = snap_layout(s);
+    s->sum = snap_sum(s);
+    return 1;
+}
+int cg_flow_restore(CgFlow *f, const CgFlowSnap *s, cg_u32 len, const char *build)
+{
+    cg_u32 i;
+    if (!s || len != sizeof(CgFlowSnap)) return 0;
+    if (s->magic != CG_SNAP_MAGIC || s->version != CG_SNAP_VERSION || s->size != sizeof(CgFlowSnap)) return 0;
+    if (s->layout != snap_layout(s) || s->sum != snap_sum(s)) return 0;
+    for (i = 0; i < CG_SNAP_BUILD; i++) {   /* the same build text (cut as cg_flow_snapshot does) */
+        char c = build && i < CG_SNAP_BUILD - 1 ? build[i] : 0;
+        if (s->build[i] != c) return 0;
+        if (!c) break;
+    }
+    if (i == CG_SNAP_BUILD || s->game.demo || s->game.phase == CG_FADE || s->game.phase == CG_BLACK) return 0;
+    {
+        const unsigned char *src = (const unsigned char *)&s->game;
+        unsigned char *dst = (unsigned char *)&f->game;
+        for (i = 0; i < sizeof(CgGame); i++) dst[i] = src[i];
+    }
+    cg_relink(&f->game, &f->ga);
+    f->opt = s->opt;
+    f->menu_opt = s->menu_opt;
+    f->hi_level = s->hi_level;
+    for (i = 0; i < 100; i++) f->hi_scores[i] = s->hi_scores[i];
+    f->kheld = 0;
+    f->nsnd = 0;
+    f->nmus = 0;
+    if (f->music_on) music(f, CG_FM_STOP, 0, 0.0f);   /* the screen before played music (the game plays none) */
+    f->load_n = 0;
+    show_screen(f, S_GAME);   /* not set_screen: a pointer seen before would move the paddle */
+    cg_render_init(&f->gr, f->d.gfx, f->d.gfx_len);   /* the picture built again (no state of its own to keep) */
+    return 1;
+}
+void cg_flow_hold(CgFlow *f)
+{
+    if (f->screen != S_GAME || f->game.demo) return;
+    cg_hold(&f->game);
+    f->kheld = 0;
 }

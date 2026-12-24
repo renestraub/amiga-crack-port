@@ -412,6 +412,24 @@ typedef struct {
  * seed, frame, waiter, ShapCNT. */
 
 void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o);
+/* CG_SNAPSHOT 1: cg_relink and cg_hold for the host apps' save and resume (item 24, cg_flow.h CgFlowSnap); 0 for vbcc on
+ * the 68000 (the Amiga version saves no game). -DCG_SNAPSHOT=0/1 overrides it. */
+#ifndef CG_SNAPSHOT
+#if defined(__VBCC__) && defined(__M68K__)
+#define CG_SNAPSHOT 0
+#else
+#define CG_SNAPSHOT 1
+#endif
+#endif
+#if CG_SNAPSHOT
+/* v2 item 24 (iOS save and resume, cg_flow_restore): after a CgGame was copied in as raw bytes of the same build, its
+ * pointers set again (a; the velocity table of its difficulty; no ball in move_ball) */
+void cg_relink(CgGame *g, const CgAssets *a);
+/* v2 item 24: the restored game waits for the player: paused as by P (the box as soon as it is in play, so a level
+ * change or an explosion runs on to it; not in the game over's wait); at the continue prompt its countdown starts
+ * again at 9; no button or paddle key held. No rnd() call, no sound */
+void cg_hold(CgGame *g);
+#endif
 void cg_step(CgGame *g);                          /* one 50 Hz frame */
 void cg_pointer(CgGame *g, cg_s32 gx);            /* absolute pointer, game pixels x CG_FIX */
 void cg_pointer_rel(CgGame *g, cg_s32 dx);        /* relative paddle movement, game pixels x CG_FIX */

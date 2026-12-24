@@ -87,6 +87,28 @@ typedef struct {
     cg_u32 fb[712 * 284];                    /* the largest picture (intro 1) */
 } CgFlow;
 
+/* v2 item 24 (iOS save and resume): a running game as raw bytes, for the same build only. The host stores it when the
+ * app is left (cg_flow_snapshot) and restores it at the next start (cg_flow_restore, then cg_flow_hold). Saved: the
+ * whole CgGame (incl. its view and the step before's: the picture is the same) and the flow's state the game needs
+ * (options, the menu's settings, the scores of the list, the best level). The pointers in it are set again after the
+ * copy (cg_relink: the data, the velocity table; the flow's own pointers are not saved). A save of another build is
+ * refused: magic, CG_SNAP_VERSION, the size, a layout fingerprint (sizes and offsets of the structs, CG_VIEW, the byte
+ * order, the pointer size), the host's build text (the app's version) and a checksum. Raise CG_SNAP_VERSION when the
+ * meaning of a saved field changes without a change of the layout. Only the game (not the demo) in play, at a
+ * (re)start, an explosion, a level change, the game over's wait or the continue prompt: not the end's fade, nor any
+ * other screen (intros, menu, hall of fame incl. the name entry, the black pauses). */
+#define CG_SNAP_MAGIC 0x43475356u   /* "CGSV" */
+#define CG_SNAP_VERSION 1u
+#define CG_SNAP_BUILD 64            /* the host's build text, 0-terminated (longer: cut) */
+typedef struct {
+    cg_u32 magic, version, size, layout, sum;   /* sum: FNV-1a over the bytes from build to the end */
+    char build[CG_SNAP_BUILD];
+    CgOptions opt;
+    CgMenuOpt menu_opt;
+    cg_s32 hi_level, hi_scores[100];
+    CgGame game;
+} CgFlowSnap;
+
 /* opt: game options (stage, level, pic, seed, cheat); stored: the saved list (100 entries) or 0; settings: the
  * stored settings or 0 (v2; 0: stage and difficulty from opt, music and effects on; a value out of range keeps that
  * start value); returns 0 when the data is not readable */
@@ -133,5 +155,15 @@ int cg_flow_hiscore_list_pos(const CgFlow *f);      /* -1 on other screens */
 /* v2: the hall of fame list scrolls by hand now (browse, or the list after a name entry; not idle, not closing):
  * the desktop captures the mouse for it */
 int cg_flow_hiscore_scrolls(const CgFlow *f);
+/* v2 item 24 (CgFlowSnap): a game runs that can be saved now */
+int cg_flow_can_snapshot(const CgFlow *f);
+/* fills s with the running game, build = the host's build text; 0 (s unchanged) when none can be saved */
+int cg_flow_snapshot(const CgFlow *f, const char *build, CgFlowSnap *s);
+/* the saved game, exactly (the same steps and pictures follow as after the save, with the same input); len = the bytes
+ * read (sizeof(CgFlowSnap)); 0 = refused (another build or layout, damaged), f unchanged. Any screen before; after it
+ * the game screen without the black pause (the music stopped if one played, the sound and music requests dropped) */
+int cg_flow_restore(CgFlow *f, const CgFlowSnap *s, cg_u32 len, const char *build);
+/* the restored game waits for the player (cg_hold); the keys held are let go */
+void cg_flow_hold(CgFlow *f);
 
 #endif

@@ -34,6 +34,8 @@ final class GameView: UIView {
     private var pauseShowsPlay = false
     private var picker: StagePicker?
     private var resignObserver: NSObjectProtocol?
+    private var backgroundObserver: NSObjectProtocol? // item 24: the running game is saved when the app is left
+    private var saveOnDisk = false // item 24: Store.game holds a save (deleted once the game runs on or ends)
 
     private static let frameTime = 0.02 // 50 Hz
 
@@ -67,7 +69,25 @@ final class GameView: UIView {
         let seed = UInt32(truncatingIfNeeded: UInt64(Date().timeIntervalSince1970 * 1000))
         let start = Self.startScreen()
         let hiscore = Store.hallOfFame.load(), settings = Store.settings.load()
-        flow = withOptionalCString(hiscore) { h in withOptionalCString(settings) { s in crack_new(seed, start, h, s) } }
+        // item 24: a game saved when the app was left last time: straight into it, paused (not with a --start argument)
+        saveOnDisk = Store.game.exists
+        if saveOnDisk && !ProcessInfo.processInfo.arguments.contains("--start"), let saved = Store.game.load() {
+            let f = withOptionalCString(hiscore) { h in withOptionalCString(settings) { s in
+                crack_new(seed, UInt32(CRACK_START_GAME), h, s) } }
+            let ok = saved.withUnsafeBytes { b in
+                crack_restore(f, b.bindMemory(to: UInt8.self).baseAddress, UInt32(b.count), Self.buildText) }
+            if ok {
+                crack_hold(f) // a tap continues
+                flow = f
+            } else { // another build, damaged: dropped silently
+                crack_free(f)
+                Store.game.remove()
+                saveOnDisk = false
+            }
+        }
+        if flow == nil {
+            flow = withOptionalCString(hiscore) { h in withOptionalCString(settings) { s in crack_new(seed, start, h, s) } }
+        }
         audio = GameAudio(flow: flow)
         escButton.addAction(UIAction { [weak self] _ in self?.tapKey(UInt32(CRACK_KEY_ESCAPE)) }, for: .touchUpInside)
         pauseButton.addAction(UIAction { [weak self] _ in self?.togglePause() }, for: .touchUpInside)
@@ -81,7 +101,13 @@ final class GameView: UIView {
         addSubview(nameField)
         // pause the game when the app stops being active (app switcher, call, control centre, lock)
         resignObserver = NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil,
-                                                               queue: .main) { [weak self] _ in self?.pauseGame() }
+                                                               queue: .main) { [weak self] _ in
+            self?.pauseGame()
+            self?.saveGame()
+        }
+        // item 24: iOS may end the app in the background: save the game again there (the latest paused state)
+        backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification,
+                                                                    object: nil, queue: .main) { [weak self] _ in self?.saveGame() }
         // the left-handed switch (Settings app, Settings.bundle) can change while the app is in the background
         defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
                                                                   queue: .main) { [weak self] _ in self?.setNeedsLayout() }
@@ -109,7 +135,7 @@ final class GameView: UIView {
     }
 
     deinit {
-        for o in [resignObserver, defaultsObserver, activeObserver] { if let o { NotificationCenter.default.removeObserver(o) } }
+        for o in [resignObserver, backgroundObserver, defaultsObserver, activeObserver] { if let o { NotificationCenter.default.removeObserver(o) } }
         audio = nil // stops the audio output before the flow (and its mixer) goes
         crack_free(flow)
     }
@@ -193,6 +219,36 @@ final class GameView: UIView {
         if let s = crack_take_settings(flow) {
             Store.settings.save(String(cString: s))
             crack_string_free(s)
+        }
+        // item 24: the save is stale once the game runs on (the pause ended, the continue prompt counts) or ends
+        if saveOnDisk && (!crack_can_snapshot(flow) || !crack_paused(flow)) {
+            Store.game.remove()
+            saveOnDisk = false
+        }
+    }
+
+    // MARK: save and resume (item 24)
+
+    /// The app's version and build and the executable's date: a save of another build is refused (crack_restore).
+    private static let buildText: String = {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        let date = (try? Bundle.main.executableURL?.resourceValues(forKeys: [.contentModificationDateKey]))?
+            .contentModificationDate?.timeIntervalSince1970 ?? 0
+        return "\(version) (\(build)) \(Int64(date))"
+    }()
+
+    /// Leaving the app: the running game (paused by pauseGame) into Store.game; no game: no save.
+    private func saveGame() {
+        var n: UInt32 = 0
+        if let p = crack_snapshot(flow, Self.buildText, &n) {
+            Store.game.save(Data(bytes: p, count: Int(n)))
+            crack_snapshot_free(p)
+            saveOnDisk = true
+        } else if saveOnDisk {
+            Store.game.remove()
+            saveOnDisk = false
         }
     }
 
@@ -784,12 +840,46 @@ struct JSONFile {
     }
 }
 
+/// A binary file in the app's Application Support folder (item 24: the saved game).
+struct DataFile {
+    let name: String, what: String
+
+    private var url: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(name)
+    }
+
+    var exists: Bool { url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+
+    func load() -> Data? {
+        guard let u = url else { return nil }
+        return try? Data(contentsOf: u)
+    }
+
+    func save(_ data: Data) {
+        guard let u = url else { return }
+        do {
+            try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: u, options: .atomic)
+        } catch {
+            print("\(what) not saved: \(error)")
+        }
+    }
+
+    func remove() {
+        guard let u = url else { return }
+        try? FileManager.default.removeItem(at: u)
+    }
+}
+
 /// The files the app stores.
 enum Store {
     /// The hall of fame list.
     static let hallOfFame = JSONFile(name: "hiscore.json", what: "hall of fame")
     /// v2: the menu's settings (stage, difficulty, music, effects; the left-handed switch stays in UserDefaults).
     static let settings = JSONFile(name: "settings.json", what: "settings")
+    /// v2 item 24: the game running when the app was left (crack_snapshot), for the next start.
+    static let game = DataFile(name: "game.save", what: "game")
 }
 
 /// Plain popup: stage letters A-G, 4 + 3; tapping outside the box cancels.
