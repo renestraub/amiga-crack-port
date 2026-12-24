@@ -111,6 +111,20 @@ upright menu font (#30), item 22 (Done: the power tower only for the timed bonus
   use of the effects first.
 - Amiga cost/risk: low (no drawing; one channel, a small sample).
 
+### 55. EASY: show the brick the waiting ball would hit
+- Area: Gameplay (ball start, hold bonus 12), Difficulty
+- Problem: with the swinging aim pointer (item 48) it is hard to tell which brick a launch will reach, especially
+  after wall bounces.
+- Improvement idea (René 2026-12-24): on EASY only, while a ball waits for release (level start, life start, held by
+  the magnet), mark the brick it would hit if released at the pointer's current angle; the mark follows the swing.
+- Core: trace the launch with the v2 ball model (`docs/BALL_MODEL.md`: same speed, walls, swept brick collision) until
+  the first brick, without moving the real ball and without `rnd()` calls; the result (brick cell or none) as core
+  state for the renderers. To decide: how the brick is marked (outline, blink, brighter colour) and whether a
+  bounce off the door / an open side counts.
+- Amiga cost/risk: the trace runs in the logic phase (a few hundred steps at most, only while a ball waits). The mark
+  is cheapest as a sprite or copper colour change; redrawing the brick each frame costs drawing time (`draw_cell`),
+  though only while a ball waits (with the magnet, other balls may still be flying).
+
 ## Done
 
 Done and closed items, by number.
