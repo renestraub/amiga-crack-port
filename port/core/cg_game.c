@@ -166,7 +166,8 @@ static void sfx_at(CgGame *g, int snd, int frames, int chan, int period, cg_s32 
     if (x > 256) x = 256;
     g->snd[n].pan = (cg_s16)x;
 }
-#define BALL_MID(g) (CG_BALL_X(g) + 3)                                    /* the ball's centre (6 px wide) */
+#define BX(b) ((cg_s32)((b)->x >> 8))                                      /* whole pixels of any ball (CG_BALL_X: ball 1) */
+#define BY(b) ((cg_s32)((b)->y >> 8))
 #define PAD_MID(g) (2 * ((((g)->mous_x & 255) >> 1) + 84) - 129)          /* the paddle's centre (the laser shot) */
 #define COL_MID(c) (FIELD_L + 8 + ((c) << 4))                             /* brick column c's centre */
 static void sound_level_end(CgGame *g)
@@ -311,25 +312,24 @@ static void hit_step(CgGame *g)
     }
     g->hit_n = (cg_u8)n;
 }
-/* the tile a brick of type tt in z index ci is drawn with */
-static int brick_tile(const CgGame *g, cg_s32 ci, cg_s32 tt)
-{
-    return tt <= 6 ? (int)tt : tt == 7 ? g->z[ci + 352] : CG_IS_BONUS(tt) ? (int)tt + CG_BONUS_TILE : 9;
-}
 /* ---- v2 item 39: the falling rubble of a cleared row (cg_game.h CgRubble) */
 int cg_row_clear(CgGame *g, int row, int col)
 {
     CgRubble *r = &g->rub;
     CgPiece *p;
-    int c, ci = 14 + (row << 3) + (row << 1) + row;
+    cg_u8 *z = g->z + 14 + (row << 3) + (row << 1) + row, *st = r->st, *nx = r->nx, *tile = r->tile;
+    int c, n;
     if (r->on) return 0;
     r->on = 1; r->row = (cg_u8)row; r->hit = (cg_u8)col; r->h = 0; r->nchg = 0; r->snd = 0; r->turn = 0; r->air = 0;
-    for (c = 0; c < 11; c++, ci++) {
-        int z = g->z[ci], d = c < col ? col - c : c - col;
-        r->st[c] = z == 0 || z == 8 ? CG_RUB_GONE : CG_RUB_WAIT;
-        r->nx[c] = (cg_u8)(d << 1);
-        r->tile[c] = (cg_u8)brick_tile(g, ci, z & 31);
-        if (r->st[c] == CG_RUB_WAIT) g->z[ci] = 1;   /* neutral: no glint, no bonus, no hits */
+    /* v2 (René 2026-12-24, the Amiga's frame time): pointers instead of indices (vbcc: 32-bit index arithmetic), the tile
+     * as brick_tile inline, the next frame 2 * the distance from the hit counted down to it and up after it */
+    for (c = 0, n = col << 1; c < 11; c++, z++, st++, nx++, tile++) {
+        int v = *z, tt = v & 31;
+        *tile = (cg_u8)(tt <= 6 ? tt : tt == 7 ? z[352] : CG_IS_BONUS(tt) ? tt + CG_BONUS_TILE : 9);
+        *nx = (cg_u8)n;
+        if (c < col) n -= 2; else n += 2;
+        if (v == 0 || v == 8) *st = CG_RUB_GONE;
+        else { *st = CG_RUB_WAIT; *z = 1; }   /* neutral: no glint, no bonus, no hits */
     }
     for (c = CG_RUB_N, p = r->p; c; c--, p++) { p->live = 0; p->n = 0; }
     return 1;
@@ -377,39 +377,55 @@ static void row_break(CgGame *g, int c)
 #endif
     }
 }
-/* one frame of the effect, at the start of the step: first the pieces, then the bricks */
+/* one frame of the effect, at the start of the step: first the pieces, then the bricks. v2 (René 2026-12-24, the Amiga's frame
+ * time): pointers instead of indices (vbcc: 32-bit index arithmetic), CG_RUB_WIDE only the columns whose turn it is, the
+ * bricks from the hit outwards with a pointer to each side, done after the second change (busy is then set: what the
+ * other columns could still do) */
 static void row_step(CgGame *g)
 {
     CgRubble *r = &g->rub;
-    CgPiece *p = r->p;
-    int c, n, d, k = 0, busy = r->air;
-    r->h++;
+    CgPiece *p;
+    cg_u8 *sr, *nr, *sl, *nl;
+    int c, d, h, hit = r->hit, busy = r->air;
+    h = ++r->h;
     if (++r->turn == CG_RUB_EVERY) r->turn = 0;
-    if (busy)
-        for (c = 0; c < 11; c++) {   /* k = c % CG_RUB_EVERY */
-#if CG_RUB_WIDE
-            if (k == r->turn) for (n = 0; n < CG_RUB_PER; n++) if (p[n].live) piece_move(g, p + n, c);
+    if (busy) {
+#if CG_RUB_WIDE   /* the columns c with c % CG_RUB_EVERY == turn, both pieces */
+        for (c = r->turn, p = r->p + (c << 1); c < 11; c += CG_RUB_EVERY, p += CG_RUB_EVERY * CG_RUB_PER) {
+            if (p[0].live) piece_move(g, p, c);
+            if (p[1].live) piece_move(g, p + 1, c);
+        }
 #else
+        int n, k = 0;
+        for (c = 0, p = r->p; c < 11; c++, p += CG_RUB_PER) {   /* k = c % CG_RUB_EVERY */
             for (n = 0; n < CG_RUB_PER; n++) if (p[n].live && ((n + k) & 1) == r->turn) piece_move(g, p + n, c);
-#endif
-            p += CG_RUB_PER;
             if (++k == CG_RUB_EVERY) k = 0;
         }
+#endif
+    }
     r->nchg = 0;
-    for (d = 0; d < 11; d++)   /* from the hit brick outwards */
-        for (n = 0; n < (d ? 2 : 1); n++) {
-            c = n ? r->hit - d : r->hit + d;
-            if (c < 0 || c > 10 || r->st[c] == CG_RUB_GONE) continue;
-            busy = 1;
-            if (r->nchg == 2 || r->nx[c] > r->h) continue;
-            r->chg[r->nchg++] = (cg_u8)c;
-            r->nx[c] = (cg_u8)(r->h + 2);
-            if (++r->st[c] == CG_RUB_GONE) row_break(g, c);
-            else if (r->st[c] == CG_RUB_WHITE && d > r->snd) {   /* the brick sound, lower with the distance, channels 0 and 1 in turn */
-                r->snd = (cg_u8)d;
-                sfx_at(g, CG_SND_BRICK, 8, d & 1, 180 + (d << 4), COL_MID(c));
-            }
-        }
+    /* column c (its state at s, its next frame at x), distance d from the hit: as before, one column after the other */
+#define ROW_COL(s, x, cc) do { \
+        if (*(s) != CG_RUB_GONE) { \
+            busy = 1; \
+            if (*(x) <= h) { \
+                r->chg[r->nchg++] = (cg_u8)(cc); \
+                *(x) = (cg_u8)(h + 2); \
+                if (++*(s) == CG_RUB_GONE) row_break(g, (cc)); \
+                else if (*(s) == CG_RUB_WHITE && d > r->snd) {   /* the brick sound, lower with the distance, channels 0 and 1 in turn */ \
+                    r->snd = (cg_u8)d; \
+                    sfx_at(g, CG_SND_BRICK, 8, d & 1, 180 + (d << 4), COL_MID(cc)); \
+                } \
+            } \
+        } } while (0)
+    sr = sl = r->st + hit;
+    nr = nl = r->nx + hit;
+    for (d = 0; d < 11; d++, sr++, nr++, sl--, nl--) {   /* from the hit brick outwards: right, then left */
+        if (hit + d > 10 && hit - d < 0) break;   /* both sides past the row */
+        if (hit + d <= 10) { ROW_COL(sr, nr, hit + d); if (r->nchg == 2) break; }
+        if (d && hit - d >= 0) { ROW_COL(sl, nl, hit - d); if (r->nchg == 2) break; }
+    }
+#undef ROW_COL
     if (!busy) r->on = 0;
 }
 /* z index ci: the brick of type tt is destroyed and fades out */
@@ -874,12 +890,12 @@ static void ball_frame(const CgGame *g, cg_s32 vx, cg_s32 vy, cg_s32 slow, cg_s3
 }
 static cg_s32 demo_land(const CgGame *g, cg_s32 *lx, cg_s32 *lvx)
 {   /* ball 1 falling: the frames until its top reaches PAD_Y0 (-1: not falling); *lx its x then, *lvx its vx then */
-    cg_s32 fx, fy, t, u, w = (FIELD_R - 6 - FIELD_L) << 8, vx = g->bvx;
-    if (g->bvy <= 0) return -1;
-    ball_frame(g, g->bvx, g->bvy, g->slow, &fx, &fy);
+    cg_s32 fx, fy, t, u, w = (FIELD_R - 6 - FIELD_L) << 8, vx = g->b.vx;
+    if (g->b.vy <= 0) return -1;
+    ball_frame(g, g->b.vx, g->b.vy, g->b.slow, &fx, &fy);
     if (fy <= 0) return -1;
-    t = frames_for((PAD_Y0 << 8) - g->by, fy);
-    u = g->bx - (FIELD_L << 8) + times(t, fx);   /* x from the left wall, as if there were no walls */
+    t = frames_for((PAD_Y0 << 8) - g->b.y, fy);
+    u = g->b.x - (FIELD_L << 8) + times(t, fx);   /* x from the left wall, as if there were no walls */
     while (u >= w + w) u -= w + w;               /* two reflections: the same direction */
     while (u < 0) u += w + w;
     if (u > w) { u = w + w - u; vx = -vx; }      /* one more */
@@ -895,7 +911,7 @@ static cg_s32 demo_land(const CgGame *g, cg_s32 *lx, cg_s32 *lvx)
 static cg_s32 ball_turn(const CgGame *g, cg_s32 fx, cg_s32 fy)
 {   /* ball 1 flying up (fy > 0: its speed up per frame): the y (CG_FIX) where it turns, at the bottom of the first
      * brick row with a brick under its centre, or the top wall; one row (8 px) a step */
-    cg_s32 x = g->bx + (3 << 8), y = g->by, q = udiv((fx < 0 ? -fx : fx) << 11, fy), r;
+    cg_s32 x = g->b.x + (3 << 8), y = g->b.y, q = udiv((fx < 0 ? -fx : fx) << 11, fy), r;
     const cg_s32 lo = (FIELD_L + 3) << 8, hi = (FIELD_R - 3) << 8;
     if (fx < 0) q = -q;                            /* x per row */
     for (r = ((y >> 8) - FIELD_T) >> 3; r > 0; r--) {
@@ -926,12 +942,12 @@ static int demo_bonus(const CgGame *g, cg_s32 off, cg_s32 t, cg_s32 lx, cg_s32 *
     for (r = 15, z = g->z + 14 + 165; r >= 0 && !low; r--, z -= 11)   /* the bottom of the lowest brick row */
         for (c = 0; c < 11; c++) if (z[c]) { low = FIELD_T + (r << 3) + 8; break; }
     low <<= 8;
-    if (t >= 0 && g->by >= low) { n = lx + off - tgt; need = n < 0 ? -n : n; }
+    if (t >= 0 && g->b.y >= low) { n = lx + off - tgt; need = n < 0 ? -n : n; }
     else {
-        ball_frame(g, g->bvx, g->bvy < 0 ? -g->bvy : g->bvy, 0, &fx, &fy);
+        ball_frame(g, g->b.vx, g->b.vy < 0 ? -g->b.vy : g->b.vy, 0, &fx, &fy);
         if (fy <= 0) return 0;
-        y = g->by; t = 0;
-        if (g->bvy < 0) { n = ball_turn(g, fx, fy); t = frames_for(y - n, fy); y = n; }
+        y = g->b.y; t = 0;
+        if (g->b.vy < 0) { n = ball_turn(g, fx, fy); t = frames_for(y - n, fy); y = n; }
         t += frames_for((PAD_Y0 << 8) - y, fy);
         need = tgt > (TAB[g->size] << 7) ? tgt - CG_FIX : (TAB[g->size] << 8) - tgt;   /* to the far end */
     }
@@ -942,12 +958,12 @@ static int demo_bonus(const CgGame *g, cg_s32 off, cg_s32 t, cg_s32 lx, cg_s32 *
 static void demo_paddle(CgGame *g)
 {
     cg_s32 off = (3 - FIELD_L - (PW[g->size] >> 1)) * CG_FIX;   /* ball x -> the paddle centred under it */
-    cg_s32 tx = g->bx + off, tv = 0, t, lx = 0, lvx = 0, k, s, vs, i, vd, pv = g->demo_pv, vmax = DEMO_VMAX;
-    for (i = 0; i < g->ball_sub; i++) tv += g->bvx;   /* following: the ball's speed per frame */
+    cg_s32 tx = g->b.x + off, tv = 0, t, lx = 0, lvx = 0, k, s, vs, i, vd, pv = g->demo_pv, vmax = DEMO_VMAX;
+    for (i = 0; i < g->ball_sub; i++) tv += g->b.vx;   /* following: the ball's speed per frame */
     t = demo_land(g, &lx, &lvx);
     if (demo_bonus(g, off, t, lx, &tx)) { tv = 0; vmax = DEMO_VBONUS; }
     else if (t >= 1 && t < DEMO_AHEAD) {
-        k = ball_k(g, g->bvx);
+        k = ball_k(g, g->b.vx);
         if ((k < 0) != (lvx < 0)) k = -k;          /* the direction it lands with (a side wall on the way) */
         s = demo_steer(g, k);
         vs = s < 0 ? -((-s) << 8) : s << 8;        /* CG_FIX px per frame against the ball */
@@ -983,7 +999,7 @@ static int glide_to(CgGame *g, cg_s32 tx)
     if (vd < GLIDE_MIN) vd = GLIDE_MIN;
     if (vd > GLIDE_VMAX) vd = GLIDE_VMAX;
     if (vd > v + GLIDE_ACC) vd = v + GLIDE_ACC;   /* speeding up */
-    if (g->by < (PAD_Y0 << 8)) {
+    if (g->b.y < (PAD_Y0 << 8)) {
         t = demo_land(g, &lx, &lvx);
         if (t > 0) {
             n = udiv(a, (t >> 1) + 1) + 1;
@@ -1124,7 +1140,7 @@ static void pull_step(CgGame *g)
     const CgXBall *b;
     if (g->opt.difficulty != CG_DIFF_EASY || g->demo || g->autop || g->glide) p = 0;
     else {
-        if (!g->kept) t = pull_ball(g, g->bx, g->by, g->bvx, g->bvy, g->slow, &need);
+        if (!g->kept) t = pull_ball(g, g->b.x, g->b.y, g->b.vx, g->b.vy, g->b.slow, &need);
         for (b = g->xb; b < g->xb + g->xballs; b++) {   /* the ball that lands first */
             t2 = pull_ball(g, b->x, b->y, b->vx, b->vy, b->slow, &n2);
             if (t2 >= 0 && (t < 0 || t2 < t)) { t = t2; need = n2; }
@@ -1170,12 +1186,12 @@ static void start_ready(CgGame *g)
     g->xballs = 0; g->held = 0; g->kept = 1; g->waiter = 0; g->pressed = 0;
     g->raw_x = 0; g->mous_x = 1; g->hand_x = 1; g->pull = 0; g->pull_prev = 0;
     g->glide = 0; g->glide_v = 0;
-    g->slow = 0; g->sacc = 0; g->sbase = 0;
-    g->bx = rest_x(g); g->by = BALL_REST * CG_FIX; ball_dir(g, &g->bvx, &g->bvy, LAUNCH_K, 1);
+    g->b.slow = 0; g->b.acc = 0; g->b.base = 0;
+    g->b.x = rest_x(g); g->b.y = BALL_REST * CG_FIX; ball_dir(g, &g->b.vx, &g->b.vy, LAUNCH_K, 1);
     g->lost = 0;
     set_raw(g, home(g));
     g->pad_x = g->mous_x;
-    g->bx = rest_x(g);
+    g->b.x = rest_x(g);
     g->dist = 0; g->mh_i = 0; g->mhist[0] = g->mhist[1] = g->mhist[2] = g->mhist[3] = g->hand_x;
     aim_start(g, LAUNCH_K);
     loop_reset(g);
@@ -1222,8 +1238,8 @@ static void ready_step(CgGame *g)
     else if (g->glide == 2) hand_glide(g);
     /* v2 (René 2026-12-11): the ball (and the aim pointer) stays on the paddle while the button is held; the press
      * only freezes the angle. The original: the ball stopped where it was while the button was down. */
-    g->bx = rest_x(g);
-    if (!g->held) g->by = BALL_REST * CG_FIX;
+    g->b.x = rest_x(g);
+    if (!g->held) g->b.y = BALL_REST * CG_FIX;
     /* v2 (René 2026-12-11): the auto launch counts on while the button is held (the angle locked), and launches
      * then too; the original waited for the release */
     g->waiter++;
@@ -1234,7 +1250,7 @@ static void ready_step(CgGame *g)
             g->aim_k = (cg_s16)(g->aim_k + g->aim_d);
             if (g->aim_k > -K_MIN && g->aim_k < K_MIN) g->aim_k = (cg_s16)(g->aim_d * K_MIN);   /* over the middle */
         }
-        if (!g->pressed) ball_dir(g, &g->bvx, &g->bvy, g->aim_k, 1);
+        if (!g->pressed) ball_dir(g, &g->b.vx, &g->b.vy, g->aim_k, 1);
         if (g->mous_x != g->aim_mx) { g->aim_mx = g->mous_x; g->waiter = 0; }   /* moving: no auto launch */
     }
     if (g->demo && g->waiter >= g->demo_rnd) g->kept = 0;   /* demo: launch after DemoRnd frames */
@@ -1247,13 +1263,14 @@ static void no_fall(CgGame *g)
     int i;
     for (i = 0; i < CG_FALLS; i++) g->fall[i].type = 0;
 }
-/* v2 (item 3): at half the vertical speed of the ball now (bvy: of the ball that hits, see swap_balls; 1/256 px per
- * sub-step), 0.75 .. 1.7 px per frame; the original: always 2 px, about as fast as the ball. A third bonus is lost, as
+/* v2 (item 3): at half the vertical speed of the ball now (vy: of the ball that hits, g->mb; a laser shot: ball 1; 1/256 px
+ * per sub-step), 0.75 .. 1.7 px per frame; the original: always 2 px, about as fast as the ball. A third bonus is lost, as
  * the original's second */
 static void begin(CgGame *g, cg_s32 col, cg_s32 row, cg_s32 tt)
 {
     CgFall *f = g->fall;
-    cg_s16 vy = (cg_s16)(g->bvy < 0 ? -g->bvy : g->bvy);
+    const CgXBall *b = g->mb ? g->mb : &g->b;
+    cg_s16 vy = (cg_s16)(b->vy < 0 ? -b->vy : b->vy);
     if (f->type) f++;
     if (f->type) return;
     f->type = (cg_s16)tt; f->h = (cg_s16)(col * 8 + 81); f->v = (cg_s16)(row * 8 + 50);
@@ -1290,7 +1307,7 @@ static cg_u8 free_base(const CgGame *g)
     int k, i, used;
     for (k = 0; k < 3; k++) {
         cg_u8 v = ball_base(g, k);
-        used = g->sbase == v;
+        used = g->b.base == v;
         for (i = 0; i < g->xballs; i++) if (g->xb[i].base == v) used = 1;
         if (!used) return v;
     }
@@ -1298,17 +1315,17 @@ static cg_u8 free_base(const CgGame *g)
 }
 static void add_balls(CgGame *g, int n)
 {
-    if (n > 0 && g->xballs < CG_XBALLS && !g->sbase) {   /* ball 1 slows to 90 % */
-        g->sbase = ball_base(g, 0);
-        if (g->slow < g->sbase) g->slow = g->sbase;
+    if (n > 0 && g->xballs < CG_XBALLS && !g->b.base) {   /* ball 1 slows to 90 % */
+        g->b.base = ball_base(g, 0);
+        if (g->b.slow < g->b.base) g->b.slow = g->b.base;
     }
     for (; n > 0 && g->xballs < CG_XBALLS; n--) {
         CgXBall *b = &g->xb[g->xballs];
         cg_s32 k = 4 + (rnd(g) & 15);
         int other = g->xballs == 0;
         b->base = free_base(g);
-        b->x = g->bx; b->y = g->by; b->slow = g->slow > b->base ? g->slow : b->base; b->acc = 0;
-        ball_dir(g, &b->vx, &b->vy, (g->bvx > 0) == other ? -k : k, 1);
+        b->x = g->b.x; b->y = g->b.y; b->slow = g->b.slow > b->base ? g->b.slow : b->base; b->acc = 0;
+        ball_dir(g, &b->vx, &b->vy, (g->b.vx > 0) == other ? -k : k, 1);
         g->xballs++;
     }
 }
@@ -1329,15 +1346,11 @@ static void catch_bonus(CgGame *g, int type)
     }
 }
 static void swap_balls(CgGame *g, CgXBall *b)
-{   /* ball 1 and the other ball b change places */
-    cg_s32 t;
-    t = g->bx; g->bx = b->x; b->x = t;
-    t = g->by; g->by = b->y; b->y = t;
-    t = g->bvx; g->bvx = b->vx; b->vx = (cg_s16)t;
-    t = g->bvy; g->bvy = b->vy; b->vy = (cg_s16)t;
-    t = g->slow; g->slow = b->slow; b->slow = (cg_u8)t;
-    t = g->sacc; g->sacc = b->acc; b->acc = (cg_u8)t;
-    t = g->sbase; g->sbase = b->base; b->base = (cg_u8)t;
+{   /* ball 1 and the other ball b change places (v2: only when one really becomes ball 1: ball 1 lost, the magnet caught
+     * another ball) */
+    CgXBall t = g->b;
+    g->b = *b;
+    *b = t;
 }
 static void drop_ball(CgGame *g, CgXBall *b)
 {   /* the other ball b is gone: the last one takes its place */
@@ -1460,16 +1473,16 @@ static void loop_reset(CgGame *g)
 }
 /* the ball's state as one number (shifts and xor: no multiplication on the 68000); a rare false match only turns the
  * ball once */
-static cg_u32 loop_hash(const CgGame *g)
+static cg_u32 loop_hash(const CgXBall *b)
 {
-    cg_u32 h = (cg_u32)g->bx ^ ((cg_u32)g->by << 15) ^ ((cg_u32)(cg_u16)g->bvx << 7) ^ ((cg_u32)(cg_u16)g->bvy << 22);
+    cg_u32 h = (cg_u32)b->x ^ ((cg_u32)b->y << 15) ^ ((cg_u32)(cg_u16)b->vx << 7) ^ ((cg_u32)(cg_u16)b->vy << 22);
     return h ? h : 1;
 }
 /* after a wall / brick reflection (the component negated) */
-static void loop_turn(CgGame *g)
+static void loop_turn(CgGame *g, CgXBall *b)
 {
     cg_s32 k, a, r;
-    cg_u32 h = loop_hash(g);
+    cg_u32 h = loop_hash(b);
     int i, turn = 0;
     for (i = 0; i < CG_LOOP_RING; i++) if (g->loop_h[i] == h) turn = 1;
     if (!turn && g->loop_t >= LOOP_T && g->loop_w == 0) { turn = 1; g->loop_w = LOOP_GAP; }
@@ -1485,11 +1498,11 @@ static void loop_turn(CgGame *g)
     r = rnd(g);
     k = (r >> 1) & 3;                        /* the step: 1..a (no division on the 68000) */
     if (k >= a) k = a - 1;
-    k = ball_k(g, g->bvx) + ((r & 1) ? k + 1 : -(k + 1));
+    k = ball_k(g, b->vx) + ((r & 1) ? k + 1 : -(k + 1));
     if (k > 24) k = 23;
     if (k < -24) k = -23;
     k = min_angle(k, (r & 1) ? 1 : -1);
-    ball_dir(g, &g->bvx, &g->bvy, k, g->bvy < 0);
+    ball_dir(g, &b->vx, &b->vy, k, b->vy < 0);
 }
 /* v2 EASY / NORMAL (René 2026-12-21: a ball falling from a low brick leaves very little time to catch it): after a
  * brick reflection that leaves the ball moving down (not a wall: a ball coming down along the side wall is easy to
@@ -1497,23 +1510,23 @@ static void loop_turn(CgGame *g)
  * (PAD_Y0), by at most SLOW_MAX eighths of a sub-step per frame; a slowing it already has is kept if larger. A flat
  * ball or one turned high up needs no slowing. Speed per frame = (ball_sub * 8 - slow) / 8 sub-steps (move_ball);
  * no division: the slowing grows one eighth at a time until the time is reached. */
-static void low_slow(CgGame *g)
+static void low_slow(CgGame *g, CgXBall *b)
 {
     cg_s32 t, m, e, dy, need, tb, s;
-    if (g->bvy <= 0 || g->opt.difficulty == CG_DIFF_HARD) return;
+    if (b->vy <= 0 || g->opt.difficulty == CG_DIFF_HARD) return;
     t = g->opt.difficulty == CG_DIFF_EASY ? SLOW_T_EASY : SLOW_T_NORMAL;
     m = g->opt.difficulty == CG_DIFF_EASY ? SLOW_MAX_EASY : SLOW_MAX_NORMAL;
-    dy = PAD_Y0 * CG_FIX - g->by;   /* to the paddle line, 1/256 px */
+    dy = PAD_Y0 * CG_FIX - b->y;   /* to the paddle line, 1/256 px */
     if (dy <= 0) return;
     need = dy << 3;                 /* frames at e eighths: dy * 8 / (bvy * e); enough when dy * 8 >= t * bvy * e */
     tb = 0;
-    for (s = 0; s < t; s++) tb += g->bvy;
+    for (s = 0; s < t; s++) tb += b->vy;
     e = g->ball_sub << 3;
     for (s = 0; s < e; s++) need -= tb;   /* need = dy * 8 - t * bvy * e */
     for (s = 0; s < m && need < 0; s++) need += tb;   /* one eighth less */
-    if (s > g->slow) g->slow = (cg_u8)s;
+    if (s > b->slow) b->slow = (cg_u8)s;
 }
-static void bounced(CgGame *g) { loop_turn(g); low_slow(g); }   /* after a brick reflection (walls: loop_turn) */
+static void bounced(CgGame *g, CgXBall *b) { loop_turn(g, b); low_slow(g, b); }   /* after a brick reflection (walls: loop_turn) */
 /* the brick at screen pixel (px, py) */
 static int cell_hit(CgGame *g, cg_s32 px, cg_s32 py)
 {
@@ -1533,79 +1546,85 @@ static int side_hit(CgGame *g, cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)
  * since the last frame hits a ball touching any place it swept (a fast paddle no longer jumps over the ball), with
  * PAD_TOL px more at both ends (any touch counts, plus a little). The original: the paddle now, at least 2 px
  * overlap. */
-static int pad_hit(const CgGame *g, cg_s32 p0, cg_s32 p1)
+static int pad_hit(const CgGame *g, const CgXBall *b, cg_s32 p0, cg_s32 p1)
 {
-    cg_s32 x = CG_BALL_X(g), lo = mini(p0, p1), hi = maxi(p0, p1);
+    cg_s32 x = BX(b), lo = mini(p0, p1), hi = maxi(p0, p1);
     return x + 5 >= lo - PAD_TOL && x <= hi + PW[g->size] - 1 + PAD_TOL;
 }
 /* the ball moved down into the paddle line: 0 = no hit, 1 = bounced, 2 = caught (hold bonus). The bounce mirrors
  * the ball's angle (out = in, upward) wherever it hits (René 2026-12-11), bent against the paddle's movement
  * ("sticky", René 2026-12-12: moving with the ball makes it steeper, against it flatter): 2 angle steps (5 deg) per px/frame of its average speed over the last 4 frames, at most SPIN_MAX steps, within
  * 60 deg of vertical (the original: any movement in the frame changes dy by a step, 10..30 deg). */
-static int check_pad(CgGame *g)
+static int check_pad(CgGame *g, CgXBall *b)
 {
-    cg_s32 y = CG_BALL_Y(g), d = 0, m0, k;
+    cg_s32 y = BY(b), d = 0, m0, k;
     int hit;
-    if (g->bvy <= 0 || y < PAD_Y0 || y > (g->opt.difficulty == CG_DIFF_EASY ? PAD_Y1_EASY : PAD_Y1)) return 0;
+    if (b->vy <= 0 || y < PAD_Y0 || y > (g->opt.difficulty == CG_DIFF_EASY ? PAD_Y1_EASY : PAD_Y1)) return 0;
     m0 = pad_prev(g);   /* MousX one frame ago (the newest mhist entry is the hand now, see cg_step) */
-    hit = pad_hit(g, FIELD_L + m0, FIELD_L + g->mous_x);
+    hit = pad_hit(g, b, FIELD_L + m0, FIELD_L + g->mous_x);
     if (!hit) return 0;
     d = g->dist < 0 ? -((-g->dist) >> 1) : g->dist >> 1;   /* 2 steps per px/frame (dist: 4 frames) */
     if (d > SPIN_MAX) d = SPIN_MAX;
     if (d < -SPIN_MAX) d = -SPIN_MAX;
-    g->by = PAD_TOP * CG_FIX;
-    k = ball_k(g, g->bvx);
+    b->y = PAD_TOP * CG_FIX;
+    k = ball_k(g, b->vx);
     k = min_angle(k - d, d ? -d : k);   /* d > 0 = paddle moving right: turns left */
-    ball_dir(g, &g->bvx, &g->bvy, k, 1);
+    ball_dir(g, &b->vx, &b->vy, k, 1);
     /* the loop breaker (loop_turn), never turned here. René 2026-12-21: a paddle hit that sends the ball off at another
      * angle (size, the sign is only the direction) than the last paddle hit is progress: the player aimed. A paddle
      * standing still under a looping ball gives the same angle again: the loop stays watched. */
     if (k < 0) k = -k;
     if (k != g->pad_k) { loop_reset(g); g->pad_k = (cg_s16)k; }
-    sfx_at(g, CG_SND_PADDLE, 4, 0, 180, BALL_MID(g));
+    sfx_at(g, CG_SND_PADDLE, 4, 0, 180, BX(b) + 3);
     /* v2: the hold bonus catches only while the button is held (René 2026-12-11: otherwise the ball bounces as
      * usual); the held ball is aimed as at the start, the pointer from the angle it would leave at, and leaves with
      * the next click (pressed = 0: the button still down from the catch does not count). A second ball meeting the
      * paddle while one is held bounces. */
     if (g->hold && !g->kept && g->btn) {
-        g->kept = 1; g->waiter = 0; g->held = 1; g->pressed = 0; aim_start(g, ball_k(g, g->bvx)); return 2;
+        g->kept = 1; g->waiter = 0; g->held = 1; g->pressed = 0; aim_start(g, ball_k(g, b->vx)); return 2;
     }
     return 1;
 }
-/* one frame of ball 1 (the others: swapped in): g->ball_sub sub-steps of at most 1 px (v2: fewer while the
- * ball is slowed, low_slow: (ball_sub * 8 - slow) / 8 on average, the eighths carried over in sacc), x and y apart;
- * the leading side entering a brick or a wall undoes that axis' move and negates its velocity */
-static int move_ball(CgGame *g)
+/* one frame of ball b (ball 1 = &g->b, or one of xb; v2: through the pointer, before the others were swapped into ball 1's
+ * fields and back): g->ball_sub sub-steps of at most 1 px (v2: fewer while the ball is slowed, low_slow: (ball_sub * 8 -
+ * slow) / 8 on average, the eighths carried over in acc), x and y apart; the leading side entering a brick or a wall
+ * undoes that axis' move and negates its velocity. v2 (René 2026-12-24): the bricks are tested only when the leading side
+ * enters another column (x) / row (y): the cells the ball covers hold no brick it could hit (it reflects when it would
+ * enter one; smash returns 2 only for a brick that is gone, a cleared row's cells return 0), and bricks never appear
+ * during play, so a side still in the cells it was in finds nothing (the same result, fewer side_hit calls) */
+static int move_ball(CgGame *g, CgXBall *b)
 {   /* returns 1 if the ball is lost (below the paddle) */
     int s, steps;
-    cg_s32 x = CG_BALL_X(g), y = CG_BALL_Y(g);   /* the pixel position, carried from sub-step to sub-step */
-    if (g->slow > g->sbase && g->bvy < 0) g->slow--;   /* v2: flying up: back to full speed (low_slow; a new ball: to its own) */
-    steps = (g->ball_sub << 3) - (g->slow > g->wake ? g->slow : g->wake) + g->sacc;   /* v2: wake after a pause */
-    g->sacc = (cg_u8)(steps & 7);
+    cg_s32 x = BX(b), y = BY(b);   /* the pixel position, carried from sub-step to sub-step */
+    g->mb = b;
+    if (b->slow > b->base && b->vy < 0) b->slow--;   /* v2: flying up: back to full speed (low_slow; a new ball: to its own) */
+    steps = (g->ball_sub << 3) - (b->slow > g->wake ? b->slow : g->wake) + b->acc;   /* v2: wake after a pause */
+    b->acc = (cg_u8)(steps & 7);
     steps >>= 3;
     for (s = 0; s < steps; s++) {
         cg_s32 x0 = x, y0 = y;
-        g->bx += g->bvx;
-        x = CG_BALL_X(g);
+        b->x += b->vx;
+        x = BX(b);
         if (x != x0) {
-            cg_s32 px = g->bvx > 0 ? x + 5 : x;
+            cg_s32 px = b->vx > 0 ? x + 5 : x, pc = (px ^ (px - x + x0)) >> 4;   /* another column (FIELD_L = 32: 16-aligned) */
             if (x < FIELD_L || x + 5 >= FIELD_R) {
-                g->bx -= g->bvx; g->bvx = (cg_s16)-g->bvx; sfx_at(g, CG_SND_WALL, 2, 1, 180, BALL_MID(g)); loop_turn(g);
-            } else if (px >= g->bb_x0 && px <= g->bb_x1 && y0 + 5 >= g->bb_y0 && y0 <= g->bb_y1 && side_hit(g, px, y0, px, y0 + 5)) { g->bx -= g->bvx; g->bvx = (cg_s16)-g->bvx; bounced(g); }
-            x = CG_BALL_X(g);
+                b->x -= b->vx; b->vx = (cg_s16)-b->vx; sfx_at(g, CG_SND_WALL, 2, 1, 180, BX(b) + 3); loop_turn(g, b);
+            } else if (pc && px >= g->bb_x0 && px <= g->bb_x1 && y0 + 5 >= g->bb_y0 && y0 <= g->bb_y1 && side_hit(g, px, y0, px, y0 + 5)) { b->x -= b->vx; b->vx = (cg_s16)-b->vx; bounced(g, b); }
+            x = BX(b);
         }
-        g->by += g->bvy;
-        y = CG_BALL_Y(g);
+        b->y += b->vy;
+        y = BY(b);
         if (y != y0) {
-            cg_s32 py = g->bvy > 0 ? y + 5 : y;
+            cg_s32 py = b->vy > 0 ? y + 5 : y, pr = ((py - FIELD_T) ^ (py - y + y0 - FIELD_T)) >> 3;   /* another row */
             if (y < FIELD_T) {
-                g->by -= g->bvy; g->bvy = (cg_s16)-g->bvy; sfx_at(g, CG_SND_WALL, 2, 1, 180, BALL_MID(g)); loop_turn(g);
-            } else if (py >= g->bb_y0 && py <= g->bb_y1 && x + 5 >= g->bb_x0 && x <= g->bb_x1 && side_hit(g, x, py, x + 5, py)) { g->by -= g->bvy; g->bvy = (cg_s16)-g->bvy; bounced(g); }
-            else if (y >= PAD_Y0 && check_pad(g) == 2) break;   /* (check_pad's first test: no call above the paddle) */
-            y = CG_BALL_Y(g);   /* after a reflection or the paddle (PAD_TOP) */
+                b->y -= b->vy; b->vy = (cg_s16)-b->vy; sfx_at(g, CG_SND_WALL, 2, 1, 180, BX(b) + 3); loop_turn(g, b);
+            } else if (pr && py >= g->bb_y0 && py <= g->bb_y1 && x + 5 >= g->bb_x0 && x <= g->bb_x1 && side_hit(g, x, py, x + 5, py)) { b->y -= b->vy; b->vy = (cg_s16)-b->vy; bounced(g, b); }
+            else if (y >= PAD_Y0 && check_pad(g, b) == 2) break;   /* (check_pad's first test: no call above the paddle) */
+            y = BY(b);   /* after a reflection or the paddle (PAD_TOP) */
         }
     }
-    return CG_BALL_Y(g) >= BALL_LOST;
+    g->mb = 0;
+    return BY(b) >= BALL_LOST;
 }
 /* held: ball 1 is held on the paddle (only the others move). v2: when the hold bonus catches another ball, it becomes
  * ball 1 (the held one) and ball 1 flies on in its place (before: the game stopped with ball 2 frozen in the air); the
@@ -1655,18 +1674,17 @@ static void ball_step(CgGame *g, int held)
     if (g->bb_state != 2) brick_box(g);
     if (g->loop_t < 65535) g->loop_t++;   /* the loop breaker's clock (loop_turn) */
     if (g->loop_w) g->loop_w--;
-    if (!held && move_ball(g)) {
+    if (!held && move_ball(g, &g->b)) {
         if (!g->xballs) { die(g); return; }
         swap_balls(g, &g->xb[g->xballs - 1]);   /* the last other ball becomes ball 1 (it moves next frame) */
         g->xballs--;
     }
     while (b < g->xb + g->xballs && (held || !g->kept)) {
-        swap_balls(g, b);
-        if (move_ball(g)) { swap_balls(g, b); drop_ball(g, b); continue; }   /* the next one now in b */
-        if (!(g->kept && !held)) swap_balls(g, b);   /* caught by the magnet: stays swapped in as ball 1 */
+        if (move_ball(g, b)) { drop_ball(g, b); continue; }   /* the next one now in b */
+        if (g->kept && !held) swap_balls(g, b);   /* caught by the magnet: it becomes ball 1 */
         b++;
     }
-    if (!g->xballs) g->sbase = 0;   /* v2: the last ball left speeds up again (one eighth per frame flying up) */
+    if (!g->xballs) g->b.base = 0;   /* v2: the last ball left speeds up again (one eighth per frame flying up) */
 }
 
 /* ---------------------------------------------------------------- laser (DoLaser + MoveShoot) */
@@ -1776,7 +1794,7 @@ static int enemy_hit(const CgGame *g)
     ex = 2 * g->en.h - 129;
     ey = g->en.v - 44;
     for (n = 0; n <= g->xballs; n++) {   /* every ball in play */
-        cg_s32 sx = ((n ? g->xb[n - 1].x : g->bx) >> 8) - 9, sy = ((n ? g->xb[n - 1].y : g->by) >> 8) - 1, d = sx - ex;   /* sprite */
+        cg_s32 sx = ((n ? g->xb[n - 1].x : g->b.x) >> 8) - 9, sy = ((n ? g->xb[n - 1].y : g->b.y) >> 8) - 1, d = sx - ex;   /* sprite */
         if (d <= -16 || d >= 16) continue;
         for (r = 0; r < 7; r++) {
             cg_s32 py = sy + r, er = py - ey;
@@ -1795,7 +1813,7 @@ static void check_coll(CgGame *g)
      * enemy gone. The original's second rnd() (for ball 2) is drawn always, a third one with three balls */
     cg_s32 r = rnd(g), k = 4 + ((r >> 1) & 15);
     int n;
-    ball_dir(g, &g->bvx, &g->bvy, r & 1 ? -k : k, 1);
+    ball_dir(g, &g->b.vx, &g->b.vy, r & 1 ? -k : k, 1);
     for (n = 0; n < CG_XBALLS; n++) {
         if (n && n >= g->xballs) break;
         r = rnd(g); k = 4 + ((r >> 1) & 15);
@@ -1956,7 +1974,7 @@ void cg_step(CgGame *g)
         break;
     case CG_PRESTORE:
         g->pad_x = g->mous_x;
-        if (g->kept) { g->bx = rest_x(g); g->by = BALL_REST * CG_FIX; }
+        if (g->kept) { g->b.x = rest_x(g); g->b.y = BALL_REST * CG_FIX; }
         g->pw_col[23 - g->rp_k] = ORG[23 - g->rp_k];
         g->pw_d0 = -1;
         compose(g);
@@ -2035,7 +2053,7 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     g->pic_no = mini(8, maxi(1, o->pic));
     g->shot_n = 0; g->shot_t = 255;
     g->size = g->pad_base; g->mous_x = 60; g->hand_x = 60; g->raw_x = 60 * CG_FIX; g->gx = 120 * CG_FIX; g->pad_x = 60;
-    g->bx = 44 * CG_FIX; g->by = BALL_REST * CG_FIX; ball_dir(g, &g->bvx, &g->bvy, LAUNCH_K, 1); g->kept = 1;
+    g->b.x = 44 * CG_FIX; g->b.y = BALL_REST * CG_FIX; ball_dir(g, &g->b.vx, &g->b.vy, LAUNCH_K, 1); g->kept = 1;
     g->demo = o->demo;
     g->hole_frame = -1; g->old_shap = -1;
     g->phase = CG_HELL; g->fade_n = 16; g->hell_play = 1;   /* v2: the fade in of a level change first (see restart) */

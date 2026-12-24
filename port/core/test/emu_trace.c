@@ -56,7 +56,7 @@ static void emu_run(EmuRun *e)
         for (i = 0; i < 190; i++) zs = rot(zs, g.z[i]);
         for (i = 0; i < 176; i++) zs = rot(zs, g.fl[i] ^ ((cg_u32)g.fkeep[i] << 8));
         for (i = 0; i < 25; i++) ps = rot(ps, (cg_u32)g.pw_col[i]);
-        r[0] = (cg_s32)g.frame; r[1] = g.phase; r[2] = g.bx; r[3] = g.by; r[4] = g.bvx; r[5] = g.bvy; r[6] = g.mous_x;
+        r[0] = (cg_s32)g.frame; r[1] = g.phase; r[2] = g.b.x; r[3] = g.b.y; r[4] = g.b.vx; r[5] = g.b.vy; r[6] = g.mous_x;
         r[7] = g.size; r[8] = g.score; r[9] = g.lives; r[10] = g.power; r[11] = g.las_heat; r[12] = (cg_s32)g.seed;
         r[13] = g.kept; r[14] = g.fall[0].type != 0; r[15] = g.fall[0].type ? g.fall[0].h : 0; r[16] = g.fall[0].v; r[17] = g.shot_n ? g.shot[0].v : 0; r[18] = g.en_on; r[19] = g.en.v;
         r[20] = g.en.h; r[21] = g.loch_cnt; r[22] = g.hole_frame; r[23] = (cg_s32)zs; r[24] = (cg_s32)ps; r[25] = g.xballs;

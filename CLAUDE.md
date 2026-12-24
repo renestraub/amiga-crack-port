@@ -44,18 +44,21 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 
 ## Amiga frame budget (verify every drawing change)
 - Display 320×200 lores, 6 bitplanes Extra Half Brite, **one display buffer**. Frame loop (`game.c game_run`, v2
-  order): at raster line 245 (below the picture) first draw the bitplanes of the last step, then input + `cg_step`,
+  order): at the start line first draw the bitplanes of the last step, then input + `cg_step`,
   then `update_copper` (colours + sprites into the back one of **two copper lists**, each with its own sprite
   buffers; COP1LC → the copper starts it at the next vertical blank, with the bobs). The bitplane drawing must end
-  before the picture starts: **313 − 245 + 44 = 112 raster lines** (≈ 50,000 CPU cycles). The logic may run during
-  the picture; the whole frame must stay < 313 lines.
+  before the picture starts. Start line per frame (`start_line`, chosen after the logic): usually **235** (`START_HI`,
+  below the paddle and its shadow; the beam still shows picture rows 191..199) = **122 lines**, the first 9 slowed by
+  the picture's DMA; **245** (`WORK_LINE`, below the picture) = **112 lines** when the next drawing touches rows 191..199
+  early (`low_rows_due`: life icons, door, a ball below the paddle, a new screen). The deferral limits (`BRICK_LATE`
+  etc.) count from the start line. The logic may run during the picture; start to start = 313 lines.
 - Raster bars: key **T** in the game sets `COLOR00` (`$DFF180`) red while drawing, green during the logic; HUD POINTS (v2:
   NEXT, the third field) = max lines of the last second as `drawing*1000 + whole`.
 - Bench (no manual play): **`make amiga-bench`** (needs the git-ignored `Kickstarts/kick13.rom`) builds the BENCH disk
   `build/amiga/crack_bench.adf` (straight into Stage A L1, difficulty HARD, program-steered paddle, three balls whenever ball 1
   flies high, bonus test row `all`, cheat = no game over, T on), runs it in the pinned vAmiga core (`vbench`,
   `port/tools/amiga/bench/`, built by `port/scripts/vamiga.sh`) and prints `report.py`: drawing per number of balls
-  (median / 95 % / 99 % / max / over 112), sections, whole frame. **Before / after a drawing change:**
+  (median / 95 % / 99 % / max / over its limit, started early), sections, whole frame. **Before / after a drawing change:**
   `make amiga-bench BASE=HEAD` (uncommitted changes vs the last commit; any git ref, built in a worktree, or an ADF);
   `DEMO=1` the demo, `RUBBLE=1` the rubble, `LASER=1` the laser (test level `laser`, laser always on, button held, three
   balls; `summary.txt`: shots fired, frames with 2 / 3 in flight), `FRAMES=`, `SNAP=f1,f2` → `snap<f>.ppm`. Output `build/work/bench[-demo|-rubble|-laser]/`

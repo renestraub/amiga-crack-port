@@ -153,7 +153,7 @@ static void waiting_ball_follows_pointer_and_tap_launches(void)
         cg_pointer(&g, GX[i] * CG_FIX);
         cg_step(&g);
         CHECK(g.kept, "ball still waiting");
-        xs[i] = g.bx;
+        xs[i] = g.b.x;
     }
     CHECK(xs[0] < xs[1] && xs[1] < xs[2] && xs[2] < xs[3], "ball follows the paddle: %d %d %d %d", xs[0], xs[1], xs[2], xs[3]);
     cg_button(&g, 1); cg_button(&g, 0);
@@ -175,10 +175,10 @@ static int pull_try(int d, int miss, int y0)
     cg_pointer(&g, 100 * CG_FIX); cg_step(&g);
     cg_button(&g, 1); cg_button(&g, 0);
     for (f = 0; f < 5; f++) cg_step(&g);   /* the hand's move to x 100 out of dist */
-    g.bx = (32 + g.mous_x + W[g.size] + 1 + miss) * CG_FIX; g.by = y0 * CG_FIX; g.bvx = 0; g.bvy = g.vel[0][1];
+    g.b.x = (32 + g.mous_x + W[g.size] + 1 + miss) * CG_FIX; g.b.y = y0 * CG_FIX; g.b.vx = 0; g.b.vy = g.vel[0][1];
     for (f = 0; f < 40; f++) {
         cg_step(&g);
-        if (g.bvy < 0) {
+        if (g.b.vy < 0) {
             CHECK(g.dist == 0, "%d %d: the pull bent the ball (dist %d)", d, miss, g.dist);
             return 1;
         }
@@ -215,10 +215,10 @@ static int slow_try(int d, int row, int wall)
     for (f = 0; f < 5; f++) cg_step(&g);
     for (f = 0; f < 176; f++) g.z[14 + f] = 0;
     g.z[14 + 175] = 1;   /* one far brick keeps the level */
-    if (wall) { g.bx = 32 * CG_FIX; g.by = y0 * CG_FIX; g.bvx = (cg_s16)-g.vel[4][0]; g.bvy = g.vel[4][1]; }
+    if (wall) { g.b.x = 32 * CG_FIX; g.b.y = y0 * CG_FIX; g.b.vx = (cg_s16)-g.vel[4][0]; g.b.vy = g.vel[4][1]; }
     else {   /* just below the brick, flying up into it */
         g.z[14 + 11 * row + 5] = 1;
-        g.bx = (32 + 16 * 5 + 5) * CG_FIX; g.by = y0 * CG_FIX; g.bvx = g.vel[4][0]; g.bvy = (cg_s16)-g.vel[4][1];
+        g.b.x = (32 + 16 * 5 + 5) * CG_FIX; g.b.y = y0 * CG_FIX; g.b.vx = g.vel[4][0]; g.b.vy = (cg_s16)-g.vel[4][1];
     }
     g.bb_state = 0;   /* z written directly: the brick box from the whole field */
     for (f = 1; f < 200; f++) { cg_step(&g); if (CG_BALL_Y(&g) >= 178) return f; }
@@ -231,14 +231,14 @@ static void low_ball_slowed(void)
     CHECK(n >= 17 && n <= 19, "NORMAL: %d frames (2.5 px per frame)", n);
     CHECK(h >= 13 && h <= 14, "HARD: %d frames (not slowed)", h);
     f = slow_try(CG_DIFF_EASY, 15, 1);
-    CHECK(f >= 14 && f <= 16 && !g.slow, "EASY: a side wall does not slow (%d frames, slow %d)", f, g.slow);
+    CHECK(f >= 14 && f <= 16 && !g.b.slow, "EASY: a side wall does not slow (%d frames, slow %d)", f, g.b.slow);
     slow_try(CG_DIFF_EASY, 15, 0);
-    CHECK(g.slow == 8, "EASY: slowed by %d eighths", g.slow);
-    g.by = 120 * CG_FIX; g.bvy = (cg_s16)-g.bvy;   /* flying up: back to full speed, 1 eighth per frame */
-    for (f = 0; f < 10 && g.slow; f++) cg_step(&g);
-    CHECK(!g.slow && f == 8, "full speed after %d frames (slow %d)", f, g.slow);
+    CHECK(g.b.slow == 8, "EASY: slowed by %d eighths", g.b.slow);
+    g.b.y = 120 * CG_FIX; g.b.vy = (cg_s16)-g.b.vy;   /* flying up: back to full speed, 1 eighth per frame */
+    for (f = 0; f < 10 && g.b.slow; f++) cg_step(&g);
+    CHECK(!g.b.slow && f == 8, "full speed after %d frames (slow %d)", f, g.b.slow);
     f = slow_try(CG_DIFF_EASY, 2, 0);
-    CHECK(f >= 51 && f <= 52 && !g.slow, "EASY: a ball turned high is not slowed (%d frames, slow %d)", f, g.slow);
+    CHECK(f >= 51 && f <= 52 && !g.b.slow, "EASY: a ball turned high is not slowed (%d frames, slow %d)", f, g.b.slow);
 }
 
 /* relative paddle control (iOS touch): the paddle moves by the finger's movement; overshooting the edge has no dead
@@ -294,7 +294,7 @@ static void ball_never_steeper_than_5_degrees(void)
             if (cg_result(&g, &k, &end_f, &k) != CG_END_NONE) break;   /* the demo ends after 120 s */
             if (g.phase != CG_PLAY || g.kept) continue;
             flying++;
-            if (steep(g.bvx) || (g.xballs && steep(g.xb[0].vx))) bad++;
+            if (steep(g.b.vx) || (g.xballs && steep(g.xb[0].vx))) bad++;
         }
     }
     CHECK(flying > 30000 && !bad, "in flight: %d frames, %d steep", flying, bad);
@@ -344,14 +344,14 @@ static void demo_steers_the_angle(void)
                 pt[q] = g.fall[q].type; pv[q] = g.fall[q].v;
             }   /* below the paddle: missed */
             ph = g.phase;
-            if (g.phase == CG_PLAY && !g.kept && pvy > 0 && g.bvy < 0 && CG_BALL_Y(&g) >= 170) {   /* a paddle bounce */
-                a = angle_k(g.bvx);
+            if (g.phase == CG_PLAY && !g.kept && pvy > 0 && g.b.vy < 0 && CG_BALL_Y(&g) >= 170) {   /* a paddle bounce */
+                a = angle_k(g.b.vx);
                 n++; hist[a]++;
                 if (a <= 6) steep_n++;
                 if (a >= 22) flat_n++;
                 if (a <= 6 || a >= 22) { run++; if (run > max_run) max_run = run; } else run = 0;
             }
-            pvy = g.bvy;
+            pvy = g.b.vy;
         }
     }
     for (a = 0; a < 25; a++) { if (hist[a]) used++; if (hist[a] > most) most = hist[a]; }
@@ -539,7 +539,7 @@ static void bonus_caught_where_it_touches(void)
     }
     {   /* no use for it: caught all the same, only the score changes */
         fh = (m + 8 + 129) / 2;
-        for (i = 0; i < CG_XBALLS; i++) { g.xb[i].x = g.bx; g.xb[i].y = g.by; g.xb[i].vx = (cg_s16)-g.bvx; g.xb[i].vy = g.bvy; }
+        for (i = 0; i < CG_XBALLS; i++) { g.xb[i].x = g.b.x; g.xb[i].y = g.b.y; g.xb[i].vx = (cg_s16)-g.b.vx; g.xb[i].vy = g.b.vy; }
         g.xballs = CG_XBALLS; g.laser = 1; score = g.score;
         CHECK(fall_at(16, fh, 220) && g.xballs == CG_XBALLS && g.laser && g.score == score + 10, "16 with three balls in play");
         CHECK(fall_at(17, fh, 220) && g.xballs == CG_XBALLS && g.laser, "17 with three balls in play");
@@ -591,7 +591,7 @@ static void laser_fires_several_shots(void)
             int t0 = g.shot_t;
             cg_s32 p0 = g.las_heat;
             cg_pointer(&g, (40 + (f & 63) * 2) * CG_FIX);   /* sweep: shots under different columns */
-            if (g.by > 150 * CG_FIX && g.bvy > 0) g.bvy = (cg_s16)-g.bvy;   /* the ball stays in the air */
+            if (g.b.y > 150 * CG_FIX && g.b.vy > 0) g.b.vy = (cg_s16)-g.b.vy;   /* the ball stays in the air */
             cg_step(&g);
             if (g.shot_t == 0) {
                 fired++;
@@ -610,9 +610,9 @@ static void laser_fires_several_shots(void)
         {   /* the top row: a shot reaches row 0 (René 2026-12-24: from v 226 the original's drop at 54 skipped it);
              * one shot under columns 4 / 5 (h 120), only row 0 filled, the ball parked mid-field (no speed) */
             int left = 0;
-            cg_s16 bvx = g.bvx, bvy = g.bvy;
-            cg_s32 by = g.by;
-            g.by = 150 * CG_FIX; g.bvx = 0; g.bvy = 0;
+            cg_s16 bvx = g.b.vx, bvy = g.b.vy;
+            cg_s32 by = g.b.y;
+            g.b.y = 150 * CG_FIX; g.b.vx = 0; g.b.vy = 0;
             for (i = 0; i < 176; i++) g.z[14 + i] = 0;
             for (i = 0; i < 11; i++) g.z[14 + i] = 3;
             g.shot_n = 1; g.shot[0].v = 226; g.shot[0].h = 120;
@@ -671,7 +671,7 @@ static void laser_fires_several_shots(void)
                 }
                 g.laser = 1;   /* on for the checks below */
             }
-            g.by = by; g.bvx = bvx; g.bvy = bvy;
+            g.b.y = by; g.b.vx = bvx; g.b.vy = bvy;
         }
         g.xballs = 0;
         fh = (32 + g.mous_x + 8 + 129) / 2;
@@ -696,7 +696,7 @@ static void enemy_on_paddle_does_nothing(void)
     for (i = 0; i < 30; i++) {
         CgSound sv[CG_MAXSND];
         int k, ns;
-        g.by = 100 * CG_FIX; g.bvx = 0; g.bvy = 0;
+        g.b.y = 100 * CG_FIX; g.b.vx = 0; g.b.vy = 0;
         g.en_on = 1; g.away = 1; g.en.t = 0; g.en.path = 0; g.f2cnt = 0; g.en.v = 215;
         g.en.h = (cg_s16)(((g.mous_x & 255) >> 1) + 74 + 8);
         cg_step(&g);
@@ -721,8 +721,8 @@ static void bonus_adds_balls_up_to_three(void)
     fh = (m + 8 + 129) / 2;
     CHECK(fall_at(17, fh, 220) && g.xballs == 1, "17: a second ball (%d)", g.xballs);
     CHECK(g.xb[0].vy < 0, "the new ball flies up");
-    CHECK(g.sbase * 100 >= g.ball_sub * 8 * 7 && g.sbase * 100 <= g.ball_sub * 8 * 13,
-          "ball 1 at about 90 %% (%d of %d eighths slower)", g.sbase, g.ball_sub * 8);
+    CHECK(g.b.base * 100 >= g.ball_sub * 8 * 7 && g.b.base * 100 <= g.ball_sub * 8 * 13,
+          "ball 1 at about 90 %% (%d of %d eighths slower)", g.b.base, g.ball_sub * 8);
     CHECK(g.xb[0].base * 100 >= g.ball_sub * 8 * 17 && g.xb[0].base * 100 <= g.ball_sub * 8 * 23,
           "the new ball at about 80 %% (%d of %d eighths slower)", g.xb[0].base, g.ball_sub * 8);
     CHECK(fall_at(16, fh, 220) && g.xballs == 2, "16 with two in play: tops up to three (%d)", g.xballs);
@@ -741,8 +741,8 @@ static void bonus_adds_balls_up_to_three(void)
         g.xb[0].y = 260 * CG_FIX; g.xb[0].vy = 256; g.xb[1].y = 260 * CG_FIX; g.xb[1].vy = 256;
         cg_step(&g);
         CHECK(g.xballs == 0 && g.lives == lives && g.phase == CG_PLAY, "two balls lost: one flies on (%d, lives %d)", g.xballs, g.lives);
-        CHECK(!g.sbase, "the last ball gets its full speed back");
-        g.by = 260 * CG_FIX; g.bvy = 256;
+        CHECK(!g.b.base, "the last ball gets its full speed back");
+        g.b.y = 260 * CG_FIX; g.b.vy = 256;
         for (k = 0; k < 3; k++) cg_step(&g);
         CHECK(g.phase != CG_PLAY || g.lives != lives, "the last ball lost ends the life");
     }
@@ -759,7 +759,7 @@ static void only_bricks(int t0, int t1, int t2)   /* row 5: bonus bricks in colu
 static int hit_from_below(int col, int k)   /* ball 1 flies up into the brick (row 5, y 46..53) at angle k; frames to the hit */
 {
     int f, ci = 14 + 55 + col;
-    g.bx = (32 + 16 * col + 5) * CG_FIX; g.by = 58 * CG_FIX; g.bvx = g.vel[k][0]; g.bvy = (cg_s16)-g.vel[k][1];
+    g.b.x = (32 + 16 * col + 5) * CG_FIX; g.b.y = 58 * CG_FIX; g.b.vx = g.vel[k][0]; g.b.vy = (cg_s16)-g.vel[k][1];
     for (f = 1; f < 10; f++) { cg_step(&g); if ((g.z[ci] & 31) == 0) return f; }
     return 0;
 }
@@ -774,10 +774,10 @@ static void bonus_falls_at_half_the_ball_speed(void)
             CHECK(to_play(), "level start not reached");
             cg_button(&g, 1); cg_button(&g, 0); cg_step(&g); cg_step(&g);
             only_bricks(0, 10, 0);
-            CHECK(hit_from_below(5, k) && g.fall[0].type == 10 && g.bvy > 0, "%d/%d: brick hit, coin there at once", d, k);
+            CHECK(hit_from_below(5, k) && g.fall[0].type == 10 && g.b.vy > 0, "%d/%d: brick hit, coin there at once", d, k);
             CHECK(g.fall[0].v >= 90 && g.fall[0].v <= 92, "%d/%d: coin at the brick (%d)", d, k, g.fall[0].v);
             for (t_ball = t_coin = f = 0; f < 400 && !t_coin; f++) {
-                if (CG_BALL_Y(&g) >= 170) { if (!t_ball) t_ball = f; g.by = 120 * CG_FIX; g.bvy = g.vel[k][1]; }   /* kept in play */
+                if (CG_BALL_Y(&g) >= 170) { if (!t_ball) t_ball = f; g.b.y = 120 * CG_FIX; g.b.vy = g.vel[k][1]; }   /* kept in play */
                 cg_step(&g);
                 if (g.fall[0].type && g.fall[0].v >= 206) t_coin = f;
             }
@@ -802,7 +802,7 @@ static void bonus_falls_at_half_the_ball_speed(void)
             CHECK(hit_from_below(8, 2) && g.fall[0].type == 13 && g.fall[1].type == 12, "the free place is used again");
             g = save;
         }
-        g.by = 199 * CG_FIX; g.bvy = g.vel[2][1];
+        g.b.y = 199 * CG_FIX; g.b.vy = g.vel[2][1];
         for (f = 0; f < 5; f++) cg_step(&g);
         CHECK(g.phase == CG_EXPLODE && !g.fall[0].type && !g.fall[1].type, "a lost ball ends both");
     }
@@ -879,9 +879,9 @@ static void difficulty_settings(void)
         for (f = 0, launched = 0; f < 900 && !launched; f++) { cg_step(&g); launched = !g.kept; }
         CHECK(launched && f >= LAUNCH[d] - 2 && f <= LAUNCH[d] + 2, "%d: auto launch after %d frames", d, f);
         /* speed: 10 frames, straight from the paddle upward (the field's lowest bricks are far above) */
-        x0 = g.bx; y0 = g.by;
+        x0 = g.b.x; y0 = g.b.y;
         for (f = 0; f < 10; f++) cg_step(&g);
-        dx = (g.bx - x0) / 10; dy = (g.by - y0) / 10;
+        dx = (g.b.x - x0) / 10; dy = (g.b.y - y0) / 10;
         dist = 0;
         { cg_s32 sq = dx * dx + dy * dy; while ((dist + 1) * (dist + 1) <= sq) dist++; }
         CHECK(dist >= SPEED[d] - 8 && dist <= SPEED[d] + 8, "%d: speed %d / 256 px per frame", d, dist);
@@ -1178,14 +1178,14 @@ static void row_clear_rubble(void)
         score = g.score;
         CHECK(!g.kept && cg_row_clear(&g, row, 5) && !cg_row_clear(&g, 0, 0), "row %d: start", row);
         for (f = moved = 0; g.rub.on && f < 200; f++) {
-            by = g.by;
+            by = g.b.y;
             cg_step(&g);
-            if (g.by != by) moved++;
+            if (g.b.y != by) moved++;
             CHECK(g.rub.nchg <= 2, "row %d frame %d: %d bricks changed", row, f, g.rub.nchg);
             rubble_pieces_ok(row, f);
             if (f == 5) {
-                cg_key(&g, CG_KEY_PAUSE); i = g.rub.h; by = g.by; cg_step(&g);
-                CHECK(g.rub.h == i && g.by == by, "not paused"); cg_key(&g, CG_KEY_PAUSE);
+                cg_key(&g, CG_KEY_PAUSE); i = g.rub.h; by = g.b.y; cg_step(&g);
+                CHECK(g.rub.h == i && g.b.y == by, "not paused"); cg_key(&g, CG_KEY_PAUSE);
             }
             cg_render(&rnd_r, &g, rnd_out);
         }
@@ -1211,9 +1211,9 @@ static void row_clear_by_the_ball(void)
     cg_button(&g, 1); cg_button(&g, 0);
     for (f = 0; f < 300 && !g.rub.on; f++) cg_step(&g);
     CHECK(g.rub.on && g.cleared && g.pending_next && g.score == score + 15, "the hit: cleared %d, score + %d", g.cleared, (int)(g.score - score));
-    for (by = g.by; g.rub.on && halted < 200; halted++) {
+    for (by = g.b.y; g.rub.on && halted < 200; halted++) {
         cg_step(&g);
-        CHECK(!g.rub.on || (g.phase == CG_PLAY && g.by == by), "frame %d: not halted", halted);   /* (over: the level change starts in the same step) */
+        CHECK(!g.rub.on || (g.phase == CG_PLAY && g.b.y == by), "frame %d: not halted", halted);   /* (over: the level change starts in the same step) */
     }
     CHECK(halted > 25 && halted < 70, "%d frames", halted);
     for (f = 0; f < 5 && g.phase == CG_PLAY; f++) cg_step(&g);
@@ -1231,7 +1231,7 @@ static void row_clear_and_other_bricks(void)
     g.bb_state = 0;   /* z written directly: the brick box from the whole field */
     cg_button(&g, 1); cg_button(&g, 0);
     cg_step(&g);
-    g.by = 112 * CG_FIX; g.bvy = (cg_s16)(g.bvy < 0 ? g.bvy : -g.bvy);   /* just below row 12 (y 103..110), upwards */
+    g.b.y = 112 * CG_FIX; g.b.vy = (cg_s16)(g.b.vy < 0 ? g.b.vy : -g.b.vy);   /* just below row 12 (y 103..110), upwards */
     CHECK(cg_row_clear(&g, 12, 0), "start");
     for (f = 0; f < 200 && g.rub.on; f++) {
         cg_step(&g);
@@ -1913,16 +1913,16 @@ static void resume_after_pause_is_gentle(void)
     CHECK(!g.kept, "ball launched");
     cg_key(&g, CG_KEY_PAUSE); cg_step(&g); cg_step(&g);
     cg_key(&g, CG_KEY_PAUSE);
-    bx = g.bx; by = g.by; m = g.mous_x;
+    bx = g.b.x; by = g.b.y; m = g.mous_x;
     for (i = 0; i < 25; i++) {
         cg_pointer(&g, (120 - 2 * i) * CG_FIX); cg_step(&g);
-        if (g.bx != bx || g.by != by) still = 0;
+        if (g.b.x != bx || g.b.y != by) still = 0;
     }
     CHECK(still && g.mous_x != m, "25 frames: the ball stands still (%d), the paddle moves (%d -> %d)", still, (int)m, g.mous_x);
     cg_step(&g);
     CHECK(g.wake == g.ball_sub * 6, "then at a quarter of its speed (%d of %d eighths slower)", g.wake, g.ball_sub * 8);
     cg_step(&g); cg_step(&g);
-    CHECK(g.bx != bx || g.by != by, "it moves");
+    CHECK(g.b.x != bx || g.b.y != by, "it moves");
     for (i = 0; i < 25; i++) cg_step(&g);
     CHECK(g.wake == 0, "full speed after 25 frames (%d)", g.wake);
 }
