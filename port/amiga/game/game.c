@@ -57,6 +57,15 @@ static cg_u16 *col_top;                  /* the 32 colour values at the top of t
 static cg_u16 *ev_val[80];               /* value word of every colour event */
 static int nev;
 static cg_u16 *c1slot[9], *c2slot[23], *twslot[25];   /* the moving ones by cycle index / tower band */
+/* v2 (René 2026-12-24): the colour values cheaper. Cycle: the slots per copper list (no cop_d add) and its source lists
+ * with the wrap written out (cyc1 / cyc2: the list, then its first entries again: no wrap test); tower / magnet: written
+ * only when they differ from what that list holds (tw_have / mg_have, cleared when a fade or build_copper wrote the slots) */
+static cg_u16 *c1s[2][9], *c2s[2][23];
+#define CYC_MAX 160
+static cg_u16 cyc1[CYC_MAX + 9], cyc2[CYC_MAX + 23];
+static int cyc_ok;                       /* the lists fit cyc1 / cyc2 (else the loop with the wrap test) */
+static cg_u32 tw_have[2][12];            /* tower bands 1..24 as longs, per list */
+static cg_s16 tw_ok[2], mg_have[2] = {-1, -1};
 static cg_u16 *magslot[4], magcol[9 * 4], lascol[9 * 4];   /* v2 item 50: the magnet ends' slots (kind 4); their colours per pulse
                                              * level 0 (plain) .. 8 (armed set), 4 each (cg_magnet_glow); v2: the
                                              * laser's the same per flash level (cg_laser_flash) */
@@ -68,6 +77,13 @@ static cg_u16 spr_enemy[2][4 + 2 * 64], spr_bonus[2][CG_FALLS][2][4 + 2 * CG_FAL
 static int spr_bonus_k[2][CG_FALLS], spr_enemy_h[2];   /* the picture in spr_bonus (cg_fall_pic), the enemy's height and */
 static cg_s32 spr_enemy_k[2] = {-1, -1};                /* picture key, per buffer */
 static cg_s32 spr_shot_k[2];   /* v2: what spr_shot holds: CG_AIM_OFF = the laser shot, else the start aim pointer's k */
+/* v2 (René 2026-12-24, the frame time): the control words with 16-bit arithmetic in place (hw.c spr_pos: a call with long
+ * arguments, about 6 a frame), and a sprite that is off is not written again while its buffer still holds the off words
+ * (the falling bonus pairs are off most of the time); cleared by build_copper */
+#define SPR_SET(s, v, h, rows) do { cg_u16 v_ = (cg_u16)(v), e_ = (cg_u16)(v_ + (rows)); \
+        (s)[0] = (cg_u16)((v_ << 8) | ((h) & 255)); \
+        (s)[1] = (cg_u16)((e_ << 8) | ((v_ >> 6) & 4) | ((e_ >> 7) & 2)); } while (0)   /* as spr_pos, rows > 0 */
+static cg_u8 spr_fall_off[2][CG_FALLS], spr_enemy_off[2];
 static void shot_image(cg_u16 *s);
 static const cg_u16 BALLROWS[7][2] = {{0, 0}, {0x38, 0x04}, {0x7C, 0x02}, {0x78, 0x06}, {0x78, 0x06}, {0x70, 0x0E}, {0x00, 0x3C}};
 /* v2: the ball's colours (as cg_render.c BALLCOL): rows 1..6, columns 9..14 of BALLROWS, 0xff = not the ball */
@@ -128,8 +144,22 @@ static void build_copper(void)
             p = cmove(p, COLOR00 + 2 * x[1], 0);
         }
         COP_END(p, cop[b], COP_WORDS - 1);   /* the last word: spare slot */
+        for (i = 0; i < 9; i++) c1s[b][i] = c1slot[i] + (b ? COP_WORDS : 0);
+        for (i = 0; i < 23; i++) c2s[b][i] = c2slot[i] + (b ? COP_WORDS : 0);
+        tw_ok[b] = 0; mg_have[b] = -1;
         shot_image(spr_shot[b]); spr_shot_k[b] = CG_AIM_OFF;
         spr_bonus_k[b][0] = -1; spr_bonus_k[b][1] = -1; spr_enemy_k[b] = -1;
+        spr_fall_off[b][0] = 0; spr_fall_off[b][1] = 0; spr_enemy_off[b] = 0;
+    }
+    {   /* the cycle lists with the wrap written out (once per game) */
+        const cg_u16 *c = GDW(GD_CYCLE), *mem1 = c + 4, *list2 = c + 4 + c[0];
+        int n1 = c[1] + 1, n2 = c[3] + 1;
+        cyc_ok = n1 <= CYC_MAX && n2 <= CYC_MAX;
+        if (cyc_ok) {   /* (no division on the 68000: k wraps) */
+            int k;
+            for (i = 0, k = 0; i < n1 + 9; i++) { cyc1[i] = mem1[k]; if (++k == n1) k = 0; }
+            for (i = 0, k = 0; i < n2 + 23; i++) { cyc2[i] = list2[k]; if (++k == n2) k = 0; }
+        }
     }
     ball_build();   /* v2: the balls are bobs */
 }
@@ -145,9 +175,21 @@ static void cycle_values(void)
     const cg_u16 *c = GDW(GD_CYCLE);
     const cg_u16 *mem1 = c + 4, *list2 = c + 4 + c[0], *end1 = mem1 + c[1], *end2 = list2 + c[3], *m;
     cg_u16 **sl;
-    int i;
-    for (i = 9, sl = c1slot, m = mem1 + (g.c1cnt >> 1); i; i--) { CSLOT(*sl++) = *m; if (++m > end1) m = mem1; }
-    for (i = 23, sl = c2slot, m = list2 + (g.c2cnt >> 1); i; i--) { CSLOT(*sl++) = *m; if (++m > end2) m = list2; }
+    int i, k1 = g.c1cnt >> 1, k2 = g.c2cnt >> 1;
+    if (cyc_ok && k1 <= c[1] && k2 <= c[3]) {   /* the start inside the list (always, with the shipped data) */
+        sl = c1s[cop_d != 0];
+        m = cyc1 + k1;
+#define CW(k) (*sl[(k)] = m[(k)])
+        CW(0); CW(1); CW(2); CW(3); CW(4); CW(5); CW(6); CW(7); CW(8);
+        sl = c2s[cop_d != 0];
+        m = cyc2 + k2;
+        CW(0); CW(1); CW(2); CW(3); CW(4); CW(5); CW(6); CW(7); CW(8); CW(9); CW(10); CW(11);
+        CW(12); CW(13); CW(14); CW(15); CW(16); CW(17); CW(18); CW(19); CW(20); CW(21); CW(22);
+#undef CW
+        return;
+    }
+    for (i = 9, sl = c1slot, m = mem1 + k1; i; i--) { CSLOT(*sl++) = *m; if (++m > end1) m = mem1; }
+    for (i = 23, sl = c2slot, m = list2 + k2; i; i--) { CSLOT(*sl++) = *m; if (++m > end2) m = list2; }
 }
 
 /* the power tower bands 1..24 (a function of its own: in update_colours vbcc kept these pointers on the stack, about
@@ -156,7 +198,15 @@ static void tower_values(void)
 {
     cg_u16 **t = twslot + 1;
     const cg_s16 *pc = g.pw_col + 1;
+    const cg_u32 *n = (const cg_u32 *)pc;   /* (word aligned: enough for the 68000's long accesses) */
+    cg_u32 *h = tw_have[cop_d != 0];
     int i;
+    if (tw_ok[cop_d != 0]) {   /* unchanged since this list was written: nothing to do */
+        if (n[0] == h[0] && n[1] == h[1] && n[2] == h[2] && n[3] == h[3] && n[4] == h[4] && n[5] == h[5] &&
+            n[6] == h[6] && n[7] == h[7] && n[8] == h[8] && n[9] == h[9] && n[10] == h[10] && n[11] == h[11]) return;
+    }
+    for (i = 12; i; i--) *h++ = *n++;
+    tw_ok[cop_d != 0] = 1;
     for (i = 24; i; i--) CSLOT(*t++) = (cg_u16)*pc++;
 }
 
@@ -164,9 +214,12 @@ static void tower_values(void)
  * v2: while the laser is on the laser's ends, with its flash after a shot */
 static void magnet_values(void)
 {
-    const cg_u16 *c = g.laser ? lascol + (cg_laser_flash(&g) << 2) : magcol + (cg_magnet_glow(&g) << 2);   /* 4 colours */
+    cg_s16 key = (cg_s16)(g.laser ? 16 + cg_laser_flash(&g) : cg_magnet_glow(&g));
+    const cg_u16 *c = g.laser ? lascol + ((key - 16) << 2) : magcol + (key << 2);   /* 4 colours */
     cg_u16 **s = magslot;
     int i;
+    if (key == mg_have[cop_d != 0]) return;   /* this list shows them already */
+    mg_have[cop_d != 0] = key;
     for (i = 4; i; i--) CSLOT(*s++) = *c++;
 }
 
@@ -223,7 +276,7 @@ static void update_colours(void)
             else if (x[2] == 0) CSLOT(*ev) = x[3];
         }
     }
-    if (fading) { tower_fade(f); return; }
+    if (fading) { tower_fade(f); tw_ok[cop_d != 0] = 0; mg_have[cop_d != 0] = -1; return; }   /* (the fade wrote their slots) */
     cycle_values();
     tower_values();
     magnet_values();
@@ -416,11 +469,20 @@ static void draw_cell(int r, int c, int tt, int fk)
         return;
     }
     {
-        const cg_u16 *t = fk ? (const cg_u16 *)(gd(GD_FLASH) + (fk >= 150 ? 7 + fk - 150 : fk - 2) * 80)
-                             : (const cg_u16 *)(gd(GD_TILES) + tt * 80);
+        /* the tile with the CPU (cheaper than 5 blits): 80 bytes, 8 rows x 5 planes. Tile * 80 with shifts and the
+         * copy unrolled with constant offsets (a loop cost ~70 cycles a word in vbcc, the multiplication ~200);
+         * the last plane's row 7 lies 4 * PLANE + 7 * 40 = 32280 bytes on: a 16-bit offset */
+        cg_u16 n = (cg_u16)(fk ? (fk >= 150 ? 7 + fk - 150 : fk - 2) : tt);
+        const cg_u16 *t = (const cg_u16 *)((fk ? gd(GD_FLASH) : gd(GD_TILES)) + (cg_u16)((n << 6) + (n << 4)));
+#define CELL_ROWS(o, s) do { d[(o)] = t[(s)]; d[(o) + 20] = t[(s) + 1]; d[(o) + 40] = t[(s) + 2]; d[(o) + 60] = t[(s) + 3]; \
+        d[(o) + 80] = t[(s) + 4]; d[(o) + 100] = t[(s) + 5]; d[(o) + 120] = t[(s) + 6]; d[(o) + 140] = t[(s) + 7]; } while (0)
         BWAIT();
-        for (p = 0; p < 5; p++, d += (PLANE - 8 * 40) / 2)
-            for (y = 0; y < 8; y++, d += 20) *d = *t++;
+        CELL_ROWS(0, 0);
+        CELL_ROWS(PLANE / 2, 8);
+        CELL_ROWS(PLANE, 16);
+        CELL_ROWS(3 * PLANE / 2, 24);
+        CELL_ROWS(2 * PLANE, 32);
+#undef CELL_ROWS
     }
 }
 
@@ -1291,7 +1353,7 @@ static void aim_image(cg_u16 *s, cg_s32 k)
 static void aim_place(cg_u16 *ss, cg_s32 aim, cg_s32 bx)
 {
     cg_s32 hx = bx + 3 - (aim < 0 ? 15 : 1) + 129;
-    spr_pos(ss, CG_BALL_Y(&g) + 3 - 19 + 44, hx >> 1, 16);
+    SPR_SET(ss, CG_BALL_Y(&g) + 3 - 19 + 44, hx >> 1, 16);
     ss[1] |= (cg_u16)(hx & 1);
 }
 
@@ -1302,7 +1364,11 @@ static void fall_sprite(int b, int i, int on)
     const CgFall *f = &g.fall[i];
     cg_s32 hx;
     int pic;
-    if (!on) { spr_pos(sb, 0, 0, 0); spr_pos(sc, 0, 0, 0); return; }
+    if (!on) {
+        if (!spr_fall_off[b][i]) { sb[0] = 0; sb[1] = 0; sc[0] = 0; sc[1] = 0; spr_fall_off[b][i] = 1; }
+        return;
+    }
+    spr_fall_off[b][i] = 0;
     hx = CG_FALL_X(f->h) + 129;
     pic = cg_fall_pic(f);
     if (pic != spr_bonus_k[b][i]) {
@@ -1313,7 +1379,7 @@ static void fall_sprite(int b, int i, int on)
         for (k = 2 * CG_FALL_H; k; k--) *e++ = *s++;
         spr_bonus_k[b][i] = pic;
     }
-    spr_pos(sb, f->v, hx >> 1, CG_FALL_H);
+    SPR_SET(sb, f->v, hx >> 1, CG_FALL_H);
     sb[1] |= (cg_u16)(hx & 1);
     sc[0] = sb[0]; sc[1] = (cg_u16)(sb[1] | 0x80);   /* attached: the pair has 15 colours, 17..31 */
 }
@@ -1329,7 +1395,9 @@ static void update_copper(void)
     cg_s32 aim;
     cop_d = b ? COP_WORDS * 2 : 0;
     if (sprites) {
-        fall_sprite(b, 0, g.fall[0].type); fall_sprite(b, 1, g.fall[1].type);
+        /* (an off pair whose buffer is off already: no call, its address math alone costs ~400 cycles) */
+        if (g.fall[0].type || !spr_fall_off[b][0]) fall_sprite(b, 0, g.fall[0].type);
+        if (g.fall[1].type || !spr_fall_off[b][1]) fall_sprite(b, 1, g.fall[1].type);
         aim = cg_aim(&g);
         if (aim != CG_AIM_OFF) {   /* v2 start aim pointer instead of the shot */
             if (aim != spr_shot_k[b]) { aim_image(ss, aim); spr_shot_k[b] = aim; }
@@ -1352,11 +1420,14 @@ static void update_copper(void)
                 spr_enemy_h[b] = h;
                 spr_enemy_k[b] = key;
             }
-            spr_pos(se, g.en.v, g.en.h, spr_enemy_h[b]);
-        } else spr_pos(se, 0, 0, 0);
+            if (spr_enemy_h[b] > 0) SPR_SET(se, g.en.v, g.en.h, spr_enemy_h[b]);
+            else { se[0] = 0; se[1] = 0; }
+            spr_enemy_off[b] = 0;
+        } else if (!spr_enemy_off[b]) { se[0] = 0; se[1] = 0; spr_enemy_off[b] = 1; }
     } else {
-        fall_sprite(b, 0, 0); fall_sprite(b, 1, 0);
-        spr_pos(ss, 0, 0, 0); spr_pos(se, 0, 0, 0);
+        if (!spr_fall_off[b][0]) fall_sprite(b, 0, 0);
+        if (!spr_fall_off[b][1]) fall_sprite(b, 1, 0);
+        ss[0] = 0; ss[1] = 0; se[0] = 0; se[1] = 0; spr_enemy_off[b] = 1;
     }
     update_colours();
     cop_front = b;
