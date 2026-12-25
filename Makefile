@@ -58,7 +58,7 @@
 ##                   RUBBLE=1  bench of the falling rubble (item 39)
 ##                   LASER=1  bench of the laser: test level laser, laser always on, button held, three balls
 ##                   DEMO=1  the demo   FRAMES=20000   SNAP=f1,f2 (snapshots)   KICK=<rom>
-##                   AIM=1  the waiting ball on EASY (item 55: the aim trace), AIM=2 the same on NORMAL
+##                   AIM=1  the waiting ball on EASY (item 71: the aim trace), AIM=2 the same on NORMAL
 ##
 ## iOS (macOS only)
 ##   ios-build     build the app for the simulator (no signing) -> build/ios/simulator

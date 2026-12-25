@@ -61,7 +61,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   (median / 95 % / 99 % / max / over its limit, started early), sections, whole frame. **Before / after a drawing change:**
   `make amiga-bench BASE=HEAD` (uncommitted changes vs the last commit; any git ref, built in a worktree, or an ADF);
   `DEMO=1` the demo, `RUBBLE=1` the rubble, `LASER=1` the laser (test level `laser`, laser always on, button held, three
-  balls; `summary.txt`: shots fired, frames with 2 / 3 in flight), `AIM=1` the waiting ball on EASY (item 55: the aim
+  balls; `summary.txt`: shots fired, frames with 2 / 3 in flight), `AIM=1` the waiting ball on EASY (item 71: the aim
   trace's logic; `AIM=2` the same on NORMAL, as `BASE=<adf>`), `FRAMES=`, `SNAP=f1,f2` → `snap<f>.ppm`. Output `build/work/bench[-demo|-rubble|-laser|-aim]/`
   (`report.txt`, `summary.txt` with the micro benchmark and the logic line: logic per frame and frames over 313 from `line()`, `$3E0..`, `sections.csv`, `frames.csv`, `worst*.ppm`).
   Measures with **beam stamps**: `STAMP(k)` stores VPOSR:VHPOSR at the end of each drawing section, published after
@@ -95,7 +95,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   2 / 2 as balls and life icons);
   copper per-line colours: power tower = colour 5, level colours 8–13, colour cycling (`ColorCycle1`) on 31 (HUD
   digits, the coins' ring, the laser shot; v2: the aim pointer (sprite 6); after a continue the frozen score, place and
-  points in fixed grey colour 7; v2 item 55: on EASY the brick the waiting ball would hit is drawn darkened with a
+  points in fixed grey colour 7; v2 item 71: on EASY the brick the waiting ball would hit is drawn darkened with a
   white outline, fixed colours: halfbrite + colour 1), enemy
   colours 21/22 (v2: colours 9–12 = the magnet paddle's blue / red from the paddle's top row, y 181; they pulse while the
   magnet is armed, `cg_magnet_glow`; the laser's orange ends with a muzzle flash, `cg_laser_flash`); each level picture sets colours 0–7 and 16–30 (incl. sprite / ball colours 17–19; v2:

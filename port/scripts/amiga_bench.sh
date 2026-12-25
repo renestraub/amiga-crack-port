@@ -9,7 +9,7 @@
 #                         balls; summary.txt counts the frames with 2 / 3 shots in flight
 #   DEMO=1                the demo instead of the game (it steers itself, a new seed each time): the logic of
 #                         demo_paddle shows in the whole frame
-#   AIM=1                 v2 item 55: the waiting ball on EASY (never launched, the paddle sweeps): the aim trace's
+#   AIM=1                 v2 item 71: the waiting ball on EASY (never launched, the paddle sweeps): the aim trace's
 #                         logic time; AIM=2 the same on NORMAL (no trace), e.g. as BASE=build/amiga/crack_bench_aim.adf
 #   SNAP=f1,f2,...        save these frames as <out>/snap<f>.ppm
 #   BASE=<git ref>        compare with that commit: built in a temporary worktree (build/work/bench-base-src, the

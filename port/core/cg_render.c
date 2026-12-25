@@ -401,7 +401,7 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
         int x0 = sl ? v->slide_x : 32 + v->pad_x, ps = v->size;
         draw_paddle(r, x0, ps, !sl, (v->magnet || v->laser) && !sl);
         if (v->phase != CG_LFADE) {
-            for (i = 0; i < 2; i++) {   /* v2 item 55 (EASY): the brick the waiting ball would hit (René 2026-12-25): its
+            for (i = 0; i < 2; i++) {   /* v2 item 71 (EASY): the brick the waiting ball would hit (René 2026-12-25): its
                                          * inside darkened (the halfbrite bit) and its edge pixels white (colour 1, the
                                          * same in every level, no copper change); the Amiga draws the same (game.c
                                          * mark_draw). The cell as draw_cell: x 32 + 16 c, y 7 + 8 r */

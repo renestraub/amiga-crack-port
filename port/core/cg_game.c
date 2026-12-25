@@ -768,7 +768,7 @@ static void power_step(CgGame *g)
 static void start_restore(CgGame *g, int flash_all)
 {
     g->power = 0; g->phase = CG_PRESTORE; g->rp_k = 0; g->rp_next = flash_all;
-    g->mark[0] = -1;   /* v2 item 55: the paddle may move meanwhile (no trace before the next ready_step) */
+    g->mark[0] = -1;   /* v2 item 71: the paddle may move meanwhile (no trace before the next ready_step) */
     g->mark[1] = -1;
     g->mk_ok = 0;
 }
@@ -1235,7 +1235,7 @@ static void aim_start(CgGame *g, cg_s32 k)
 {
     g->aim_k = (cg_s16)min_angle(maxi(-AIM_MAX, mini(AIM_MAX, k)), 1); g->aim_d = g->aim_k > 0 ? -1 : 1; g->aim_t = 0;
     g->aim_mx = g->mous_x;
-    g->mark[0] = -1;   /* v2 item 55: no mark until the next trace (ready_step) */
+    g->mark[0] = -1;   /* v2 item 71: no mark until the next trace (ready_step) */
     g->mark[1] = -1;
     g->mk_ok = 0;
 }
@@ -1262,7 +1262,7 @@ static void ready_step(CgGame *g)
     }
     if (g->demo && g->waiter >= g->demo_rnd) g->kept = 0;   /* demo: launch after DemoRnd frames */
     if ((g->pressed && !g->btn) || g->waiter > g->wait_auto) g->kept = 0;
-    if (g->kept && g->opt.difficulty == CG_DIFF_EASY && aiming(g)) aim_trace(g);   /* v2 item 55: the brick it would hit */
+    if (g->kept && g->opt.difficulty == CG_DIFF_EASY && aiming(g)) aim_trace(g);   /* v2 item 71: the brick it would hit */
 }
 
 /* ---------------------------------------------------------------- falling bonuses */
@@ -1608,7 +1608,7 @@ static int check_pad(CgGame *g, CgXBall *b)
     return 1;
 }
 /* One sub-step of ball b from its pixel position (x, y), carried from sub-step to sub-step: x, then y; the leading side
- * entering a wall or a brick undoes that axis' move and negates its velocity. v2 item 55: shared by move_ball and the
+ * entering a wall or a brick undoes that axis' move and negates its velocity. v2 item 71: shared by move_ball and the
  * aim trace (aim_trace), so that the trace takes exactly the path the ball will take. The hooks: WALL after a wall
  * reflection (axis x or the top); SIDE(g, x0, y0, x1, y1) = the leading side from (x0, y0) to (x1, y1) entered bricks
  * there (1 = the ball reflects); BRICK after a brick reflection; PAD when the ball's top moved on the y axis to the
@@ -1655,7 +1655,7 @@ static int move_ball(CgGame *g, CgXBall *b)
     g->mb = 0;
     return BY(b) >= BALL_LOST;
 }
-/* v2 item 55 (René 2026-12-24/25): on EASY, while a ball waits for its launch (the aim pointer shows), the brick it
+/* v2 item 71 (René 2026-12-24/25): on EASY, while a ball waits for its launch (the aim pointer shows), the brick it
  * would hit first if launched now at the pointer's angle is marked (cg_aim_mark: darkened, a white outline). The trace follows
  * the ball's path with BALL_SUB_STEP, the same code as move_ball, on a copy of ball 1: the same speed, walls and swept
  * collision, the bricks found by brick_ci (as brick_hit) and nothing changed (no effects, no rnd() call). A side
