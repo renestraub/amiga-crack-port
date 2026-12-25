@@ -11,7 +11,7 @@ import machine68k as m
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 W, T = f'{ROOT}/build/work/amiga/hitest', f'{ROOT}/.buildtools/amiga'
 LOAD, DATA, LIST, STACK, RET = 0x1000, 0x3FC00, 0x7E800, 0xF00, 0xF80   # DATA = HDATA (hiscore.c)
-PHASES = ['walk', 'name', 'wait', 'jump', 'list']
+PHASES = ['walk', 'name', 'wait', 'jump', 'list', 'hammer']
 
 
 def run(cmd):
@@ -74,8 +74,8 @@ def main():
                 mem.w8(0xBFED01, 0)
             if f % o.every == 0 or f in keys:
                 ph = mem.r32(0x104)
-                print(f'frame {f:4d}: phase {PHASES[ph] if ph < 5 else ph}, x {mem.r32(0x108) & 0xFFFF:4d}, '
-                      f'frame of Herby {mem.r32(0x10c) & 0xFFFF:5d}, active {mem.r32(0x110)}')
+                print(f'frame {f:4d}: phase {PHASES[ph] if ph < 6 else ph}, x {mem.r32(0x108) & 0xFFFF:4d}, '
+                      f'frame of Herby {mem.r32(0x10c) & 0xFFFF:5d}, active {mem.r32(0x110)}, row {mem.r32(0x114)}, cursor {mem.r32(0x118) - (1 << 32) if mem.r32(0x118) >> 31 else mem.r32(0x118)}')
 
 
 if __name__ == '__main__':

@@ -2,8 +2,10 @@
  * port/rust/crack-core/src/hiscore.rs (from port/web/hiscore/index.html), shared by all platforms; drawn by
  * cg_hiscore_render.c (desktop, iOS, web) or the custom chips (port/amiga/game/hiscore.c).
  * Modes: browse (Esc or v2 the left button closes, up / down scroll; v2: closes after 60 s without input), attract (idle menu: any key or button ends it; v2 item 13: the list
- * waits at the top, scrolls down to the last entry by itself, waits there, then closes), new score (Herby walks in,
- * the name is typed into the sign, he jumps away, the list stays at the new row).
+ * waits at the top, scrolls down to the last entry by itself, waits there, then closes), new score (the original:
+ * Herby walks in, the name is typed into the sign while he chisels, he jumps away; v2, René 2026-12-25: the name is
+ * typed into the sign first (no Herby; iOS shows its own keyboard), Enter, then Herby walks in, hammers the name into
+ * the new list row, one letter per stroke (`row_n`), and jumps away; the list stays at the new row).
  * v2: closing fades the screen to black (CG_HI_FADE_OUT frames, `wipe`; the original / the menu's DelScrLine wipe
  * until 2026-12-18), the rest stands still meanwhile; opening fades it in from black (CG_HI_FADE_IN frames, `appear`),
  * the logic runs from the start. cg_fade_comp (cg_game.h) gives the colour components every platform shows (+1 / -1 per frame).
@@ -17,7 +19,11 @@
 
 enum { CG_HI_BROWSE, CG_HI_ATTRACT, CG_HI_NEW };                                 /* modes */
 enum { CG_HR_NONE, CG_HR_CLOSED, CG_HR_TIMEOUT, CG_HR_NOENTRY };                 /* results */
-enum { CG_HN_WALK, CG_HN_NAME, CG_HN_WAIT, CG_HN_JUMP, CG_HN_LIST };             /* new score phases */
+/* new score phases (v2 order: NAME, WALK, HAMMER, WAIT, JUMP, LIST) */
+enum { CG_HN_WALK, CG_HN_NAME, CG_HN_WAIT, CG_HN_JUMP, CG_HN_LIST, CG_HN_HAMMER };
+#define CG_HI_HAMMER_DELAY 2     /* v2: frames per picture of Herby's hammering (the original's chisel while typing: 4) */
+#define CG_HI_HAMMER_HIT 18      /* v2: the picture where the hammer strikes: the next letter appears in the row */
+#define CG_HI_CURSOR_BLINK 16    /* v2: the sign's cursor while the name is typed: on / off frames */
 enum { CG_HK_CHAR, CG_HK_BACKSPACE, CG_HK_ENTER, CG_HK_ESC, CG_HK_UP, CG_HK_DOWN, CG_HK_PGUP, CG_HK_PGDOWN, CG_HK_HOME,
        CG_HK_END, CG_HK_HELP, CG_HK_OTHER };                                    /* keys */
 /* attract (v2 item 13; the original: 750 frames at the top): wait, scroll CG_HI_AUTO_SPEED rows per frame down to
@@ -50,6 +56,8 @@ typedef struct {   /* what the picture shows (compose, at the end of a step) */
     cg_u32 text_gen;
     cg_s16 blank_pos;
     cg_s16 wipe, appear;
+    cg_s16 row_n;   /* v2: the letters of the sign copied into the new row (the overlay: 0..8) */
+    cg_s16 cursor;  /* v2: the sign's cell with the blinking cursor (a bar under it, rows 8..9), -1 = none */
 } CgHiView;
 #endif
 
@@ -69,6 +77,8 @@ typedef struct {
     cg_s16 wipe;               /* v2: the fade out's frame, -1 = none */
     cg_s16 appear;             /* v2: the fade in's frame, 0..CG_HI_FADE_IN (= full) */
     cg_s16 idle;               /* v2: browse: frames without input (CG_HI_BROWSE_IDLE) */
+    cg_s16 row_n, name_len;    /* v2: the letters hammered into the new row so far, the name's length (no trailing spaces) */
+    cg_s16 hit_frame;          /* v2: Herby's picture at the last step (a stroke = the change to CG_HI_HAMMER_HIT) */
     cg_u8 wipe_done;
 #if CG_VIEW
     CgHiView view;
@@ -90,6 +100,7 @@ void cg_hiscore_scroll(CgHiscore *h, int counts);   /* the vertical mouse counte
 int cg_hiscore_scroll_rows(const CgHiscore *h);     /* the first text page row in the window */
 int cg_hiscore_can_close(const CgHiscore *h);       /* Esc closes it now */
 int cg_hiscore_entering_name(const CgHiscore *h);
+int cg_hiscore_cursor(const CgHiscore *h);   /* v2: the sign's cell with the cursor shown now, -1 = none */
 /* v2: the fade works on the 4-bit colour components (cg_fade_comp: up = appear, down = wipe) */
 /* the fade: cg_fade_comp(c, appear, wipe) of cg_game.h */
 /* the text page (22 x 1700 bytes: font bytes, 1 plane) from the list, with row blank_pos blank (ClearPic + WritePic +

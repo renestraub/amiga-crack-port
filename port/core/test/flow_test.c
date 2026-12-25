@@ -1405,26 +1405,75 @@ static void hiscore_name_entry_saves_and_cheat(void)
     CHECK(cg_hiscore_qualifies(default_list, 50000), "50000 does not qualify");
     cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, 2, 10, 1);
     CHECK(hs.result == CG_HR_NOENTRY, "result %d", hs.result);
-    /* 50000 makes the list: walk in, type AMIGA 88 (cheat), Enter, list, Esc */
+    /* 50000 makes the list. v2 (René 2026-12-25): the name first (no Herby), type AMIGA 88 (cheat), Enter, then Herby
+     * walks in, hammers the name into the row a letter per stroke, jumps away; list, Esc */
     cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, 2, 50000, 1);
     for (i = 0; i < CG_HI_FADE_IN - 1; i++) cg_hiscore_step(&hs);
-    CHECK(hs.b.x == 0 && !cg_hiscore_entering_name(&hs), "Herby waits for the opening: x %d", hs.b.x);   /* v2: the walk starts when the screen is complete */
-    for (i = 0; i < 15; i++) cg_hiscore_step(&hs);
-    CHECK(hs.b.x > 0 && hs.b.x < 40, "Herby walks in from the left edge: x %d", hs.b.x);
-    cg_hiscore_mouse_down(&hs, 1);   /* Herby walks in: a click does not close */
-    for (i = 0; !cg_hiscore_entering_name(&hs) && i < 2000; i++) cg_hiscore_step(&hs);
-    cg_hiscore_mouse_down(&hs, 1);   /* nor while the name is typed */
+    CHECK(!cg_hiscore_entering_name(&hs), "no name entry during the opening");
+    cg_hiscore_key(&hs, CG_HK_CHAR, 'X');
+    CHECK(hs.ptr == 0, "a key during the opening types nothing: ptr %d", hs.ptr);
+    cg_hiscore_step(&hs);
+    CHECK(cg_hiscore_entering_name(&hs), "the name entry starts when the screen is complete");
+    {   /* the cursor blinks at the next letter's cell: on and off CG_HI_CURSOR_BLINK frames each */
+        int on = 0, off = 0;
+        for (i = 0; i < 100; i++) {
+            cg_hiscore_step(&hs);
+            if (cg_hiscore_cursor(&hs) == 0) on++;
+            else if (cg_hiscore_cursor(&hs) == -1) off++;
+        }
+        CHECK(on > 30 && off > 30 && on + off == 100, "the cursor blinks at cell 0: on %d off %d", on, off);
+    }
+    CHECK(hs.b.x == 0 && !hs.b.drawn, "Herby waits for the name: x %d drawn %d", hs.b.x, hs.b.drawn);
+    cg_hiscore_mouse_down(&hs, 1);   /* a click does not close while the name is typed */
     CHECK(hs.result == CG_HR_NONE, "click during the name entry: result %d", hs.result);
     for (i = 0; name[i]; i++) { cg_hiscore_key(&hs, CG_HK_CHAR, name[i]); cg_hiscore_step(&hs); }
+    CHECK(!hs.b.drawn && hs.b.seq == 0, "typing does not bring Herby: drawn %d seq %d", hs.b.drawn, hs.b.seq);
     cg_hiscore_key(&hs, CG_HK_ENTER, 0);
     CHECK(hs.saved, "saved after Enter");
     hs.saved = 0;
     CHECK(hs.cheat, "cheat on");
+    CHECK(!cg_hiscore_entering_name(&hs) && hs.nphase == CG_HN_WALK && hs.name_len == 6 && hs.row_n == 0,
+          "Enter: Herby walks in (phase %d, name length %d, row %d)", hs.nphase, hs.name_len, hs.row_n);
+    CHECK(!memcmp(hs.sign, " CRACK  ", 8), "the sign shows the cheat's name: '%.8s'", hs.sign);
+    for (i = 0; i < 40; i++) { cg_hiscore_step(&hs); if (cg_hiscore_cursor(&hs) >= 0) break; }
+    CHECK(i == 40, "no cursor after Enter");
+    for (i = 0; i < 40; i++) cg_hiscore_step(&hs);   /* 80 frames of the walk now */
     for (i = 0; i < 100; i++) if (hs.entries[i].score == 5000) { row = i; break; }
     CHECK(row >= 0 && !memcmp(hs.entries[row].name, " CRACK  ", 8), "row %d", row);
+    CHECK(hs.b.drawn && hs.b.x > 60 && hs.b.x < 100, "Herby walks in from the left edge: x %d", hs.b.x);
+    cg_hiscore_mouse_down(&hs, 1);   /* Herby walks in: a click does not close */
+    for (i = 0; hs.nphase == CG_HN_WALK && i < 2000; i++) cg_hiscore_step(&hs);
+    CHECK(hs.nphase == CG_HN_HAMMER && hs.b.x == 244 && hs.row_n == 0, "he arrives and hammers: phase %d x %d row %d",
+          hs.nphase, hs.b.x, hs.row_n);
+    {   /* a letter per stroke: row_n grows by one at the hammer's strike picture, never by more */
+        int last = 0, ok = 1, strikes = 0, frames = 0;
+        for (i = 0; hs.nphase == CG_HN_HAMMER && i < 2000; i++) {
+            cg_hiscore_step(&hs);
+            frames++;
+            if (hs.row_n != last) {
+                if (hs.row_n != last + 1 || hs.b.frame != CG_HI_HAMMER_HIT) ok = 0;
+                strikes++;
+                last = hs.row_n;
+            }
+        }
+        CHECK(ok && strikes == 6 && hs.row_n == 6 && hs.nphase == CG_HN_WAIT,
+              "6 letters in 6 strokes (%d, ok %d, phase %d) in %d frames", strikes, ok, hs.nphase, frames);
+        CHECK(frames < 6 * 40, "the hammering takes %d frames", frames);
+    }
+    cg_hiscore_mouse_down(&hs, 1);   /* nor while he hammers / waits */
+    CHECK(hs.result == CG_HR_NONE, "click during the hammering: result %d", hs.result);
+    for (i = 0; hs.nphase == CG_HN_WAIT && i < 200; i++) cg_hiscore_step(&hs);
+    CHECK(hs.nphase == CG_HN_JUMP && hs.b.x == 244, "he stays at one place until the jump: x %d", hs.b.x);
     for (i = 0; i < 200; i++) cg_hiscore_step(&hs);
+    CHECK(hs.nphase == CG_HN_LIST, "he jumped away: phase %d", hs.nphase);
     cg_hiscore_key(&hs, CG_HK_ESC, 0);
     CHECK(hs.result == CG_HR_CLOSED, "result %d", hs.result);
+    /* an empty name: Herby walks in and jumps away without hammering */
+    cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, 2, 50000, 1);
+    for (i = 0; !cg_hiscore_entering_name(&hs) && i < 2000; i++) cg_hiscore_step(&hs);
+    cg_hiscore_key(&hs, CG_HK_ENTER, 0);
+    for (i = 0; hs.nphase == CG_HN_WALK && i < 2000; i++) cg_hiscore_step(&hs);
+    CHECK(hs.nphase == CG_HN_WAIT && hs.row_n == 0, "empty name: no hammering (phase %d)", hs.nphase);
 }
 
 /* v2: the name entry takes only characters font.bin can show ('?', '=' and others do nothing, Herby does not
@@ -1450,7 +1499,7 @@ static void hiscore_name_entry_glyphs_and_backspace(void)
     cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, 2, 50000, 1);
     for (i = 0; !cg_hiscore_entering_name(&hs) && i < 2000; i++) cg_hiscore_step(&hs);
     cg_hiscore_key(&hs, CG_HK_CHAR, '?');
-    CHECK(hs.b.seq != 1, "an ignored key does not start the chiselling: seq %d", hs.b.seq);
+    CHECK(hs.ptr == 0 && hs.b.seq == 0, "an ignored key types nothing: ptr %d seq %d", hs.ptr, hs.b.seq);
 }
 
 /* v2 item 13: the idle hall of fame waits at the top, scrolls down to the last entry by itself, waits, closes with

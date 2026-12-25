@@ -228,6 +228,7 @@ were committed as `port/assets`).
 | Path | Content |
 |---|---|
 | `port/ios/Crack/GameView.swift` | picture, 50 Hz clock, touch, thumb pad, keyboard, stage picker |
+| `port/ios/Crack/NameKeyboard.swift` | v2: the hall of fame name entry's own on-screen keyboard (labels in the menu font, `crack_font_text`) |
 | `port/ios/Crack/CoconutPad.swift` | buttons of the coconut game |
 | `port/ios/Crack/GameAudio.swift`, `CrackApp.swift` | sound output, app start |
 | `port/ios/project.yml` | Xcode project as text; `Crack.xcodeproj` is generated from it |

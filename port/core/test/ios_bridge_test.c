@@ -462,6 +462,32 @@ static void smoke(void)
     crack_free(f);
 }
 
+/* v2: the menu font for the iOS name keyboard's labels: letters inside their black outline, unknown characters skipped */
+static void font_text_masks(void)
+{
+    static uint8_t m[64 * 13];
+    uint32_t h = crack_font_height(), w, x, y, letters = 0, black = 0, k;
+    CHECK(h == 13, "font height %u", h);
+    w = crack_font_text("A", NULL, 0, 0);
+    CHECK(w >= 10 && w <= 16, "A is %u wide", w);
+    CHECK(crack_font_text("SPACE", NULL, 0, 0) > 3 * w, "SPACE wider than three letters");
+    CHECK(crack_font_text("A?", NULL, 0, 0) == w && crack_font_text("", NULL, 0, 0) == 0, "? skipped");
+    CHECK(crack_font_text(" ", NULL, 0, 0) == 0 && crack_font_text("1-.", NULL, 0, 0) > 0, "digits, - and .");
+    memset(m, 0, sizeof m);
+    crack_font_text("A", m, 64, 13);
+    for (y = 0; y < 13; y++)
+        for (x = 0; x < 64; x++) {
+            k = m[y * 64 + x];
+            if (k == 2) {
+                letters++;
+                CHECK(x > 0 && y > 0 && x < w - 1 && y < 12, "letter pixel %u,%u inside the outline", x, y);
+            }
+            if (k == 1) black++;
+            CHECK(k <= 2 && (k == 0 || x < w), "mask %u at %u,%u", k, x, y);
+        }
+    CHECK(letters > 20 && black > letters, "letter %u, black %u", letters, black);
+}
+
 #define T(fn) do { int f0 = fails; cur = #fn; fn(); printf("%s %s\n", fails == f0 ? "ok  " : "FAIL", #fn); } while (0)
 
 int main(void)
@@ -481,6 +507,7 @@ int main(void)
     T(snapshot_restore_is_exact);
     T(snapshot_mismatch_is_refused);
     T(restored_game_waits_paused);
+    T(font_text_masks);
     T(smoke);
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "all ok", checks, fails);
     return fails != 0;

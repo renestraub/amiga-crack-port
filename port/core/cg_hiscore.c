@@ -114,6 +114,8 @@ static void compose(CgHiscore *h)
     copy8(v->sign, h->sign);
     v->text_gen = h->text_gen; v->blank_pos = h->blank_pos;
     v->wipe = h->wipe; v->appear = h->appear;
+    v->row_n = h->row_n;
+    v->cursor = (cg_s16)cg_hiscore_cursor(h);
 }
 #else
 #define compose(h)
@@ -175,7 +177,8 @@ static void start_new(CgHiscore *h, cg_s32 shown)
         h->img_x = 0;
         return;
     }
-    h->active = 1; h->nphase = CG_HN_WALK;
+    h->active = 1; h->nphase = CG_HN_NAME;   /* v2: the name first, Herby walks in after Enter */
+    h->row_n = 0; h->name_len = 0;
     for (k = 0; k < 8; k++) h->buf[k] = ' ';   /* v2: spaces (the original's '.' stayed in a short name) */
     h->ptr = 0; h->cheat = 0;
     for (k = 98; k >= h->pos; k--) h->entries[k] = h->entries[k - 1];   /* InsertScore */
@@ -210,11 +213,38 @@ void cg_hiscore_init(CgHiscore *h, const cg_u8 *anim, const CgHiEntry *stored, i
     compose(h);
 }
 
+static void set_delay(CgHiBob *b, int d)
+{   /* a new picture rate; the counter starts again (draw_bobs counts up to the delay) */
+    b->delay = (cg_s16)d;
+    b->cnt = 0;
+}
+
+static void wait_then_jump(CgHiscore *h)
+{
+    set_delay(&h->b, 4);   /* the original's chisel rate while he waits */
+    h->nphase = CG_HN_WAIT;
+    h->cnt = 50;   /* 51 frames, then DrawEye + AnimSeq3 */
+}
+
 static void new_tick(CgHiscore *h)
 {
-    if (h->nphase != CG_HN_LIST) { draw_bobs(h); move_bobs(h); }   /* HiscoreInt: DrawBobs, MoveBobs */
+    /* HiscoreInt: DrawBobs, MoveBobs (v2: not while the name is typed: Herby comes after Enter) */
+    if (h->nphase != CG_HN_LIST && h->nphase != CG_HN_NAME) { draw_bobs(h); move_bobs(h); }
     switch (h->nphase) {
-    case CG_HN_WALK: if (h->b.x == 244) h->nphase = CG_HN_NAME; break;   /* wait for Herby, then GetName */
+    case CG_HN_WALK:   /* v2: he has arrived: hammer the name into the row, a letter per stroke */
+        if (h->b.x == 244) {
+            if (h->name_len == 0) { wait_then_jump(h); break; }
+            h->b.seq = 1; h->b.idx = 0;   /* AnimSeq2, the chisel */
+            set_delay(&h->b, CG_HI_HAMMER_DELAY);
+            h->hit_frame = h->b.frame;
+            h->nphase = CG_HN_HAMMER;
+        }
+        break;
+    case CG_HN_HAMMER:
+        if (h->b.frame == CG_HI_HAMMER_HIT && h->hit_frame != CG_HI_HAMMER_HIT && ++h->row_n >= h->name_len)
+            wait_then_jump(h);
+        h->hit_frame = h->b.frame;
+        break;
     case CG_HN_WAIT:
         if (--h->cnt < 0) {
             h->b.cnt = 0; h->b.idx = 0; h->b.seq = 2; h->b.coord = 1; h->b.cidx = 0;
@@ -242,8 +272,11 @@ static void end_enter(CgHiscore *h)
     for (k = 0; k < 100; k++) h->defaults[k] = h->entries[k];   /* saveHi */
     h->saved = 1;
     build_text(h, h->pos);   /* the list row stays blank until ListScore rewrites it */
-    h->nphase = CG_HN_WAIT;
-    h->cnt = 50;   /* 51 frames, then DrawEye + AnimSeq3 */
+    copy8(h->sign, h->buf);   /* the sign shows what goes into the row (the cheat name: CRACK) */
+    h->name_len = 8;
+    while (h->name_len > 0 && h->buf[h->name_len - 1] == ' ') h->name_len--;
+    h->row_n = 0;
+    h->nphase = CG_HN_WALK;   /* v2: now Herby walks in (b as start_new left it: x 0, the walk) */
 }
 
 static int name_glyph(int c)   /* v2: a character font.bin can show (the original also took '?' and '=': blank) */
@@ -254,7 +287,7 @@ static int name_glyph(int c)   /* v2: a character font.bin can show (the origina
 static void name_key(CgHiscore *h, int key, int ch)
 {
     if (!(key == CG_HK_BACKSPACE || key == CG_HK_ENTER || (key == CG_HK_CHAR && name_glyph(ch)))) return;
-    h->b.seq = 1;   /* typing: Herby chisels (AnimSeq2) */
+    /* (the original: typing made Herby chisel, AnimSeq2; v2: he hammers after Enter) */
     if (key == CG_HK_BACKSPACE) { if (h->ptr > 0) h->buf[--h->ptr] = ' '; }   /* v2: clears it (the original wrote ',') */
     else if (key == CG_HK_ENTER) end_enter(h);
     else if (h->ptr < 8) h->buf[h->ptr++] = (char)ch;
@@ -273,7 +306,8 @@ void cg_hiscore_key(CgHiscore *h, int key, int ch)
 {
     h->idle = 0;
     if (h->mode == CG_HI_ATTRACT) { close_list(h, 0); return; }   /* a key ends the attract display at once */
-    if (h->active && h->nphase == CG_HN_NAME) { name_key(h, key, ch); return; }
+    if (cg_hiscore_entering_name(h)) { name_key(h, key, ch); return; }
+    if (h->active && h->nphase == CG_HN_NAME) return;   /* v2: the name entry starts when the screen is complete */
     if ((h->active && h->nphase != CG_HN_LIST) || h->closed) return;
     switch (key) {
     case CG_HK_ESC: close_list(h, 0); break;
@@ -304,7 +338,16 @@ int cg_hiscore_can_close(const CgHiscore *h)
     return h->mode == CG_HI_ATTRACT || (!h->closed && !(h->active && h->nphase != CG_HN_LIST));
 }
 
-int cg_hiscore_entering_name(const CgHiscore *h) { return h->active && h->nphase == CG_HN_NAME; }
+int cg_hiscore_entering_name(const CgHiscore *h)
+{   /* v2: from the end of the fade in (the name comes first now) */
+    return h->active && h->nphase == CG_HN_NAME && h->appear >= CG_HI_FADE_IN;
+}
+
+int cg_hiscore_cursor(const CgHiscore *h)
+{   /* v2: where the next letter goes, blinking (none when the sign is full) */
+    if (!cg_hiscore_entering_name(h) || h->ptr >= 8 || (h->frame & CG_HI_CURSOR_BLINK)) return -1;
+    return h->ptr;
+}
 
 void cg_hiscore_step(CgHiscore *h)
 {

@@ -151,6 +151,51 @@ bool crack_menu_button(double x, double y)
     int dir;
     return x >= 0 && y >= 0 && x < CG_MENU_W && y < CG_MENU_H && cg_menu_button_at((int)x, (int)y, &dir) >= 0;
 }
+/* v2: the menu font of the built-in menu data (section 4 of menu.bin, as cg_menu_render.c reads it) */
+static int menu_font(CgMenuFont *ft)
+{
+    const uint8_t *bin = asset_data[A_MENU];
+    uint32_t o;
+    if (!cg_menu_render_check(bin, asset_len[A_MENU])) return 0;
+    o = (uint32_t)bin[24] << 24 | (uint32_t)bin[25] << 16 | (uint32_t)bin[26] << 8 | bin[27];
+    return o < asset_len[A_MENU] && cg_menu_font_init(ft, bin + o, asset_len[A_MENU] - o);
+}
+
+uint32_t crack_font_height(void)
+{
+    CgMenuFont ft;
+    return menu_font(&ft) ? (uint32_t)ft.cell_h : 0;
+}
+
+uint32_t crack_font_text(const char *text, uint8_t *mask, uint32_t w, uint32_t h)
+{
+    CgMenuFont ft;
+    int chr[32], cx[32], n, i, r, b, pass;
+    uint32_t width = 0;
+    if (!text || !menu_font(&ft)) return 0;
+    n = cg_menu_font_layout(&ft, text, ft.ox, chr, cx, 32);   /* pen at the origin: the first cell starts at 0 */
+    for (i = 0; i < n; i++)
+        for (r = 0; r < ft.cell_h; r++) {
+            uint32_t bits = cg_menu_font_shadow(&ft, chr[i], r);
+            for (b = 0; bits; b++) {
+                if ((bits & 0x80000000u) && (uint32_t)(cx[i] + b + 1) > width) width = (uint32_t)(cx[i] + b + 1);
+                bits <<= 1;
+            }
+        }
+    if (!mask) return width;
+    for (pass = 0; pass < 2; pass++)   /* all shadows, then all letters (cg_menu_render.c text) */
+        for (i = 0; i < n; i++)
+            for (r = 0; r < ft.cell_h && (uint32_t)r < h; r++) {
+                uint32_t bits = pass ? cg_menu_font_letter(&ft, chr[i], r) : cg_menu_font_shadow(&ft, chr[i], r);
+                for (b = 0; bits; b++) {
+                    uint32_t x = (uint32_t)(cx[i] + b);
+                    if ((bits & 0x80000000u) && cx[i] + b >= 0 && x < w) mask[(uint32_t)r * w + x] = (uint8_t)(pass ? 2 : 1);
+                    bits <<= 1;
+                }
+            }
+    return width;
+}
+
 bool crack_cursor_visible(CrackFlow *f) { return f && cg_flow_cursor_visible(&f->flow); }
 bool crack_quit_requested(CrackFlow *f) { return f && cg_flow_quit_requested(&f->flow); }
 

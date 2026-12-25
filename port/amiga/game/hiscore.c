@@ -54,6 +54,7 @@ static const cg_u8 CODES[0x4b] = {
 static CgHiscore h;
 static cg_u32 t_gen;               /* the text_gen the page was built for */
 static char sign_drawn[8];         /* the name in the picture's plane 3 */
+static int cursor_drawn = -1;      /* v2: the cell with the cursor drawn under it, -1 = none */
 static int name_dirty;
 
 int hiscore_qualifies(const HiEntry *list, cg_s32 shown) { return cg_hiscore_qualifies(list, shown); }
@@ -74,14 +75,19 @@ static void hi_key(int raw)
 
 static void print_name(void)   /* PrintName: the core's sign, 8 font cells into plane 3 at x 40, y 41 */
 {
-    int n, r, same = 1;
+    int n, r, same = 1, cur = cg_hiscore_cursor(&h);
     for (n = 0; n < 8; n++) if (sign_drawn[n] != h.sign[n]) same = 0;
-    if (same) return;
+    if (same && cur == cursor_drawn) return;
     for (n = 0; n < 8; n++) {
         const cg_u8 *g = font + (h.sign[n] - 32) * 10;
         for (r = 0; r < 10; r++) base[3 * 8000 + (41 + r) * 40 + 5 + n] = g[r];
         sign_drawn[n] = h.sign[n];
     }
+    if (cur >= 0) {   /* v2: the blinking cursor, a bar under the next letter's cell (rows 8..9, 7 px; as cg_hiscore_render.c) */
+        base[3 * 8000 + 49 * 40 + 5 + cur] |= 0xfe;
+        base[3 * 8000 + 50 * 40 + 5 + cur] |= 0xfe;
+    }
+    cursor_drawn = cur;
     name_dirty = 1;
 }
 
@@ -124,15 +130,18 @@ static void window_rows(int ra, int rb, int sr)
 /* DrawBobs step 2: plane 3 of the sign (rows 41..50, x 32..111) into planes 3 + 4 of the new list row (x 176, y 83).
  * v2: the first / last word masks keep only the name (x 40..103 -> 184..247); the masked edges are written 0, the blank
  * text there (the original copied the board's edges: yellow bars beside the place number and the score) */
-static void hi_overlay(void)
-{
-    int p;
+static void hi_overlay(int n)
+{   /* v2: only the first n letters (Herby hammers them in one by one): x 32 .. 40 + 8n = (n + 2) / 2 words, the last
+     * one whole for an odd n (the letter ends on a word edge), else its left half */
+    int p, w = (n + 2) >> 1;
+    cg_u16 alwm = (n & 1) ? 0xffff : 0xff00;
+    if (n <= 0) return;
     for (p = 3; p < 5; p++) {
         bwait();
-        REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0x00ff; REG(BLTALWM) = 0xff00;
-        REG(BLTAMOD) = 40 - 10; REG(BLTDMOD) = HS - 10;
+        REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0x00ff; REG(BLTALWM) = alwm;
+        REG(BLTAMOD) = (cg_u16)(40 - (w << 1)); REG(BLTDMOD) = (cg_u16)(HS - (w << 1));
         bptr(BLTAPTH, base + 3 * 8000 + 41 * 40 + 4); bptr(BLTDPTH, SCR(p, 83, 22));
-        REG(BLTSIZE) = (cg_u16)((10 << 6) | 5);
+        REG(BLTSIZE) = (cg_u16)((10 << 6) | w);
     }
 }
 
@@ -196,7 +205,7 @@ static void hi_display(void)
     if (all) { window_rows(13, 173, sr); drawn_sr = sr; }
     overlay_on = 0;
     if (ov) {
-        hi_overlay();
+        hi_overlay(h.row_n);
         overlay_on = 1;
         if (h.b.drawn && h.b.df >= 0) { hi_bob_blit(h.b.dx, h.b.dy, h.b.df); bob_on = 1; bob_x = h.b.dx; bob_y = h.b.dy; }
     }
@@ -264,6 +273,7 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
     base = (cg_u8 *)hd[HD_PIC]; font = hd[HD_FONT]; mask = hd[HD_MASK]; bobs = hd[HD_BOBS];
     cg_hiscore_init(&h, hd[HD_ANIM], list, md, shown, ((cg_u32)REG(VHPOSR) << 16 | REG(VPOSR)) | 1);
     for (k = 0; k < 8; k++) sign_drawn[k] = 0;   /* the sign and the text page: drawn by the first hi_display */
+    cursor_drawn = -1;
     t_gen = h.text_gen - 1;
     /* the whole screen: picture (with the sign), then the window */
     drawn_sr = -1; bob_on = 0; eye_on = 0; overlay_on = 0; name_dirty = 0;
@@ -303,6 +313,7 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
 #ifdef HITEST   /* emulator test (port/amiga/test/test_hiscore.py): state per frame, HITEST frames */
         *(volatile cg_u32 *)0x100 = h.frame; *(volatile cg_u32 *)0x104 = (cg_u32)h.nphase; *(volatile cg_u32 *)0x108 = (cg_u32)h.b.x;
         *(volatile cg_u32 *)0x10c = (cg_u32)h.b.df; *(volatile cg_u32 *)0x110 = (cg_u32)h.active;
+        *(volatile cg_u32 *)0x114 = (cg_u32)h.row_n; *(volatile cg_u32 *)0x118 = (cg_u32)(cg_s32)cg_hiscore_cursor(&h);
         if (h.frame >= HITEST) break;
 #endif
     }
