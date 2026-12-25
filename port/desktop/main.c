@@ -21,6 +21,7 @@
 #endif
 #include "cg_flow.h"
 #include "cg_mixer.h"
+#include "cg_crt.h"          /* v2: CRT colours */
 #include "assets_embed.h"   /* the data, built in (port/host/embed.py) */
 #include "hiscore_json.h"
 #include "settings_json.h"
@@ -207,7 +208,9 @@ static void draw(int new_frame, int a)
                 tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STREAMING, fw, fh);   /* 0x00RRGGBB */
                 tex_w = fw; tex_h = fh;
             }
-            SDL_UpdateTexture(tex, NULL, px, fw * 4);
+            static cg_u32 crt[CG_I2_FB_W * CG_I2_H];   /* v2: the frame in CRT colours (the largest picture) */
+            cg_crt(px, crt, fw * fh);
+            SDL_UpdateTexture(tex, NULL, crt, fw * 4);
         }
     }
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);

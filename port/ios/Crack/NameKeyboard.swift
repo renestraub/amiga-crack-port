@@ -60,11 +60,12 @@ final class NameKeyboard: UIView {
         return CGRect(x: (320 - w) / 2, y: top, width: w, height: bottom - top)
     }()
     // the Enter key stands out: the list's orange, a light border, a white arrow and ENTER
-    private static let enterRGB: UInt32 = 0xDD6600, enterPressedRGB: UInt32 = 0xFF9933
+    // v2: every colour in CRT colours, as the frames (crack_crt_rgb, cg_crt.h)
+    private static let enterRGB = crack_crt_rgb(0xDD6600), enterPressedRGB = crack_crt_rgb(0xFF9933)
     private static let boxAlpha: CGFloat = 200.0 / 255.0, keyAlpha: CGFloat = 225.0 / 255.0
     // the menu's text colours (art/menu_font.json): labels $C98, Backspace / Return as its values $ECA, pressed white
     // (the menu's hover colour)
-    private static let labelRGB: UInt32 = 0xCC9988, valueRGB: UInt32 = 0xEECCAA, pressedRGB: UInt32 = 0xFFFFFF
+    private static let labelRGB = crack_crt_rgb(0xCC9988), valueRGB = crack_crt_rgb(0xEECCAA), pressedRGB = crack_crt_rgb(0xFFFFFF)
 
     private var keyLayers: [CALayer] = []
     private var labelLayers: [CALayer] = []

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "cg_flow.h"
+#include "cg_crt.h"
 #include "assets_embed.h"
 
 static int fails, checks;
@@ -2512,6 +2513,27 @@ static void settings_stored_and_handed_out(void)
     CHECK(n == 1 && i < CG_SETTINGS_WAIT + 40, "stored when the menu ends (%d, frame %d)", n, i);
 }
 
+/* v2: CRT colours (cg_crt.h): black and white unchanged, the 16 Amiga levels darker and still distinct, rising, the
+ * components independent; a frame through cg_crt as through cg_crt_rgb */
+static void crt_colours(void)
+{
+    static const cg_u32 LEVEL[16] = {0, 8, 20, 33, 47, 63, 79, 97, 115, 133, 152, 172, 192, 213, 234, 255};
+    cg_u32 px[3] = {0x123456, 0xEECCAA, 0x000000};
+    cg_u32 i, prev = 0, ok = 1;
+    for (i = 0; i < 16; i++) if (cg_crt_rgb(i * 17) != LEVEL[i]) ok = 0;
+    CHECK(ok, "the levels 0..F");
+    for (i = 1, ok = 1; i < 256; i++) {
+        cg_u32 v = cg_crt_rgb(i);
+        if (v < prev || v > i) ok = 0;
+        prev = v;
+    }
+    CHECK(ok, "rising, never brighter");
+    CHECK(cg_crt_rgb(0xFFFFFF) == 0xFFFFFF && cg_crt_rgb(0) == 0, "white, black");
+    CHECK(cg_crt_rgb(0xCC9988) == (cg_u32)(LEVEL[12] << 16 | LEVEL[9] << 8 | LEVEL[8]), "per component %06x", cg_crt_rgb(0xCC9988));
+    cg_crt(px, px, 2);
+    CHECK(px[0] == cg_crt_rgb(0x123456) && px[1] == cg_crt_rgb(0xEECCAA) && px[2] == 0, "a frame in place, n pixels");
+}
+
 #define T(fn) do { int f0 = fails; cur = #fn; fn(); printf("%s %s\n", fails == f0 ? "ok  " : "FAIL", #fn); } while (0)
 
 int main(void)
@@ -2578,6 +2600,7 @@ int main(void)
     T(menu_title_bar_and_c_do_nothing);
     T(music_and_effects_switches);
     T(settings_stored_and_handed_out);
+    T(crt_colours);
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "all ok", checks, fails);
     return fails != 0;
 }
