@@ -27,16 +27,6 @@ enum {
     GD_COUNT
 };
 
-enum {           /* intro 1 block */
-    I1_PAGE,     /* 5 planes x 44 x 207: the page as shown (bytes 20..63 of the 512 x 230 picture's rows, rows 0..206) */
-    I1_HERBY,    /* 16 frames x (5 planes + mask) x 53 rows (9..61) x 5 words */
-    I1_LOGO,     /* (5 planes + mask) x 42 rows (4..45) x 10 words */
-    I1_TEXT,     /* 100 x 20 bytes: hires bitmap of the copyright line */
-    I1_TABLES,   /* o1 (15 x 8 colours), c5 (10 x 3), stars (n, n x (frame, x, y)), stern (8 x 25 words) */
-    I1_LOADING,  /* v2: 40 x 10 bytes: lores bitmap of LOADING. PLEASE WAIT in the game font, centred */
-    I1_COUNT
-};
-
 enum {           /* intro 2 block */
     I2_BG,       /* 5 planes x 40 x 207: the background (the rows shown) */
     I2_STONE,    /* 5 planes x 18 x 36: the CRACK stone writing */

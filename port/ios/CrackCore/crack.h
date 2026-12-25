@@ -30,13 +30,12 @@ typedef struct {
 } CrackLayout;
 
 enum {
-    CRACK_START_INTRO1 = 0,
-    CRACK_START_INTRO2 = 1,
-    CRACK_START_MENU = 2,
-    CRACK_START_GAME = 3,
-    CRACK_START_DEMO = 4,
-    CRACK_START_HISCORE = 5,   /* v2: no coconut game (CRACK_START_COCONUT 6, CRACK_SCREEN_COCONUT 7 removed) */
-    CRACK_START_HISCORE_DEMO = 6,   /* v2: the hall of fame as the idle menu shows it */
+    CRACK_START_INTRO2 = 0,   /* v2: no intro 1 (CRACK_START_INTRO1 0, CRACK_SCREEN_INTRO1 0 removed: the rest moved down) */
+    CRACK_START_MENU = 1,
+    CRACK_START_GAME = 2,
+    CRACK_START_DEMO = 3,
+    CRACK_START_HISCORE = 4,   /* v2: no coconut game (CRACK_START_COCONUT, CRACK_SCREEN_COCONUT removed) */
+    CRACK_START_HISCORE_DEMO = 5,   /* v2: the hall of fame as the idle menu shows it */
 };
 
 /* named keys; any code >= 0x20 is a Unicode character as typed (0x20 = Space) */
@@ -56,13 +55,12 @@ enum {
 
 /* crack_screen */
 enum {
-    CRACK_SCREEN_INTRO1 = 0,
-    CRACK_SCREEN_INTRO2 = 1,
-    CRACK_SCREEN_MENU = 2,
-    CRACK_SCREEN_GAME = 3,
-    CRACK_SCREEN_DEMO = 4,
-    CRACK_SCREEN_HISCORE = 5,
-    CRACK_SCREEN_LOADING = 6,
+    CRACK_SCREEN_INTRO2 = 0,
+    CRACK_SCREEN_MENU = 1,
+    CRACK_SCREEN_GAME = 2,
+    CRACK_SCREEN_DEMO = 3,
+    CRACK_SCREEN_HISCORE = 4,
+    CRACK_SCREEN_LOADING = 5,
 };
 
 /* a touch is CRACK_BUTTON_LEFT */

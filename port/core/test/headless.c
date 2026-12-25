@@ -5,7 +5,7 @@
  *   --stage X --level N --script basic|catch|catch-even|none --demo --next F (cheat + next level at frame F) --pause F (pause key at frame F)
  *   --magnet F (cheat + hold bonus at frame F, button held from F+20: the armed magnet)
  *   --laser F (cheat + laser bonus at frame F, the button held from F+1: the shots)
- *   --screen intro1|intro2 [--click F]    hires PNGs (712 x 284 / 640 x 230); click = mouse button at frame F
+ *   --screen intro2 [--click F]           hires PNGs (640 x 230); click = mouse button at frame F (v2: no intro 1)
  *   --screen menu|hiscore [--score N] [--events "f:action:args,..."]   see screen()
  *   --attract                             hiscore: the idle mode (v2: scrolls by itself, then the closing wipe)
  * Built by port/scripts/ctool.sh headless (build/work/ctools/headless). */
@@ -15,7 +15,6 @@
 #include <math.h>
 #include "cg_game.h"
 #include "cg_render.h"
-#include "cg_intro1_render.h"
 #include "cg_intro2_render.h"
 #include "cg_menu_render.h"
 #include "cg_hiscore_render.h"
@@ -89,7 +88,7 @@ static void dump(long f, const cg_u32 *px, int w, int h)
 }
 static cg_s32 rnd(double v) { return (cg_s32)(v < 0 ? -floor(-v + 0.5) : floor(v + 0.5)); }   /* half away from zero */
 
-static cg_u32 fb[712 * 284];
+static cg_u32 fb[CG_I2_FB_W * CG_I2_H];   /* the largest picture (intro 2) */
 static CgHiEntry default_list[100];
 static cg_s32 hi_scores[100];
 
@@ -159,25 +158,11 @@ static void game(CgOptions *o, const char *script, long next)
     }
 }
 
-/* ---------------------------------------------------------------- the intros: frame f = the state after f steps */
+/* ---------------------------------------------------------------- intro 2: frame f = the state after f steps */
 static void intro(const char *screen, long click)
 {
     long f;
-    if (!strcmp(screen, "intro1")) {
-        static CgIntro1 s; static CgIntro1Render r;
-        const cg_u8 *b = asset_data[A_INTRO1];
-        cg_intro1_init(&s, cg_intro1_tables(b));
-        for (f = 0; f <= last; f++) {
-            if (click >= 0 && f == click) cg_intro1_button(&s, 1);
-            if (click >= 0 && f == click + 2) cg_intro1_button(&s, 0);
-            if (wanted(f)) {
-                cg_intro1_render(&s, b, 0, &r, fb);
-                dump(f, fb, CG_I1_FB_W, CG_I1_H);
-                printf("frame %ld: phase %d\n", f, s.phase);
-            }
-            if (s.phase != CG_I1_DONE) cg_intro1_step(&s);
-        }
-    } else if (!strcmp(screen, "intro2")) {
+    if (!strcmp(screen, "intro2")) {
         static CgIntro2 s; static CgIntro2Render r;
         const cg_u8 *b = asset_data[A_INTRO2];
         cg_s16 m[8][2];
@@ -193,7 +178,7 @@ static void intro(const char *screen, long click)
             while (cg_intro2_take_music(&s, m, 8) > 0) {}
         }
     } else {
-        fprintf(stderr, "--screen game|intro1|intro2|menu|hiscore\n");
+        fprintf(stderr, "--screen game|intro2|menu|hiscore\n");
         exit(2);
     }
 }

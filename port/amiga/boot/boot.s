@@ -4,10 +4,10 @@
 ; our own, the vectors at 0, and the program is copied down to LOADADR, over the memory the OS used. The program owns
 ; the machine: $400..$7FFFF (docs/C_CORE.md, "Boot").
 ; v2: a loading screen instead of the Kickstart's (LOADING. PLEASE WAIT and a bar under it, drawn by the copper with 1-2
-; bitplanes of 160 pixels). It is built in the free memory below the program's temporary place, shown at once (graphics
+; bitplanes of 160 pixels; the text in a colour gradient per line, as intro 2's copyright line). It is built in the free memory below the program's temporary place, shown at once (graphics
 ; LoadView(NULL), then our copper list), and the bar grows by BOOTSTEP/256 pixels per track read, up to BOOTPX. Stage 2
 ; copies it to BOOTSCR (memmap.h MEM_BOOTSCR): the program keeps it on and fills the rest of the bar while it loads
-; until intro 1 starts (hw.c boot_screen).
+; until intro 2 starts (hw.c boot_screen; v2: no intro 1).
 ; Assembled by port/tools/amiga/make_adf.py with:
 ;   LOADADR  address of the program (raw binary, linked for this address)
 ;   LOADSIZE bytes to read (multiple of 512)
@@ -15,10 +15,10 @@
 ;   STACKLO  the end loop (main's return address); STACKFILL, STACKTOP  the stack, filled with $A5A5A5A5 (shows how much was used)
 ;   BOOTSCR, BOOTCOP  the loading screen's place in the program's time and the offset of its copper list in it
 ;   BOOTPX, BOOTSTEP  the bar's end after the boot block's reads, its growth per read (1/256 pixels)
-;   and boot_text.bin in the current folder: the text, 20 bytes x 10 rows (make_gamedata.py; zeros without it)
+;   and boot_text.bin in the current folder: the text, 20 bytes x 7 rows (make_gamedata.py; zeros without it)
 ; The checksum at offset 4 is filled in by make_adf.py.
 
-TXTY    = $8c                           ; the text's first line (10 lines, as intro1.c i1_loading)
+TXTY    = $8d                           ; the text's first line (7 lines: the font's glyph rows 1..7)
 BARY    = $9c                           ; the bar's first line
 BARH    = 4                             ; and its lines
 
@@ -202,18 +202,24 @@ s2end:
 ; BOOTCOP)
 scr:    dcb.b   20,0                    ; the bar's row: the pixels done (160)
 s_trk:  dcb.b   20,$ff                  ; the whole bar
-s_txt:  incbin  "boot_text.bin"         ; LOADING. PLEASE WAIT (20 bytes x 10 rows)
+s_txt:  incbin  "boot_text.bin"         ; LOADING. PLEASE WAIT (20 bytes x 7 rows)
 s_cop:  dc.w    $08e,$2c81,$090,$2cc1   ; DIWSTRT, DIWSTOP: 320 x 256 from $2C81
         dc.w    $092,$0060,$094,$00a8   ; DDFSTRT, DDFSTOP: 160 pixels in the middle (x 80..239)
         dc.w    $102,0,$104,0,$108,0,$10a,0   ; BPLCON1, BPLCON2, BPL1MOD, BPL2MOD
         dc.w    $106,$0c00,$10c,$0011,$1fc,0  ; BPLCON3, BPLCON4, FMODE (AGA: as stage 2)
         dc.w    $100,$0200              ; BPLCON0: no bitplanes
-        dc.w    $180,$0000,$182,$0aaf   ; black, the text (intro1.c i1_loading)
-        dc.w    $184,$0333,$186,$0aaf   ; the bar: to do, done
+        dc.w    $180,$0000,$182,$0eee   ; black, the text (its first glyph line; then the gradient below)
+        dc.w    $184,$0333,$186,$055e   ; the bar: to do, done (the gradient's blue)
         dc.w    (TXTY<<8)+$21,$fffe
 c_txt:  dc.w    $0e0,0,$0e2,0           ; BPL1PT = s_txt (patch)
         dc.w    $100,$1200              ; 1 plane
-        dc.w    ((TXTY+10)<<8)+$21,$fffe
+        dc.w    ((TXTY+1)<<8)+$21,$fffe,$182,$0cce   ; the text's colour per line: intro2.c GRAD (white to blue)
+        dc.w    ((TXTY+2)<<8)+$21,$fffe,$182,$0bbe
+        dc.w    ((TXTY+3)<<8)+$21,$fffe,$182,$099e
+        dc.w    ((TXTY+4)<<8)+$21,$fffe,$182,$077e
+        dc.w    ((TXTY+5)<<8)+$21,$fffe,$182,$055e
+        dc.w    ((TXTY+6)<<8)+$21,$fffe,$182,$033e
+        dc.w    ((TXTY+7)<<8)+$21,$fffe
         dc.w    $100,$0200
         dc.w    (BARY<<8)+$21,$fffe
 c_bar:  dc.w    $0e0,0,$0e2,0,$0e4,0,$0e6,0   ; BPL1PT = the bar's row, BPL2PT = s_trk (patch)

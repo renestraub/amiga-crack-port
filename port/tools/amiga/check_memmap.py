@@ -75,7 +75,7 @@ def main():
             errors.append(f'{name} ${a:X}..${a + n:X} outside ${low:X}..${top:X}')
 
     phases = sorted({p for r in regions.values() for p in r[2]} - {'all'},
-                    key=['intro1', 'intro2', 'menu', 'hiscore', 'game', 'coconut'].index)
+                    key=['intro2', 'menu', 'hiscore', 'game', 'coconut'].index)
 
     def in_phase(p):
         return sorted(((a, n, name, d) for name, (a, n, ph, d) in regions.items() if p in ph or 'all' in ph))

@@ -119,11 +119,11 @@ final class GameView: UIView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    /// First screen: intro 1, or `--start intro2|menu|game|demo|hiscore` as launch argument (like the desktop app;
+    /// First screen: intro 2, or `--start menu|game|demo|hiscore|hiscore-demo` as launch argument (like the desktop app;
     /// `xcrun simctl launch <device> <bundle id> --start demo`, or the Xcode scheme's arguments).
     private static func startScreen() -> UInt32 {
         let args = ProcessInfo.processInfo.arguments
-        guard let i = args.firstIndex(of: "--start"), i + 1 < args.count else { return UInt32(CRACK_START_INTRO1) }
+        guard let i = args.firstIndex(of: "--start"), i + 1 < args.count else { return UInt32(CRACK_START_INTRO2) }
         switch args[i + 1] {
         case "intro2": return UInt32(CRACK_START_INTRO2)
         case "menu": return UInt32(CRACK_START_MENU)
@@ -131,7 +131,7 @@ final class GameView: UIView {
         case "demo": return UInt32(CRACK_START_DEMO)
         case "hiscore": return UInt32(CRACK_START_HISCORE)
         case "hiscore-demo": return UInt32(CRACK_START_HISCORE_DEMO)
-        default: return UInt32(CRACK_START_INTRO1)
+        default: return UInt32(CRACK_START_INTRO2)
         }
     }
 

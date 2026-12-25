@@ -50,13 +50,13 @@ CrackFlow *crack_new(uint32_t seed, uint32_t start, const char *hiscore_json, co
     for (i = 0; i < CG_STAGES; i++) d.stages[i] = asset_data[A_STAGE_A + i];
     d.bahn = asset_data[A_BAHN]; d.enemy = asset_data[A_ENEMY]; d.demo = asset_data[A_DEMO];
     d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
-    d.intro1 = asset_data[A_INTRO1]; d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
+    d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
     d.hiscore = asset_data[A_HISCORE];
     memset(&o, 0, sizeof o);
     o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = seed; o.difficulty = CG_DIFF_NORMAL;
     if (hiscore_json) has = hiscore_from_json(hiscore_json, stored);
     if (settings_json) has_set = settings_from_json(settings_json, &set);
-    if (start > CRACK_START_HISCORE_DEMO) start = CRACK_START_INTRO1;
+    if (start > CRACK_START_HISCORE_DEMO) start = CRACK_START_INTRO2;
     if (!cg_flow_init(&f->flow, &d, &o, (int)start, has ? stored : 0, has_set ? &set : 0)) { free(f); return 0; }
     return f;
 }
@@ -136,7 +136,7 @@ void crack_wheel(CrackFlow *f, double dy) { if (f) cg_flow_wheel(&f->flow, dy); 
 void crack_drag_begin(CrackFlow *f, double x, double y) { if (f) cg_flow_drag_begin(&f->flow, x, y); }
 void crack_drag(CrackFlow *f, double dy) { if (f) cg_flow_drag(&f->flow, dy); }
 
-uint32_t crack_screen(CrackFlow *f) { return f ? (uint32_t)cg_flow_screen(&f->flow) : CRACK_SCREEN_INTRO1; }   /* same order */
+uint32_t crack_screen(CrackFlow *f) { return f ? (uint32_t)cg_flow_screen(&f->flow) : CRACK_SCREEN_INTRO2; }   /* same order */
 bool crack_paused(CrackFlow *f) { return f && cg_flow_game_paused(&f->flow); }
 bool crack_play_field(CrackFlow *f) { return f && cg_flow_play_field(&f->flow); }
 bool crack_ball_in_play(CrackFlow *f) { return f && cg_flow_ball_in_play(&f->flow); }

@@ -1,12 +1,13 @@
 /* New Amiga version, prototype (branch c-core): start and screen flow (like port/core/cg_flow.c of the other platforms).
  *
  * The bootblock shuts the OS down and starts this program at $1000. It reads the hall of fame list from disk (LoadHiScore)
- * and runs the screens: intro 1 -> intro 2 -> menu -> game (or demo) -> hall of fame (only when the score
+ * and runs the screens: intro 2 -> menu -> game (or demo) -> hall of fame (only when the score
  * makes the list) -> menu.
  * An idle menu shows the demo and the hall of fame in turns. Each screen loads its data block from disk when it
  * starts (the own loader, the screen is black meanwhile), as the original loaded its parts from floppy. A new name in
  * the hall of fame is NOT written back to the disk (SaveHiScore) since the OS reads and writes no more.
- * v2: no coconut game (the original: every 3rd level change when the menu's coconut switch is on). */
+ * v2: no coconut game (the original: every 3rd level change when the menu's coconut switch is on), no intro 1 (the
+ * original: intro 1 -> intro 2; René 2026-12-25). */
 #include "hw.h"
 
 enum { S_MENU, S_GAME, S_DEMO, S_HISC };
@@ -20,8 +21,7 @@ extern void game_profile(void);
 
 int main(void)
 {
-#if defined(INTROTEST)   /* emulator test of the intros (port/amiga/test/test_intros.py): the data preloaded */
-    intro1_run();
+#if defined(INTROTEST)   /* emulator test of intro 2 (port/amiga/test/test_intros.py): the data preloaded */
     intro2_run();
     return 0;
 #elif defined(HITEST)   /* emulator test of the name entry: the list preloaded at $7e800 */
@@ -74,9 +74,8 @@ int main(void)
     cg_u32 games = 0;
     sys_init();
     sys_takeover();   /* the machine is ours from here on: no OS access any more */
-    boot_screen();    /* v2: the bootblock's loading screen until intro 1 */
+    boot_screen();    /* v2: the bootblock's loading screen until intro 2 (it loads the music and its block under it) */
     if (disk_read(hilist, HILIST_DISK, HILIST_BYTES)) halt(0xf00);   /* LoadHiScore */
-    intro1_run();
     intro2_run();
     mo.stage = 'A'; mo.difficulty = CG_DIFF_NORMAL; mo.music = 1; mo.effects = 1; mo.idle_demo = 1;
     for (;;) {

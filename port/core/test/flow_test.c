@@ -1,6 +1,6 @@
 /* Tests of the screens and the flow on the host (the former Rust tests crack-core/tests/flow.rs and flow_screens.rs,
  * the same checks): how a game ends, menu results, the hall of fame name entry and drag, the demo, the touch
- * controls, intro 1 clicks, v2 without the coconut game, and the whole flow driven like a front end.
+ * controls, v2 without the coconut game and intro 1, and the whole flow driven like a front end.
  *   port/scripts/ctool.sh flow_test --run      (make test) */
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,7 +32,7 @@ static void setup(void)
     ga.bahn = fd.bahn = asset_data[A_BAHN]; ga.enemy = fd.enemy = asset_data[A_ENEMY]; ga.hiscore = hi_scores;
     ga.demo = fd.demo = asset_data[A_DEMO];
     fd.gfx = asset_data[A_GFX]; fd.gfx_len = asset_len[A_GFX];
-    fd.intro1 = asset_data[A_INTRO1]; fd.intro2 = asset_data[A_INTRO2]; fd.menu = asset_data[A_MENU];
+    fd.intro2 = asset_data[A_INTRO2]; fd.menu = asset_data[A_MENU];
     fd.hiscore = asset_data[A_HISCORE];
 }
 
@@ -1407,7 +1407,7 @@ static void level_changes_without_coconut_game(void)
     }
 }
 
-/* ---------------------------------------------------------------- menu, hall of fame, intro 1 */
+/* ---------------------------------------------------------------- menu, hall of fame */
 /* v2 (René 2026-12-18): the menu fades in from black (CG_MENU_FADE_IN frames) and out when leaving (CG_MENU_FADE_OUT) */
 static void menu_fades_in_and_out(void)
 {
@@ -1676,39 +1676,6 @@ static void hall_of_fame_list_follows_a_drag(void)
     CHECK(hs.img_x == 510, "end of the list: pos %d", hs.img_x);
 }
 
-/* intro 1 clicks as in intro1.S: the animation jumps to PRESENTS, the final wait to the fade-out; ignored in between;
- * also for a tap (down + up between two frames) */
-static CgIntro1 i1;
-static void tap1(void) { cg_intro1_button(&i1, 1); cg_intro1_button(&i1, 0); cg_intro1_step(&i1); }
-static void intro1_clicks_like_the_original(void)
-{
-    static CgIntro1Render r;
-    static cg_u32 fb[CG_I1_FB_W * CG_I1_H];
-    int i, black = 1;
-    cg_intro1_init(&i1, cg_intro1_tables(asset_data[A_INTRO1]));
-    tap1();
-    CHECK(i1.phase == CG_I1_FADE, "fade-in: ignored (phase %d)", i1.phase);
-    while (i1.phase != CG_I1_MAIN) cg_intro1_step(&i1);
-    for (i = 0; i < 20; i++) cg_intro1_step(&i1);
-    tap1();
-    CHECK(i1.phase == CG_I1_PRESENTS, "phase %d", i1.phase);
-    tap1();
-    CHECK(i1.phase == CG_I1_PRESENTS, "PRESENTS: ignored (phase %d)", i1.phase);
-    while (i1.phase != CG_I1_DELAY) cg_intro1_step(&i1);
-    tap1();
-    CHECK(i1.phase == CG_I1_DELAY, "delay: ignored (phase %d)", i1.phase);
-    while (i1.phase != CG_I1_WAIT) cg_intro1_step(&i1);
-    cg_intro1_step(&i1);
-    CHECK(i1.phase == CG_I1_WAIT, "the earlier taps are forgotten (phase %d)", i1.phase);
-    tap1();
-    CHECK(i1.phase == CG_I1_FADEOUT, "phase %d", i1.phase);
-    for (i = 0; i1.phase != CG_I1_DONE && i < 1000; i++) tap1();
-    for (i = 0; i < CG_I1_FB_W * CG_I1_H; i++) fb[i] = 1;
-    cg_intro1_render(&i1, asset_data[A_INTRO1], 0, &r, fb);
-    for (i = 0; i < CG_I1_FB_W * CG_I1_H; i++) if (fb[i]) { black = 0; break; }
-    CHECK(black, "all black");
-}
-
 /* v2 menu (René 2026-12-12): START, HISCORE, (a gap), STAGE, DIFFICULTY, MUSIC, EFFECTS; the pointer selects by
  * line, the keys move over the six items, a click changes a value once, the keys left / right step it */
 static void click_item(CgMenu *m, int item, int button)
@@ -1936,26 +1903,16 @@ static void intro2_herby_walks_through(void)
           "HERBIE STONE stands from %d, the fade at %d (still standing %d), walker gone %d", stop0, fade, standing, out);
 }
 
-static void intros_to_menu_with_music(void)
+/* v2 (René 2026-12-25): no intro 1, the flow starts with intro 2 at once */
+static void intro_to_menu_with_music(void)
 {
     CgOptions o = opts();
     int w, h, xd, n, i, found = 0;
-    flow_new(&o, CG_START_INTRO1, 0);
+    flow_new(&o, CG_START_INTRO2, 0);
     cg_flow_set_viewport(&f, 960.0, 600.0);
-    CHECK(cg_flow_screen(&f) == CG_FS_INTRO1, "screen %d", cg_flow_screen(&f));
+    CHECK(cg_flow_screen(&f) == CG_FS_INTRO2, "screen %d", cg_flow_screen(&f));
     frame_dims(&w, &h, &xd);
-    CHECK(w == 712 && h == 284 && xd == 2, "%dx%d/%d", w, h, xd);
-    steps(50);                  /* fade-in 30, then the animation */
-    key(CG_FK_SPACE, 0);        /* like a click: the animation ends */
-    steps(45);
-    CHECK(cg_flow_screen(&f) == CG_FS_INTRO1, "screen %d", cg_flow_screen(&f));
-    click(CG_PB_LEFT);          /* in the wait: fade-out */
-    steps(10);
-    CHECK(cg_flow_screen(&f) == CG_FS_INTRO1, "still fading out");
-    n = run_until(CG_FS_LOADING, 100);
-    CHECK(n >= 0 && n < 10, "%d", n);
-    n = run_until(CG_FS_INTRO2, 100);
-    CHECK(n == CG_LOAD_FRAMES, "black loading pause %d", n);
+    CHECK(w == 640 && h == 230 && xd == 2, "%dx%d/%d", w, h, xd);
     steps(600);                 /* boot 40 + reveal 52, music A starts at counter 466 */
     n = take_music();
     for (i = 0; i < n; i++) if (mus[i].ev == CG_FM_PLAY && mus[i].song == 0) found = 1;
@@ -2507,12 +2464,11 @@ int main(void)
     T(esc_asks_first);
     T(button_in_the_pause_only_resumes);
     T(blend_ends_are_the_two_steps);
-    T(intro1_clicks_like_the_original);
     T(menu_items_values_and_keys);
     T(menu_stage_and_difficulty_buttons);
     T(no_ball_while_the_paddle_leaves);
     T(level_changes_without_coconut_game);
-    T(intros_to_menu_with_music);
+    T(intro_to_menu_with_music);
     T(intro2_quiet_with_music_off);
     T(intro2_ends_when_herby_is_gone);
     T(intro2_herby_walks_through);

@@ -27,7 +27,7 @@
 #include "version.h"        /* crack_version (port/scripts/version.sh) */
 
 #define FRAME_MS 20.0   /* 50 Hz like the Amiga (PAL) */
-#define ASPECT_W 320    /* the window keeps the ratio of the full PAL screen, 5 : 4 (intro 1: 356 x 284); */
+#define ASPECT_W 320    /* the window keeps the ratio of the full PAL screen, 5 : 4; */          
 #define ASPECT_H 256    /* the other screens get bars from the flow's letterbox layout */
 
 
@@ -407,8 +407,8 @@ static void step(void)
 }
 
 static const char *HELP =
-    "crack [--start intro1|intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..G] [--level 1..32] [--pic 1..8] [--seed N] [--difficulty easy|normal|hard] [--cheat] [--timer 1..59] [--mute] [--resethi] [--version]\n"
-    "Intros: click, Esc, Space or Enter skips.\n"
+    "crack [--start intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..G] [--level 1..32] [--pic 1..8] [--seed N] [--difficulty easy|normal|hard] [--cheat] [--timer 1..59] [--mute] [--resethi] [--version]\n"
+    "Intro: click, Esc, Space or Enter skips.\n"
     "Menu: pointer + click, Up/Down + Enter or Space, Left/Right the value, H hall of fame, click bottom right = name entry test, the buttons beside STAGE / DIFFICULTY (or left/right button on STAGE) = next/previous (hold to count), close the window to quit;\n"
     "idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n"
     "Hall of fame: mouse/wheel/arrows/PgUp/PgDn/Home/End scroll, H hidden credits, Esc close.\n"
@@ -416,12 +416,12 @@ static const char *HELP =
 
 int main(int argc, char **argv)
 {
-    static const char *starts[] = {"intro1", "intro2", "menu", "game", "demo", "hiscore", "hiscore-demo"};
+    static const char *starts[] = {"intro2", "menu", "game", "demo", "hiscore", "hiscore-demo"};
     static CgHiEntry stored[100];
     CgFlowData d;
     CgOptions o;
     CgSettings set;
-    int start = CG_START_INTRO1, mute = 0, reset_hi = 0, i, running = 1, has_set, set_stage = 0, set_diff = 0;
+    int start = CG_START_INTRO2, mute = 0, reset_hi = 0, i, running = 1, has_set, set_stage = 0, set_diff = 0;
     int blend = !getenv("CRACK_BLEND") || strcmp(getenv("CRACK_BLEND"), "0") != 0;   /* item 40: CRACK_BLEND=0 = off */
     double next, last_present = 0;
     SDL_Event ev;
@@ -442,8 +442,8 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--resethi")) reset_hi = 1;
         else if (!strcmp(a, "--start")) {
             int k;
-            start = CG_START_INTRO1;
-            for (k = 0; k < 7; k++) if (!strcmp(v, starts[k])) start = k;
+            start = CG_START_INTRO2;
+            for (k = 0; k < 6; k++) if (!strcmp(v, starts[k])) start = k;
             i++;
         } else if (!strcmp(a, "-h") || !strcmp(a, "--help")) { printf("Crack %s\n%s", crack_version, HELP); return 0; }
         else if (!strcmp(a, "--version")) { printf("Crack %s\n", crack_version); return 0; }
@@ -458,7 +458,7 @@ int main(int argc, char **argv)
     for (i = 0; i < CG_STAGES; i++) d.stages[i] = asset_data[A_STAGE_A + i];
     d.bahn = asset_data[A_BAHN]; d.enemy = asset_data[A_ENEMY]; d.demo = asset_data[A_DEMO];
     d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
-    d.intro1 = asset_data[A_INTRO1]; d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
+    d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
     d.hiscore = asset_data[A_HISCORE];
     has_set = load_settings(&set);   /* v2: --stage and --difficulty win over the stored ones */
     if (has_set && set_stage) set.stage = 0;

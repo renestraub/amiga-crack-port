@@ -92,7 +92,7 @@ python3 port/tools/amiga/make_adf.py --program "$W/colours.bin" --out build/amig
 cc68 port/core/cg_game.c
 cc68 port/core/cg_music.c
 # the bench runs the game only: the other screens are left out of its program (with the measuring code it would be too long)
-screens=(menu hiscore intro1 intro2)
+screens=(menu hiscore intro2)
 [[ $BENCH ]] && screens=()
 objs=() cobjs=()
 for f in main hw game ${screens[@]+"${screens[@]}"} rawdisk; do

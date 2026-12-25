@@ -83,10 +83,10 @@ window.ASSET={{
 <script>
 {js}</script>{tail}''')
 
-CORE = ['cg_game', 'cg_render', 'cg_intro1', 'cg_intro1_render', 'cg_intro2', 'cg_intro2_render', 'cg_menu', 'cg_menu_render',
+CORE = ['cg_game', 'cg_render', 'cg_intro2', 'cg_intro2_render', 'cg_menu', 'cg_menu_render',
         'cg_hiscore', 'cg_hiscore_render', 'cg_topaz', 'cg_music', 'cg_mixer', 'cg_flow']
 APP_FILES = ([f'game/stages/Stage_{c}.raw' for c in 'ABCDEFG'] + ['game/bin/Bahn.raw', 'game/bin/enemy.bin',
-             'game/bin/gfx.bin', 'intro1/bin/intro1.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin']
+             'game/bin/gfx.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin']
              + [f'game/sound/{n}.wav' for n in ('BallStein', 'BallHolz', 'BallStock', 'StockZerfall',
              'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp', 'ClockTick')] + ['intro2/sound/music.bin', 'game/stages/Demo.raw'])   # = FILES of app/index.html
 

@@ -17,7 +17,7 @@ LOADADR = 0x1000                         # link.ld, MEM_CODE in memmap.h; over t
 STACKTOP = 0x1000                        # the stack's top (MEM_STACK .. here)
 PROGMAX = 0x23000                        # $1000 .. $24000 on the disk (make_gamedata.py); the code limit is MEM_CODE_TOP (memmap.h)
 OFFSET = 2 * 512                         # program from block 2, right after the bootblock
-TEXT_BYTES = 20 * 10                     # the loading screen's text: 20 bytes x 10 rows (boot.s s_txt)
+TEXT_BYTES = 20 * 7                      # the loading screen's text: 20 bytes x 7 rows (boot.s s_txt: the glyph rows 1..7)
 
 
 def memmap():

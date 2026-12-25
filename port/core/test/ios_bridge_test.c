@@ -20,7 +20,7 @@ static void tap(CrackFlow *f) { crack_button(f, CRACK_BUTTON_LEFT, true); crack_
 
 static void intro_frame_and_layout(void)
 {
-    CrackFlow *f = crack_new(1, CRACK_START_INTRO1, NULL, NULL);
+    CrackFlow *f = crack_new(1, CRACK_START_INTRO2, NULL, NULL);
     CrackFrame fr;
     CrackLayout l;
     uint32_t i;
@@ -28,12 +28,12 @@ static void intro_frame_and_layout(void)
     crack_set_viewport(f, 844.0, 390.0);   /* iPhone landscape, points */
     steps(f, 10);
     fr = crack_frame(f);
-    CHECK(fr.w == 712 && fr.h == 284 && fr.xdiv == 2 && fr.pixels, "%ux%u/%u", fr.w, fr.h, fr.xdiv);
+    CHECK(fr.w == 640 && fr.h == 230 && fr.xdiv == 2 && fr.pixels, "%ux%u/%u", fr.w, fr.h, fr.xdiv);
     for (i = 0; fr.pixels && i < fr.w * fr.h; i++) if (fr.pixels[i] > 0xffffff) ok = 0;
     CHECK(ok, "pixels 0x00RRGGBB");
     l = crack_layout(f);
     CHECK(l.scale > 0 && l.x >= 0 && l.y >= 0, "layout %g %g %g", l.scale, l.x, l.y);
-    CHECK(l.x + 356.0 * l.scale <= 844.0 + 1e-9 && l.y + 284.0 * l.scale <= 390.0 + 1e-9, "fits the viewport");
+    CHECK(l.x + 320.0 * l.scale <= 844.0 + 1e-9 && l.y + 230.0 * l.scale <= 390.0 + 1e-9, "fits the viewport");
     crack_free(f);
 }
 
@@ -119,8 +119,8 @@ static void hall_of_fame_json_version(void)
 
 static void bad_input_is_harmless(void)
 {
-    CrackFlow *f = crack_new(1, 99, "not json", NULL);   /* unknown start -> intro 1, bad list -> original list */
-    CHECK(f && crack_screen(f) == CRACK_SCREEN_INTRO1, "intro 1");
+    CrackFlow *f = crack_new(1, 99, "not json", NULL);   /* unknown start -> intro 2, bad list -> original list */
+    CHECK(f && crack_screen(f) == CRACK_SCREEN_INTRO2, "intro 2");
     crack_key(f, 0, true, false);        /* unknown key code */
     crack_key(f, 0xD800, true, false);   /* not a character */
     crack_button(f, 77, true);
@@ -370,13 +370,13 @@ static void snapshot_restore_is_exact(void)
 static void snapshot_mismatch_is_refused(void)
 {
     CrackFlow *a = crack_new(3, CRACK_START_GAME, NULL, NULL), *b = crack_new(3, CRACK_START_MENU, NULL, NULL);
-    CrackFlow *d = crack_new(3, CRACK_START_DEMO, NULL, NULL), *in = crack_new(3, CRACK_START_INTRO1, NULL, NULL);
+    CrackFlow *d = crack_new(3, CRACK_START_DEMO, NULL, NULL), *in = crack_new(3, CRACK_START_INTRO2, NULL, NULL);
     uint8_t *s, *c;
     uint32_t n, m;
     steps(a, 200); steps(b, 5); steps(d, 100); steps(in, 5);
     CHECK(crack_snapshot(b, SNAP_BUILD, &m) == NULL && m == 0, "none in the menu");
     CHECK(crack_snapshot(d, SNAP_BUILD, &m) == NULL, "none in the demo");
-    CHECK(crack_snapshot(in, SNAP_BUILD, &m) == NULL, "none in intro 1");
+    CHECK(crack_snapshot(in, SNAP_BUILD, &m) == NULL, "none in intro 2");
     s = crack_snapshot(a, SNAP_BUILD, &n);
     CHECK(s != NULL, "snapshot");
     if (s && (c = malloc(n))) {

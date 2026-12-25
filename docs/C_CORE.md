@@ -17,8 +17,8 @@ reference.
   `waiter`, ShapCNT); on the 68000 a 32-bit access costs two bus cycles.
 - `port/core/cg_flow.c/.h`, `cg_mixer.c/.h`: the screen flow and the sound output of the desktop, iOS and web
   versions, see "Flow and mixer in C".
-- `port/core/cg_intro1`, `cg_intro2`, `cg_menu`, `cg_hiscore`, `cg_coconut` (`.c/.h`, each with `_render.c/.h`),
-  `cg_topaz`: the other screens, see "The screens in C".
+- `port/core/cg_intro2`, `cg_menu`, `cg_hiscore` (`.c/.h`, each with `_render.c/.h`), `cg_topaz`: the other screens
+  (v2: no `cg_intro1`, René 2026-12-25, and no `cg_coconut`; `main` keeps both), see "The screens in C".
 - `port/core/cg_render.h`, `cg_render.c`: the software renderer of the game screen (desktop, iOS, web; not the Amiga),
   see "Software renderer". `cg_game.h`: `CgView`, the snapshot of what is drawn (`CG_VIEW`, off on the Amiga).
 - `port/core/cg_music.h`, `cg_music.c`: the music player in C (intro 2, menu, hall of fame), a port of
@@ -35,7 +35,7 @@ reference.
   (colour bars, left click = green screen). `game/`: `main.c` = start and screen flow, `hw.h` / `hw.c` = registers,
   memory map, disk layout and shared helpers (blitter wait, keyboard, mouse buttons, copper, taking over the machine,
   disk access, packed loading, frame counting), `game.c` = the game screen, `menu.c` = main menu, `hiscore.c` =
-  hall of fame, `intro1.c` / `intro2.c` = the intros, `gamedata.h` = the entries of the data blocks (see "Amiga
+  hall of fame, `intro2.c` = the intro (v2: no `intro1.c`), `gamedata.h` = the entries of the data blocks (see "Amiga
   screens and flow").
 - `port/tools/amiga/make_gamedata.py --out-dir DIR`: the data blocks in Amiga format, one per screen: `game.bin`
   (bitplanes, palettes, copper events, colour cycle lists, tiles, paddle, font, stages, paths, enemies, hiscore,
@@ -264,7 +264,8 @@ command line (`--start --stage --level --pic --seed --cheat --mute --resethi --h
 ## Amiga screens and flow (`port/amiga/game/main.c`, 2026-12-03)
 Intros, menu, game, demo and hall of fame run on vAmiga (A500, Kickstart 1.3, 512 KB chip RAM, PAL), confirmed by
 René (intros 2026-12-04).
-- Flow (like `flow.rs`): intro 1 -> intro 2 -> menu -> game (v2 menu, 2026-12-12: START; the original's ONE PLAYER,
+- Flow (like `flow.rs`): intro 2 -> menu -> game (v2, René 2026-12-25: no intro 1; the bootblock's loading screen stays
+  while the music and intro 2's block load) (v2 menu, 2026-12-12: START; the original's ONE PLAYER,
   TWO PLAYER and BATTLE all started the same game; MUSIC / EFFECTS set `sound_music` / `sound_effects`) -> hall of fame if the
   score makes the list (DoHiScore; cheat mode: never) -> menu. Menu H: the hall of fame to browse (v2; the original and v1: Space). Menu idle for
   4800 frames (96 s): the demo (from HiStufe, the best level reached) and the hall of fame (attract, 750 frames) in
@@ -727,6 +728,7 @@ after `wait_frame`: a poll takes up to 47 lines (one sector decode; a track scan
 overruns; limit 240: 335 / 4; 200: 301 / 0; 150: 264 / 0 (without the preload 263 / 0). The game polls the picture load
 every frame in the logic part (no line check, the bench is unchanged).
 
+**(History: intro 1 was removed on v2, 2026-12-25; the music now loads under the bootblock's loading screen.)**
 **Intro 1 ends with the music in memory (v2, René 2026-12-22, `feature/intro1-loading`).** Intro 2 cannot start without
 the music, and its unpacking overwrites intro 1's block and pages (`MUSIC` $24000..$3F800), so it is done at the end of
 `intro1_run` (`music_load`; intro 2's call then finds it there). If the background load still reads then (a click ended
@@ -826,6 +828,11 @@ the number of loads. Read with `vplay ... "" "<peek addresses>"` (66 words from 
   `sys_takeover`, `boot_screen()` turns them on again; while it is on, the blocking loads keep it (no black copper list)
   and `raw_read` fills the bar from 120 to 160 by `BAR_STEP` per track (`hw.c`: tracks of the high score list and intro 1's
   packed file, compile time); `intro1_run` ends it after its load. The addresses and offsets are in `memmap.h`;
+  **v2 2026-12-25 (no intro 1):** the screen stays until intro 2: the bar counts the high score list, `music.pk` and
+  `intro2.pk` (`TRK_PK`), `intro2_run` ends it after its loads (`boot_screen_end`). The text has a colour gradient per
+  line as intro 2's copyright line (`$EEE $CCE $BBE $99E $77E $55E $33E`, bar done `$55E`); only the font's glyph rows
+  1..7 are stored (20 x 7 bytes, line $8D; `BOOT_COP` 180) to make room for the 6 copper waits + moves in the bootblock
+  (986 -> 926 bytes of code + data);
   `make_adf.py` reads them from there, `boot.s` checks the copper list's offset and the stack's limit. Bootblock: 938
   bytes of code + data, 1024 with the `$VER` string. Checked in vAmiga (`vplay`, pictures every 20 frames): KS 1.3 (the
   screen from about frame 220 to 580, the bar full before intro 1), KS 1.2, KS 3.1, A1200 68020, 68010: same loads as before;
@@ -907,8 +914,7 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   `-DPROFILE -DHITEST=N`, block and list preloaded) in the emulator with scripted raw key codes; prints Herby's
   position, frame and the phase (v2: also the hammered letters and the cursor cell). Checks the logic (no blitter in the emulator). In test builds `wait_line` returns at
   once, the keyboard handshake does not wait and the CIA flag is cleared by the program.
-- `port/amiga/test/test_intros.py [--click N]`: both intros (built with `-DPROFILE -DINTROTEST`; intro 1's block
-  preloaded, the music with its relocation table when the program enters `intro2_run` (`music_load` patches it, so
+- `port/amiga/test/test_intros.py [--click N]`: intro 2 (v2: no intro 1; built with `-DPROFILE -DINTROTEST`; the music with its relocation table when the program enters `intro2_run` (`music_load` patches it, so
   the relocated player runs), intro 2's block at its `load_block`: it covers the end of the table) in the emulator:
   phases and counters, a left click at intro 2 counter N, then the music volume after the fade and vector $70.
   Checks the logic and that nothing hangs.

@@ -23,8 +23,8 @@
 #define MEM_LOW 0x400                   /* the first byte after the exception vectors */
 #define MEM_BOOT_END 0x400              /* map all 12: the boot code's end loop, main's return address (boot.s STACKLO) */
 #define MEM_BOOTSCR ((cg_u8 *)0x410)    /* map all 496: v2, the loading screen of the bootblock (boot.s scr: the bar's row of 20 bytes
-                                           at the start, its copper list at BOOT_COP), on until intro 1 (hw.c boot_screen) */
-#define BOOT_COP 240                    /* the offset of its copper list (boot.s checks it) */
+                                           at the start, its copper list at BOOT_COP), on until intro 2 (hw.c boot_screen) */
+#define BOOT_COP 180                    /* the offset of its copper list (boot.s checks it; 20 + 20 + 140 bytes before it) */
 #define BOOT_BAR_PX 120                 /* the bar's end after the bootblock's reads (of 160 pixels; the program fills the rest) */
 #define MEM_STACK 0x600                 /* map all 2560: the stack, down from $1000 (make_adf.py, boot.s; filled with $A5; at most
                                            752 bytes used, 2026-12-20) */
@@ -34,7 +34,7 @@
 #define MEM_BSS 0x78000                 /* map all bss: the BSS (link.ld; the size from the link) */
 #define MEM_BSS_TOP 0x7e000             /* the BSS must end below (link.ld; until 2026-12-21 $7BF00) */
 #define LOAD_TOP 0x78000                /* packed loads are read below this (the BSS lies above) */
-#define TIMING ((Timing *)0x7ff00)      /* map all 24: time measurement of the intros, [0] intro 1, [1] intro 2 */
+#define TIMING ((Timing *)0x7ff00)      /* map all 24: time measurement of the intros, [0] unused (was intro 1), [1] intro 2 */
 #define LOADLOG ((LoadLog *)0x7ff18)    /* map all 132: time of the blocking disk loads (hw.h LoadLog) */
 #define MEM_TOP 0x80000                 /* the end of the chip memory of a 512 KB machine */
 
@@ -42,15 +42,7 @@
 /* the original file, unpacked; its pointers are for MUSIC_BASE = $20000 (disk.h) */
 #define MUSIC ((cg_u8 *)MUSIC_ADDR)     /* map intro2,menu,hiscore music.bin: the music file (MUSIC_ADDR = $24000) */
 
-/* ---------------------------------------------------------------- intro 1 */
-#define DATA ((cg_u8 *)0x24000)         /* map intro1 intro1.bin: the intro 1 block */
-#define MEM_I1_PAGES ((cg_u8 *)0x3e000) /* map intro1 2*5*44*207: two pages (5 planes x 44 x 207, what is shown) */
-#define MEM_I1_COP ((cg_u16 *)0x77400)  /* map intro1 2*260: copper list (COP1_N words) */
-#define MEM_I1_STAR ((cg_u16 *)0x77620) /* map intro1 2*54: star sprite (2 + 2 x 25 + 2 words) */
-#define MEM_PRE_BUF ((cg_u8 *)0x57600)  /* map intro1 94208: the packed music file (music.pk) read while intro 1 plays */
-#define MEM_PRE_SIZE 94208L             /* 184 blocks: music.pk is 92,914 bytes */
-#define MEM_I1_LOAD ((cg_u8 *)0x6e600)  /* map intro1 1024: v2, after intro 1 while the music is still read: the text (400 bytes) and its copper list (from +512), outside the music's memory */
-/* load intro1 intro1.pk -> DATA keep */
+/* v2: no intro 1 (René 2026-12-25): the bootblock's loading screen stays while the music and intro 2's block load */
 
 /* ---------------------------------------------------------------- intro 2 */
 #define MEM_I2_COP ((cg_u16 *)0x3f800)  /* map intro2 2*300: copper list (COP2_N words), after the music */
