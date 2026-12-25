@@ -374,9 +374,10 @@ make amiga-bench BASE=HEAD          # uncommitted changes vs the last commit, si
 make amiga-bench BASE=v2            # any git ref (built in a temporary worktree) or BASE=<file.adf>
 make amiga-bench RUBBLE=1           # the falling rubble of a cleared row every 500 frames; its time per frame in summary.txt
 make amiga-bench DEMO=1             # the demo instead of the game (it steers itself, a new seed each time)
+make amiga-bench AIM=1              # the waiting ball on EASY (item 55: the aim trace's logic); AIM=2 the same on NORMAL
 make amiga-bench FRAMES=5000 SNAP=1000,2000   # shorter; snapshots build/work/bench/snap<f>.ppm
 ```
-Output in `build/work/bench/` (`-demo` with `DEMO=1`, `-rubble` with `RUBBLE=1`, the base in `...-base/`): `report.txt`,
+Output in `build/work/bench/` (`-demo` with `DEMO=1`, `-rubble` with `RUBBLE=1`, `-aim` with `AIM=`, the base in `...-base/`): `report.txt`,
 `summary.txt` (vbench's own: micro benchmark, slowest frames, the logic line), `sections.csv` / `frames.csv` (per
 frame), `worst1..3.ppm`. The logic line counts what the colours cannot see (the logic often ends in the vertical blank):
 the logic per frame (whole frame less the drawing, from `line()` in `game.c`), the longest whole frame and the frames

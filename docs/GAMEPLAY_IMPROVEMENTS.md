@@ -100,20 +100,6 @@ Empty: René picks the next item (`HANDOFF.md`, "Exact next step"). Finished wor
   use of the effects first.
 - Amiga cost/risk: low (no drawing; one channel, a small sample).
 
-### 55. EASY: show the brick the waiting ball would hit
-- Area: Gameplay (ball start, hold bonus 12), Difficulty
-- Problem: with the swinging aim pointer (item 48) it is hard to tell which brick a launch will reach, especially
-  after wall bounces.
-- Improvement idea (René 2026-12-24): on EASY only, while a ball waits for release (level start, life start, held by
-  the magnet), mark the brick it would hit if released at the pointer's current angle; the mark follows the swing.
-- Core: trace the launch with the v2 ball model (`docs/BALL_MODEL.md`: same speed, walls, swept brick collision) until
-  the first brick, without moving the real ball and without `rnd()` calls; the result (brick cell or none) as core
-  state for the renderers. To decide: how the brick is marked (outline, blink, brighter colour) and whether a
-  bounce off the door / an open side counts.
-- Amiga cost/risk: the trace runs in the logic phase (a few hundred steps at most, only while a ball waits). The mark
-  is cheapest as a sprite or copper colour change; redrawing the brick each frame costs drawing time (`draw_cell`),
-  though only while a ball waits (with the magnet, other balls may still be flying).
-
 ## Done
 
 Done and closed items, by number.
@@ -637,6 +623,39 @@ Done and closed items, by number.
 - Done (v2, 2026-12-13): the same blue ramp, per line dithered between colours 29 and 30 (8 x 8 Bayer, baked into
   `art/intro2_pic.png`; `make_intro2.py sky_events`; the gradient moved from code into the data, C renderer and Amiga
   copper; the HTML reference keeps the original). The effect is small: the trees break the sky into small patches.
+- Priority: done
+
+### 55. EASY: show the brick the waiting ball would hit
+- Area: Gameplay (ball start, hold bonus 12), Difficulty
+- Problem: with the swinging aim pointer (item 48) it is hard to tell which brick a launch will reach, especially
+  after wall bounces.
+- Improvement idea (René 2026-12-24): on EASY only, while a ball waits for release (level start, life start, held by
+  the magnet), mark the brick it would hit if released at the pointer's current angle; the mark follows the swing.
+- Decisions (René 2026-12-25): a blinking outline; the trace follows the exact ball path.
+- Done (v2, branch `feature/easy-aim-mark`, 2026-12-25): `cg_game.c aim_trace` (from `ready_step`, EASY, while the
+  pointer swings) moves a copy of ball 1 with `BALL_SUB_STEP`, the sub-step code `move_ball` now uses too (one source
+  for both: walls, the swept brick collision, the brick box), the bricks found by `brick_ci` (also `brick_hit`'s
+  test); nothing changes, no `rnd()` call. Result in `CgGame.mark[2]` (cells; two when the ball's side enters two
+  bricks at once, both are hit); none when the ball comes back to the paddle line first, when the loop breaker could
+  turn it at a wall (its state in the ring, or the time fallback near) or after 1024 sub-steps. An indestructible
+  brick counts (it is what the ball reaches). Where nothing can happen for the next 32 / 8 sub-steps (walls, paddle
+  line and the brick box out of reach, or the cells passed empty) the trace takes them at once; the result is kept
+  while ball, angle and bricks stay the same (start wait, paddle still: a new trace every 2nd frame, with the swing).
+  `cg_aim_mark` (and `CgView.mark`): shown 22 of every 32 frames, only with the pointer. Drawing: a 1-px outline on
+  the brick's own edge pixels (16 x 8) in colour 31, the pointer's (copper cycling): `cg_render.c`; Amiga: hardware
+  sprite 7 (unused before) for the first brick, a first slot of sprite 6 above the pointer for the second (the first
+  again when there is one), control words / rows written in the logic phase only when a cell changes: no drawing
+  cost. Test `easy_aim_marks_the_brick_hit` (3,420 launches: every angle, 5 paddle places, 6 levels, thinned-out
+  fields, magnet holds; the launched ball moved one sub-step per frame: the marked bricks are those of the first hit,
+  none wrong). NORMAL / HARD and the game itself unchanged (make test, emu_compare, 69,696 headless reference pictures:
+  only EASY pictures differ, only on the marked bricks' edges; the state lines all identical).
+- Amiga cost: logic only, during a wait on EASY: 68000 (`emu_compare.py --steps --script 3 / 4 --difficulty 0`,
+  paddle sweeping, no cache hits) cg_step median about +15,000..19,000 cycles (35..42 lines), max about +60,000 (130
+  lines); bench `AIM=1` (EASY) against `AIM=2` (NORMAL), the same wait: logic average 101.7 against 53.6 lines, max
+  219 against 133, whole frame max 274, no frame lost. HARD bench (`BASE=origin/v2`): logic average 94.1 against 94.0 lines, 20 frames lost each (the game path differs by one catch-up step: noise). Code
+  + 2.4 KB, BSS + 164 bytes.
+- Open: play it; the outline's colour cycles with colour 31 (on some lines close to the brick's colour for a moment,
+  as the pointer: item 48's open colour question).
 - Priority: done
 
 ### 56. Fade out the menu music before the game starts

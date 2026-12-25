@@ -257,6 +257,104 @@ static void relative_paddle_movement(void)
     CHECK(g.mous_x > left, "moves right again right away");
 }
 
+/* v2 item 55 (EASY): the brick marked while the ball waits is the one the launched ball hits first. For every aim angle
+ * at several paddle places in several levels, also in thinned-out fields (long paths with wall bounces) and with a ball
+ * held by the magnet: the mark (g.mark, before the blink), then the launch and the play until the first brick changes
+ * or flashes (the hit) or the ball meets the paddle line (no mark). The test moves the launched ball one sub-step per
+ * frame (ball_sub 1): the same path, the hits one by one. */
+static int first_hit(int hit[4])
+{   /* after the launch, one sub-step per frame: the cells hit in the first sub-step that hits bricks (up to 4: the x move
+     * and then the y move of the same sub-step can hit), how many; 0 = the paddle line first, -1 = nothing for 1200 */
+    static cg_u8 z0[176], f0[176];
+    CgSound snd[CG_MAXSND];
+    int f, i, n, k;
+    for (f = 0; f < 1200; f++) {
+        int rub0 = g.rub.on, nh = 0;
+        memcpy(z0, g.z + 14, 176); memcpy(f0, g.fl, 176);
+        cg_step(&g);
+        n = (int)cg_take_sounds(&g, snd, CG_MAXSND);
+        if (g.phase != CG_PLAY) return 0;
+        for (i = 0; i < 176; i++) {
+            if (g.z[14 + i] == z0[i] && !(g.fl[i] == 149 && f0[i] != 149)) continue;   /* changed, or the indestructible flash */
+            if (!rub0 && g.rub.on && i / 11 == g.rub.row && i % 11 != g.rub.hit) continue;   /* a row clear: the cell hit */
+            if (nh < 4) hit[nh++] = i;
+        }
+        if (nh) return nh;
+        for (k = 0; k < n; k++) if (snd[k].snd == CG_SND_PADDLE) return 0;
+        if (CG_BALL_Y(&g) >= 178 && g.b.vy > 0) return 0;
+    }
+    return -1;
+}
+static int in4(const int *h, int n, int c) { int i; for (i = 0; i < n; i++) if (h[i] == c) return 1; return 0; }
+static void easy_aim_marks_the_brick_hit(void)
+{
+    static const int LV[6] = {1, 4, 8, 13, 17, 22}, GX[5] = {50, 90, 125, 160, 196};
+    int lv, p, k, thin, cases = 0, marked = 0, none = 0, bad = 0, two = 0, held = 0, extra = 0;
+    cg_u32 r = 12345;
+    for (lv = 0; lv < 6; lv++)
+        for (thin = 0; thin < 3; thin++)
+            for (p = 0; p < 5; p++)
+                for (k = -20; k <= 20; k++) {
+                    CgOptions o = opts();
+                    int m0, m1, h, hit[4], i, magnet = thin == 2 && (k & 1);
+                    if (k > -2 && k < 2) continue;
+                    o.difficulty = CG_DIFF_EASY; o.level = LV[lv]; o.cheat = 1;
+                    game_new(&o);
+                    if (!to_play()) { bad++; continue; }
+                    if (thin) {   /* thinned out: 1 brick in 8 (thin 2: 1 in 16) stays */
+                        for (i = 0; i < 176; i++) {
+                            r = r * 1664525u + 1013904223u;
+                            if ((r >> 24) & (thin == 1 ? 7 : 15)) g.z[14 + i] = 0;
+                        }
+                        g.z[14 + 0] = 1; g.z[14 + 10] = 1;   /* (two bricks that count: the level goes on) */
+                        g.bb_state = 0;
+                    }
+                    cg_pointer(&g, GX[p] * CG_FIX);
+                    for (i = 0; i < 3; i++) cg_step(&g);
+                    for (i = 0; i < 400; i++) {   /* the start's shine over (a hit indestructible brick: fl 149) */
+                        int c, on = 0;
+                        for (c = 0; c < 176; c++) on |= g.fl[c];
+                        if (!on) break;
+                        cg_step(&g);
+                    }
+                    if (magnet) {   /* the hold bonus catches the ball straight above the paddle, then it is aimed */
+                        cg_key(&g, CG_KEY_MAGNET);
+                        cg_button(&g, 1); cg_button(&g, 0); cg_step(&g);
+                        g.b.x = (cg_s32)(GX[p] - 3) * CG_FIX; g.b.y = 140 * CG_FIX; g.b.vx = g.vel[3][0]; g.b.vy = g.vel[3][1];
+                        cg_button(&g, 1);
+                        for (i = 0; i < 40 && !g.kept; i++) cg_step(&g);
+                        cg_button(&g, 0);
+                        if (!g.kept || !g.held) { bad++; printf("  no catch: level %d place %d k %d\n", LV[lv], GX[p], k); continue; }
+                        held++;
+                    }
+                    g.aim_k = (cg_s16)k; g.aim_t = 0;
+                    cg_step(&g);
+                    m0 = g.mark[0]; m1 = g.mark[1];
+                    CHECK(g.aim_k == k && g.kept, "aim %d kept %d", g.aim_k, g.kept);
+                    cg_button(&g, 1); cg_button(&g, 0);
+                    cg_step(&g);   /* the release launches */
+                    /* one sub-step per frame from now on: the same path (the trace and move_ball share the sub-step), the
+                     * hits seen one by one; the loop breaker's time fallback out of the way (the trace leaves a turn
+                     * that may come unmarked) */
+                    g.ball_sub = 1; g.loop_t = 0;
+                    { CgSound sn[CG_MAXSND]; cg_take_sounds(&g, sn, CG_MAXSND); }   /* (the catch's paddle sound) */
+                    h = first_hit(hit);
+                    cases++;
+                    if (m0 >= 0) marked++; else none++;
+                    if (m1 >= 0) two++;
+                    /* the mark = the bricks of the first contact: all hit in that sub-step (a y move after an x move
+                     * that hit may add up to two more) */
+                    if (h > 0 && h > (m0 >= 0) + (m1 >= 0)) extra++;
+                    if (!(h == 0 && m0 < 0) && !(h > 0 && m0 >= 0 && in4(hit, h, m0) && (m1 < 0 || in4(hit, h, m1)))) {
+                        bad++;
+                        if (bad < 10) printf("  level %d thin %d place %d k %d%s: mark %d %d, hit %d: %d %d\n", LV[lv], thin, GX[p], k, magnet ? " held" : "", m0, m1, h, hit[0], hit[1]);
+                    }
+                }
+    CHECK(!bad && cases == 6 * 3 * 5 * 38 && marked > cases / 2 && none > 20 && two > 20 && held > 100 && extra < cases / 100,
+          "%d cases: %d marked (%d two bricks, %d more in that sub-step), %d none, %d held, %d wrong", cases, marked, two,
+          extra, none, held, bad);
+}
+
 /* v2 (René 2026-12-12): the ball never leaves (nearly) straight up: at least K_MIN = 2 angle steps (5 deg) from
  * vertical, i.e. |vx| >= vel[2][0] per sub-step (22 on EASY / NORMAL, 19 on HARD); the aim pointer jumps over the
  * middle. The flight part runs in every difficulty. */
@@ -2389,6 +2487,7 @@ int main(void)
     T(easy_paddle_pull);
     T(low_ball_slowed);
     T(ball_never_steeper_than_5_degrees);
+    T(easy_aim_marks_the_brick_hit);
     T(demo_steers_the_angle);
     T(hiscore_place_steps_up);
     T(bonus_bricks_glint_in_turn);

@@ -80,11 +80,19 @@ static cg_s16 tw_ok[2], mg_have[2] = {-1, -1};
 static cg_u16 *magslot[4], magcol[9 * 4], lascol[9 * 4];   /* v2 item 50: the magnet ends' slots (kind 4); their colours per pulse
                                              * level 0 (plain) .. 8 (armed set), 4 each (cg_magnet_glow); v2: the
                                              * laser's the same per flash level (cg_laser_flash) */
-/* sprite 6: the start aim pointer (16 rows + the end words) or v2 the laser shots, one after the other down the screen
- * (CG_SHOTS x (control words + 5 rows) + the end words) */
+/* sprite 6: the start aim pointer (v2 item 55: after a first slot, MARK_SLOT words, for a marked brick higher up;
+ * 16 rows + the end words) or v2 the laser shots, one after the other down the screen (CG_SHOTS x (control words + 5
+ * rows) + the end words) */
 #define SHOT_SLOT 12
-#define SHOT_WORDS (CG_SHOTS * SHOT_SLOT + 2 > 4 + 2 * 16 ? CG_SHOTS * SHOT_SLOT + 2 : 4 + 2 * 16)
+#define MARK_SLOT (2 + 2 * 8)            /* v2 item 55: a brick's outline: control words + 8 rows */
+#define SHOT_WORDS (CG_SHOTS * SHOT_SLOT + 2 > MARK_SLOT + 4 + 2 * 16 ? CG_SHOTS * SHOT_SLOT + 2 : MARK_SLOT + 4 + 2 * 16)
 static cg_u16 spr_enemy[2][4 + 2 * 64], spr_bonus[2][CG_FALLS][2][4 + 2 * CG_FALL_H], spr_shot[2][SHOT_WORDS];   /* per copper list */
+/* v2 item 55 (EASY): the bricks the waiting ball would hit, outlined by sprites in colour 3 = register 31 (as the
+ * pointer): the first one sprite 7 (unused before), the second one sprite 6's first slot above the pointer (the same brick
+ * again when there is one only, both sprites in the same colour). The cell each shows per list (-1 none, -2 = sprite 6's
+ * first slot is not written: the shots were there) */
+static cg_u16 spr_mark[2][MARK_SLOT + 2];
+static cg_s16 spr_mark_k[2], spr_pre_k[2];
 static int spr_bonus_k[2][CG_FALLS], spr_enemy_h[2];   /* the picture in spr_bonus (cg_fall_pic), the enemy's height and */
 static cg_s32 spr_enemy_k[2] = {-1, -1};                /* picture key, per buffer */
 static cg_s32 spr_shot_k[2];   /* v2: what spr_shot holds: CG_AIM_OFF = the laser shot, else the start aim pointer's k */
@@ -107,9 +115,9 @@ static void build_copper(void)
 {
     const cg_u16 *e = GDW(GD_EVENTS);
     int b, i, n = e[0], nm = 0;
-    for (b = 0; b < 2; b++) {   /* 0/1 (the balls before v2) the second bonus; 3 and 7 unused */
+    for (b = 0; b < 2; b++) {   /* 0/1 (the balls before v2) the second bonus; 3 unused; v2 item 55: 7 the marked brick */
         cg_u16 *const spr[8] = {spr_bonus[b][1][0], spr_bonus[b][1][1], spr_enemy[b], spr_null,
-                                spr_bonus[b][0][0], spr_bonus[b][0][1], spr_shot[b], spr_null};
+                                spr_bonus[b][0][0], spr_bonus[b][0][1], spr_shot[b], spr_mark[b]};
         cg_u16 *p = cop[b];
         int last = -1;
         p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
@@ -159,6 +167,7 @@ static void build_copper(void)
         for (i = 0; i < 23; i++) c2s[b][i] = c2slot[i] + (b ? COP_WORDS : 0);
         tw_ok[b] = 0; mg_have[b] = -1;
         shot_image(spr_shot[b]); spr_shot_k[b] = CG_AIM_OFF;
+        spr_mark[b][0] = 0; spr_mark[b][1] = 0; spr_mark_k[b] = -1; spr_pre_k[b] = -2;
         spr_bonus_k[b][0] = -1; spr_bonus_k[b][1] = -1; spr_enemy_k[b] = -1;
         spr_fall_off[b][0] = 0; spr_fall_off[b][1] = 0; spr_enemy_off[b] = 0;
     }
@@ -1386,12 +1395,15 @@ static void shot_list(cg_u16 *s)
 }
 /* v2: sprite 6 as the start aim pointer of angle index k (cg_aim_dots; as cg_render.c): 16 rows from the ball's centre
  * y - 19, 16 columns from its centre x - 1 (k >= 0) or - 15 (k < 0); 2 x 2 dots in colour 3 (register 31, as the shot,
- * which never flies while the pointer is shown). Logic phase, only when k changes. */
+ * which never flies while the pointer is shown). Logic phase, only when k changes. v2 item 55: after the first slot
+ * (MARK_SLOT words, mark_slot) */
 static void aim_image(cg_u16 *s, cg_s32 k)
 {
     cg_s16 dx[CG_AIM_DOTS], dy[CG_AIM_DOTS];
-    cg_u16 *d = s + 2;
+    cg_u16 *d;
     int i;
+    s += MARK_SLOT;
+    d = s + 2;
     for (i = 2 * 16 + 2; i; i--) *d++ = 0;   /* 16 rows + the end words */
     cg_aim_dots(k, dx, dy);
     for (i = 0; i < CG_AIM_DOTS; i++) {
@@ -1401,12 +1413,44 @@ static void aim_image(cg_u16 *s, cg_s32 k)
     }
 }
 
-/* the aim pointer's sprite at the ball (top-left x bx; sprite x 1-pixel exact: H0 in word 1) */
+/* the aim pointer's sprite at the ball (top-left x bx; sprite x 1-pixel exact: H0 in word 1); ss = sprite 6's words */
 static void aim_place(cg_u16 *ss, cg_s32 aim, cg_s32 bx)
 {
     cg_s32 hx = bx + 3 - (aim < 0 ? 15 : 1) + 129;
+    ss += MARK_SLOT;
     SPR_SET(ss, CG_BALL_Y(&g) + 3 - 19 + 44, hx >> 1, 16);
     ss[1] |= (cg_u16)(hx & 1);
+}
+
+/* v2 item 55: the sprite words of brick cell c's outline (its own edge pixels, 16 x 8: the sprite's width) at s: control
+ * words, 8 rows, for sprite 7 the end words. c < 0: sprite 7 off; sprite 6's first slot then empty rows (it must stay a
+ * slot: the pointer follows), at brick row 0 (far above the pointer: the sprite DMA needs a line between). Logic phase,
+ * only when the cell changes (row / column by subtraction: no division on the 68000) */
+static void mark_slot(cg_u16 *s, cg_s32 c, int pre)
+{
+    cg_u16 *d = s + 2, e = 0xFFFF, m = 0x8001;
+    cg_s32 row = 0, col = c, hx;
+    int i;
+    if (c < 0) {
+        if (!pre) { s[0] = 0; s[1] = 0; return; }
+        col = 0; e = 0; m = 0;
+    }
+    while (col >= 11) { col -= 11; row++; }
+    hx = 32 + 129 + (col << 4);
+    SPR_SET(s, 6 + 44 + (row << 3), hx >> 1, 8);
+    s[1] |= (cg_u16)(hx & 1);
+    d[0] = e; d[1] = e; d += 2;
+    for (i = 6; i; i--) { d[0] = m; d[1] = m; d += 2; }
+    d[0] = e; d[1] = e;
+    if (!pre) { d[2] = 0; d[3] = 0; }
+}
+/* the marks of copper list b (cg_aim_mark: blinking), while the pointer shows; a write only where a cell changes */
+static void mark_sprites(int b, cg_u16 *ss)
+{
+    cg_s32 m0 = cg_aim_mark(&g, 0), m1 = cg_aim_mark(&g, 1);
+    if (m1 < 0) m1 = m0;
+    if (m0 != spr_mark_k[b]) { mark_slot(spr_mark[b], m0, 0); spr_mark_k[b] = (cg_s16)m0; }
+    if (m1 != spr_pre_k[b]) { mark_slot(ss, m1, 1); spr_pre_k[b] = (cg_s16)m1; }
 }
 
 /* v2: falling bonus i as an attached sprite pair of copper list b (on = 0: none); the picture only when it changes */
@@ -1454,8 +1498,11 @@ static void update_copper(void)
         if (aim != CG_AIM_OFF) {   /* v2 start aim pointer instead of the shot */
             if (aim != spr_shot_k[b]) { aim_image(ss, aim); spr_shot_k[b] = aim; }
             aim_place(ss, aim, CG_BALL_X(&g));
+            /* v2 item 55: the marks (only EASY sets g.mark; a slot not yet written or a mark shown: here) */
+            if (g.mark[0] >= 0 || spr_mark_k[b] >= 0 || spr_pre_k[b] != -1) mark_sprites(b, ss);
         } else {
-            if (spr_shot_k[b] != CG_AIM_OFF) { shot_image(ss); spr_shot_k[b] = CG_AIM_OFF; }
+            if (spr_shot_k[b] != CG_AIM_OFF) { shot_image(ss); spr_shot_k[b] = CG_AIM_OFF; spr_pre_k[b] = -2; }
+            if (spr_mark_k[b] >= 0) { spr_mark[b][0] = 0; spr_mark[b][1] = 0; spr_mark_k[b] = -1; }
             shot_list(ss);
         }
         if (g.en_on && g.en_data_on && g.en.v) {   /* the picture only when frame / type / height change */
@@ -1480,6 +1527,8 @@ static void update_copper(void)
         if (!spr_fall_off[b][0]) fall_sprite(b, 0, 0);
         if (!spr_fall_off[b][1]) fall_sprite(b, 1, 0);
         ss[0] = 0; ss[1] = 0; se[0] = 0; se[1] = 0; spr_enemy_off[b] = 1;
+        if (spr_shot_k[b] != CG_AIM_OFF) spr_pre_k[b] = -2;   /* (its first slot's control words now cleared) */
+        if (spr_mark_k[b] >= 0) { spr_mark[b][0] = 0; spr_mark[b][1] = 0; spr_mark_k[b] = -1; }
     }
     update_colours();
     cop_front = b;
@@ -1711,6 +1760,17 @@ static void game_load(int stage)
 /* the test bench (make amiga-bench): the paddle steered as the catch script of the headless test
  * (port/core/test/headless.c): under the ball with a changing offset, under a falling bonus while the ball is high or
  * the bonus is about to be caught; a click at frame 26 (after the start fade in) and every 300 frames (launch, release a held ball) */
+#ifdef BENCH_AIM
+/* v2 item 55 (AIM=1 / 2): the ball waits for ever; the paddle sweeps 1 px per frame over the field 300 of 400 frames
+ * and stands still 100 (the trace's result kept while nothing changes); the movement keeps the auto launch away */
+static void bench_input(cg_s32 f)
+{
+    static int ax = 60, ad = 1, c400;
+    if (c400 < 300) { ax += ad; if (ax <= 50 || ax >= 190) ad = -ad; }
+    if (++c400 == 400) c400 = 0;
+    cg_pointer(&g, ax * CG_FIX);
+}
+#else
 static void bench_input(cg_s32 f)
 {
     static const signed char TAB2[6] = {19, 18, 17, 16, 15, 15}, OFF[5] = {0, 4, -4, 8, -8};
@@ -1730,6 +1790,7 @@ static void bench_input(cg_s32 f)
     if (++c250 == 250) { c250 = 0; ph = ph == 4 ? 0 : ph + 1; }
     if (++c300 == 300) c300 = 0;
 }
+#endif
 #endif
 
 #if defined(BENCH) || defined(THREEBALL) || defined(PROFILE_BALLS)
