@@ -14,6 +14,7 @@ command: crack
 finish-args:
   - --socket=wayland
   - --socket=fallback-x11
+  - --share=ipc # X11 shared memory (MIT-SHM) for SDL's frames; no effect on Wayland
   - --socket=pulseaudio
   - --device=dri
 modules:

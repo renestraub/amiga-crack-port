@@ -69,7 +69,7 @@ make setup
   app id `io.github.renestraub.Crack`. Manifest, menu entry and AppStream metainfo are in `port/desktop/flatpak/` (the
   script fills in the release: version and commit date); icon `art/icon.png`. Runtime `org.freedesktop.Platform` 25.08
   from Flathub (the bundle names Flathub, so installing it fetches the runtime when it is missing). Permissions only
-  Wayland, X11 as fallback, PulseAudio and the GPU (`--device=dri`); no file system access: the hall of fame and the
+  Wayland, X11 as fallback (with `--share=ipc` for X11 shared memory), PulseAudio and the GPU (`--device=dri`); no file system access: the hall of fame and the
   settings go to `$XDG_DATA_HOME/crack`, inside the sandbox `~/.var/app/io.github.renestraub.Crack/data/crack/`.
   The CI job installs the bundle on the runner and starts it (`--version`, the demo 10 s with SDL's dummy drivers).
   To install: `flatpak install --user crack-*.flatpak` (Flathub must be a remote: `flatpak remote-add --user
