@@ -14,16 +14,14 @@ T2=json.load(open(src('tables/intro2.json')))
 seq={int(k):v for k,v in T2['seq'].items()}
 mov={int(k):v for k,v in T2['mov'].items()}
 text,font=T2['text'],T2['font']
-# v2 (René 2026-12-25): lines cut from the scroller: "A PROGRAM BY", the publisher's name and the empty line after them
-# (the text starts with PROGRAMMING:), and both "M.GRIMMER" lines (GRAPHIC:, CONCEPT:). The scroller ticks once per
-# frame from counter 900 (cg_intro2.c print_tick): a letter takes 2 ticks, a stop -1 n 2 + n, so the cut lines take
-# 36 + 42 + 36 + 42 + 36 = 192 and 2 x (36 + 42) = 156 ticks, 348 in all. Then each contributor's name stands 1 s
-# (NAME_WAIT; the original 40 frames, the headings ending in ':' keep 40; HERBIE STONE: HERBIE_WAIT below): 10 names x
-# 10 = 100 ticks more. STARRING comes 248 frames earlier, and so does Herby 5's walk (cg_intro2.c WALK_START = 2700 -
-# 348 + 100; checked below). For the HTML reference (tables.json) and the C form alike; the original version too.
-NAME_WAIT = 50   # frames (1 s)
+# v2 (René 2026-12-25): the scroller text is art/intro2_scroll.json, stored as shown (not cut from intro2.S's text): the
+# credit lines at the start and two name lines are gone, each name stands 1 s (50 frames; the headings 40). The
+# scroller ticks once per frame from counter 900 (cg_intro2.c print_tick: a letter 2 ticks, a stop of n frames 2 + n),
+# so STARRING: comes WALK_SHIFT frames earlier than in the original text, and Herby 5's walk with it (cg_intro2.c
+# WALK_START = 2700 + WALK_SHIFT; checked below: a change of the text that moves STARRING needs WALK_START moved too).
+# For the HTML reference (tables.json) and the C form alike; the original version too.
 WALK_SHIFT = -348 + 100   # = cg_intro2.c WALK_START - 2700
-def txt(a): return bytes(c for c in a if c > 0).decode()
+ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../art')
 def starring_at(t):   # the counter at which STARRING: has scrolled in (cg_intro2.c print_tick from counter 900)
     timer = tcnt = tp = 0; s = ''
     for k in range(6000):
@@ -35,22 +33,13 @@ def starring_at(t):   # the counter at which STARRING: has scrolled in (cg_intro
         if t[tp] == -1: timer = t[tp + 1]; tp += 2; continue
         s += chr(t[tp]); tp += 1
         if s.endswith('STARRING:'): return 900 + k
-t0 = list(text)
-assert txt(text[:18])=='  A PROGRAM BY    ' and text[18:20]==[-1,40] and txt(text[20:38]).endswith('SWITZERLAND ') \
-    and text[38:40]==[-1,40] and txt(text[40:58])==' '*18, text[:60]
-text=text[58:]
-GRIMMER=list(b'    M.GRIMMER     ')+[-1,40]
-at=[k for k in range(len(text)) if text[k:k+20]==GRIMMER]
-assert len(at)==2, at
-for k in reversed(at): del text[k:k+20]
-names = 0
-for k in range(18, len(text) - 1):
-    if text[k] == -1 and text[k + 1] == 40:
-        line = txt(text[k - 18:k]).strip()
-        if not line.endswith(':'):
-            text[k + 1] = NAME_WAIT; names += 1
-assert names == 10, names
-assert starring_at(text) - starring_at(t0) == WALK_SHIFT, (starring_at(t0), starring_at(text))
+t0 = text
+text = []
+for line, stop in json.load(open(f'{ART}/intro2_scroll.json'))['lines']:
+    assert len(line) == 18 and all(32 <= ord(c) < 32 + len(font) // 10 for c in line), f'art/intro2_scroll.json: {line!r}'
+    text += [ord(c) for c in line] + ([] if stop is None else [-1, stop])
+text.append(0)
+assert starring_at(text) - starring_at(t0) == WALK_SHIFT, ('cg_intro2.c WALK_START', starring_at(t0), starring_at(text))
 print({k:len(v) for k,v in seq.items()},{k:len(v) for k,v in mov.items()})
 print('text',len(text),'font chars',len(font)//10)
 # ---- images

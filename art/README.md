@@ -129,6 +129,16 @@ original build (`ORIGINAL=1`), but only by v2 code.
   the PNG palette are placeholders.
 - C form and Amiga only (`intro2.bin` section 5, `bg.bin`); the HTML reference keeps the original.
 
+### `intro2_scroll.json` — intro 2's scroller text (v2)
+- The credits as they scroll, stored as shown (2026-12-25): `lines` = `[text, frames]` per line, `text` exactly 18
+  characters of the game font (space .. `Z`), `frames` = how long the line stands after it has scrolled in (`null`: it
+  scrolls on). Shorter than intro2.S's text: the credit lines at the start and two name lines are left out; each name
+  stands 50 frames (1 s), the headings 40.
+- `make_intro2.py` reads it for the HTML reference and the C form (also with `ORIGINAL=1`); the C form makes
+  STARRING: and HERBIE STONE stand longer (`STARRING_WAIT`, `HERBIE_WAIT`). Herby 5's walk starts at a fixed counter
+  (`cg_intro2.c WALK_START`) timed to STARRING: if an edit moves STARRING, the build stops (`WALK_SHIFT`) until
+  `WALK_START` is moved by the same number of frames.
+
 ### `hiscore_sky.json` — the hall of fame's sky gradient (v2)
 - The sky (colours 29, 30, 31 of the hall of fame picture, rows 0..106; the original: one magenta, `$A0B` with two
   near-identical shades) as a gradient: `keys` = `[row, "RGB"]` (12-bit hex), linear between them. Now: a sunset,
