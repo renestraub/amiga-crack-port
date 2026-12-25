@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- AppStream data of the Flatpak (software centres show it). port/scripts/flatpak.sh fills in the release:
-     @VERSION@ = port/scripts/version.sh, @DATE@ = the date of the commit built. -->
+     @VERSION@ = port/scripts/version.sh, @DATE@ = the date of the commit built, @TYPE@ = development for a
+     pre-release (2.0.0-beta.1: not offered as a stable update), else stable. -->
 <component type="desktop-application">
   <id>io.github.renestraub.Crack</id>
   <metadata_license>CC0-1.0</metadata_license>
@@ -29,6 +30,6 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="@VERSION@" date="@DATE@"/>
+    <release version="@VERSION@" date="@DATE@" type="@TYPE@"/>
   </releases>
 </component>

@@ -8,7 +8,8 @@ Deeper docs: `docs/C_CORE.md` (core + Amiga version), `docs/BUILD.md`, `docs/PRO
 
 ## Working rules
 - **Git: do not commit or push unless René asks.** Otherwise give a commit message draft ending with the
-  Co-Authored-By line. Version tags `vX.Y.Z` (they publish a GitHub release) only when René asks; versions come from
+  Co-Authored-By line. Version tags `vX.Y.Z` and pre-release tags `vX.Y.Z-beta.N` / `-rc.N` (they publish a GitHub release, a
+  pre-release marked as one) only when René asks; versions come from
   git tags (`port/scripts/version.sh`).
 - **Before pushing a PR branch / opening a PR:** build from a clean state and run the GitHub workflow's checks
   locally (`.github/workflows/build.yml`, macOS job): `make clean && make build && make test && make check-assets &&

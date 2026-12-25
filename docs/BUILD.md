@@ -302,19 +302,23 @@ The GitHub workflow builds pushes to `main` and `v2`, every pull request and the
 
 ### Versions and releases
 All apps carry one version from git (`port/scripts/version.sh`, SemVer; René 2026-12-05). A release is a tag
-`vMAJOR.MINOR.PATCH`; the first one is `v0.1.0`.
+`vMAJOR.MINOR.PATCH`; the first one is `v0.1.0`. A pre-release is a tag `vMAJOR.MINOR.PATCH-<pre>` (René
+2026-12-26): `v2.0.0-beta.1`, `-beta.2`, … for the testing phase, `v2.0.0-rc.1` for a candidate believed final, then
+`v2.0.0` (SemVer order: `2.0.0-beta.2` < `2.0.0-rc.1` < `2.0.0`; a number after the dot, so `beta.10` > `beta.9`).
 
 | Build | Version |
 |---|---|
 | on the tag `v0.1.0` | `0.1.0` |
 | 5 commits after it | `0.1.0+5.gabc1234` (SemVer build metadata) |
+| on the pre-release tag `v2.0.0-beta.1` / 5 commits after it | `2.0.0-beta.1` / `2.0.0-beta.1+5.gabc1234` |
 | with edited copies in `custom/` that differ from `converted/` | `...custom` appended (`0.1.0+custom`; not with `ORIGINAL=1`) |
 | with uncommitted changes | `...dirty` appended |
 | before the first tag | `0.0.0+<commits>.g<hash>` |
 
 Where it shows (never on a game screen): desktop `crack --version`, `--help` and the window title; iOS
-`CFBundleShortVersionString` = the last release (`0.1.0`), `CFBundleVersion` = the commit count (rises with every
-commit, as the App Store requires), via the generated `build/work/ios/Version.xcconfig`; web: the page titles,
+`CFBundleShortVersionString` = the last release (`0.1.0`; after a pre-release tag without its pre-release part,
+`2.0.0`, as Apple takes only digits and dots), `CFBundleVersion` = the commit count (rises with every
+commit, as the App Store requires; it tells the betas apart), via the generated `build/work/ios/Version.xcconfig`; web: the page titles,
 `<meta name="version">`, the browser console and `build/web/version.txt`; Amiga: a `$VER: Crack <version>` string in
 the boot block of `crack.adf`; the GitHub workflow's download names.
 
@@ -326,6 +330,11 @@ git push origin v0.2.0
 The GitHub workflow builds and tests the tag and publishes a GitHub release with `crack-0.2.0.adf`,
 `crack-0.2.0-web.zip`, `crack-0.2.0-macos.zip`, `crack-0.2.0-linux-x86_64.AppImage`,
 `crack-0.2.0-linux-arm64.AppImage`, `crack-0.2.0-linux-x86_64.flatpak` and `crack-0.2.0-linux-arm64.flatpak` (up to v1.0.0: `.tar.gz` with the bare program). Releases so far: `v0.1.0`, `v1.0.0` (baseline, 2026-12-09).
+
+A pre-release the same way (`git tag -a v2.0.0-beta.1 -m "Crack 2.0.0-beta.1"`, push it): the same build and
+downloads (`crack-2.0.0-beta.1-...`), the GitHub release marked as a pre-release (not "Latest"), the Flatpak's
+AppStream release `type="development"`. A release tag later put on the same commit as a pre-release tag wins
+(`version.sh`).
 
 The desktop app is not signed or notarized, so macOS 15 blocks its first start ("cannot be opened"); right
 click -> Open no longer helps there. Either allow it once in System Settings -> Privacy & Security -> "Open

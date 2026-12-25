@@ -34,7 +34,9 @@ w=build/linux/flatpak
 rm -rf "$w"
 mkdir -p "$w/src"
 cp port/desktop/flatpak/$id.yml port/desktop/flatpak/$id.desktop "$w/src/"
-sed -e "s|@VERSION@|$v|" -e "s|@DATE@|$date|" port/desktop/flatpak/$id.metainfo.xml >"$w/src/$id.metainfo.xml"
+type=stable
+[[ ${v%%+*} == *-* ]] && type=development # a pre-release (2.0.0-beta.1, 2.0.0-rc.1+5.gabc1234)
+sed -e "s|@VERSION@|$v|" -e "s|@DATE@|$date|" -e "s|@TYPE@|$type|" port/desktop/flatpak/$id.metainfo.xml >"$w/src/$id.metainfo.xml"
 cp build/linux/crack "$w/src/crack"
 chmod 755 "$w/src/crack" # a downloaded workflow artifact loses the executable bit
 cp build/linux/crack.png "$w/src/$id.png" # 256 x 256 from art/icon.png (desktop.sh; the manifest installs it as that size)
