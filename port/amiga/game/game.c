@@ -598,7 +598,7 @@ static int brick_cell(int i, int shade)
  * at its end if a cell came or went */
 static cg_u8 pend_c[176], pend_m[176];
 static int pend_h, pend_n, sw_i, sw_left, sw_moved;
-static cg_s16 mk_cell[2] = {-1, -1};   /* v2 item 55: the cells with the aim mark drawn (mark_update), -1 = none */
+static cg_s16 mk_cell[2] = {-1, -1};   /* v2 item 71: the cells with the aim mark drawn (mark_update), -1 = none */
 static cg_u8 mk_t[2];
 static cg_u16 mk_k[2];
 #define BRICKS_PENDING (pend_n || sw_left)
@@ -649,10 +649,10 @@ static void draw_bricks(int all)
     g.bricks_dirty = 0;
     g.dirty_n = 0;
     g.dirty_all = 0;
-    if (all) { mk_cell[0] = -1; mk_cell[1] = -1; }   /* v2 item 55: the whole field anew, no mark on it */
+    if (all) { mk_cell[0] = -1; mk_cell[1] = -1; }   /* v2 item 71: the whole field anew, no mark on it */
 }
 
-/* v2 item 55 (EASY, René 2026-12-25): the brick the waiting ball would hit, drawn into the bitplanes (as cg_render.c):
+/* v2 item 71 (EASY, René 2026-12-25): the brick the waiting ball would hit, drawn into the bitplanes (as cg_render.c):
  * its inside darkened (plane 6, the halfbrite bit: a brick's plane 6 is 0) and its edge pixels white (colour 1: plane 1
  * set, planes 2..6 clear). The cell's words are aligned (x 32 + 16 c): 8 rows x 6 planes of CPU writes. Gone = the
  * brick drawn again (brick_cell) and its plane 6 (shade_cell). mk_t / mk_k = the brick under the mark when it was
@@ -1349,7 +1349,7 @@ static void update_display(cg_s32 lines)
         if (g.bricks_dirty || BRICKS_PENDING) draw_bricks(0);
         if (rub_pend) rub_draw();
     }
-    if (g.mark[0] >= 0 || mk_cell[0] >= 0 || mk_cell[1] >= 0) mark_update();   /* v2 item 55 (EASY only sets g.mark) */
+    if (g.mark[0] >= 0 || mk_cell[0] >= 0 || mk_cell[1] >= 0) mark_update();   /* v2 item 71 (EASY only sets g.mark) */
     if ((g.door_k >> 1) != gate_n || (g.door_k == CG_DOOR_OPEN) != gate_arrow) draw_gate();
     SECTION(0x00f, 2);
     /* restore the old places of paddles and explosion, then the things on the picture, then draw them anew */
@@ -1766,7 +1766,7 @@ static void game_load(int stage)
  * (port/core/test/headless.c): under the ball with a changing offset, under a falling bonus while the ball is high or
  * the bonus is about to be caught; a click at frame 26 (after the start fade in) and every 300 frames (launch, release a held ball) */
 #ifdef BENCH_AIM
-/* v2 item 55 (AIM=1 / 2): the ball waits for ever; the paddle sweeps 1 px per frame over the field 300 of 400 frames
+/* v2 item 71 (AIM=1 / 2): the ball waits for ever; the paddle sweeps 1 px per frame over the field 300 of 400 frames
  * and stands still 100 (the trace's result kept while nothing changes); the movement keeps the auto launch away */
 static void bench_input(cg_s32 f)
 {

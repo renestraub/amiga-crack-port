@@ -1,77 +1,67 @@
-# Handoff (2026-12-25: #30-#50 merged; last: #50 Amiga frame time with three balls)
+# Handoff (2026-12-25: #52-#57 merged; before: #30-#51)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPLAY_IMPROVEMENTS.md`, the done log in
 `TODO.md` (top folder, git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (the one before this covers
-#46-#48 in detail, earlier ones #33-#44 and #21-#27), `git show 747de73:HANDOFF.md` (#15-#20), `git show 0d29925:HANDOFF.md` (#1-#14).
+#50 in detail), `git show 747de73:HANDOFF.md` (#15-#20), `git show 0d29925:HANDOFF.md` (#1-#14).
 
 ## Current status
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
-- **Branches:** `main` = faithful `v1.0.0`, no more work there; `v2` = improved, `origin/v2` = `61cfb3e` (#50). New
-  work: `feature/<name>` from `origin/v2`, one PR each, base `v2` (no stacked PRs). Handoff updates go through a PR
-  too. **No PR (and no push for one) without René's OK.** Local branches left: `main`, `v2`, this handoff branch.
-- **#50 Amiga frame time (merged, `61cfb3e`; René played the three-ball disk with the bonus row on HARD: all ok).**
-  Bench against `v2` before it (HARD, three balls, 20,000 frames): frames lost 154 -> ~20, logic per frame 120 -> ~92
-  lines, whole frame 99 % 302 -> ~255; `RUBBLE=1` frames over the drawing limit 158 -> 34. Four parts:
-  - Core: ball 1 = `CgXBall b` in `CgGame`; `move_ball` and helpers take a ball pointer (no swapping twice a frame);
-    bricks tested only when the leading side enters another cell; `row_step` / `cg_row_clear` with pointer loops.
-    Behaviour identical (make test, emu_compare, 3,776 headless reference pictures, `CG_RUB_WIDE` 0 and 1).
-  - Amiga copper: plain tile copied unrolled; cycle colours per copper list with the wrap written out; tower / magnet
-    colours only on a change; sprite control words by `SPR_SET`, off sprites not rewritten.
-  - Amiga frame loop: catch-up step (two `cg_step` after a lost frame; not twice in a row, not during the rubble);
-    drawing start line per frame, 235 below the paddle (122 lines) or 245 when rows 191..199 are drawn early.
-  - Bench: rubble / catch-up counters, start line per frame (`docs/C_CORE.md` bench paragraph, `CLAUDE.md`).
-- **#48 loading screen from the bootblock, #46 power tower = timed bonuses (laser 60 s timer), #44 keyboard play,
-  #43 iOS Fire Laser zone, #42 auto launch 15 s, #40 web app on GitHub Pages, #39 Linux AppImage, #38 levels as JSON,
-  #36 settings persist, #33 HUD:** merged; details in the PR descriptions and the previous forms of this file.
+- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `70dfea2` (#57). New work:
+  `feature/<name>` from `origin/v2`, one PR each, base `v2`. Handoff updates go through a PR too. **No push / PR
+  without René's OK.** This file: branch `feature/handoff-dec25`.
+- **Worktrees** (made for parallel work, all pushed): `~/prj/crack-wt/<name>` for linux-flatpak, ios-save-resume,
+  ios-demo-exit, intro-music-off, ios-name-keyboard and easy-aim-mark (all merged). Each has `.buildtools`,
+  `Kickstarts` (and for iOS `port/ios/Local.xcconfig`) symlinked from the main checkout; `/Kickstarts` is in
+  `.git/info/exclude`. Previews: `~/prj/crack-wt/*-preview/`, PR drafts `~/prj/crack-wt/PR_DRAFTS.md`.
+- **Merged today:** #52 Linux Flatpak `io.github.renestraub.Crack` (CI job `flatpak`, x86_64 + arm64, start test;
+  release attaches `.flatpak`; `--share=ipc`); #53 iOS save and resume (item 24, René: works on the device); #54 iOS
+  X in the demo; #55 intro 2 honours a stored MUSIC OFF; #56 hall of fame name first + iOS name keyboard (items
+  69 / 70; tried on iPhone, desktop, vAmiga); #57 EASY aim mark (item 71; 55 in the PR): the brick the waiting
+  ball would hit, drawn darkened (halfbrite) with a white outline (colour 1), steady; Amiga draws it into the bitplanes
+  (`game.c mark_update / mark_paint / mark_clear`), no sprite. Tried on desktop and in vAmiga snapshots; checks green.
+  René tested it (also vAmiga: magnet hold + 2 balls on EASY, no stutter).
 
 ## Key technical findings (verified, do not re-investigate)
-- **Amiga frame time (#50):** the logic, not the drawing, decided lost frames. Per frame with three balls (68000
-  cycles, profiler): swapping the balls ~1.9k, colour values ~10k, `spr_pos` + `fall_sprite` ~3k (all removed);
-  `row_step` 7.7k -> 3.1k per rubble frame. Left in the profile: `ball_copy`, `move_ball`, `clear6`, `draw_cell`.
-- **Dead ends (#50):** the brick fade with the CPU instead of its 5 blits (52 cycles a word unrolled: no gain);
-  catch-up after every lost frame (the extra step makes the next frame late too: 154 -> 421 lost); with the early
-  start line, deferral limits counted from 245 (more bricks per frame: more lost frames). The cycle colours cannot be
-  staggered (all 32 slots shift every frame; that is the effect).
-- **Copper slots** are irregular (WAITs only where the line changes): pointer tables from `build_copper`, no
-  arithmetic. List 1's slot = list 0's + `COP_WORDS`.
-- **`rub_lists`** builds one set of draw lists per step for exactly one drawing (cells, shadows, pieces old -> new).
-  Two steps without a drawing (catch-up, skipping a late rubble drawing) need it to collect both steps first.
-- **`RUBBLE=1`** is a stress scene (full row over an open field): its log starts at effect frame 1 (the clear runs in
-  frame 0), and ~12 frames per run with a full brick redraw are the bench's own scene. Real play (normal bench):
-  rubble frames reach at most ~113 lines of drawing.
-- **Profiling a core function on the Amiga:** `port/amiga/test/profile_game.py --balls --hard --slow N --stage <raw>`;
-  the scripted game never hits a type-14 brick on Stage A L1: build once with `CRACK_TEST_BONUS=all`, copy
-  `build/assets/game/stages/Stage_A.raw`, pass it as `--stage`.
-- **Core refactor check:** headless reference pictures before / after (`ctool.sh headless`, levels x seeds x
-  `--difficulty`, `--magnet`, `--laser`, frames every 25 around row clears, `CRACK_TEST_BONUS=all`); the Amiga's
-  `CG_RUB_WIDE 1` branch only with a headless built by hand with `-DCG_RUB_WIDE=1` (all core files: it changes CgGame).
-- **vbcc:** no multiplications (`* 80` became a 3-`mulu` 32 x 32), no indexed loops, many pointers -> own function;
-  a 3-D array address costs `muls.w` per index (check off-state before calling); `%` needs a division (not linked).
-- **Bench A/B:** a run compares only on the same game path (`frames with all three balls drawn` equal); otherwise
-  lost-frame counts of +-8 are noise. A base without a commit: build the ADF with the change undone, `BASE=<adf>`.
-- **Low memory / bootblock (#48):** $400 end loop, $410 loading screen, stack $600..$1000; layout in `memmap.h`,
-  checked by `boot.s`; bootblock ~40 bytes left. Boot pictures: `vplay` (`.buildtools/vamiga-*/build/vplay`).
-- **Stale objects:** `cbuild_obj` compares whole seconds: after a quick revert-and-restore, `sleep 1; touch` the file.
-- **Laser:** shots from v 226, rows `(v - 50) >> 3`, bolt columns `(h - 73) >> 3`, `(h - 81) >> 3`; sprite 6 colours 29..31.
-- **Timing colours cannot measure the logic** (it often ends in the vertical blank); use the bench's logic line.
-- **Pre-PR checks** include `make converted` + `git status converted/` clean; `original.sha256` covers v2 assets too.
-- **Push only to an open PR:** `gh pr view <n> --json state` first; René merges without saying so.
-- **Build env:** `CRACK_TEST_BONUS` / `CRACK_TEST_LEVEL` must be set for every build command of a run (the bonus row
-  stays in `build/assets` until the next build without it). The Kickstart ROM is only in the main checkout.
-- **Squash merges:** `git branch -D` after checking `git diff <branch tip> <merge commit>` is empty. **Split commits**
-  of a file with mixed changes: `git diff -U1` -> keep some hunks -> `git apply --cached`; build that state alone.
-- **iOS touches:** overlays must swallow their touches. Device deploy: `make ios-run DEVICE="iPad (4)" START=menu`.
-- **zsh:** an unmatched glob aborts the whole `&&` chain; `${=var}` to split a variable into words.
+- **Save / resume (#53):** `CgFlowSnap` = whole `CgGame` as bytes; pointers `a`, `vel`, `mb` zeroed and set again by
+  `cg_relink`; refused on magic / version / size / layout fingerprint / build text / checksum. Not in vbcc builds
+  (`CG_SNAPSHOT` 0). Launch arguments (`--start`) skip the resume.
+- **Hall of fame (#56):** the new row's name is not text: the sign's plane 3 is copied into the row (`overlay`);
+  `row_n` limits the copy (Amiga `hi_overlay(n)`: (n + 2) / 2 words, last mask by n odd / even). Herby's hammer hits
+  31 px left of his x, his back covers x ~185..224 of the row (stepping along the row was tried and dropped). Strike =
+  his picture 18. Amiga logic check: `port/amiga/test/test_hiscore.py --keys f:rawcode,...` (no blitter).
+- **iOS:** an `inputView` gets an opaque light backdrop on iOS 26: the name keyboard is a view over the picture.
+  `xcrun simctl io screenshot` fails here ("Timeout waiting for screen surfaces"); simulators cannot get taps.
+  Device: `DEVICE="4711C11"` (iPhone 17) or `"iPad (4)"`; `port/scripts/ios_device.sh --start menu --name-entry`.
+- **Colours for overlays:** colours 0-7 are the same in every level (0 black, 1 $FFF, 2 $DDD, 3 $CCC, 4 $FCA, 6 $C97,
+  7 $777; 5 = power tower) + halfbrite. Sprite pair 6/7 has only registers 29..31: 29 / 30 are dark shades the level
+  pictures use, 31 cycles. Bricks: cell at x 32 + 16 c (word-aligned), y 7 + 8 r; a brick's plane 6 is 0.
+- **Flatpak CI:** works on GitHub's ubuntu-24.04 runners (sysctl `kernel.apparmor_restrict_unprivileged_userns=0`);
+  runtime freedesktop 25.08; flatpak-builder is CI-only (no Docker on the Mac). A branch push alone runs no CI.
+- **Headless / bench:** `ctool.sh headless` rebuilds the tool (running `build/work/ctools/headless` directly may use a
+  stale build). `amiga-bench SNAP=` frames count from power-on (the game starts at ~770). `AIM=1` = EASY wait bench.
+- **Amiga frame time (#50):** the logic decided lost frames; left in the profile: `ball_copy`, `move_ball`, `clear6`,
+  `draw_cell`. Dead ends: CPU brick fade, catch-up after every lost frame, deferral limits from 245.
+- **vbcc:** no multiplications, no indexed loops, many pointers -> own function; `%` needs a division (not linked);
+  offsets over 32 KB (plane 6 = 5 * PLANE) need their own pointer.
+- **Bench A/B:** compares only on the same game path; otherwise +-8 lost frames are noise.
+- **Pre-PR checks** include `make converted` + `git status converted/` clean. **Push only to an open PR:** `gh pr view
+  <n> --json state` first; René merges without saying so. **Squash merges:** `git branch -D` after `git diff <tip>
+  <merge>` is empty.
+- **Build env:** `CRACK_TEST_BONUS` / `CRACK_TEST_LEVEL` for every build command of a run. `cbuild_obj` compares whole
+  seconds: after a quick revert, `sleep 1; touch`. **zsh:** an unmatched glob aborts the `&&` chain.
 
 ## Not yet seen / confirmed by René
-- The 15 s auto launch (#42) played; #24 gentle restart by hand; Linux arm64 slowness; OS-free boot and the loading
-  screen on a real Amiga; the AppImage on a real Linux desktop; #46 on EASY / NORMAL and the demo's 120 s end.
+- Linux arm64 slowness; OS-free boot on a real Amiga; #46 on
+  EASY / NORMAL; the 15 s auto launch (#42).
 
 ## Exact next step
-1. René picks the next v2 item (`TODO.md`, Game): enemies (item 5: maybe remove completely), gameplay idea 55 (EASY
-   shows the brick the waiting ball would hit), the Amiga hall of fame save (raw MFM writer, `rawdisk.c`), or more
-   frame time (`rub_lists` collecting two steps: catch-up during the rubble, skipping a late rubble drawing).
-2. `git switch -c feature/<name> origin/v2`; show a proposal (preview picture for visual work) first, code after OK.
-3. Before a PR: `make clean && make build && make test && make check-assets && make converted` (`converted/` clean);
-   Amiga drawing / logic changes: `make amiga-bench BASE=origin/v2` (drawing per frame against its limit, logic line).
+1. Clean up (all PRs merged): `git worktree remove ~/prj/crack-wt/<name>` for each worktree,
+   `git branch -D` the merged feature branches (check `git diff <tip> <merge>` first).
+2. René picks the next v2 item (`TODO.md`): the Amiga save (settings + hall of fame at the disk's end, two copies with
+   a checksum, raw MFM writer in `rawdisk.c`; open: the hall of fame there too?), enemies (item 5), saving a pending
+   name entry (iOS), or hiding the name keyboard with a hardware keyboard. (More Amiga frame time: closed by René,
+   2026-12-25.)
+3. `git switch -c feature/<name> origin/v2`; proposal / preview first, code after OK; before a PR the full checks
+   (`make clean && make build && make test && make check-assets && make converted`), Amiga changes:
+   `make amiga-bench BASE=origin/v2`.

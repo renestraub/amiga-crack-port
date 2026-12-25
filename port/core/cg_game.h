@@ -274,7 +274,7 @@ typedef struct {
     cg_s16 level_no, pic_no;
     cg_u8 lv_slide, en_on, en_data_on, xballs, game_paused;
     cg_s16 aim_k;                  /* v2: the start aim pointer's angle index (cg_aim_dots), CG_AIM_OFF = none */
-    cg_s16 mark[2];                /* v2 item 55 (EASY): the brick cells (0..175) the waiting ball would hit first, a
+    cg_s16 mark[2];                /* v2 item 71 (EASY): the brick cells (0..175) the waiting ball would hit first, a
                                     * marked (cg_aim_mark: -1 = none; darkened, a white outline) */
     cg_u8 magnet;                  /* v2: the hold bonus is on (the paddle's blue / red ends) */
     cg_u8 laser;                   /* v2: the laser bonus is on (the same paddle picture, the ends in the laser colours) */
@@ -332,7 +332,7 @@ typedef struct {
     cg_s16 pull, pull_prev;        /* v2 EASY: the paddle's pull towards a ball about to miss (px, signed), and its
                                     * value one frame ago (pull_step in cg_game.c) */
     cg_s16 aim_k, aim_d, aim_t, aim_mx;   /* v2 start aim: signed angle index, swing direction, frame count, MousX seen */
-    cg_s16 mark[2];                /* v2 item 55 (EASY): the brick cells (0..175) the waiting ball would hit first if
+    cg_s16 mark[2];                /* v2 item 71 (EASY): the brick cells (0..175) the waiting ball would hit first if
                                     * launched now (aim_trace in cg_game.c; two when its side enters two), -1 = none */
     cg_s32 mk_x;                   /* the trace's ball x and velocity (mk_ok: its result in mark still holds for them) */
     cg_s16 mk_vx, mk_vy;
@@ -467,7 +467,7 @@ cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max);
 #define CG_AIM_DOTS 4
 void cg_aim_dots(cg_s32 k, cg_s16 dx[CG_AIM_DOTS], cg_s16 dy[CG_AIM_DOTS]);
 cg_s32 cg_aim(const CgGame *g);   /* the pointer's angle index now, CG_AIM_OFF = not shown (never with a laser shot) */
-/* v2 item 55 (EASY): brick cell i (0, 1; 0..175 = row * 11 + column) to mark now: the brick the waiting ball would hit
+/* v2 item 71 (EASY): brick cell i (0, 1; 0..175 = row * 11 + column) to mark now: the brick the waiting ball would hit
  * first if launched at the pointer's angle (the second when its side enters two at once); -1 = none, or no pointer.
  * The mark (René 2026-12-25): the brick's inside darkened (halfbrite) and its edge pixels (16 x 8) white (colour 1),
  * steady (no blinking); cg_render.c, the Amiga game.c mark_paint */

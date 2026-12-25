@@ -53,7 +53,7 @@ int main(void)
     for (;;) {   /* cheat mode: no game over; a game that ends anyway starts again, always the same (fixed seed) */
         o.stage = 'A'; o.level = 1; o.pic = 1; o.cheat = 1; o.demo = 0;
         o.difficulty = CG_DIFF_HARD;   /* v2: the worst case (enemies, 4 ball sub-steps) */
-#ifdef BENCH_AIM   /* v2 item 55: the waiting ball, AIM=1 on EASY (the aim trace), AIM=2 on NORMAL */
+#ifdef BENCH_AIM   /* v2 item 71: the waiting ball, AIM=1 on EASY (the aim trace), AIM=2 on NORMAL */
         o.difficulty = BENCH_AIM == 1 ? CG_DIFF_EASY : CG_DIFF_NORMAL;
 #endif
         o.bonus_s = 0;

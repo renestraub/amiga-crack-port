@@ -16,7 +16,7 @@
 #            the laser always on and the button held (several shots in flight), three balls as always: *_laser.adf
 #   DEMO=1: with BENCH=1, the bench of the demo (it steers itself, a new seed each time; main.c / game.c, BENCH_DEMO):
 #            *_demo.adf
-#   AIM=1: with BENCH=1, the bench of the waiting ball (v2 item 55, EASY: the aim trace every frame): the ball is never
+#   AIM=1: with BENCH=1, the bench of the waiting ball (v2 item 71, EASY: the aim trace every frame): the ball is never
 #            launched, the paddle sweeps (stands still now and then); AIM=2 the same on NORMAL (no trace): *_aim.adf
 # Tools: vasm, vlink and vbcc, built from pinned sources into .buildtools/ by port/scripts/amiga_tools.sh (run here when
 # missing). Called by `make amiga-build`.

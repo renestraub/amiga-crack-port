@@ -52,10 +52,6 @@ Empty: René picks the next item (`HANDOFF.md`, "Exact next step"). Finished wor
 - Area: Platform, Audio
 - Improvement idea: a light vibration on paddle and brick hits (and a stronger one for the explosion); can be switched off.
 
-### 26. Game controller support
-- Area: Platform, Paddle/Control
-- Improvement idea: Xbox / PlayStation / MFi controllers (GameController framework on iOS/macOS, gilrs or similar on the desktop), in the spirit of the Amiga joystick.
-
 ### 27. Game Center leaderboard
 - Area: UI/Score, Platform
 - Improvement idea: a global hall of fame in addition to the local one.
@@ -66,39 +62,6 @@ Empty: René picks the next item (`HANDOFF.md`, "Exact next step"). Finished wor
 - Left-hand mode done (v2, 2026-12-13, with item 50): "Left-handed" in the iOS Settings app (`Settings.bundle`,
   `left_handed`): the picture at the right, the paddle pad on the left (margin + left frame; `paddleGain` from the
   pad's width, 1.6..2.4), the magnet zone over the score panel. Open: the paddle sensitivity.
-
-### 29. Use the black side margins (iPhone)
-- Area: UI/Score, Platform
-- Problem in the ports: on a wide phone screen the margins beside the picture are mostly empty.
-- Improvement idea: show the current bonus or a bonus legend there.
-- Dependency: item 7 (distinct bonus sprites).
-
-### 52. Smooth display: the other screens, ProMotion, the occasional double refresh
-- Area: Platform
-- Problem in the ports: item 40 smooths the game screen only. The intros, the menu and the hall of fame (its
-  scroll, the idle list) still change at 50 Hz steps on a 60 / 120 Hz display. The iPhone stays at 60 Hz (ProMotion
-  needs `CADisableMinimumFrameDurationOnPhone` in Info.plist, at some battery cost). On the desktop every 5–8 s one
-  present waits two refreshes inside SDL2's Metal renderer / macOS (measured with `CRACK_FPS=1`).
-- Improvement idea: the same blending for the moving parts of the other screens (their renderers keep the step
-  before's state, as `CgGame.prev`); the Info.plist key if 120 Hz is worth the battery; for the double refresh: check
-  window in front vs. behind, fullscreen, or SDL3.
-- Amiga cost/risk: none (host apps only).
-- From item 40 (split off 2026-12-12).
-
-### 53. Magnet hum: a sound while the magnet is active
-- Area: Audio, Power-ups (hold bonus 12)
-- Problem: the magnet (item 50) is shown only by the paddle's ends; nothing is heard.
-- Improvement idea (René 2026-12-13): a quiet electric "humming" loop while the magnet is active. To decide: while
-  the bonus is on, or only while it is armed (button held, `cg_magnet_glow` > 0; perhaps louder / higher while
-  armed, the pulse's rhythm in the volume). Off with EFFECTS OFF, in the pause and outside play.
-- Hosts: a looped sample in the core's mixer (`cg_mixer`: a channel that loops, started / stopped by the core like
-  the other sound events); the sample new in `art/` or made by a generator (a low saw / square tone with a slight
-  wobble).
-- Amiga: if space permits. A short looped 8-bit sample (a few hundred bytes: one Paula period loop) in the sound bank
-  (`make_gamedata.py sound_bank`, chip memory; the game screen has ~124 KB free, code + data ~10 KB below `$24000`)
-  and one Paula channel looping it (`hw.c`; the effects then share three channels while it hums). Check the channel
-  use of the effects first.
-- Amiga cost/risk: low (no drawing; one channel, a small sample).
 
 ## Done
 
@@ -365,6 +328,18 @@ Done and closed items, by number.
   laser, a save in the level change's slide; restored into a flow on the menu; 2,000 frames compared picture by
   picture, then the state byte by byte), `snapshot_mismatch_is_refused`, `restored_game_waits_paused`.
 
+### 26. Game controller support
+- Area: Platform, Paddle/Control
+- Improvement idea: Xbox / PlayStation / MFi controllers (GameController framework on iOS/macOS, gilrs or similar on the desktop), in the spirit of the Amiga joystick.
+- Closed (René 2026-12-25): not to be done.
+
+### 29. Use the black side margins (iPhone)
+- Area: UI/Score, Platform
+- Problem in the ports: on a wide phone screen the margins beside the picture are mostly empty.
+- Improvement idea: show the current bonus or a bonus legend there.
+- Dependency: item 7 (distinct bonus sprites).
+- Closed (René 2026-12-25): not to be done.
+
 ### 31. Music in the menu
 - Area: Audio
 - Problem in the ports: the original plays the intro 2 songs in the menu; not ported yet (open item, faithful port).
@@ -472,7 +447,7 @@ Done and closed items, by number.
   delay); no blending across jumps (more than 8 px per step, phase or level change). Desktop (every refresh), web
   (every animation frame), iOS (every display frame in the game). Switches: `CRACK_BLEND=0`, `CRACK_FPS=1`, web
   `?blend=0` (`docs/BUILD.md`). Test: `flow_test` `blend_ends_are_the_two_steps`. The rest (other screens,
-  ProMotion, the occasional double refresh): item 52.
+  ProMotion, the occasional double refresh): item 52 (closed, not to be done).
 
 ### 41. Power tower fades with the screen
 - Area: UI/Score
@@ -607,6 +582,35 @@ Done and closed items, by number.
 - From item 31 (split off 2026-12-12).
 - Closed (René 2026-12-23): not to be done.
 
+### 52. Smooth display: the other screens, ProMotion, the occasional double refresh
+- Area: Platform
+- Problem in the ports: item 40 smooths the game screen only. The intros, the menu and the hall of fame (its
+  scroll, the idle list) still change at 50 Hz steps on a 60 / 120 Hz display. The iPhone stays at 60 Hz (ProMotion
+  needs `CADisableMinimumFrameDurationOnPhone` in Info.plist, at some battery cost). On the desktop every 5–8 s one
+  present waits two refreshes inside SDL2's Metal renderer / macOS (measured with `CRACK_FPS=1`).
+- Improvement idea: the same blending for the moving parts of the other screens (their renderers keep the step
+  before's state, as `CgGame.prev`); the Info.plist key if 120 Hz is worth the battery; for the double refresh: check
+  window in front vs. behind, fullscreen, or SDL3.
+- Amiga cost/risk: none (host apps only).
+- From item 40 (split off 2026-12-12).
+- Closed (René 2026-12-25): not to be done.
+
+### 53. Magnet hum: a sound while the magnet is active
+- Area: Audio, Power-ups (hold bonus 12)
+- Problem: the magnet (item 50) is shown only by the paddle's ends; nothing is heard.
+- Improvement idea (René 2026-12-13): a quiet electric "humming" loop while the magnet is active. To decide: while
+  the bonus is on, or only while it is armed (button held, `cg_magnet_glow` > 0; perhaps louder / higher while
+  armed, the pulse's rhythm in the volume). Off with EFFECTS OFF, in the pause and outside play.
+- Hosts: a looped sample in the core's mixer (`cg_mixer`: a channel that loops, started / stopped by the core like
+  the other sound events); the sample new in `art/` or made by a generator (a low saw / square tone with a slight
+  wobble).
+- Amiga: if space permits. A short looped 8-bit sample (a few hundred bytes: one Paula period loop) in the sound bank
+  (`make_gamedata.py sound_bank`, chip memory; the game screen has ~124 KB free, code + data ~10 KB below `$24000`)
+  and one Paula channel looping it (`hw.c`; the effects then share three channels while it hums). Check the channel
+  use of the effects first.
+- Amiga cost/risk: low (no drawing; one channel, a small sample).
+- Closed (René 2026-12-25): not to be done.
+
 ### 54. Main menu: dither the background gradient as the hall of fame's sky
 - Area: Intro/Presentation, Platform
 - Problem: the menu's background gradient (colour 13, a copper gradient, 4 bits per channel) showed steps of several
@@ -623,41 +627,6 @@ Done and closed items, by number.
 - Done (v2, 2026-12-13): the same blue ramp, per line dithered between colours 29 and 30 (8 x 8 Bayer, baked into
   `art/intro2_pic.png`; `make_intro2.py sky_events`; the gradient moved from code into the data, C renderer and Amiga
   copper; the HTML reference keeps the original). The effect is small: the trees break the sky into small patches.
-- Priority: done
-
-### 55. EASY: show the brick the waiting ball would hit
-- Area: Gameplay (ball start, hold bonus 12), Difficulty
-- Problem: with the swinging aim pointer (item 48) it is hard to tell which brick a launch will reach, especially
-  after wall bounces.
-- Improvement idea (René 2026-12-24): on EASY only, while a ball waits for release (level start, life start, held by
-  the magnet), mark the brick it would hit if released at the pointer's current angle; the mark follows the swing.
-- Decisions (René 2026-12-25): the trace follows the exact ball path. The mark: first a blinking 1-px outline in
-  colour 31 (sprites on the Amiga); after trying it: the cycling colour disturbs, so the brick is drawn instead
-  (more freedom than a sprite), darkened with a white outline (chosen from nine previews), steady (no blinking).
-- Done (v2, branch `feature/easy-aim-mark`, 2026-12-25): `cg_game.c aim_trace` (from `ready_step`, EASY, while the
-  pointer swings) moves a copy of ball 1 with `BALL_SUB_STEP`, the sub-step code `move_ball` now uses too (one source
-  for both: walls, the swept brick collision, the brick box), the bricks found by `brick_ci` (also `brick_hit`'s
-  test); nothing changes, no `rnd()` call. Result in `CgGame.mark[2]` (cells; two when the ball's side enters two
-  bricks at once, both are hit); none when the ball comes back to the paddle line first, when the loop breaker could
-  turn it at a wall (its state in the ring, or the time fallback near) or after 1024 sub-steps. An indestructible
-  brick counts (it is what the ball reaches). Where nothing can happen for the next 32 / 8 sub-steps (walls, paddle
-  line and the brick box out of reach, or the cells passed empty) the trace takes them at once; the result is kept
-  while ball, angle and bricks stay the same (start wait, paddle still: a new trace every 2nd frame, with the swing).
-  `cg_aim_mark` (and `CgView.mark`): the cells while the pointer shows. Drawing: the brick's inside darkened (the
-  halfbrite bit) and its edge pixels (16 x 8, at x 32 + 16 c, y 7 + 8 r) white, colour 1 (the same in every level,
-  no copper change): `cg_render.c` (before the balls); Amiga `game.c mark_update` after the bricks: `mark_paint`
-  writes the cell's words with the CPU (8 rows x 6 planes, the words aligned), `mark_clear` draws the brick anew
-  (`brick_cell` + `shade_cell`); when `brick_cell` redraws the cell under the mark (a glint, a hit flash, another
-  ball) the mark is drawn on it again. Test `easy_aim_marks_the_brick_hit` (3,420 launches: every angle, 5 paddle places, 6 levels, thinned-out
-  fields, magnet holds; the launched ball moved one sub-step per frame: the marked bricks are those of the first hit,
-  none wrong). NORMAL / HARD and the game itself unchanged (make test, emu_compare, 69,696 headless reference pictures:
-  only EASY pictures differ, only on the marked bricks; the state lines all identical).
-- Amiga cost of the trace (logic), during a wait on EASY: 68000 (`emu_compare.py --steps --script 3 / 4 --difficulty 0`,
-  paddle sweeping, no cache hits) cg_step median about +15,000..19,000 cycles (35..42 lines), max about +60,000 (130
-  lines); bench `AIM=1` (EASY) against `AIM=2` (NORMAL), the same wait: logic average 101.7 against 53.6 lines, max
-  219 against 133, whole frame max 274, no frame lost. HARD bench (`BASE=origin/v2`): logic average 94.1 against 94.0 lines, 20 frames lost each (the game path differs by one catch-up step: noise).
-- Amiga drawing (bench `AIM=1`, the mark moving with the swing): drawing median 50 lines, max 83 (limit 112), whole
-  frame max 253, no frame lost. Not measured: a magnet hold with three balls on EASY.
 - Priority: done
 
 ### 56. Fade out the menu music before the game starts
@@ -885,6 +854,42 @@ Done and closed items, by number.
   (`hiscore.c`: the sign redrawn when the name or the cursor changes; the row blit (n + 2) / 2 words with a mask).
   Tests: `hiscore_name_entry_saves_and_cheat` (flow_test: order, cursor, one letter per stroke, empty name);
   `port/amiga/test/test_hiscore.py` (68000 build: phases, row, cursor).
+- Priority: done
+
+### 71. EASY: show the brick the waiting ball would hit
+- Area: Gameplay (ball start, hold bonus 12), Difficulty
+- Problem: with the swinging aim pointer (item 48) it is hard to tell which brick a launch will reach, especially
+  after wall bounces.
+- Improvement idea (René 2026-12-24): on EASY only, while a ball waits for release (level start, life start, held by
+  the magnet), mark the brick it would hit if released at the pointer's current angle; the mark follows the swing.
+- Decisions (René 2026-12-25): the trace follows the exact ball path. The mark: first a blinking 1-px outline in
+  colour 31 (sprites on the Amiga); after trying it: the cycling colour disturbs, so the brick is drawn instead
+  (more freedom than a sprite), darkened with a white outline (chosen from nine previews), steady (no blinking).
+- Done (v2, PR #57 `feature/easy-aim-mark`, 2026-12-25; numbered 55 there, renumbered: 55 is intro 2's sky): `cg_game.c aim_trace` (from `ready_step`, EASY, while the
+  pointer swings) moves a copy of ball 1 with `BALL_SUB_STEP`, the sub-step code `move_ball` now uses too (one source
+  for both: walls, the swept brick collision, the brick box), the bricks found by `brick_ci` (also `brick_hit`'s
+  test); nothing changes, no `rnd()` call. Result in `CgGame.mark[2]` (cells; two when the ball's side enters two
+  bricks at once, both are hit); none when the ball comes back to the paddle line first, when the loop breaker could
+  turn it at a wall (its state in the ring, or the time fallback near) or after 1024 sub-steps. An indestructible
+  brick counts (it is what the ball reaches). Where nothing can happen for the next 32 / 8 sub-steps (walls, paddle
+  line and the brick box out of reach, or the cells passed empty) the trace takes them at once; the result is kept
+  while ball, angle and bricks stay the same (start wait, paddle still: a new trace every 2nd frame, with the swing).
+  `cg_aim_mark` (and `CgView.mark`): the cells while the pointer shows. Drawing: the brick's inside darkened (the
+  halfbrite bit) and its edge pixels (16 x 8, at x 32 + 16 c, y 7 + 8 r) white, colour 1 (the same in every level,
+  no copper change): `cg_render.c` (before the balls); Amiga `game.c mark_update` after the bricks: `mark_paint`
+  writes the cell's words with the CPU (8 rows x 6 planes, the words aligned), `mark_clear` draws the brick anew
+  (`brick_cell` + `shade_cell`); when `brick_cell` redraws the cell under the mark (a glint, a hit flash, another
+  ball) the mark is drawn on it again. Test `easy_aim_marks_the_brick_hit` (3,420 launches: every angle, 5 paddle places, 6 levels, thinned-out
+  fields, magnet holds; the launched ball moved one sub-step per frame: the marked bricks are those of the first hit,
+  none wrong). NORMAL / HARD and the game itself unchanged (make test, emu_compare, 69,696 headless reference pictures:
+  only EASY pictures differ, only on the marked bricks; the state lines all identical).
+- Amiga cost of the trace (logic), during a wait on EASY: 68000 (`emu_compare.py --steps --script 3 / 4 --difficulty 0`,
+  paddle sweeping, no cache hits) cg_step median about +15,000..19,000 cycles (35..42 lines), max about +60,000 (130
+  lines); bench `AIM=1` (EASY) against `AIM=2` (NORMAL), the same wait: logic average 101.7 against 53.6 lines, max
+  219 against 133, whole frame max 274, no frame lost. HARD bench (`BASE=origin/v2`): logic average 94.1 against 94.0 lines, 20 frames lost each (the game path differs by one catch-up step: noise).
+- Amiga drawing (bench `AIM=1`, the mark moving with the swing): drawing median 50 lines, max 83 (limit 112), whole
+  frame max 253, no frame lost. René tested it (vAmiga, three-ball disk: a magnet hold with two other
+  balls flying on EASY, no stutter).
 - Priority: done
 
 ## Open questions

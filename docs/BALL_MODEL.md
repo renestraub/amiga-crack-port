@@ -179,7 +179,7 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
   rebuilt in the logic phase only when the angle changes, 1-pixel exact x (H0 bit): no cost in the drawing budget.
   The paddle 2 px lower (see Paddle) moves the waiting ball and the pointer with it.
   The dots may reach over the bamboo frame next to a wall (sprites are in front, as the shot).
-- **EASY: the brick the waiting ball would hit** (item 55 of GAMEPLAY_IMPROVEMENTS.md, René 2026-12-24/25): while the
+- **EASY: the brick the waiting ball would hit** (item 71 of GAMEPLAY_IMPROVEMENTS.md, René 2026-12-24/25): while the
   pointer shows, `aim_trace` (from `ready_step`) moves a copy of ball 1 at the pointer's angle through the model until
   its first brick: `BALL_SUB_STEP`, the sub-step code of `move_ball` (a macro with hooks for the effects: walls,
   bricks, paddle line), so the trace cannot drift from the real path; bricks by `brick_ci` (as `brick_hit`), no
