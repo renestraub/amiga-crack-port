@@ -868,8 +868,10 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   2 lines lower.
 - Sprites as in game.s: 0/1 balls, 2 enemy, 6 laser shot, 7 falling bonus (v2: the balls are bobs;
   the two bonuses are the attached pairs 4 / 5 and 0 / 1, their pictures copied when they change; 6 also the aim
-  pointer; v2 item 55, EASY: 7 the outline of the brick the waiting ball would hit, a first slot of 6 above the
-  pointer the second one (`mark_sprites`; written only when a cell changes); 3 unused).
+  pointer; 3 and 7 unused). v2 item 55, EASY: the brick the waiting ball would hit is drawn into the bitplanes
+  (`mark_paint`: plane 6 = the inside darkened, the edge pixels colour 1 = white; 8 rows x 6 planes of CPU writes, the
+  cell's words aligned), taken away by drawing the brick anew (`mark_clear`: `brick_cell` + `shade_cell`); drawn
+  again when `brick_cell` redraws the cell under it (`mark_update`, after the bricks).
 - Input: mouse counter JOY0DAT (2 counts = 1 paddle pixel, `cg_pointer_rel`), left button CIA-A PRA bit 6 (right
   button POTINP bit 10: ends the demo, like the left one).
   Keyboard without the OS: CIA-A serial register (ICR bit 3), handshake KDAT low for 3 raster lines (CRA bit 6),

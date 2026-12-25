@@ -80,19 +80,11 @@ static cg_s16 tw_ok[2], mg_have[2] = {-1, -1};
 static cg_u16 *magslot[4], magcol[9 * 4], lascol[9 * 4];   /* v2 item 50: the magnet ends' slots (kind 4); their colours per pulse
                                              * level 0 (plain) .. 8 (armed set), 4 each (cg_magnet_glow); v2: the
                                              * laser's the same per flash level (cg_laser_flash) */
-/* sprite 6: the start aim pointer (v2 item 55: after a first slot, MARK_SLOT words, for a marked brick higher up;
- * 16 rows + the end words) or v2 the laser shots, one after the other down the screen (CG_SHOTS x (control words + 5
- * rows) + the end words) */
+/* sprite 6: the start aim pointer (16 rows + the end words) or v2 the laser shots, one after the other down the screen
+ * (CG_SHOTS x (control words + 5 rows) + the end words) */
 #define SHOT_SLOT 12
-#define MARK_SLOT (2 + 2 * 8)            /* v2 item 55: a brick's outline: control words + 8 rows */
-#define SHOT_WORDS (CG_SHOTS * SHOT_SLOT + 2 > MARK_SLOT + 4 + 2 * 16 ? CG_SHOTS * SHOT_SLOT + 2 : MARK_SLOT + 4 + 2 * 16)
+#define SHOT_WORDS (CG_SHOTS * SHOT_SLOT + 2 > 4 + 2 * 16 ? CG_SHOTS * SHOT_SLOT + 2 : 4 + 2 * 16)
 static cg_u16 spr_enemy[2][4 + 2 * 64], spr_bonus[2][CG_FALLS][2][4 + 2 * CG_FALL_H], spr_shot[2][SHOT_WORDS];   /* per copper list */
-/* v2 item 55 (EASY): the bricks the waiting ball would hit, outlined by sprites in colour 3 = register 31 (as the
- * pointer): the first one sprite 7 (unused before), the second one sprite 6's first slot above the pointer (the same brick
- * again when there is one only, both sprites in the same colour). The cell each shows per list (-1 none, -2 = sprite 6's
- * first slot is not written: the shots were there) */
-static cg_u16 spr_mark[2][MARK_SLOT + 2];
-static cg_s16 spr_mark_k[2], spr_pre_k[2];
 static int spr_bonus_k[2][CG_FALLS], spr_enemy_h[2];   /* the picture in spr_bonus (cg_fall_pic), the enemy's height and */
 static cg_s32 spr_enemy_k[2] = {-1, -1};                /* picture key, per buffer */
 static cg_s32 spr_shot_k[2];   /* v2: what spr_shot holds: CG_AIM_OFF = the laser shot, else the start aim pointer's k */
@@ -115,9 +107,9 @@ static void build_copper(void)
 {
     const cg_u16 *e = GDW(GD_EVENTS);
     int b, i, n = e[0], nm = 0;
-    for (b = 0; b < 2; b++) {   /* 0/1 (the balls before v2) the second bonus; 3 unused; v2 item 55: 7 the marked brick */
+    for (b = 0; b < 2; b++) {   /* 0/1 (the balls before v2) the second bonus; 3 and 7 unused */
         cg_u16 *const spr[8] = {spr_bonus[b][1][0], spr_bonus[b][1][1], spr_enemy[b], spr_null,
-                                spr_bonus[b][0][0], spr_bonus[b][0][1], spr_shot[b], spr_mark[b]};
+                                spr_bonus[b][0][0], spr_bonus[b][0][1], spr_shot[b], spr_null};
         cg_u16 *p = cop[b];
         int last = -1;
         p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
@@ -167,7 +159,6 @@ static void build_copper(void)
         for (i = 0; i < 23; i++) c2s[b][i] = c2slot[i] + (b ? COP_WORDS : 0);
         tw_ok[b] = 0; mg_have[b] = -1;
         shot_image(spr_shot[b]); spr_shot_k[b] = CG_AIM_OFF;
-        spr_mark[b][0] = 0; spr_mark[b][1] = 0; spr_mark_k[b] = -1; spr_pre_k[b] = -2;
         spr_bonus_k[b][0] = -1; spr_bonus_k[b][1] = -1; spr_enemy_k[b] = -1;
         spr_fall_off[b][0] = 0; spr_fall_off[b][1] = 0; spr_enemy_off[b] = 0;
     }
@@ -607,6 +598,9 @@ static int brick_cell(int i, int shade)
  * at its end if a cell came or went */
 static cg_u8 pend_c[176], pend_m[176];
 static int pend_h, pend_n, sw_i, sw_left, sw_moved;
+static cg_s16 mk_cell[2] = {-1, -1};   /* v2 item 55: the cells with the aim mark drawn (mark_update), -1 = none */
+static cg_u8 mk_t[2];
+static cg_u16 mk_k[2];
 #define BRICKS_PENDING (pend_n || sw_left)
 
 /* bricks: all = level start (every cell, all shadows); dirty_all (the level again, or more changes than CG_MAXDIRTY):
@@ -655,6 +649,56 @@ static void draw_bricks(int all)
     g.bricks_dirty = 0;
     g.dirty_n = 0;
     g.dirty_all = 0;
+    if (all) { mk_cell[0] = -1; mk_cell[1] = -1; }   /* v2 item 55: the whole field anew, no mark on it */
+}
+
+/* v2 item 55 (EASY, René 2026-12-25): the brick the waiting ball would hit, drawn into the bitplanes (as cg_render.c):
+ * its inside darkened (plane 6, the halfbrite bit: a brick's plane 6 is 0) and its edge pixels white (colour 1: plane 1
+ * set, planes 2..6 clear). The cell's words are aligned (x 32 + 16 c): 8 rows x 6 planes of CPU writes. Gone = the
+ * brick drawn again (brick_cell) and its plane 6 (shade_cell). mk_t / mk_k = the brick under the mark when it was
+ * drawn: when brick_cell draws the cell anew (a glint, a hit flash, another ball), the mark is drawn on it again. */
+static void mark_paint(int i)
+{
+    cg_u16 *d = (cg_u16 *)(SCREEN + Y40(7 + (cell_r[i] << 3))) + 2 + cell_c[i], *s = d + 5 * PLANE / 2, e, ne;
+    int y;
+    BWAIT();
+    for (y = 0; y < 8; y++, d += 20, s += 20) {
+        e = (y == 0 || y == 7) ? 0xffff : 0x8001;
+        ne = (cg_u16)~e;
+        d[0] |= e;
+        d[PLANE / 2] &= ne; d[PLANE] &= ne; d[3 * PLANE / 2] &= ne; d[2 * PLANE] &= ne;
+        *s = (y == 0 || y == 7) ? 0 : 0x7ffe;
+    }
+}
+
+static void mark_clear(int i)
+{
+    if (g.rub.on && cell_r[i] == g.rub.row) return;   /* the rubble draws that row */
+    drawn_t[i] = 0xff;   /* (drawn anew whatever it is) */
+    brick_cell(i, 0);
+    BWAIT();
+    shade_cell(i);
+}
+
+static void mark_update(void)
+{
+    cg_s32 w0 = cg_aim_mark(&g, 0), w1 = cg_aim_mark(&g, 1);
+    int k;
+    for (k = 0; k < 2; k++) {   /* first take away what is no longer wanted */
+        int c = mk_cell[k];
+        if (c >= 0 && c != w0 && c != w1) { mark_clear(c); mk_cell[k] = -1; }
+    }
+    for (k = 0; k < 2; k++) {
+        int c = (int)(k ? w1 : w0), s;
+        if (c < 0 || drawn_t[c] == 0 || drawn_t[c] == 0xff || pend_m[c]) continue;   /* a brick on the screen only */
+        if (g.rub.on && cell_r[c] == g.rub.row) continue;
+        s = mk_cell[0] == c ? 0 : mk_cell[1] == c ? 1 : mk_cell[0] < 0 ? 0 : 1;
+        if (mk_cell[s] == c && mk_t[s] == drawn_t[c] && mk_k[s] == drawn_k[c]) continue;   /* drawn, the brick the same */
+        mark_paint(c);
+        mk_cell[s] = (cg_s16)c;
+        mk_t[s] = drawn_t[c];
+        mk_k[s] = drawn_k[c];
+    }
 }
 
 #include "rubble.h"   /* v2 item 39: the falling rubble of a cleared row */
@@ -1305,6 +1349,7 @@ static void update_display(cg_s32 lines)
         if (g.bricks_dirty || BRICKS_PENDING) draw_bricks(0);
         if (rub_pend) rub_draw();
     }
+    if (g.mark[0] >= 0 || mk_cell[0] >= 0 || mk_cell[1] >= 0) mark_update();   /* v2 item 55 (EASY only sets g.mark) */
     if ((g.door_k >> 1) != gate_n || (g.door_k == CG_DOOR_OPEN) != gate_arrow) draw_gate();
     SECTION(0x00f, 2);
     /* restore the old places of paddles and explosion, then the things on the picture, then draw them anew */
@@ -1395,15 +1440,12 @@ static void shot_list(cg_u16 *s)
 }
 /* v2: sprite 6 as the start aim pointer of angle index k (cg_aim_dots; as cg_render.c): 16 rows from the ball's centre
  * y - 19, 16 columns from its centre x - 1 (k >= 0) or - 15 (k < 0); 2 x 2 dots in colour 3 (register 31, as the shot,
- * which never flies while the pointer is shown). Logic phase, only when k changes. v2 item 55: after the first slot
- * (MARK_SLOT words, mark_slot) */
+ * which never flies while the pointer is shown). Logic phase, only when k changes. */
 static void aim_image(cg_u16 *s, cg_s32 k)
 {
     cg_s16 dx[CG_AIM_DOTS], dy[CG_AIM_DOTS];
-    cg_u16 *d;
+    cg_u16 *d = s + 2;
     int i;
-    s += MARK_SLOT;
-    d = s + 2;
     for (i = 2 * 16 + 2; i; i--) *d++ = 0;   /* 16 rows + the end words */
     cg_aim_dots(k, dx, dy);
     for (i = 0; i < CG_AIM_DOTS; i++) {
@@ -1413,44 +1455,12 @@ static void aim_image(cg_u16 *s, cg_s32 k)
     }
 }
 
-/* the aim pointer's sprite at the ball (top-left x bx; sprite x 1-pixel exact: H0 in word 1); ss = sprite 6's words */
+/* the aim pointer's sprite at the ball (top-left x bx; sprite x 1-pixel exact: H0 in word 1) */
 static void aim_place(cg_u16 *ss, cg_s32 aim, cg_s32 bx)
 {
     cg_s32 hx = bx + 3 - (aim < 0 ? 15 : 1) + 129;
-    ss += MARK_SLOT;
     SPR_SET(ss, CG_BALL_Y(&g) + 3 - 19 + 44, hx >> 1, 16);
     ss[1] |= (cg_u16)(hx & 1);
-}
-
-/* v2 item 55: the sprite words of brick cell c's outline (its own edge pixels, 16 x 8: the sprite's width) at s: control
- * words, 8 rows, for sprite 7 the end words. c < 0: sprite 7 off; sprite 6's first slot then empty rows (it must stay a
- * slot: the pointer follows), at brick row 0 (far above the pointer: the sprite DMA needs a line between). Logic phase,
- * only when the cell changes (row / column by subtraction: no division on the 68000) */
-static void mark_slot(cg_u16 *s, cg_s32 c, int pre)
-{
-    cg_u16 *d = s + 2, e = 0xFFFF, m = 0x8001;
-    cg_s32 row = 0, col = c, hx;
-    int i;
-    if (c < 0) {
-        if (!pre) { s[0] = 0; s[1] = 0; return; }
-        col = 0; e = 0; m = 0;
-    }
-    while (col >= 11) { col -= 11; row++; }
-    hx = 32 + 129 + (col << 4);
-    SPR_SET(s, 6 + 44 + (row << 3), hx >> 1, 8);
-    s[1] |= (cg_u16)(hx & 1);
-    d[0] = e; d[1] = e; d += 2;
-    for (i = 6; i; i--) { d[0] = m; d[1] = m; d += 2; }
-    d[0] = e; d[1] = e;
-    if (!pre) { d[2] = 0; d[3] = 0; }
-}
-/* the marks of copper list b (cg_aim_mark: blinking), while the pointer shows; a write only where a cell changes */
-static void mark_sprites(int b, cg_u16 *ss)
-{
-    cg_s32 m0 = cg_aim_mark(&g, 0), m1 = cg_aim_mark(&g, 1);
-    if (m1 < 0) m1 = m0;
-    if (m0 != spr_mark_k[b]) { mark_slot(spr_mark[b], m0, 0); spr_mark_k[b] = (cg_s16)m0; }
-    if (m1 != spr_pre_k[b]) { mark_slot(ss, m1, 1); spr_pre_k[b] = (cg_s16)m1; }
 }
 
 /* v2: falling bonus i as an attached sprite pair of copper list b (on = 0: none); the picture only when it changes */
@@ -1498,11 +1508,8 @@ static void update_copper(void)
         if (aim != CG_AIM_OFF) {   /* v2 start aim pointer instead of the shot */
             if (aim != spr_shot_k[b]) { aim_image(ss, aim); spr_shot_k[b] = aim; }
             aim_place(ss, aim, CG_BALL_X(&g));
-            /* v2 item 55: the marks (only EASY sets g.mark; a slot not yet written or a mark shown: here) */
-            if (g.mark[0] >= 0 || spr_mark_k[b] >= 0 || spr_pre_k[b] != -1) mark_sprites(b, ss);
         } else {
-            if (spr_shot_k[b] != CG_AIM_OFF) { shot_image(ss); spr_shot_k[b] = CG_AIM_OFF; spr_pre_k[b] = -2; }
-            if (spr_mark_k[b] >= 0) { spr_mark[b][0] = 0; spr_mark[b][1] = 0; spr_mark_k[b] = -1; }
+            if (spr_shot_k[b] != CG_AIM_OFF) { shot_image(ss); spr_shot_k[b] = CG_AIM_OFF; }
             shot_list(ss);
         }
         if (g.en_on && g.en_data_on && g.en.v) {   /* the picture only when frame / type / height change */
@@ -1527,8 +1534,6 @@ static void update_copper(void)
         if (!spr_fall_off[b][0]) fall_sprite(b, 0, 0);
         if (!spr_fall_off[b][1]) fall_sprite(b, 1, 0);
         ss[0] = 0; ss[1] = 0; se[0] = 0; se[1] = 0; spr_enemy_off[b] = 1;
-        if (spr_shot_k[b] != CG_AIM_OFF) spr_pre_k[b] = -2;   /* (its first slot's control words now cleared) */
-        if (spr_mark_k[b] >= 0) { spr_mark[b][0] = 0; spr_mark[b][1] = 0; spr_mark_k[b] = -1; }
     }
     update_colours();
     cop_front = b;

@@ -259,7 +259,7 @@ static void relative_paddle_movement(void)
 
 /* v2 item 55 (EASY): the brick marked while the ball waits is the one the launched ball hits first. For every aim angle
  * at several paddle places in several levels, also in thinned-out fields (long paths with wall bounces) and with a ball
- * held by the magnet: the mark (g.mark, before the blink), then the launch and the play until the first brick changes
+ * held by the magnet: the mark (g.mark), then the launch and the play until the first brick changes
  * or flashes (the hit) or the ball meets the paddle line (no mark). The test moves the launched ball one sub-step per
  * frame (ball_sub 1): the same path, the hits one by one. */
 static int first_hit(int hit[4])

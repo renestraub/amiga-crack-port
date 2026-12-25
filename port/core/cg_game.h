@@ -275,7 +275,7 @@ typedef struct {
     cg_u8 lv_slide, en_on, en_data_on, xballs, game_paused;
     cg_s16 aim_k;                  /* v2: the start aim pointer's angle index (cg_aim_dots), CG_AIM_OFF = none */
     cg_s16 mark[2];                /* v2 item 55 (EASY): the brick cells (0..175) the waiting ball would hit first, a
-                                    * blinking outline (cg_aim_mark: -1 = none or blinked off) */
+                                    * marked (cg_aim_mark: -1 = none; darkened, a white outline) */
     cg_u8 magnet;                  /* v2: the hold bonus is on (the paddle's blue / red ends) */
     cg_u8 laser;                   /* v2: the laser bonus is on (the same paddle picture, the ends in the laser colours) */
     cg_u8 kept;                    /* the ball waits on the paddle (it moves with the paddle: never blended) */
@@ -467,9 +467,10 @@ cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max);
 #define CG_AIM_DOTS 4
 void cg_aim_dots(cg_s32 k, cg_s16 dx[CG_AIM_DOTS], cg_s16 dy[CG_AIM_DOTS]);
 cg_s32 cg_aim(const CgGame *g);   /* the pointer's angle index now, CG_AIM_OFF = not shown (never with a laser shot) */
-/* v2 item 55 (EASY): brick cell i (0, 1; 0..175 = row * 11 + column) to outline now: the brick the waiting ball would hit
- * first if launched at the pointer's angle (the second when its side enters two at once); -1 = none, or blinked off
- * (shown 22 of every 32 frames), or no pointer. Outline: the brick's own edge pixels (16 x 8), colour 31 (the pointer's) */
+/* v2 item 55 (EASY): brick cell i (0, 1; 0..175 = row * 11 + column) to mark now: the brick the waiting ball would hit
+ * first if launched at the pointer's angle (the second when its side enters two at once); -1 = none, or no pointer.
+ * The mark (René 2026-12-25): the brick's inside darkened (halfbrite) and its edge pixels (16 x 8) white (colour 1),
+ * steady (no blinking); cg_render.c, the Amiga game.c mark_paint */
 cg_s32 cg_aim_mark(const CgGame *g, int i);
 cg_s32 cg_magnet_glow(const CgGame *g);   /* v2 (item 50): the armed magnet's pulse, 0 = plain ends .. 8 = brightest */
 cg_s32 cg_laser_flash(const CgGame *g);   /* v2: the laser paddle's muzzle flash, 0 = the steady laser ends .. 8 = brightest */

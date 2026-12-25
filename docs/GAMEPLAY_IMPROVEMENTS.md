@@ -631,7 +631,9 @@ Done and closed items, by number.
   after wall bounces.
 - Improvement idea (René 2026-12-24): on EASY only, while a ball waits for release (level start, life start, held by
   the magnet), mark the brick it would hit if released at the pointer's current angle; the mark follows the swing.
-- Decisions (René 2026-12-25): a blinking outline; the trace follows the exact ball path.
+- Decisions (René 2026-12-25): the trace follows the exact ball path. The mark: first a blinking 1-px outline in
+  colour 31 (sprites on the Amiga); after trying it: the cycling colour disturbs, so the brick is drawn instead
+  (more freedom than a sprite), darkened with a white outline (chosen from nine previews), steady (no blinking).
 - Done (v2, branch `feature/easy-aim-mark`, 2026-12-25): `cg_game.c aim_trace` (from `ready_step`, EASY, while the
   pointer swings) moves a copy of ball 1 with `BALL_SUB_STEP`, the sub-step code `move_ball` now uses too (one source
   for both: walls, the swept brick collision, the brick box), the bricks found by `brick_ci` (also `brick_hit`'s
@@ -641,21 +643,21 @@ Done and closed items, by number.
   brick counts (it is what the ball reaches). Where nothing can happen for the next 32 / 8 sub-steps (walls, paddle
   line and the brick box out of reach, or the cells passed empty) the trace takes them at once; the result is kept
   while ball, angle and bricks stay the same (start wait, paddle still: a new trace every 2nd frame, with the swing).
-  `cg_aim_mark` (and `CgView.mark`): shown 22 of every 32 frames, only with the pointer. Drawing: a 1-px outline on
-  the brick's own edge pixels (16 x 8) in colour 31, the pointer's (copper cycling): `cg_render.c`; Amiga: hardware
-  sprite 7 (unused before) for the first brick, a first slot of sprite 6 above the pointer for the second (the first
-  again when there is one), control words / rows written in the logic phase only when a cell changes: no drawing
-  cost. Test `easy_aim_marks_the_brick_hit` (3,420 launches: every angle, 5 paddle places, 6 levels, thinned-out
+  `cg_aim_mark` (and `CgView.mark`): the cells while the pointer shows. Drawing: the brick's inside darkened (the
+  halfbrite bit) and its edge pixels (16 x 8, at x 32 + 16 c, y 7 + 8 r) white, colour 1 (the same in every level,
+  no copper change): `cg_render.c` (before the balls); Amiga `game.c mark_update` after the bricks: `mark_paint`
+  writes the cell's words with the CPU (8 rows x 6 planes, the words aligned), `mark_clear` draws the brick anew
+  (`brick_cell` + `shade_cell`); when `brick_cell` redraws the cell under the mark (a glint, a hit flash, another
+  ball) the mark is drawn on it again. Test `easy_aim_marks_the_brick_hit` (3,420 launches: every angle, 5 paddle places, 6 levels, thinned-out
   fields, magnet holds; the launched ball moved one sub-step per frame: the marked bricks are those of the first hit,
   none wrong). NORMAL / HARD and the game itself unchanged (make test, emu_compare, 69,696 headless reference pictures:
-  only EASY pictures differ, only on the marked bricks' edges; the state lines all identical).
-- Amiga cost: logic only, during a wait on EASY: 68000 (`emu_compare.py --steps --script 3 / 4 --difficulty 0`,
+  only EASY pictures differ, only on the marked bricks; the state lines all identical).
+- Amiga cost of the trace (logic), during a wait on EASY: 68000 (`emu_compare.py --steps --script 3 / 4 --difficulty 0`,
   paddle sweeping, no cache hits) cg_step median about +15,000..19,000 cycles (35..42 lines), max about +60,000 (130
   lines); bench `AIM=1` (EASY) against `AIM=2` (NORMAL), the same wait: logic average 101.7 against 53.6 lines, max
-  219 against 133, whole frame max 274, no frame lost. HARD bench (`BASE=origin/v2`): logic average 94.1 against 94.0 lines, 20 frames lost each (the game path differs by one catch-up step: noise). Code
-  + 2.4 KB, BSS + 164 bytes.
-- Open: play it; the outline's colour cycles with colour 31 (on some lines close to the brick's colour for a moment,
-  as the pointer: item 48's open colour question).
+  219 against 133, whole frame max 274, no frame lost. HARD bench (`BASE=origin/v2`): logic average 94.1 against 94.0 lines, 20 frames lost each (the game path differs by one catch-up step: noise).
+- Amiga drawing (bench `AIM=1`, the mark moving with the swing): drawing median 50 lines, max 83 (limit 112), whole
+  frame max 253, no frame lost. Not measured: a magnet hold with three balls on EASY.
 - Priority: done
 
 ### 56. Fade out the menu music before the game starts

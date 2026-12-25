@@ -1656,7 +1656,7 @@ static int move_ball(CgGame *g, CgXBall *b)
     return BY(b) >= BALL_LOST;
 }
 /* v2 item 55 (René 2026-12-24/25): on EASY, while a ball waits for its launch (the aim pointer shows), the brick it
- * would hit first if launched now at the pointer's angle is marked (a blinking outline: cg_aim_mark). The trace follows
+ * would hit first if launched now at the pointer's angle is marked (cg_aim_mark: darkened, a white outline). The trace follows
  * the ball's path with BALL_SUB_STEP, the same code as move_ball, on a copy of ball 1: the same speed, walls and swept
  * collision, the bricks found by brick_ci (as brick_hit) and nothing changed (no effects, no rnd() call). A side
  * entering two bricks marks both (both are hit). No mark when the ball comes back to the paddle line first, when a wall
@@ -1664,7 +1664,7 @@ static int move_ball(CgGame *g, CgXBall *b)
  * TRACE_MAX sub-steps (from the paddle to the top and back is at most ~540 at 1 px). Where nothing can happen for the
  * next 32 or 8 sub-steps (trace_jump) the trace takes them at once: the same result (no event changes the ball there),
  * less work. */
-enum { TRACE_MAX = 1024, MARK_ON = 22, MARK_T = 31 };   /* the blink: on while (frame & MARK_T) < MARK_ON (22 of 32 frames) */
+enum { TRACE_MAX = 1024 };
 static void brick_box(CgGame *g);
 static int trace_side(CgGame *g, cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)
 {   /* as side_hit, for the trace: the bricks there into mark[] (1 = found) */
@@ -1736,7 +1736,7 @@ static void aim_trace(CgGame *g)
 }
 cg_s32 cg_aim_mark(const CgGame *g, int i)
 {
-    if (g->mark[i] < 0 || (g->frame & MARK_T) >= MARK_ON || cg_aim(g) == CG_AIM_OFF) return -1;
+    if (g->mark[i] < 0 || cg_aim(g) == CG_AIM_OFF) return -1;   /* (no blinking, René 2026-12-25) */
     return g->mark[i];
 }
 /* held: ball 1 is held on the paddle (only the others move). v2: when the hold bonus catches another ball, it becomes

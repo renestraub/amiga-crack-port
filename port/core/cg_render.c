@@ -401,6 +401,18 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
         int x0 = sl ? v->slide_x : 32 + v->pad_x, ps = v->size;
         draw_paddle(r, x0, ps, !sl, (v->magnet || v->laser) && !sl);
         if (v->phase != CG_LFADE) {
+            for (i = 0; i < 2; i++) {   /* v2 item 55 (EASY): the brick the waiting ball would hit (René 2026-12-25): its
+                                         * inside darkened (the halfbrite bit) and its edge pixels white (colour 1, the
+                                         * same in every level, no copper change); the Amiga draws the same (game.c
+                                         * mark_draw). The cell as draw_cell: x 32 + 16 c, y 7 + 8 r */
+                int c = v->mark[i], bx0, by0;
+                if (c < 0 || c >= 176) continue;
+                bx0 = 32 + 16 * (c % 11); by0 = 7 + 8 * (c / 11);
+                for (rr = 1; rr < 7; rr++)
+                    for (x = 1; x < 15; x++) r->idx[(by0 + rr) * W + bx0 + x] |= 32;
+                for (x = 0; x < 16; x++) { r->idx[by0 * W + bx0 + x] = 1; r->idx[(by0 + 7) * W + bx0 + x] = 1; }
+                for (rr = 1; rr < 7; rr++) { r->idx[(by0 + rr) * W + bx0] = 1; r->idx[(by0 + rr) * W + bx0 + 15] = 1; }
+            }
             /* v2: the balls as bobs (shadows first, then the balls), the sprites in front of them; hidden while the
              * paddle leaves through the door (René 2026-12-20: they hung frozen in the field) */
             if (!sl) {
@@ -419,14 +431,6 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
                         int px = cx + dx[k] - 1 + (rr & 1), py = cy - dy[k] - 1 + (rr >> 1);
                         if (px >= 0 && px < 320 && py >= 0 && py < 200) r->idx[py * W + px] = 31;
                     }
-            }
-            for (i = 0; i < 2; i++) {   /* v2 item 55 (EASY): the brick the waiting ball would hit, outlined on its own
-                                         * edge pixels in colour 31 (the Amiga: sprites 6 and 7) */
-                int c = v->mark[i], bx0, by0;
-                if (c < 0 || c >= 176) continue;
-                bx0 = 32 + 16 * (c % 11); by0 = 6 + 8 * (c / 11);
-                for (x = 0; x < 16; x++) { r->idx[by0 * W + bx0 + x] = 31; r->idx[(by0 + 7) * W + bx0 + x] = 31; }
-                for (rr = 1; rr < 7; rr++) { r->idx[(by0 + rr) * W + bx0] = 31; r->idx[(by0 + rr) * W + bx0 + 15] = 31; }
             }
             for (i = 0; i < v->shot_n; i++) {   /* laser shots (v2: up to CG_SHOTS) */
                 static const cg_u16 SHOT[5] = {0x6006, 0xF00F, 0xF00F, 0xF00F, 0x6006};   /* v2 (René 2026-12-24): bolts 4 x 5 (were 3 x 4) */

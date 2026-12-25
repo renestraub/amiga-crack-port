@@ -184,7 +184,7 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
   its first brick: `BALL_SUB_STEP`, the sub-step code of `move_ball` (a macro with hooks for the effects: walls,
   bricks, paddle line), so the trace cannot drift from the real path; bricks by `brick_ci` (as `brick_hit`), no
   effect, no `rnd()` call. Result `CgGame.mark[2]` (the cells, two when the side enters two bricks at once), drawn
-  as a blinking 1-px outline in colour 31 (`cg_aim_mark`; Amiga: sprite 7 and a first slot of sprite 6). No mark if
+  as the brick darkened with a white outline, steady (`cg_aim_mark`; Amiga: drawn into the bitplanes). No mark if
   the ball returns to the paddle line first, if the loop breaker could turn it at a wall, or after 1024 sub-steps.
   Stretches of 32 / 8 sub-steps where nothing can happen are taken at once (exact). Test `easy_aim_marks_the_brick_hit`.
 
