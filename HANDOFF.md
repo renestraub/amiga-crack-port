@@ -1,67 +1,63 @@
-# Handoff (2026-12-25: #52-#57 merged; before: #30-#51)
+# Handoff (2026-12-25 evening: #58-#61 merged; before: #52-#57, #30-#51)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPLAY_IMPROVEMENTS.md`, the done log in
-`TODO.md` (top folder, git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (the one before this covers
-#50 in detail), `git show 747de73:HANDOFF.md` (#15-#20), `git show 0d29925:HANDOFF.md` (#1-#14).
+`TODO.md` (top folder, git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (`589f902` covers #52-#57 and
+the worktrees, the one before #50), `git show 747de73:HANDOFF.md` (#15-#20), `git show 0d29925:HANDOFF.md` (#1-#14).
 
 ## Current status
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
-- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `70dfea2` (#57). New work:
-  `feature/<name>` from `origin/v2`, one PR each, base `v2`. Handoff updates go through a PR too. **No push / PR
-  without René's OK.** This file: branch `feature/handoff-dec25`.
-- **Worktrees** (made for parallel work, all pushed): `~/prj/crack-wt/<name>` for linux-flatpak, ios-save-resume,
-  ios-demo-exit, intro-music-off, ios-name-keyboard and easy-aim-mark (all merged). Each has `.buildtools`,
-  `Kickstarts` (and for iOS `port/ios/Local.xcconfig`) symlinked from the main checkout; `/Kickstarts` is in
-  `.git/info/exclude`. Previews: `~/prj/crack-wt/*-preview/`, PR drafts `~/prj/crack-wt/PR_DRAFTS.md`.
-- **Merged today:** #52 Linux Flatpak `io.github.renestraub.Crack` (CI job `flatpak`, x86_64 + arm64, start test;
-  release attaches `.flatpak`; `--share=ipc`); #53 iOS save and resume (item 24, René: works on the device); #54 iOS
-  X in the demo; #55 intro 2 honours a stored MUSIC OFF; #56 hall of fame name first + iOS name keyboard (items
-  69 / 70; tried on iPhone, desktop, vAmiga); #57 EASY aim mark (item 71; 55 in the PR): the brick the waiting
-  ball would hit, drawn darkened (halfbrite) with a white outline (colour 1), steady; Amiga draws it into the bitplanes
-  (`game.c mark_update / mark_paint / mark_clear`), no sprite. Tried on desktop and in vAmiga snapshots; checks green.
-  René tested it (also vAmiga: magnet hold + 2 balls on EASY, no stutter).
+- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `1461853` (#61). New work:
+  `feature/<name>` from `origin/v2`, one PR each, base `v2`; handoff updates through a PR too. **No commit / push / PR
+  without René's OK.** This file: branch `feature/handoff-dec25b`. No worktrees left.
+- **Merged today (afternoon):**
+  - #59 **intro 1 removed on all targets.** Desktop / web / iOS start with intro 2; `CG_START_*` / `CG_FS_*` and iOS
+    `CRACK_START_*` / `CRACK_SCREEN_*` are one lower (web `wa_screen() === 2` = game); asset ids from 10 on one lower.
+    Amiga: the bootblock's loading screen stays while the list, `music.pk` and `intro2.pk` load (34 tracks at the
+    start), `intro2_run` ends it (`boot_screen_end`); the music preload and the second loading screen are gone. The
+    loading text has intro 2's per-line gradient ($EEE..$33E, bar $55E).
+  - #60 **no publisher name, intro 1 assets gone:** "by LINEL" painted out of `art/menu_stone.png`; the HTML intro 1
+    page, `make_intro1.py`, converted intro 1 graphics / tables, `make_icon.py`, intro 1 doc + screenshots and
+    `amiga/disk/Crack.adf` (+ `extract_disk.py`, `adf_decode_gfx.py`) removed. `amiga/source`, `amiga/data` stay.
+  - #61 **scroller text stored as is:** `art/intro2_scroll.json` (`[text, frames]` per 18-letter line); no publisher
+    credit, no M. Grimmer (README credits too); each name stands 50 frames, headings 40.
+  - All checked with the full CI sequence from a clean build (83,257 + 962 checks, assets ok); René: "all ok" for #59.
 
 ## Key technical findings (verified, do not re-investigate)
-- **Save / resume (#53):** `CgFlowSnap` = whole `CgGame` as bytes; pointers `a`, `vel`, `mb` zeroed and set again by
-  `cg_relink`; refused on magic / version / size / layout fingerprint / build text / checksum. Not in vbcc builds
-  (`CG_SNAPSHOT` 0). Launch arguments (`--start`) skip the resume.
-- **Hall of fame (#56):** the new row's name is not text: the sign's plane 3 is copied into the row (`overlay`);
-  `row_n` limits the copy (Amiga `hi_overlay(n)`: (n + 2) / 2 words, last mask by n odd / even). Herby's hammer hits
-  31 px left of his x, his back covers x ~185..224 of the row (stepping along the row was tried and dropped). Strike =
-  his picture 18. Amiga logic check: `port/amiga/test/test_hiscore.py --keys f:rawcode,...` (no blitter).
-- **iOS:** an `inputView` gets an opaque light backdrop on iOS 26: the name keyboard is a view over the picture.
-  `xcrun simctl io screenshot` fails here ("Timeout waiting for screen surfaces"); simulators cannot get taps.
-  Device: `DEVICE="4711C11"` (iPhone 17) or `"iPad (4)"`; `port/scripts/ios_device.sh --start menu --name-entry`.
-- **Colours for overlays:** colours 0-7 are the same in every level (0 black, 1 $FFF, 2 $DDD, 3 $CCC, 4 $FCA, 6 $C97,
-  7 $777; 5 = power tower) + halfbrite. Sprite pair 6/7 has only registers 29..31: 29 / 30 are dark shades the level
-  pictures use, 31 cycles. Bricks: cell at x 32 + 16 c (word-aligned), y 7 + 8 r; a brick's plane 6 is 0.
-- **Flatpak CI:** works on GitHub's ubuntu-24.04 runners (sysctl `kernel.apparmor_restrict_unprivileged_userns=0`);
-  runtime freedesktop 25.08; flatpak-builder is CI-only (no Docker on the Mac). A branch push alone runs no CI.
-- **Headless / bench:** `ctool.sh headless` rebuilds the tool (running `build/work/ctools/headless` directly may use a
-  stale build). `amiga-bench SNAP=` frames count from power-on (the game starts at ~770). `AIM=1` = EASY wait bench.
-- **Amiga frame time (#50):** the logic decided lost frames; left in the profile: `ball_copy`, `move_ball`, `clear6`,
-  `draw_cell`. Dead ends: CPU brick fade, catch-up after every lost frame, deferral limits from 245.
-- **vbcc:** no multiplications, no indexed loops, many pointers -> own function; `%` needs a division (not linked);
-  offsets over 32 KB (plane 6 = 5 * PLANE) need their own pointer.
-- **Bench A/B:** compares only on the same game path; otherwise +-8 lost frames are noise.
-- **Pre-PR checks** include `make converted` + `git status converted/` clean. **Push only to an open PR:** `gh pr view
-  <n> --json state` first; René merges without saying so. **Squash merges:** `git branch -D` after `git diff <tip>
-  <merge>` is empty.
-- **Build env:** `CRACK_TEST_BONUS` / `CRACK_TEST_LEVEL` for every build command of a run. `cbuild_obj` compares whole
-  seconds: after a quick revert, `sleep 1; touch`. **zsh:** an unmatched glob aborts the `&&` chain.
+- **Bootblock is full:** 1024 bytes incl. the `$VER` string (a dev build's version is ~45 bytes). The loading text is
+  stored as glyph rows 1..7 only (20 x 7 bytes, line $8D); `BOOT_COP` 180 (`memmap.h`, `boot.s` checks it);
+  `MEM_BOOTSCR` reserves 496 bytes at $410 (about 420 used). Any new boot screen feature needs bytes found elsewhere.
+- **Intro 2 timing:** the scroller ticks once per frame from counter 900 (`cg_intro2.c print_tick`): a letter 2 ticks,
+  a stop of n frames 2 + n. Herby 5's walk starts at the fixed `WALK_START = 2700 - 348 + 100 = 2452`, timed to
+  STARRING; `make_intro2.py WALK_SHIFT` simulates the text and stops the build if they drift. The intro ends at about
+  counter 2788. The C form makes STARRING / HERBIE STONE stand 100 / 250 frames (the HTML reference 40 / 80).
+- **Topaz font** (copyright line) now lives in `port/web/intro2/index.html` (`const FONT`); `make_gamedata.py
+  topaz_bitmap` reads it there. `art/icon.png` has no generator any more (artwork).
+- **Headless vAmiga on the real ADF:** `.buildtools/vamiga-6691bdd/build/vplay Kickstarts/kick13.rom
+  build/amiga/crack.adf <frames> <outdir> "" f1,f2,...` writes `snap<f>.ppm` (1824 x 313); the loading screen shows
+  from about frame 200, intro 2 runs by frame 1000.
+- `port/web/app/test_wasm.py` needs `wasmtime` (not in the venv; CI does not run it).
+- **Save / resume (#53):** `CgFlowSnap` = whole `CgGame` as bytes, pointers set again by `cg_relink`; refused on any
+  mismatch; not in vbcc builds. **Hall of fame (#56):** the row's name = the sign's plane 3 copied (`row_n`).
+- **Colours for overlays:** 0-7 the same in every level (0 black, 1 $FFF, 2 $DDD, 3 $CCC, 4 $FCA, 6 $C97, 7 $777)
+  + halfbrite; sprite pair 6/7 only 29..31. Bricks: x 32 + 16 c, y 7 + 8 r.
+- **vbcc:** no multiplications, no indexed loops, many pointers -> own function; `%` not linked; offsets > 32 KB need
+  their own pointer. **Bench A/B** compares only on the same game path (+-8 lost frames = noise).
+- **Pre-PR checks:** `make clean && make build && make test && make check-assets && make converted`, `git status
+  converted/` clean; asset changes on purpose: `port/scripts/check_assets.sh --update-original` (after `make clean`,
+  else stale `build/*/assets/<old screen>` folders end up in the hashes). **Push only to an open PR** (`gh pr view <n>
+  --json state`); René merges without saying so. **Squash merges:** `git branch -D` after `git diff <tip> <merge>` is
+  empty. **zsh:** no word splitting of `$var`, an unmatched glob aborts the `&&` chain.
 
 ## Not yet seen / confirmed by René
-- Linux arm64 slowness; OS-free boot on a real Amiga; #46 on
-  EASY / NORMAL; the 15 s auto launch (#42).
+- Intro 2 with the new scroller / walk timing and the menu without "by LINEL" on screen (#60 test plan box);
+  the start's loading time without intro 1 on vAmiga; Linux arm64 slowness; OS-free boot on a real Amiga.
 
 ## Exact next step
-1. Clean up (all PRs merged): `git worktree remove ~/prj/crack-wt/<name>` for each worktree,
-   `git branch -D` the merged feature branches (check `git diff <tip> <merge>` first).
-2. René picks the next v2 item (`TODO.md`): the Amiga save (settings + hall of fame at the disk's end, two copies with
-   a checksum, raw MFM writer in `rawdisk.c`; open: the hall of fame there too?), enemies (item 5), saving a pending
-   name entry (iOS), or hiding the name keyboard with a hardware keyboard. (More Amiga frame time: closed by René,
-   2026-12-25.)
-3. `git switch -c feature/<name> origin/v2`; proposal / preview first, code after OK; before a PR the full checks
-   (`make clean && make build && make test && make check-assets && make converted`), Amiga changes:
-   `make amiga-bench BASE=origin/v2`.
+1. Clean up: `git branch -D feature/no-intro1 feature/no-linel feature/credits-grimmer` (all three checked: no diff to
+   their merges `814ec3c`, `32fdc6c`, `1461853`), then this branch after its PR.
+2. René picks the next v2 item (`TODO.md`): menu values react only to their buttons / value, not the label (all
+   targets: `cg_menu.c` hit test, Amiga `menu.c`); the Amiga save (settings + hall of fame at the disk's end, raw MFM
+   writer in `rawdisk.c`); enemies (item 5); iOS: pending name entry save, name keyboard vs hardware keyboard.
+3. `git switch -c feature/<name> origin/v2`; proposal first, code after OK; before a PR the full checks; Amiga drawing
+   changes: `make amiga-bench BASE=origin/v2`.
