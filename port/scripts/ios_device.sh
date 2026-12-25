@@ -49,13 +49,14 @@ scripts/web.sh --assets # build/assets and the app icon's catalog (not in git): 
 (cd ios && ../../.buildtools/xcodegen/bin/xcodegen generate --quiet)
 python3 host/embed.py ../build/work/ios/assets.c # also before the first build: Xcode plans the build with the file
 scripts/version.sh --xcconfig ../build/work/ios/Version.xcconfig # version + build number (Signing.xcconfig)
-# -allowProvisioningUpdates: Xcode registers the device and creates the provisioning profile (Automatic signing)
-xcodebuild -project ios/Crack.xcodeproj -scheme Crack -configuration Debug \
+# -allowProvisioningUpdates: Xcode registers the device and creates the provisioning profile (Automatic signing).
+# Release: optimized Swift and C core (the simulator build, ios_build.sh, stays Debug)
+xcodebuild -project ios/Crack.xcodeproj -scheme Crack -configuration Release \
     -destination "id=$udid" -derivedDataPath ../build/work/xcode -allowProvisioningUpdates -quiet build
 app=../build/ios/device/Crack.app
 mkdir -p ../build/ios/device
 rm -rf "$app"
-cp -R ../build/work/xcode/Build/Products/Debug-iphoneos/Crack.app ../build/ios/device/
+cp -R ../build/work/xcode/Build/Products/Release-iphoneos/Crack.app ../build/ios/device/
 if [[ $build_only ]]; then echo "built: build/ios/device/Crack.app"; exit 0; fi
 bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
 
