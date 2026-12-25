@@ -105,6 +105,49 @@ static void hall_of_fame_round_trip_as_json(void)
     free(saved);
 }
 
+/* v2: a name entry left unfinished (the app ended) resumes at the next start: same score, the letters typed so far */
+static void hall_of_fame_entry_resumes(void)
+{
+    char json[4096], name[9], *s;
+    int32_t score = -1;
+    CrackFlow *f, *g;
+    int i, o = 0;
+    o += sprintf(json + o, "{\"version\": 1, \"entries\": [");
+    for (i = 0; i < 100; i++) o += sprintf(json + o, "%s[\"ZERO    \",0]", i ? "," : "");
+    sprintf(json + o, "]}");
+    f = crack_new(1, CRACK_START_GAME, json, NULL);
+    CHECK(!crack_entry_state(f, &score, name), "no entry in the game");
+    steps(f, 20);
+    tap_key(f, CRACK_KEY_ESCAPE);
+    crack_step(f);
+    tap_key(f, CRACK_KEY_ESCAPE);   /* game over with score 0: makes the all-zero list */
+    steps(f, 400);
+    tap_key(f, 'A'); crack_step(f);
+    tap_key(f, 'B'); crack_step(f);
+    tap_key(f, 'C'); crack_step(f);
+    CHECK(crack_entry_state(f, &score, name) && score == 0 && !strcmp(name, "ABC     "),
+          "the entry: score %d, name '%s'", (int)score, name);
+    CHECK(crack_take_saved(f) == NULL, "nothing saved before Enter");
+    crack_free(f);
+    /* the next start: straight into the entry (no intro, no menu), the letters back */
+    g = crack_new(2, CRACK_START_INTRO2, json, NULL);
+    CHECK(crack_resume_entry(g, score, "ABC"), "resumed");
+    CHECK(crack_screen(g) == CRACK_SCREEN_HISCORE, "the hall of fame at once");
+    CHECK(crack_entry_state(g, &score, name) && !strcmp(name, "ABC     "), "letters back: '%s'", name);
+    steps(g, 100);   /* the fade in */
+    tap_key(g, 'D'); crack_step(g);
+    tap_key(g, CRACK_KEY_ENTER); crack_step(g);
+    CHECK(!crack_entry_state(g, &score, name), "no entry after Enter");
+    s = crack_take_saved(g);
+    CHECK(s && !strncmp(s, "{\"version\":1,\"entries\":[[\"ABCD    \",0]", 38), "the row typed on: %.50s", s ? s : "(none)");
+    crack_string_free(s);
+    crack_free(g);
+    /* a score that no longer makes the list: no entry */
+    g = crack_new(3, CRACK_START_MENU, NULL, NULL);
+    CHECK(!crack_resume_entry(g, 10, "X"), "too low for the original list");
+    crack_free(g);
+}
+
 /* v2: the list's version: only version 1 is read; the former bare list and another version give the original list */
 static void hall_of_fame_json_version(void)
 {
@@ -508,6 +551,7 @@ int main(void)
     T(intro_frame_and_layout);
     T(tap_starts_a_game_from_the_menu);
     T(hall_of_fame_round_trip_as_json);
+    T(hall_of_fame_entry_resumes);
     T(hall_of_fame_json_version);
     T(bad_input_is_harmless);
     T(demo_makes_sound_through_the_mixer);

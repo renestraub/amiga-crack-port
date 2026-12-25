@@ -89,6 +89,17 @@ final class GameView: UIView {
         }
         if flow == nil {
             flow = withOptionalCString(hiscore) { h in withOptionalCString(settings) { s in crack_new(seed, start, h, s) } }
+            // v2: a name entry left unfinished last time: straight back into it, the letters typed so far restored
+            if Store.entry.exists && !ProcessInfo.processInfo.arguments.contains("--start") {
+                if let data = Store.entry.load(),
+                   let e = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let score = e["score"] as? Int, let name = e["name"] as? String,
+                   crack_resume_entry(flow, Int32(clamping: score), name) {
+                    // resumed; the file goes once Enter stored the list (or is written again if the app is left)
+                } else {
+                    Store.entry.remove() // damaged, or the score no longer makes the list
+                }
+            }
         }
         crack_set_picture_only(flow, 1) // v2: intro 2 without its copyright line, so its rounded corners show
         audio = GameAudio(flow: flow)
@@ -229,6 +240,7 @@ final class GameView: UIView {
         if let s = crack_take_saved(flow) {
             Store.hallOfFame.save(String(cString: s))
             crack_string_free(s)
+            Store.entry.remove() // v2: a resumed name entry is done
         }
         if let s = crack_take_settings(flow) {
             Store.settings.save(String(cString: s))
@@ -253,8 +265,15 @@ final class GameView: UIView {
         return "\(version) (\(build)) \(Int64(date))"
     }()
 
-    /// Leaving the app: the running game (paused by pauseGame) into Store.game; no game: no save.
+    /// Leaving the app: the running game (paused by pauseGame) into Store.game; no game: no save. v2: during a
+    /// hall-of-fame name entry its score and the letters so far into Store.entry (resumed at the next start).
     private func saveGame() {
+        var score: Int32 = 0
+        var name = [CChar](repeating: 0, count: 9)
+        if crack_entry_state(flow, &score, &name),
+           let data = try? JSONSerialization.data(withJSONObject: ["score": Int(score), "name": String(cString: name)]) {
+            Store.entry.save(data)
+        }
         var n: UInt32 = 0
         if let p = crack_snapshot(flow, Self.buildText, &n) {
             Store.game.save(Data(bytes: p, count: Int(n)))
@@ -912,6 +931,9 @@ enum Store {
     static let settings = JSONFile(name: "settings.json", what: "settings")
     /// v2 item 24: the game running when the app was left (crack_snapshot), for the next start.
     static let game = DataFile(name: "game.save", what: "game")
+    /// v2: a hall-of-fame name entry left unfinished ({"score": shown score, "name": the letters so far}), resumed at
+    /// the next start (crack_resume_entry); removed once Enter stored the list.
+    static let entry = DataFile(name: "entry.json", what: "name entry")
 }
 
 /// Plain popup: stage letters A-G, 4 + 3; tapping outside the box cancels.

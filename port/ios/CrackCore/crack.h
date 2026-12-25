@@ -137,6 +137,12 @@ bool crack_quit_requested(CrackFlow *f);
 
 /* hall of fame JSON to store, or NULL; free with crack_string_free */
 char *crack_take_saved(CrackFlow *f);
+/* v2: a hall-of-fame name entry left unfinished when the app ends. crack_entry_state: while the name is typed (before
+ * Enter) the score as shown and the letters so far (8 characters + NUL into name[9]), true, else false.
+ * crack_resume_entry (right after crack_new): straight into that entry, the letters back; false = no entry for that
+ * score (it does not make the list). */
+bool crack_entry_state(CrackFlow *f, int32_t *score, char *name);
+bool crack_resume_entry(CrackFlow *f, int32_t score, const char *name);
 /* v2: the menu's settings JSON to store (after a change), or NULL; free with crack_string_free */
 char *crack_take_settings(CrackFlow *f);
 void crack_string_free(char *s);

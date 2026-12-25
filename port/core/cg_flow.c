@@ -349,6 +349,19 @@ int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start
     return 1;
 }
 
+int cg_flow_entry_state(const CgFlow *f, cg_s32 *shown, char *name)
+{
+    return f->screen == S_HISCORE && cg_hiscore_entry(&f->hi, shown, name);
+}
+
+int cg_flow_resume_entry(CgFlow *f, cg_s32 shown, const char *name)
+{   /* v2: straight into the name entry for this score (no intro, no menu); 0 = the score does not make the list */
+    if (shown < 0 || !cg_hiscore_qualifies(f->has_stored ? f->stored : f->default_list, shown)) return 0;
+    next_screen(f, N_HISCORE, CG_HI_NEW, shown);
+    cg_hiscore_set_name(&f->hi, name);
+    return 1;
+}
+
 /* ---------------------------------------------------------------- one 50 Hz frame of the current screen, then the flow */
 void cg_flow_step(CgFlow *f)
 {
