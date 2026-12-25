@@ -1,9 +1,10 @@
 /* The screen flow: see cg_flow.h. Port of the former Rust flow.rs (same functions and order), including what the
  * Rust screen interfaces did with the input (the game pointer in 1/256 pixels, the menu pointer rounded down, the
- * hall of fame's mouse counts accumulated, the name characters). v2: no coconut game (GAMEPLAY_IMPROVEMENTS item 44). */
+ * hall of fame's mouse counts accumulated, the name characters). v2: no coconut game (GAMEPLAY_IMPROVEMENTS item 44),
+ * no intro 1 (René 2026-12-25: the flow starts with intro 2). */
 #include "cg_flow.h"
 
-enum { S_INTRO1, S_INTRO2, S_MENU, S_GAME, S_HISCORE, S_LOAD };
+enum { S_INTRO2, S_MENU, S_GAME, S_HISCORE, S_LOAD };
 enum { N_INTRO2, N_MENU, N_GAME, N_DEMO, N_HISCORE };
 
 /* ---------------------------------------------------------------- numbers (no math.h: also for WebAssembly) */
@@ -146,7 +147,6 @@ int cg_flow_cursor_visible(const CgFlow *f) { return f->screen == S_MENU; }
 int cg_flow_screen(const CgFlow *f)
 {
     switch (f->screen) {
-    case S_INTRO1: return CG_FS_INTRO1;
     case S_INTRO2: return CG_FS_INTRO2;
     case S_MENU: return CG_FS_MENU;
     case S_GAME: return f->game.demo ? CG_FS_DEMO : CG_FS_GAME;
@@ -210,7 +210,6 @@ const cg_u32 *cg_flow_frame_at(CgFlow *f, int a, int *w, int *h, int *xdiv)
 {
     int i;
     switch (f->screen) {
-    case S_INTRO1: cg_intro1_render(&f->i1, f->d.intro1, 0, &f->i1r, f->fb); break;
     case S_INTRO2: cg_intro2_render(&f->i2, f->d.intro2, &f->i2r, f->fb); break;
     case S_MENU: cg_menu_render(&f->menu, f->d.menu, f->fb); break;
     case S_GAME: cg_render_at(&f->gr, &f->game, a, f->fb); break;   /* item 40: blended (the other screens: not yet) */
@@ -224,7 +223,7 @@ const cg_u32 *cg_flow_frame_at(CgFlow *f, int a, int *w, int *h, int *xdiv)
 /* ---------------------------------------------------------------- screens */
 static void show_screen(CgFlow *f, int s)   /* the screen and its picture size (no input) */
 {
-    static const int DIMS[5][3] = {{712, 284, 2}, {640, 230, 2}, {CG_MENU_W, CG_MENU_H, 1}, {320, 200, 1}, {320, 200, 1}};
+    static const int DIMS[4][3] = {{CG_I2_FB_W, CG_I2_H, 2}, {CG_MENU_W, CG_MENU_H, 1}, {320, 200, 1}, {320, 200, 1}};
     f->screen = s;
     if (s != S_LOAD && (DIMS[s][0] != f->fb_w || DIMS[s][1] != f->fb_h || DIMS[s][2] != f->fb_xdiv)) {
         int i;
@@ -337,7 +336,6 @@ int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start
     f->ls = 3.0;
     f->screen = S_LOAD; f->load_n = 1; f->next = N_MENU;
     switch (start) {
-    case CG_START_INTRO1: cg_intro1_init(&f->i1, cg_intro1_tables(d->intro1)); set_screen(f, S_INTRO1); break;
     case CG_START_INTRO2: next_screen(f, N_INTRO2, 0, 0); break;
     case CG_START_GAME: next_screen(f, N_GAME, 0, 0); break;
     case CG_START_DEMO: next_screen(f, N_DEMO, 0, 0); break;
@@ -352,10 +350,6 @@ int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start
 void cg_flow_step(CgFlow *f)
 {
     switch (f->screen) {
-    case S_INTRO1:
-        cg_intro1_step(&f->i1);
-        if (f->i1.phase == CG_I1_DONE) load(f, N_INTRO2, 0, 0);
-        break;
     case S_INTRO2:
         cg_intro2_step(&f->i2);
         take_intro2_music(f);
@@ -453,7 +447,6 @@ void cg_flow_button(CgFlow *f, int b, int down)
     if (f->has_cursor) to_screen(f, f->cx, f->cy, &x, &y);
     switch (f->screen) {
     case S_GAME: if (f->game.demo || b == CG_PB_LEFT) cg_button(&f->game, down); break;   /* demo: any button ends it */
-    case S_INTRO1: if (b == CG_PB_LEFT) cg_intro1_button(&f->i1, down); break;   /* ends the animation / the wait */
     case S_INTRO2: if (b == CG_PB_LEFT && down) cg_intro2_click(&f->i2); break;   /* the left button: fade out */
     case S_HISCORE: if (down) cg_hiscore_mouse_down(&f->hi, b == CG_PB_LEFT); break;   /* v2: left closes */
     case S_MENU: {
@@ -602,9 +595,6 @@ void cg_flow_key(CgFlow *f, int k, int ch, int down, int repeat)
         else if (k == CG_FK_RIGHT) cg_menu_key(&f->menu, CG_MK_RIGHT);
         /* Esc: nothing (v2, René 2026-12-23: a player does not expect it to end the program; the original's FastExit,
          * Esc / F10, left to the OS; v1 quit). The window's close button quits. */
-        break;
-    case S_INTRO1:   /* Esc, Space or Enter act like a click */
-        if (down && (k == CG_FK_ESCAPE || k == CG_FK_SPACE || k == CG_FK_ENTER)) cg_intro1_click(&f->i1);
         break;
     case S_INTRO2:   /* v2 (René 2026-12-23): Esc, Space or Enter act like the left button (the original: the button only) */
         if (down && (k == CG_FK_ESCAPE || k == CG_FK_SPACE || k == CG_FK_ENTER)) cg_intro2_click(&f->i2);

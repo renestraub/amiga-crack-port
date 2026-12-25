@@ -34,21 +34,20 @@ EXPORT("wa_alloc") void *wa_alloc(unsigned long n)
     return (void *)p;
 }
 
-/* file id: 0..6 the stages A..G, 7 Bahn, 8 enemy.bin, 9 gfx.bin, 10 intro1, 11 intro2, 12 menu, 13 hiscore
- * (.bin), 14..22 the effect WAVs (CG_SND_* order), 23 the music file (v2: no coconut game), 24 the demo level (v2) */
+/* file id: 0..6 the stages A..G, 7 Bahn, 8 enemy.bin, 9 gfx.bin, 10 intro2, 11 menu, 12 hiscore (.bin), 13..21 the
+ * effect WAVs (CG_SND_* order), 22 the music file (v2: no coconut game, no intro 1), 23 the demo level (v2) */
 EXPORT("wa_file") void wa_file(int id, const cg_u8 *p, cg_u32 len)
 {
     if (id >= 0 && id < CG_STAGES) data.stages[id] = p;
     else if (id == 7) data.bahn = p;
     else if (id == 8) data.enemy = p;
     else if (id == 9) { data.gfx = p; data.gfx_len = len; }
-    else if (id == 10) data.intro1 = p;
-    else if (id == 11) data.intro2 = p;
-    else if (id == 12) data.menu = p;
-    else if (id == 13) data.hiscore = p;
-    else if (id >= 14 && id < 14 + CG_SND_COUNT) { wav[id - 14] = p; wav_len[id - 14] = len; }
-    else if (id == 14 + CG_SND_COUNT) { music = p; music_len = len; }
-    else if (id == 15 + CG_SND_COUNT) data.demo = p;
+    else if (id == 10) data.intro2 = p;
+    else if (id == 11) data.menu = p;
+    else if (id == 12) data.hiscore = p;
+    else if (id >= 13 && id < 13 + CG_SND_COUNT) { wav[id - 13] = p; wav_len[id - 13] = len; }
+    else if (id == 13 + CG_SND_COUNT) { music = p; music_len = len; }
+    else if (id == 14 + CG_SND_COUNT) data.demo = p;
 }
 
 /* the settings as one number for JS: stage | difficulty << 8 | music << 16 | effects << 24 (a byte out of range:

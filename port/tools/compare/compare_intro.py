@@ -1,7 +1,6 @@
-"""C core intro 1/2 vs HTML port: pixel comparison, frame by frame.
+"""C core intro 2 vs HTML port: pixel comparison, frame by frame (v2: no intro 1 in the C core).
 
-    python3 port/tools/compare/compare_intro.py intro1 0:760:2              [--click F] [--out DIR]
-    python3 port/tools/compare/compare_intro.py intro2 0:10600:25           [--click F]
+    python3 port/tools/compare/compare_intro.py intro2 0:10600:25           [--click F] [--out DIR]
 
 Frames: start:end:step (or a,b,c). Run from the project root; needs playwright (+ Google Chrome), pillow, numpy and cc.
 The HTML page is driven without its requestAnimationFrame loop: frame f = state after f calls of tick() (like the C
@@ -13,7 +12,7 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 
 ap = argparse.ArgumentParser()
-ap.add_argument('screen', choices=['intro1', 'intro2'])
+ap.add_argument('screen', choices=['intro2'])
 ap.add_argument('frames')
 ap.add_argument('--click', type=int, default=-1)
 ap.add_argument('--out', default=tempfile.mkdtemp(prefix='crack_intro_'))
@@ -24,7 +23,7 @@ if ':' in a.frames:
 else:
     frames = [int(x) for x in a.frames.split(',')]
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-W, H = (712, 284) if a.screen == 'intro1' else (640, 230)
+W, H = 640, 230
 
 # --- C core (headless tool, port/core/test/headless.c)
 cmd = [f'{root}/scripts/ctool.sh', 'headless', '--run', '--screen', a.screen,
@@ -47,15 +46,10 @@ try:
         pg.on('pageerror', lambda e: print('page error:', e))
         pg.add_init_script('window.requestAnimationFrame = () => 0;')   # no free-running loop: we drive tick()
         pg.goto(f'http://localhost:{a.port}/{a.screen}/index.html')
-        if a.screen == 'intro1':
-            pg.wait_for_function('typeof herbySheet!=="undefined" && herbySheet', polling=100, timeout=20000)
-            step = 'if(phase!=="done") tick()'
-            press = 'pressed=true'; release = 'pressed=false'
-        else:
-            pg.wait_for_function('typeof bobD!=="undefined" && bobD', polling=100, timeout=20000)
-            pg.evaluate('started=true; reset(); initBg()')
-            step = 'tick()'
-            press = 'if(phase==="main") startFade()'; release = ''
+        pg.wait_for_function('typeof bobD!=="undefined" && bobD', polling=100, timeout=20000)
+        pg.evaluate('started=true; reset(); initBg()')
+        step = 'tick()'
+        press = 'if(phase==="main") startFade()'; release = ''
         last = max(frames); f = 0
         while f <= last:
             if f == a.click: pg.evaluate(press)

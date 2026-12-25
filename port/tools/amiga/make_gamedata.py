@@ -6,8 +6,8 @@ pairs (offsets from the start of the block; entry order = enums in port/amiga/ga
 each aligned to 4 bytes. Bitplane data: 40 bytes per row (320 px) or 26 bytes (the 208 px pictures), plane after plane.
 
     make_gamedata.py --out-dir build/work/amiga
-writes game.bin (game screen), menu.bin (main menu), hisc.bin (hall of fame), intro1.bin, intro2.bin (v2: no
-coconut game, ccn.bin), hilist.bin (the
+writes game.bin (game screen), menu.bin (main menu), hisc.bin (hall of fame), intro2.bin (v2: no
+coconut game, ccn.bin, no intro 1, intro1.bin), hilist.bin (the
 default hall of fame list, 128 x 12 bytes like the original Hiscore file: 8 name characters, score / 10 as a 32-bit
 word), each block also LZ-packed as *.pk (lzpack.py; music.pk = the original music file unchanged, its songs played by
 the C player), stage0..6.pk (the stage files A..G, packed; the game loads the chosen one), pic0..7.pk
@@ -25,7 +25,6 @@ A =f'{ASSETS}/game'
 # entry order: keep in step with port/amiga/game/gamedata.h
 GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'sound', 'bahn',
         'enemy', 'hiscore', 'bonus', 'icon', 'expl', 'hole', 'padmag', 'demo']   # v2: no drops; magnet paddles; demo level
-INTRO1 = ['page', 'herby', 'logo', 'text', 'tables', 'loading']
 INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim', 'sky', 'hammer']
 MENU = ['pic', 'pal', 'copper', 'font']
 HISC = ['pic', 'init', 'events', 'mask', 'font', 'bobs', 'anim']
@@ -204,7 +203,7 @@ def hisc_block():
 
 def topaz_bitmap(text, wbytes, x0, top):
     """the copyright line of the intros: hires 1-plane bitmap of wbytes x 20 rows, Topaz-8 glyphs (read from the
-    screenshots, FONT of port/web/intro1/index.html) at hires x0, glyph rows from row top"""
+    screenshots, FONT of the HTML reference port/web/intro1/index.html) at hires x0, glyph rows from row top"""
     html = open(f'{ROOT}/port/web/intro1/index.html', encoding='utf-8').read()
     font = json.loads(re.search(r'^const FONT = (\{.*\});', html, re.M).group(1))
     bm = np.zeros((20, wbytes * 8), dtype=np.uint8)
@@ -277,46 +276,6 @@ def trimmed_planar(raw, nf, wbytes, rows):
     return tab + data
 
 
-def used_area(path, fw, nf, cols, rows):
-    """intro1.c blits only part of the bob frames (BLIT): every frame's mask must lie in columns < cols, rows rows"""
-    m = np.array(Image.open(path).convert('RGBA'))[:, :, 3] > 127
-    for f in range(nf):
-        fr = m[:, f * fw:(f + 1) * fw]
-        c, r = np.where(fr.any(0))[0], np.where(fr.any(1))[0]
-        assert c.max() < cols and r.min() >= rows[0] and r.max() <= rows[1], (path, f, c.max(), r.min(), r.max())
-
-
-def box_sheet(path, fw, nf, words, r0, h):
-    """like sheet, but each frame only as the fixed box intro1.c blits: the first `words` words, rows r0..r0+h-1"""
-    im = np.array(Image.open(path).convert('RGBA'))
-    out = b''
-    for f in range(nf):
-        fr = im[r0:r0 + h, f * fw:f * fw + 16 * words]
-        out += planes(fr[:, :, 0], 5) + planes((fr[:, :, 3] > 127).astype(np.uint8), 1)
-    return out
-
-
-def intro1_block():
-    I = f'{ASSETS}/intro1'
-    used_area(f'{I}/img/herby_sheet.png', 96, 16, 64, (9, 61))   # BLIT[0]: 4 words + shift, rows 9..61
-    used_area(f'{I}/img/logo.png', 176, 1, 144, (4, 45))         # BLIT[1]: 9 words + shift, rows 4..45
-    t = json.load(open(f'{I}/data/tables.json'))
-    # the page as shown: byte 20..63 of the 64-byte rows (the display starts 20 bytes in), rows 0..206
-    pg = np.array(Image.open(f'{I}/img/page.png').convert('RGB'))[:207, 160:512, 0]
-    e = {'page': planes(pg, 5),                                                                   # 5 x 44 x 207
-         'herby': box_sheet(f'{I}/img/herby_sheet.png', 96, 16, 5, 9, 53),                        # 16 x 6 x 53 x 10
-         'logo': box_sheet(f'{I}/img/logo.png', 176, 1, 10, 4, 42),                               # 6 x 42 x 20
-         # Text() at Move(421, 10): glyph rows 4..11 (v2: the text of intro 2)
-         'text': topaz_bitmap('   \u00a9 1988-95 by Ren\u00e9 Straub', 100, 421, 4),
-         'loading': font_bitmap('LOADING. PLEASE WAIT', 40)}   # v2: shown after intro 1 while the music is still read
-    tb = b''.join(words(r) for r in t['o1']) + b''.join(words(r) for r in t['c5'])
-    tb += words([len(t['stars'])]) + b''.join(words(r) for r in t['stars'])
-    tb += b''.join(words(r) for r in t['stern'])                                                 # 8 x 25 words
-    assert len(t['o1']) == 15 and len(t['c5']) == 10 and all(len(r) == 25 for r in t['stern']) and len(t['stern']) == 8
-    e['tables'] = tb
-    return e
-
-
 HAMMER_BYTES = 1600   # intro2.c HAMMER_WORDS * 2
 
 
@@ -355,10 +314,10 @@ def music_file(out_dir):
 # Disk layout for fast loading (the own loader, rawdisk.c: whole tracks of 11 sectors per read, about 215 ms each
 # however few sectors are needed; a cylinder step 4 ms + 20 ms settle). What counts is the number of tracks a load
 # touches, so a file starts on a track boundary when it would otherwise touch one track more than its size needs; the
-# order follows a normal run (fewer and shorter seeks): intro 1, its background music load, intro 2, menu, hall of
-# fame, game block, stage files, pictures 1..8 (one after the other at level changes).
+# order follows a normal run (fewer and shorter seeks): the music, intro 2 (both under the bootblock's loading screen;
+# v2: no intro 1), menu, hall of fame, game block, stage files, pictures 1..8 (one after the other at level changes).
 TRACK = 11 * 512
-ORDER = ['intro1', 'music', 'intro2', 'menu', 'hisc', 'game'] + [f'stage{k}' for k in range(7)] + [f'pic{k}' for k in range(8)]
+ORDER = ['music', 'intro2', 'menu', 'hisc', 'game'] + [f'stage{k}' for k in range(7)] + [f'pic{k}' for k in range(8)]
 
 
 def disk_order(files):
@@ -378,7 +337,7 @@ def load_cost(at, size):
     track: one read); printed so a change of the files or the layout shows its cost"""
     def tracks(fn):
         return (at[fn] + size[fn] - 1) // TRACK - at[fn] // TRACK + 1
-    runs = {'start (intro 1, music, intro 2, menu)': ['intro1', 'music', 'intro2', 'menu'],
+    runs = {'start (music, intro 2, menu)': ['music', 'intro2', 'menu'],
             'menu -> game (block, stage A, picture 1)': ['game', 'stage0', 'pic0'],
             'game -> menu (music, menu)': ['music', 'menu'], 'game -> hall of fame (music, hall of fame)': ['music', 'hisc']}
     print('tracks per load: ' + ', '.join(f'{fn} {tracks(fn)}' for fn in ORDER))
@@ -395,11 +354,14 @@ def main():
     os.makedirs(o.out_dir, exist_ok=True)
     he, hilist = hisc_block()
     open(f'{o.out_dir}/hilist.bin', 'wb').write(hilist)
-    # v2: the bootblock's loading screen (make_adf.py --boot-text, boot.s s_txt): the text of intro 1's, 160 pixels wide
-    open(f'{o.out_dir}/boot_text.bin', 'wb').write(font_bitmap('LOADING. PLEASE WAIT', 20))
+    # v2: the bootblock's loading screen (make_adf.py --boot-text, boot.s s_txt): 160 pixels wide, only the glyph rows
+    # 1..7 (the bootblock has no room for the empty ones; each line its own colour there)
+    bt = font_bitmap('LOADING. PLEASE WAIT', 20)
+    assert not any(bt[:20] + bt[8 * 20:]), 'LOADING. PLEASE WAIT: a glyph in row 0, 8 or 9'
+    open(f'{o.out_dir}/boot_text.bin', 'wb').write(bt[20:8 * 20])
     files = []
     for fn, e, names in (('game', game_block(), GAME), ('menu', menu_block(), MENU), ('hisc', he, HISC),
-                         ('intro1', intro1_block(), INTRO1), ('intro2', intro2_block(), INTRO2)):
+                         ('intro2', intro2_block(), INTRO2)):
         blob = block(e, names)
         open(f'{o.out_dir}/{fn}.bin', 'wb').write(blob)
         files.append((fn, blob))

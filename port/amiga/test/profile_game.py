@@ -26,8 +26,8 @@ def build(frames, opt, lose=0, door=0, extra=()):
         run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
         objs.append(o)
     for src in ['port/amiga/game/main.c', 'port/amiga/game/hw.c', 'port/amiga/game/game.c', 'port/amiga/game/menu.c',
-                'port/amiga/game/hiscore.c', 'port/amiga/game/intro1.c', 'port/amiga/game/rawdisk.c',
-                'port/amiga/game/intro2.c', 'port/core/cg_game.c', 'port/core/cg_music.c', 'port/core/cg_menu.c', 'port/core/cg_intro1.c', 'port/core/cg_intro2.c', 'port/core/cg_hiscore.c']:
+                'port/amiga/game/hiscore.c', 'port/amiga/game/rawdisk.c',
+                'port/amiga/game/intro2.c', 'port/core/cg_game.c', 'port/core/cg_music.c', 'port/core/cg_menu.c', 'port/core/cg_intro2.c', 'port/core/cg_hiscore.c']:
         mod = os.path.basename(src)[:-2]
         base = f'{W}/{mod}'
         txt = open(f'{ROOT}/{src}').read()

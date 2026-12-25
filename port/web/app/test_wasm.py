@@ -3,7 +3,7 @@
 Mac build of the same C code (port/core/test/flow_trace.c): the same random input (the same generator), every
 frame the screen, a hash of the picture and a hash of 882 audio samples must be the same.
 
-    .buildtools/venv/bin/python port/web/app/test_wasm.py [--seed N] [--frames N] [--start 0..6]
+    .buildtools/venv/bin/python port/web/app/test_wasm.py [--seed N] [--frames N] [--start 0..5]
 Needs `make web-build` (the wasm module) and wasmtime (.buildtools/venv: pip install wasmtime)."""
 import argparse, os, subprocess, sys
 import wasmtime
@@ -11,10 +11,10 @@ import wasmtime
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 A = f'{ROOT}/build/assets'
 FILES = ([f'game/stages/Stage_{c}.raw' for c in 'ABCDEFG'] + ['game/bin/Bahn.raw', 'game/bin/enemy.bin',
-         'game/bin/gfx.bin', 'intro1/bin/intro1.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin']
+         'game/bin/gfx.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin']
          + [f'game/sound/{n}.wav' for n in ('BallStein', 'BallHolz', 'BallStock', 'StockZerfall',
          'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp', 'ClockTick')] + ['intro2/sound/music.bin', 'game/stages/Demo.raw'])
-SCREENS = ['Intro1', 'Intro2', 'Menu', 'Game', 'Demo', 'Hiscore', 'Loading']
+SCREENS = ['Intro2', 'Menu', 'Game', 'Demo', 'Hiscore', 'Loading']
 KEYS = [0, 1, 2, 4, 5, 6, 7, 3]   # Escape, Enter, Space, Up, Down, Left, Right, Backspace (CG_FK_*)
 CHARS = 'acdhkxp3A '
 

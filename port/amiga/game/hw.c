@@ -151,12 +151,13 @@ void sys_takeover(void)
 }
 
 /* v2: the bootblock's loading screen (boot.s; MEM_BOOTSCR: the bar's row at the start, the copper list at BOOT_COP) stays
- * on while the program loads until intro 1: the blocking loads keep it (no black copper list) and fill the bar from
- * BOOT_BAR_PX to its end, BAR_STEP per track read (BAR_TRACKS: the high score list and intro 1's packed file) */
+ * on while the program loads until intro 2 (v2: no intro 1): the blocking loads keep it (no black copper list) and fill
+ * the bar from BOOT_BAR_PX to its end, BAR_STEP per track read (BAR_TRACKS: the high score list, the music's and intro
+ * 2's packed files) */
 #define BAR_W 160
 #define TRK(o, l) (((o) + (l) - 1) / 5632 - (o) / 5632 + 1)   /* tracks of a read of l bytes at offset o */
-#define BAR_TRACKS (TRK(HILIST_DISK, HILIST_BYTES) + TRK(INTRO1_DISK, 512) \
-                    + TRK(INTRO1_DISK + 512, ((12 + INTRO1_PK + 511) & ~511) - 512))
+#define TRK_PK(o, n) (TRK(o, 512) + TRK((o) + 512, ((12 + (n) + 511) & ~511) - 512))   /* a packed file: header, rest */
+#define BAR_TRACKS (TRK(HILIST_DISK, HILIST_BYTES) + TRK_PK(MUSIC_DISK, MUSIC_PK) + TRK_PK(INTRO2_DISK, INTRO2_PK))
 #define BAR_STEP (((BAR_W - BOOT_BAR_PX) << 8) / BAR_TRACKS)
 static cg_u8 bar_on;
 static cg_u16 bar_fix;        /* the bar's end, 1/256 pixels */
@@ -192,53 +193,16 @@ CmPlayer music_player;        /* the C player (runtime.s music_level4 hands it t
 static int music_res;        /* the music file lies at MUSIC */
 cg_u8 sound_music = 1, sound_effects = 1;
 
-static int pre_on;           /* music_preload started a background load that music_load has not taken over */
-static cg_u8 bg_keep;        /* the background load leaves the motor on when it ends (the music's: intro 2 loads its block
-                                right after it, without a spin-up of 500 ms; intro 2's disk_idle switches it off) */
 
 void music_load(void)   /* the file from disk unless it is there */
 {
-    int ok = 0;
     if (music_res) return;
-    if (pre_on) {   /* waits for the rest of the background load, then unpacks */
-        pre_on = 0;
-        ok = bg_finish(MUSIC) == 0;
-    }
-    if (!ok && load_packed(MUSIC, MUSIC_DISK)) halt(0xf00);
+    if (load_packed(MUSIC, MUSIC_DISK)) halt(0xf00);
     cm_init(&music_player, MUSIC, MUSIC_LEN, MUSIC_BASE, 0, 0);   /* the original file: its pointers are for $20000 */
     music_res = 1;
 }
 
 void music_gone(void) { music_res = 0; }
-
-/* The music file read in the background (own loader) while intro 1 plays: its packed file lies in MEM_PRE_BUF (memmap.h,
- * free in intro 1; the music's own memory is intro 1's block until it ends). music_preload starts it, music_preload_poll
- * advances it once per frame (1 = running), music_load unpacks it into MUSIC instead of reading the disk; if the
- * load failed or was cut off, the OS reads the file as before. */
-void music_preload(void)
-{
-    if (music_res || pre_on) return;
-    bg_keep = 1;
-    bg_start_ex(MEM_PRE_BUF, MUSIC_DISK, MEM_PRE_SIZE, MUSIC_LEN);
-    pre_on = 1;
-}
-
-/* Background polls only in the part of a frame its work leaves free: one call takes up to about 3 ms (47 lines), and a
- * frame with the bobs drawn is busy for up to 263 of 313 lines. Measured in vAmiga (TIMING[0], 332 frames of intro 1's
- * main phase, one poll per frame): no check: at most 352 lines, 13 overruns; PRE_LINES 240: 335 / 4; 200: 301 / 0;
- * 150: 264 / 0 (as without the preload: 263 / 0). One poll per frame left most of the file unread at the end of intro 1
- * (about 460 frames; a poll decodes one sector, so a track took 11 frames of polls; measured 2026-12-22: 2.7 s still to
- * read); since 2026-12-22 the polls repeat until line PRE_LINES (several sectors per frame). */
-#define PRE_LINES 200
-static int bg_poll_idle(void)
-{
-    int r = 1;
-    while (((tod() - tod_last) & 0xffffff) <= PRE_LINES && (r = bg_poll()) != 0) ;
-    return r;
-}
-
-int music_preload_poll(void) { return pre_on ? bg_poll_idle() : 0; }
-
 
 void music_start(int song)
 {
@@ -298,7 +262,6 @@ void music_stop(void)
 
 /* LZ unpacking: lz_unpack in runtime.s (format: port/tools/amiga/lzpack.py) */
 
-static int bg_poll_idle(void);
 static cg_u32 lzhead[128];   /* the first disk block of a packed file: unpacked size, packed size, need */
 
 /* The own disk loader (rawdisk.c) for the level pictures: the machine stays ours, the picture and the sound go on during
@@ -326,7 +289,7 @@ static void raw_abort(void)   /* stop a running background load */
 static void bg_end(int err)
 {
     raw_cyl = err ? -1 : rd_cyl();
-    if (err || !bg_keep) rd_off();   /* (after an error always off) */
+    rd_off();   /* the game plays on after it: the motor off */
     if (err) { raw_fail++; raw_err = (cg_u16)err; bg_state = BG_FAIL; }
     else { raw_ok++; bg_state = BG_DONE; }
 }
@@ -349,7 +312,6 @@ void bg_start_ex(cg_u8 *buf, long offset, long max, cg_u32 umax)
 
 void bg_start(cg_u8 *buf, long offset)   /* the level pictures (game.c) */
 {
-    bg_keep = 0;   /* the game plays on after it: the motor off */
     bg_start_ex(buf, offset, BG_MAX, 5 * 26 * 194);
 }
 
@@ -395,8 +357,6 @@ int bg_finish(cg_u8 *dst)
 
 void bg_abort(void) { raw_abort(); bg_state = BG_IDLE; }
 
-int music_preload_busy(void) { return pre_on && (bg_state == BG_HEAD || bg_state == BG_BODY); }
-
 /* The own loader, blocking (the machine stays ours: no black copper list, no OS). A playing music (menu <-> hall of
  * fame: it plays on) is ticked once per frame while the loader waits and between the pieces of the unpacking; the OS
  * did that with its vertical blank server. */
@@ -425,8 +385,7 @@ static void raw_finish(int err)   /* after a blocking read: the motor stays on (
     if (err) { rd_off(); raw_fail++; raw_err = (cg_u16)err; } else raw_ok++;
 }
 
-void disk_idle(void)   /* the loads of a screen are done: the motor off, unless a background load runs (bg_end does it,
-                          except the music's: bg_keep) */
+void disk_idle(void)   /* the loads of a screen are done: the motor off, unless a background load runs (bg_end does it) */
 {
     if (bg_state != BG_HEAD && bg_state != BG_BODY) rd_off();
 }

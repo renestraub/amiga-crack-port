@@ -1,7 +1,8 @@
 /* The screen flow of the desktop, iOS and web versions (not the Amiga, port/amiga/game/main.c): port of the former
- * Rust flow.rs. Like web/index.html: intro 1 -> intro 2 -> menu -> game -> hall of fame (only when the score makes the
+ * Rust flow.rs. Like web/index.html: intro 2 -> menu -> game -> hall of fame (only when the score makes the
  * list, DoHiScore; name entry) -> menu, with a black loading pause of 40 frames between the screens; an idle menu
- * shows the demo and the hall of fame in turns. v2: no coconut game (the original: every 3rd level change); the menu
+ * shows the demo and the hall of fame in turns. v2: no intro 1 (the original: intro 1 -> intro 2; René 2026-12-25; the
+ * HTML reference keeps it), no coconut game (the original: every 3rd level change); the menu
  * music plays on into the hall of fame and back (the original: stopped, restarted, faded out) and fades out during
  * the menu's wipe into the game or the demo (the original: stops at once).
  *
@@ -16,7 +17,6 @@
 #define CG_FLOW_H
 #include "cg_game.h"
 #include "cg_render.h"
-#include "cg_intro1_render.h"
 #include "cg_intro2_render.h"
 #include "cg_menu_render.h"
 #include "cg_hiscore_render.h"
@@ -24,9 +24,9 @@
 #define CG_LOAD_FRAMES 40     /* the black pause between the screens (web/index.html: LOADMS = 800 ms) */
 #define CG_DRAG_MARGIN 16.0   /* lores pixels around the hall of fame list in which a touch drag still scrolls it */
 
-enum { CG_START_INTRO1, CG_START_INTRO2, CG_START_MENU, CG_START_GAME, CG_START_DEMO, CG_START_HISCORE,
-       CG_START_HISCORE_DEMO };   /* v2: the hall of fame as the idle menu shows it (scrolls, closes by itself) */
-enum { CG_FS_INTRO1, CG_FS_INTRO2, CG_FS_MENU, CG_FS_GAME, CG_FS_DEMO, CG_FS_HISCORE, CG_FS_LOADING };
+enum { CG_START_INTRO2, CG_START_MENU, CG_START_GAME, CG_START_DEMO, CG_START_HISCORE,
+       CG_START_HISCORE_DEMO };   /* v2: the hall of fame as the idle menu shows it (scrolls, closes by itself); no intro 1 */
+enum { CG_FS_INTRO2, CG_FS_MENU, CG_FS_GAME, CG_FS_DEMO, CG_FS_HISCORE, CG_FS_LOADING };
 enum { CG_PB_LEFT, CG_PB_MIDDLE, CG_PB_RIGHT };
 enum { CG_FK_ESCAPE, CG_FK_ENTER, CG_FK_SPACE, CG_FK_BACKSPACE, CG_FK_UP, CG_FK_DOWN, CG_FK_LEFT, CG_FK_RIGHT,
        CG_FK_PAGEUP, CG_FK_PAGEDOWN, CG_FK_HOME, CG_FK_END, CG_FK_CHAR };
@@ -50,7 +50,7 @@ typedef struct {
     const cg_u8 *stages[CG_STAGES], *bahn, *enemy;   /* the game (game/stages, game/bin) */
     const cg_u8 *demo;                                /* v2: game/stages/Demo.raw, the demo's level (0: none) */
     const cg_u8 *gfx; cg_u32 gfx_len;          /* game/bin/gfx.bin */
-    const cg_u8 *intro1, *intro2, *menu, *hiscore;   /* <screen>/bin/<screen>.bin */
+    const cg_u8 *intro2, *menu, *hiscore;   /* <screen>/bin/<screen>.bin */
 } CgFlowData;
 
 typedef struct {
@@ -62,7 +62,6 @@ typedef struct {
     /* the screens */
     int screen, load_n, next, next_mode;
     cg_s32 next_score;
-    CgIntro1 i1; CgIntro1Render i1r;
     CgIntro2 i2; CgIntro2Render i2r;
     CgMenu menu;
     CgGame game; CgRender gr;
@@ -84,7 +83,7 @@ typedef struct {
     CgSettings set_last;                     /* v2: the settings last seen in the menu (stored or to store) */
     int set_wait, set_saved;                 /* frames until they are handed out; 1 = to take (cg_flow_take_settings) */
     int quit, drag_ok;
-    cg_u32 fb[712 * 284];                    /* the largest picture (intro 1) */
+    cg_u32 fb[CG_I2_FB_W * CG_I2_H];         /* the largest picture (intro 2, hires) */
 } CgFlow;
 
 /* v2 item 24 (iOS save and resume): a running game as raw bytes, for the same build only. The host stores it when the
