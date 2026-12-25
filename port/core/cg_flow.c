@@ -82,6 +82,7 @@ static void take_intro2_music(CgFlow *f)
 {
     cg_s16 ev[CG_I2_MAXMUSIC][2];
     int n = cg_intro2_take_music(&f->i2, ev, CG_I2_MAXMUSIC), i;
+    if (!f->menu_opt.music) return;   /* v2: a stored MUSIC OFF keeps intro 2 quiet too (taken: its queue empties) */
     for (i = 0; i < n; i++) {
         if (ev[i][0] == CG_I2_PLAY) music(f, CG_FM_PLAY, ev[i][1], 0.0f);
         else if (ev[i][0] == CG_I2_VOLUME) music(f, CG_FM_VOLUME, 0, (float)(cg_u16)ev[i][1] / 16384.0f);   /* (v / 128)^2 */
