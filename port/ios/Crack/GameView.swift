@@ -101,7 +101,6 @@ final class GameView: UIView {
                 }
             }
         }
-        crack_set_picture_only(flow, 1) // v2: intro 2 without its copyright line, so its rounded corners show
         audio = GameAudio(flow: flow)
         escButton.addAction(UIAction { [weak self] _ in self?.endTapped() }, for: .touchUpInside)
         pauseButton.addAction(UIAction { [weak self] _ in self?.togglePause() }, for: .touchUpInside)
@@ -482,10 +481,7 @@ final class GameView: UIView {
         CATransaction.setDisableActions(true) // no implicit animations
         picture.contents = image
         // hires screens (xdiv 2) are w/2 lores pixels wide
-        // intro 2: only the top l.rows rows (no copyright line); the other screens show all rows
-        let rows = l.rows > 0 ? min(Int(l.rows), h) : h
-        picture.contentsRect = CGRect(x: 0, y: 0, width: 1, height: Double(rows) / Double(h))
-        picture.frame = CGRect(x: area.minX + l.x, y: area.minY + l.y, width: Double(w / Int(max(f.xdiv, 1))) * l.scale, height: Double(rows) * l.scale)
+        picture.frame = CGRect(x: area.minX + l.x, y: area.minY + l.y, width: Double(w / Int(max(f.xdiv, 1))) * l.scale, height: Double(h) * l.scale)
         picture.cornerRadius = picture.frame.height * Self.cornerShare // scales with the picture (about 12 pt on a phone)
         CATransaction.commit()
         if crack_screen(flow) == UInt32(CRACK_SCREEN_HISCORE) { nameField.keyboard.place(picture: picture.frame) } // v2: the name keyboard sits in the picture

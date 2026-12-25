@@ -1,11 +1,12 @@
 /* New Amiga version: intro 2, Herby Stone carves the logo (intro2.S).
  *
- * Display as the original: DIW $3881..$14c1, DDF $38..$d0 (20 words = 320 px, lines 56..262 = 207 rows). The original's
+ * Display: DIW $3c81..$04c1, DDF $38..$d0 (20 words = 320 px, lines 60..259 = page rows 4..203: v2, René 2026-12-25, 200
+ * rows like the other screens; the original: DIW $3881..$14c1, lines 56..262 = 207 rows, then the copyright line). The original's
  * pages had 48-byte rows (384 px), shown from byte 8 with modulo 8: a bob at x >= 320 ran into the hidden margin of
  * the row and entered at the left edge of the next one (x >= 704: two rows down). Here (2026-12-16) the pages are only
  * what is shown (40 x 207 per plane) and the bobs are clipped at word borders (i2_draw_bob).
  * Double-buffered. Copper: COLOR00 $222 from line $38 (v2: $000, René 2026-12-12: black background and fade), the sky gradient in COLOR29 / 30 (v2: dithered), COLOR31 $950 from line $76
- * (scroller letters), from line 263 a hires 1-plane bitmap with the copyright line (colour 1 per line).
+ * (scroller letters); v2: no copyright line (the original: from line 263 a hires 1-plane bitmap with it, colour 1 per line).
  * Herbies: 64 x 72 blitter bobs (cookie cut, 4 words, the shifted-out bits dropped as in intro2.rs), clipped at
  * the last shown row (the lores picture ends at row 207). The vine is sprite 4 (3 px, colours 25-27); v2: sprite 5 shows the
  * chips of the hammer strikes (i2_chip_sprite). The scroller runs
@@ -21,21 +22,22 @@
 
 #define PWORDS 20                   /* words per page row: what the display fetches (DDF $38..$d0) */
 #define PW (2 * PWORDS)             /* page row in bytes */
-#define PROWS 207                   /* rows shown: lines 56..262 (the copper switches to the copyright line at 263) */
+#define PROWS 207                   /* rows of a page: the original's lines 56..262 (v2: rows TOP..TOP+199 shown) */
+#define TOP 4                       /* v2: the first row shown (line 60; cg_intro2_render.h CG_I2_TOP) */
 #define PPL (PW * PROWS)
 #define BG_W 40                     /* the picture in the block: 40-byte rows, the 207 rows shown (PROWS) */
 #define BG_PL (BG_W * PROWS)
 #define I2DATA MEM_I2_DATA          /* the block (memmap.h) */
 #define PAGE0 MEM_I2_PAGES          /* two pages */
 #define PAGE1 (MEM_I2_PAGES + 5 * PPL)
-#define WORK 285                    /* after the copyright line (DIW ends at line 276) */
+#define WORK 285                    /* below the picture (the DIW ends at line 260) */
 #define VR 208                      /* lores rows shown */
 
 static const cg_u8 *d2[I2_COUNT];
 #define COP2_N 300
 #define SKY_MAX 16                  /* sky events (the block's sky: count, then line, colour 29, colour 30) */
 #define cop2 MEM_I2_COP            /* after the music */
-static cg_u16 *col_slot[32], *grad_slot[9], *bpl_slot[5], *c0_slot, *sky_slot[SKY_MAX], *c31_slot;
+static cg_u16 *col_slot[32], *bpl_slot[5], *c0_slot, *sky_slot[SKY_MAX], *c31_slot;
 #define spr_vine MEM_I2_VINE           /* 2 + 2 x 120 + 2 words */
 #define spr_chip MEM_I2_CHIP           /* v2: sprite 5: the chips and sparks (CHIP_WORDS words) */
 #define CHIP_WORDS 200
@@ -47,7 +49,6 @@ static cg_u16 *col_slot[32], *grad_slot[9], *bpl_slot[5], *c0_slot, *sky_slot[SK
 #define SLOW_FROM 260
 #define SLOW_TO 560
 #define sbuf MEM_I2_SCROLL          /* scroller: 160 x 20, 5 planes of 20-byte rows, after the block */
-static const cg_u16 GRAD[9] = {0xeee, 0xdde, 0xcce, 0xbbe, 0xaae, 0x99e, 0x77e, 0x55e, 0x33e};   /* lines 267..275 */
 
 /* the state and rules: the C core */
 static CgIntro2 s;
@@ -422,7 +423,7 @@ static void i2_build_copper(void)
         p = cmove(p, SPR0PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)a);
     }
     for (i = 0; i < 5; i++) { bpl_slot[i] = p + 1; p = cmove(p, BPL1PTH + 4 * i, 0); p = cmove(p, BPL1PTH + 4 * i + 2, 0); }
-    p = cmove(p, DIWSTRT, 0x3881); p = cmove(p, DIWSTOP, 0x14c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
+    p = cmove(p, DIWSTRT, 0x3c81); p = cmove(p, DIWSTOP, 0x04c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
     p = cmove(p, BPLCON2, 0x24); p = cmove(p, BPLCON1, 0); p = cmove(p, BPL1MOD, 0); p = cmove(p, BPL2MOD, 0);
     for (i = 0; i < 32; i++) { col_slot[i] = p + 1; p = cmove(p, COLOR00 + 2 * i, 0); }
     p = cmove(p, BPLCON0, 0x5200);
@@ -440,17 +441,6 @@ static void i2_build_copper(void)
         p[0] = (cg_u16)((e[0] << 8) | 0x21); p[1] = 0xfffe; p += 2;
         sky_slot[i] = p + 1;
         p = cmove(p, COLOR00 + 2 * 29, e[1]); p = cmove(p, COLOR00 + 2 * 30, e[2]);
-    }
-    p[0] = 0xffdf; p[1] = 0xfffe; p += 2;
-    p[0] = 0x0711; p[1] = 0xfffe; p += 2;            /* line 263: hires, 1 plane */
-    p = cmove(p, COLOR00, 0); p = cmove(p, COLOR01, 0); p = cmove(p, BPLCON0, 0x9200);
-    p[0] = 0x0801; p[1] = 0xfffe; p += 2;
-    p = cmove(p, BPL1MOD, 0); p = cmove(p, BPL2MOD, 0);
-    p = cmove(p, BPL1PTH, (cg_u16)((cg_u32)d2[I2_TEXT] >> 16)); p = cmove(p, BPL1PTH + 2, (cg_u16)(cg_u32)d2[I2_TEXT]);
-    p = cmove(p, DDFSTRT, 0x3c); p = cmove(p, DDFSTOP, 0xd4);
-    for (i = 0; i < 9; i++) {                         /* colour 1 per line, lines 267..275 */
-        p[0] = (cg_u16)(((0x0b + i) << 8) | 0x21); p[1] = 0xfffe; p += 2;
-        grad_slot[i] = p + 1; p = cmove(p, COLOR01, 0);
     }
     COP_END(p, cop2, COP2_N);
 }
@@ -513,9 +503,8 @@ static void i2_show(void)
                 sky_slot[i][2] = fadec(sky[3 + 3 * i]);
             }
         }
-        for (i = 0; i < 9; i++) *grad_slot[i] = fadec(GRAD[i]);
     }
-    a = (cg_u32)page[back];
+    a = (cg_u32)page[back] + TOP * PW;   /* v2: from row TOP */
     for (i = 0; i < 5; i++, a += PPL) { bpl_slot[i][0] = (cg_u16)(a >> 16); bpl_slot[i][2] = (cg_u16)a; }
     /* the vine (Liane): VSTART 40, HSTART d0 / 2 (bit 0 into H0), VSTOP min(y + 59, 160); rows $2800 / $3000 */
     if (s.vine_on && !black && (s.phase == CG_I2_MAIN || s.phase == CG_I2_FADE)) {

@@ -104,12 +104,10 @@ void crack_set_viewport(CrackFlow *f, double w, double h) { if (f) cg_flow_set_v
 
 CrackLayout crack_layout(CrackFlow *f)
 {
-    CrackLayout l = {1.0, 0.0, 0.0, 0};
-    if (f) { cg_flow_layout(&f->flow, &l.scale, &l.x, &l.y); l.rows = (uint32_t)cg_flow_rows(&f->flow); }
+    CrackLayout l = {1.0, 0.0, 0.0};
+    if (f) cg_flow_layout(&f->flow, &l.scale, &l.x, &l.y);
     return l;
 }
-
-void crack_set_picture_only(CrackFlow *f, int32_t on) { if (f) cg_flow_set_picture_only(&f->flow, on != 0); }
 
 void crack_pointer(CrackFlow *f, double x, double y) { if (f) cg_flow_pointer(&f->flow, x, y); }
 void crack_pointer_move(CrackFlow *f, double dx) { if (f) cg_flow_pointer_move(&f->flow, dx); }

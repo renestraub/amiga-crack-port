@@ -27,8 +27,8 @@
 #include "version.h"        /* crack_version (port/scripts/version.sh) */
 
 #define FRAME_MS 20.0   /* 50 Hz like the Amiga (PAL) */
-#define ASPECT_W 320    /* the window keeps the ratio of the full PAL screen, 5 : 4; */          
-#define ASPECT_H 256    /* the other screens get bars from the flow's letterbox layout */
+#define ASPECT_W 320    /* the window keeps the ratio of the screens, 16 : 10 (v2: every screen is 320 x 200, */
+#define ASPECT_H 200    /* intro 2 too; before 5 : 4, the full PAL screen, with bars from the letterbox layout) */
 
 
 static CgFlow flow;     /* about 1.5 MB */

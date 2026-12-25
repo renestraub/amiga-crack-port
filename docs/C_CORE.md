@@ -17,7 +17,7 @@ reference.
   `waiter`, ShapCNT); on the 68000 a 32-bit access costs two bus cycles.
 - `port/core/cg_flow.c/.h`, `cg_mixer.c/.h`: the screen flow and the sound output of the desktop, iOS and web
   versions, see "Flow and mixer in C".
-- `port/core/cg_intro2`, `cg_menu`, `cg_hiscore` (`.c/.h`, each with `_render.c/.h`), `cg_topaz`: the other screens
+- `port/core/cg_intro2`, `cg_menu`, `cg_hiscore` (`.c/.h`, each with `_render.c/.h`): the other screens
   (v2: no `cg_intro1`, René 2026-12-25, and no `cg_coconut`; `main` keeps both), see "The screens in C".
 - `port/core/cg_render.h`, `cg_render.c`: the software renderer of the game screen (desktop, iOS, web; not the Amiga),
   see "Software renderer". `cg_game.h`: `CgView`, the snapshot of what is drawn (`CG_VIEW`, off on the Amiga).
@@ -43,12 +43,11 @@ reference.
   WAVs in `build/assets/game/sound`; the 8 background pictures each LZ-packed; all from `build/assets`), `menu.bin` (picture,
   palette, copper bars with labels, font; 52.5 KB), `hisc.bin` (picture, palette, copper events, list window mask,
   font, Herby's 23 frames, animation tables; 124.7 KB), `intro1.bin` (page, Herby's 16 frames, logo, copyright
-  bitmap, fade / star tables), `intro2.bin` (picture, stone, Herby's 25 frames, copyright bitmap, palette, scroller
+  bitmap, fade / star tables), `intro2.bin` (picture, stone, Herby's 25 frames, palette, scroller
   mask, font and text, animation tables), `hilist.bin` (the default list, 1536 bytes like the original `Hiscore`
   file). Each block is also written packed (`*.pk`, `port/tools/amiga/lzpack.py`), plus the music (`music.pk`, the
-  original music file unchanged, from `build/assets/intro2/sound/music.bin`), the disk layout for C (`disk.h`) and for the ADF (`disk.txt`). The copyright
-  lines are Topaz glyphs (the `FONT` of `port/web/intro2/index.html`; until 2026-12-25 in the intro 1 page). `make_adf.py`: bootable ADF (bootblock +
-  checksum + program, `--blob FILE@OFFSET` for the blocks, overlaps are refused). `port/scripts/amiga.sh` builds
+  original music file unchanged, from `build/assets/intro2/sound/music.bin`), the disk layout for C (`disk.h`) and for the ADF (`disk.txt`).
+  `make_adf.py`: bootable ADF (bootblock + checksum + program, `--blob FILE@OFFSET` for the blocks, overlaps are refused). `port/scripts/amiga.sh` builds
   `build/amiga/colours.adf` and `build/amiga/crack.adf` and checks that code + data end below $24000, the BSS below $7BF00, and that each block fits its memory.
 - `port/tools/amiga/lzpack.py`: LZ packer (LZ4-like: token = literal count << 4 | match length - 4, 15 = more
   bytes follow; 16-bit big-endian offset; the last sequence has literals only). A packed file = 12-byte header
@@ -138,7 +137,7 @@ machine68k (68000 emulator, `.buildtools/venv`) for the emulator test below.
   `cg_intro2.c`, `cg_menu.c`, `cg_hiscore.c`, `cg_coconut.c` (state and rules, function-by-function ports of the
   former Rust screens, which were ports of the HTML pages), each with a software renderer `cg_<screen>_render.c`
   (desktop, iOS, later web; data `build/assets/<screen>/bin/<screen>.bin` from the generators, the "CGFX" container of
-  `assetlib.py`, not in the HTML manifests) and `cg_topaz.c` (the copyright lines of the intros). The Amiga screens
+  `assetlib.py`, not in the HTML manifests); v2: intro 2 without its copyright line (René 2026-12-25). The Amiga screens
   (`port/amiga/game/*.c`) feed the input and draw from the modules' state with copper, blitter and sprites.
 - The platform keeps its input conversion: the menu is chosen by pointer position (Rust, HTML behaviour) or by the
   mouse counter zones (Amiga, `cg_menu_select`, the original); the hall of fame takes logical keys (the Amiga maps
@@ -233,8 +232,8 @@ All apps for today's machines are now a thin front end around the C core; the Ru
 
 ## Desktop app in C with SDL2 (`port/desktop`, 2026-12-05)
 The desktop front end is C now, replacing the Rust `crack-app` (winit, softbuffer, cpal; removed after René's check): `port/desktop/main.c`
-on SDL2 around `cg_flow` and `cg_mixer`, as the web version's `crack.c`. Same behaviour as `crack-app`, except the window: 960 x 768,
-resizable with a fixed 5:4 ratio (320 x 256, the full PAL screen; macOS: NSWindow `contentAspectRatio` through
+on SDL2 around `cg_flow` and `cg_mixer`, as the web version's `crack.c`. Same behaviour as `crack-app`, except the window: 960 x 600,
+resizable with a fixed 16:10 ratio (320 x 200, every screen's size; v2 2026-12-25, before 5:4 = 320 x 256, the full PAL screen; macOS: NSWindow `contentAspectRatio` through
 the Objective-C runtime, SDL2 has no call for it; elsewhere corrected after a resize; René 2026-12-05) (Retina: viewport and pointer in drawable pixels), the picture as an SDL texture scaled at the
 flow's layout (nearest), 50 Hz steps from the performance counter (at most 5 behind, then skip), keys as
 `crack-app` (named keys; character keys take their character from the text event, so Shift and the keyboard layout
@@ -339,8 +338,7 @@ René (intros 2026-12-04).
   (`.buildtools/vamiga-*/build/vplay`; shorter frame counts show when overruns happen).
 
 ### Screens and memory per phase (2026-12-16; current: `port/amiga/game/memmap.h`, `build/work/amiga/memmap.txt`)
-Bytes = width / 8 x height x planes. "Shown" = what the display fetches / the window shows (DIW, DDF, the copper
-switch to the copyright line at line 263). Every bitmap is in chip RAM, 5 planes (32 colours) except the game (6
+Bytes = width / 8 x height x planes. "Shown" = what the display fetches / the window shows (DIW, DDF, the copper). Every bitmap is in chip RAM, 5 planes (32 colours) except the game (6
 planes, Extra Half Brite).
 
 | Phase | Bitmap | Width x height (px) | Planes | Bytes | Shown |
@@ -353,7 +351,6 @@ planes, Extra Half Brite).
 | Hall of fame | text page (source of the list window) | 176 x 1700 | 1 | 37,400 | window 176 x 160 at (144, 13) |
 | Game | 336,728 (76.8 %) | 101,544 | $5B400..$6C400 (68 KB) |
 | Game | background picture `PICBUF` (5 x 26 x 194 bytes) | 208 x 194 | 5 | 25,220 | the playfield window |
-| Intro 1 / 2 | copyright strip (hires, from line 263) | 800 x 20 / 640 x 20 | 1 | 2,000 / 1,600 | lines 264..277 |
 | Intro 2 | scroller buffer | 160 x 20 | 5 | 2,000 | through the oval mask |
 
 Until 2026-12-16 the pages and screens had margins for bobs (intro 1 page 512 x 232 = 148,480 bytes for two; intro 2
@@ -419,13 +416,15 @@ The tightest phase is intro 2 (music 110 KB + block 98 KB + pages 81 KB), then t
   or Return: end the animation or the wait.
 
 ### Intro 2 (`intro2.c`, logic since 2026-12-05 in `port/core/cg_intro2.c`)
-- Display as the original (DIW $3881..$14c1, DDF $38..$d0, lines 56..262 = 207 rows of 320 px). The original's pages had
+- Display: v2 (René 2026-12-25) DIW $3c81..$04c1, DDF $38..$d0, lines 60..259 = page rows 4..203, 200 rows of 320 px like the
+  other screens (the desktop, iOS and web frame the same rows, `CG_I2_TOP`); the original: DIW $3881..$14c1, lines 56..262 = 207
+  rows, then the copyright line. The original's pages had
   48-byte rows shown from byte 8 with modulo 8: a bob at x >= 320 ran into the hidden margin and entered at the left of
   the next row (x >= 704: two rows down). Since 2026-12-16 the pages are 40 x 207 per plane (what is shown) and the bobs are
   clipped at word borders as in intro 1 (`i2_draw_bob`; a bob cut at the right ends in word 19 with BLTALWM = 0xffff << s,
   because the blitter's barrel shifter carries the last word's bits into the next row's first word); both pages
-  100,800 -> 82,800 bytes, drawing 118 -> 113 lines on average; copper: COLOR00 $222 from line $38, the sky gradient in COLOR29, COLOR31 $950 from line $76, from line
-  263 the hires copyright line ("(c) 1988-95 by René Straub").
+  100,800 -> 82,800 bytes, drawing 118 -> 113 lines on average; copper: COLOR00 $222 from line $38, the sky gradient in COLOR29, COLOR31 $950 from line $76 (v2: no
+  copyright line, René 2026-12-25; the original: from line 263 the hires line "(c) 1988-95 by René Straub").
 - Phases boot / reveal / main / fade (v2, 2026-12-18: reveal = the picture fades in over 16 frames, fade = it fades out over 16: every 4-bit colour component rises / falls by 1 per frame, `cg_fade_comp`; the original's interlaced row reveal and row clearing are gone: the whole picture is in both pages from the start, `cg_intro2_fade_up` / `_down` give the step and `i2_show` changes the copper's colours by it; the desktop, iOS and web renderers fade the frame the same way). Three Herbies (64 x 72 cookie-cut bobs, the fourth from counter 800), the
   stone writing (rows copied into the picture and into each page), the vine (sprite 4), the scroller from counter
   900 in a 160 x 20 buffer through the oval mask. Fade at counter 10420 or on a left click.
@@ -847,7 +846,7 @@ the number of loads. Read with `vplay ... "" "<peek addresses>"` (66 words from 
   packed file, compile time); `intro1_run` ends it after its load. The addresses and offsets are in `memmap.h`;
   **v2 2026-12-25 (no intro 1):** the screen stays until intro 2: the bar counts the high score list, `music.pk` and
   `intro2.pk` (`TRK_PK`), `intro2_run` ends it after its loads (`boot_screen_end`). The text has a colour gradient per
-  line as intro 2's copyright line (`$EEE $CCE $BBE $99E $77E $55E $33E`, bar done `$55E`); only the font's glyph rows
+  line as intro 2's former copyright line (`$EEE $CCE $BBE $99E $77E $55E $33E`, bar done `$55E`); only the font's glyph rows
   1..7 are stored (20 x 7 bytes, line $8D; `BOOT_COP` 180) to make room for the 6 copper waits + moves in the bootblock
   (986 -> 926 bytes of code + data);
   `make_adf.py` reads them from there, `boot.s` checks the copper list's offset and the stack's limit. Bootblock: 938
