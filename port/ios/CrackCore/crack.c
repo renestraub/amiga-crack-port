@@ -153,6 +153,11 @@ bool crack_menu_button(double x, double y)
     int dir;
     return x >= 0 && y >= 0 && x < CG_MENU_W && y < CG_MENU_H && cg_menu_button_at((int)x, (int)y, &dir) >= 0;
 }
+bool crack_menu_stage_value(CrackFlow *f, double x, double y)
+{
+    return f && x >= 0 && y >= 0 && x < CG_MENU_W && y < CG_MENU_H &&
+           cg_menu_value_at(&f->flow.menu, (int)x, (int)y) == CG_MI_STAGE;
+}
 /* v2: the menu font of the built-in menu data (section 4 of menu.bin, as cg_menu_render.c reads it) */
 static int menu_font(CgMenuFont *ft)
 {

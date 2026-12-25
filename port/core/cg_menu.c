@@ -60,6 +60,35 @@ int cg_menu_button_at(int x, int y, int *dir)
     return -1;
 }
 
+/* v2 (René 2026-12-25): a click on STAGE, DIFFICULTY, MUSIC or EFFECTS counts only on a button or on the value's
+ * letters, not on the label or the gaps. The values' ink (letter, outline, shadow) from the pen at CG_MENU_VALUE_X:
+ * columns -1 .. VALUE_INK (the last one) in the menu font; flow_test.c checks the table against art/menu_font.png. */
+static const cg_u8 STAGE_INK[CG_STAGES] = {12, 10, 10, 10, 9, 9, 10};   /* A..G */
+static const cg_u8 DIFF_INK[3] = {42, 68, 47};                          /* EASY, NORMAL, HARD */
+enum { ON_INK = 22, OFF_INK = 29 };
+int cg_menu_value_ink(const CgMenu *m, int item)
+{
+    switch (item) {
+    case CG_MI_STAGE: return m->opt.stage >= 'A' && m->opt.stage <= CG_STAGE_LAST ? STAGE_INK[m->opt.stage - 'A'] : STAGE_INK[0];
+    case CG_MI_DIFFICULTY: return DIFF_INK[m->opt.difficulty <= CG_DIFF_HARD ? m->opt.difficulty : CG_DIFF_NORMAL];
+    case CG_MI_MUSIC: return m->opt.music ? ON_INK : OFF_INK;
+    case CG_MI_EFFECTS: return m->opt.effects ? ON_INK : OFF_INK;
+    default: return -1;
+    }
+}
+
+/* a hit: the ink and one pixel around it, the rows of the buttons' squares (+ one around, as cg_menu_button_at) */
+int cg_menu_value_at(const CgMenu *m, int x, int y)
+{
+    int item;
+    for (item = CG_MI_STAGE; item <= CG_MI_EFFECTS; item++) {
+        int y0 = cg_menu_item_y(item) - CG_MENU_BTN_UP;
+        if (y < y0 - 1 || y > y0 + CG_MENU_BTN_H) continue;
+        if (x >= CG_MENU_VALUE_X - 2 && x <= CG_MENU_VALUE_X + cg_menu_value_ink(m, item) + 1) return item;
+    }
+    return -1;
+}
+
 /* the upright triangles (as the menu font, René 2026-12-24), placed in the 12 x 14 square: back columns 3..6, on 4..7
  * (with the shadow one right both are centred) */
 static const cg_u16 ARROW[2][CG_MENU_ARROW_H] = {
@@ -168,6 +197,9 @@ void cg_menu_down(CgMenu *m, int b, int x, int y)
         }
         if (item == CG_MI_DIFFICULTY && !m->toggle_lock) { change(m, item, dir); m->toggle_lock = 1; }
         if (item >= 0) return;
+        /* v2 (René 2026-12-25): on a line with a value only the value's letters count (the label, the gaps: nothing;
+         * the line still lights up under the pointer); START and HISCORE: the whole line */
+        if (m->mouse_pos >= CG_MI_STAGE && cg_menu_value_at(m, x, y) != m->mouse_pos) return;
     }
     press(m, b);
 }

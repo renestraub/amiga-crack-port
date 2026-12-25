@@ -62,6 +62,11 @@ int cg_menu_item_y(int item);                    /* the letters' top row */
 int cg_menu_item_at(int x, int y);               /* the item at a menu pixel, -1 = none */
 int cg_menu_button_x(int item, int dir);         /* the left edge of the item's button dir (-1 back, 1 on), -1 = none */
 int cg_menu_button_at(int x, int y, int *dir);   /* the item whose button is at a menu pixel (*dir -1 / 1), -1 = none */
+/* v2: the last ink column of the item's value shown (from the pen at CG_MENU_VALUE_X; the first is -1), -1 = none */
+int cg_menu_value_ink(const struct CgMenu *m, int item);
+/* v2: the item (STAGE..EFFECTS) whose value's letters (+ one pixel) are at a menu pixel, -1 = none: only there, or on
+ * a button, does a click change the value (the label and the gaps do nothing) */
+int cg_menu_value_at(const struct CgMenu *m, int x, int y);
 /* row r (0..CG_MENU_ARROW_H-1) of the triangle of button dir: bit 15 = the square's column 0 (shadow: one right, one down) */
 unsigned cg_menu_arrow_row(int dir, int r);
 const char *cg_menu_label(int item);
