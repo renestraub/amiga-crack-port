@@ -39,7 +39,7 @@ rm -rf "$app"
 mkdir -p "$app/usr/bin"
 cp build/linux/crack "$app/usr/bin/crack"
 ln -s usr/bin/crack "$app/AppRun"
-cp art/icon.png "$app/crack.png"
+cp build/linux/crack.png "$app/crack.png" # 256 x 256, from art/icon.png (port/scripts/desktop.sh)
 ln -s crack.png "$app/.DirIcon"
 cat >"$app/crack.desktop" <<EOF
 [Desktop Entry]

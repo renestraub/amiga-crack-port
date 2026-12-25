@@ -167,8 +167,19 @@ original build (`ORIGINAL=1`), but only by v2 code.
   to the pixels that are still black, so the names pass behind the stone. The sky and water (`hiscore_sky.json`,
   `hiscore_water.json`) are applied on top of it. The HTML reference keeps the original picture.
 
-### `icon.png` — the desktop app's icon (v2)
-- 256 × 256 **RGBA** (not indexed: no game screen shows it), transparent around Herby: his first frame of the original intro 1
-  (51 × 49 pixels) scaled × 4 with sharp pixels, centred. Made once on 2026-12-24 by `tools/assets/make_icon.py` (on
-  `main`; v2 has no intro 1 graphics, so the icon is artwork to keep or redraw).
-- Used by the Linux AppImage (`port/scripts/appimage.sh`: the menu entry's icon and `.DirIcon`); not by the build.
+### `icon.png` — the app icon (v2), the master of every icon
+- 1024 × 1024 **RGBA** (not indexed: no game screen shows it), transparent around the shapes: a big "C" in three greys
+  ($DDD light top left, $999 face, $555 dark bottom right) with a dark outline ($222), and the paddle drawn flat in front
+  of the C's bottom, to the right (a peach body in three bands, the C's greys for the end caps, the same outline). The
+  shapes fill 82 % of the square, centred (the margin iOS needs around an icon's content).
+- The C is the letter of the font **Rubik Mono One** (Hubert and Fischer, Google Fonts; SIL Open Font License 1.1):
+  only rendered into this picture, the font file is not part of the repo or the apps (the licence asks nothing for a
+  rendered picture). Chosen by René on 2026-12-25 from several fonts and drafts (variant "v2_bigger": the paddle 74 %
+  of the C's width, its left end at 40 % of it, overlapping the C's bottom stroke by a third of its height); before,
+  the icon was Herby from intro 1 (256 × 256), which v2 no longer has.
+- Background for the opaque forms: **$D8D8D8** (light grey; René tried white and greys on the iPhone, 2026-12-25).
+- Every form is made from it at build time (`tools/assets/make_icons.py`, run by `port/scripts/web.sh` with the
+  assets; nothing is kept twice): the iOS app icon (`build/work/ios/Assets.xcassets`, 1024 opaque on $D8D8D8; Xcode
+  makes the other sizes, iOS rounds the corners), the Linux icon (256, transparent; `desktop.sh` puts it next to the
+  program as `build/linux/crack.png` for the AppImage and the Flatpak), the web favicons (32 and 64, transparent, the
+  shapes without the margin) and the web app's `apple-touch-icon.png` (180, opaque on $D8D8D8). The Amiga has no icon.

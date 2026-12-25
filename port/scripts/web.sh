@@ -104,6 +104,17 @@ for p in "${components[@]}"; do
     built=$((built + 1))
 done
 [[ $built -gt 0 ]] && echo "$built component(s) made in $out"
+# the app icons from art/icon.png (tools/assets/make_icons.py: build/work/icons, the iOS asset catalog in
+# build/work/ios; the same for the original version, not part of build/assets)
+icon_files=(tools/assets/make_icons.py art/icon.png)
+hash=$(shasum "${icon_files[@]}" | shasum | cut -d' ' -f1)
+if [[ $mode == all-assets || ! -f build/work/icons/favicon-32.png || ! -f build/work/ios/Assets.xcassets/AppIcon.appiconset/icon_1024.png ||
+      "$(cat build/work/icons.sha 2>/dev/null)" != "$hash" ]]; then
+    [[ ${PY:-} ]] || python_env
+    say "icons: build/work/icons, build/work/ios/Assets.xcassets (tools/assets/make_icons.py)"
+    "$PY" -I tools/assets/make_icons.py >/dev/null
+    echo "$hash" >build/work/icons.sha
+fi
 [[ $mode == assets || $mode == all-assets ]] && exit 0
 command -v python3 >/dev/null || fail "python3 not found"
 python3 -I port/tools/web/build_web.py ${mode/#pages/--pages}

@@ -24,7 +24,9 @@ esac
 for t in flatpak flatpak-builder; do
     command -v $t >/dev/null || { echo "error: $t missing (Debian: apt install flatpak flatpak-builder appstream)" >&2; exit 1; }
 done
-[[ -f build/linux/crack ]] || { echo "error: build/linux/crack missing (make desktop-build)" >&2; exit 1; }
+for f in build/linux/crack build/linux/crack.png; do
+    [[ -f $f ]] || { echo "error: $f missing (make desktop-build)" >&2; exit 1; }
+done
 
 v=$(port/scripts/version.sh)
 date=$(git log -1 --format=%cs 2>/dev/null || date -u +%F) # the commit's date (YYYY-MM-DD)
@@ -35,7 +37,7 @@ cp port/desktop/flatpak/$id.yml port/desktop/flatpak/$id.desktop "$w/src/"
 sed -e "s|@VERSION@|$v|" -e "s|@DATE@|$date|" port/desktop/flatpak/$id.metainfo.xml >"$w/src/$id.metainfo.xml"
 cp build/linux/crack "$w/src/crack"
 chmod 755 "$w/src/crack" # a downloaded workflow artifact loses the executable bit
-cp art/icon.png "$w/src/$id.png" # 256 x 256 (the manifest installs it as that size)
+cp build/linux/crack.png "$w/src/$id.png" # 256 x 256 from art/icon.png (desktop.sh; the manifest installs it as that size)
 
 # the runtime and SDK come from Flathub (--install-deps-from); without rofiles-fuse: no FUSE needed
 flatpak remote-add --user --if-not-exists flathub "$flathub" >&2

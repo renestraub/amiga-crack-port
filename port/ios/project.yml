@@ -19,10 +19,12 @@ targets:
         excludes: ["*.py"]
       - path: ../../build/work/ios/assets.c # the data built in, written by the step below
         optional: true
+      - path: ../../build/work/ios/Assets.xcassets # the app icon (AppIcon), made from art/icon.png by web.sh --assets
+        optional: true
     preBuildScripts:
       - name: Built-in data
-        # the assets first (build/assets, not in git; a no-op when up to date); the version file too (a build from
-        # Xcode: it takes effect from the next build, the scripts write it before)
+        # the assets first (build/assets and the app icon's asset catalog, not in git; a no-op when up to date); the
+        # version file too (a build from Xcode: it takes effect from the next build, the scripts write it before)
         script: |
           "$SRCROOT/../scripts/web.sh" --assets
           python3 "$SRCROOT/../host/embed.py" "$SRCROOT/../../build/work/ios/assets.c"
@@ -39,6 +41,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2" # iPhone, iPad
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Crack
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon # build/work/ios/Assets.xcassets: one 1024 image, Xcode makes the other sizes
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIStatusBarHidden: YES
         INFOPLIST_KEY_UIRequiresFullScreen: YES
