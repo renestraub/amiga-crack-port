@@ -89,7 +89,7 @@ final class GameView: UIView {
             flow = withOptionalCString(hiscore) { h in withOptionalCString(settings) { s in crack_new(seed, start, h, s) } }
         }
         audio = GameAudio(flow: flow)
-        escButton.addAction(UIAction { [weak self] _ in self?.tapKey(UInt32(CRACK_KEY_ESCAPE)) }, for: .touchUpInside)
+        escButton.addAction(UIAction { [weak self] _ in self?.endTapped() }, for: .touchUpInside)
         pauseButton.addAction(UIAction { [weak self] _ in self?.togglePause() }, for: .touchUpInside)
         addSubview(escButton)
         addSubview(pauseButton)
@@ -469,6 +469,17 @@ final class GameView: UIView {
         crack_key(flow, code, false, false)
     }
 
+    /// The X: Esc (end the game, close the hall of fame); in the demo a click, which ends it (the core keeps Esc off in
+    /// the demo: any button ends it, back to the menu; v2, René 2026-12-25).
+    private func endTapped() {
+        if crack_screen(flow) == UInt32(CRACK_SCREEN_DEMO) {
+            crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true)
+            crack_button(flow, UInt32(CRACK_BUTTON_LEFT), false)
+        } else {
+            tapKey(UInt32(CRACK_KEY_ESCAPE))
+        }
+    }
+
     /// P: pause in the game (v2, René 2026-12-23: Space is the mouse button now).
     private func togglePause() {
         tapKey(0x70)
@@ -482,13 +493,14 @@ final class GameView: UIView {
         updateButtons()
     }
 
-    /// Esc in the game and the hall of fame, pause in the game only (the menu has no use for them: Esc does nothing
-    /// there).
+    /// Esc in the game, the demo (v2: ends it) and the hall of fame, pause in the game only (the menu has no use for
+    /// them: Esc does nothing there).
     private func updateButtons() {
         let screen = crack_screen(flow)
         let game = inGame
-        escButton.isHidden = !(game || screen == UInt32(CRACK_SCREEN_HISCORE))
-        let escOn = crack_esc_enabled(flow) // hall of fame: not while Herby walks in, the name is typed or he jumps away
+        let demo = screen == UInt32(CRACK_SCREEN_DEMO)
+        escButton.isHidden = !(game || demo || screen == UInt32(CRACK_SCREEN_HISCORE))
+        let escOn = demo || crack_esc_enabled(flow) // hall of fame: not while Herby walks in, the name is typed or he jumps away
         if escButton.isEnabled != escOn {
             escButton.isEnabled = escOn
             escButton.alpha = escOn ? 1 : 0.3
