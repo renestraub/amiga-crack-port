@@ -158,7 +158,12 @@ make ios-run SIM="iPhone 17"      # another device (list: xcrun simctl list devi
 - Test launch argument `--magnet` (with `--start game`): cheat mode + the magnet bonus at once, to see the zone
   (`make ios-run START=game` passes only `--start`; use `xcrun simctl launch <device> <bundle id> --start game --magnet`).
 - Stage: tap the STAGE column in the menu to pick A to O.
-- New high score: the on-screen keyboard opens for the name; Return ends it. A tap brings a closed keyboard back.
+- New high score: the game's own name keyboard opens (v2, `NameKeyboard.swift`): QWERTY in five short rows with only
+  the characters a name can hold (A-Z, 0-9, `-`, `.`, space), Backspace (repeats while held) and Return (ends the name),
+  labels in the menu font; about half as tall as the system keyboard, so Herby and the list stay visible. A tap on the
+  picture brings it back. A hardware keyboard works as before. Test launch argument `--name-entry` (with
+  `--start menu`): taps the menu's test area once, which opens the name entry (`xcrun simctl launch <device> <bundle
+  id> --start menu --name-entry`).
 - On-screen buttons: ✕ = Esc, in the game and the hall of fame; pause / resume, in the game. Always in the top
   right corner: ✕ in the corner, pause left of it. In a new-high-score entry the
   ✕ is dimmed (and does nothing) until the name is done and the list shows (`crack_esc_enabled`).

@@ -99,6 +99,7 @@ final class GameView: UIView {
             if code == UInt32(CRACK_KEY_ENTER) { self?.endNameEntry() } // Enter ends the name (and the keyboard)
         }
         addSubview(nameField)
+        addSubview(nameField.keyboard) // the name keyboard over the picture (shown while the field has the focus)
         // pause the game when the app stops being active (app switcher, call, control centre, lock)
         resignObserver = NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil,
                                                                queue: .main) { [weak self] _ in
@@ -188,6 +189,9 @@ final class GameView: UIView {
     /// (`make ios-run DEVICE=1 START="game --magnet"`).
     private let magnetArg = ProcessInfo.processInfo.arguments.contains("--magnet")
     private var magnetCheat = false // cheat mode switched on in this game (C toggles it)
+    /// Test: launch argument `--name-entry` (with `--start menu`): taps the menu's test area once, which opens the
+    /// new-high-score name entry, to see the name keyboard without playing (`make ios-run START="menu --name-entry"`).
+    private var nameEntryArg = ProcessInfo.processInfo.arguments.contains("--name-entry")
 
     private func step() {
         if magnetArg {
@@ -207,6 +211,13 @@ final class GameView: UIView {
             }
         }
         crack_step(flow)
+        if nameEntryArg && crack_screen(flow) == UInt32(CRACK_SCREEN_MENU) { // test: tap the menu's test area once
+            nameEntryArg = false
+            let l = crack_layout(flow)
+            crack_pointer(flow, l.x + 36 * l.scale, l.y + 40 * l.scale) // the top left Herby
+            crack_button(flow, UInt32(CRACK_BUTTON_LEFT), true)
+            crack_button(flow, UInt32(CRACK_BUTTON_LEFT), false)
+        }
         if picker != nil && crack_screen(flow) != UInt32(CRACK_SCREEN_MENU) { closeStagePicker() } // the menu went idle
         if repress { // the paddle finger clicked while the magnet finger holds the button: hold it again
             repress = false
@@ -518,8 +529,8 @@ final class GameView: UIView {
 
     // MARK: name entry (soft keyboard)
     // While the core waits for a new-high-score name (crack_name_entry: Herby stands in front of the list; after a
-    // game or from the menu's test area) a hidden text field takes the keyboard; its characters go to the core as
-    // ordinary key presses (the same path as a hardware keyboard). Return = Enter ends the name and the keyboard goes.
+    // game or from the menu's test area) a hidden text field takes the keyboard (v2: the game's own name keyboard,
+    // NameKeyboard.swift, instead of the system one); its characters go to the core as ordinary key presses (the same path as a hardware keyboard). Return = Enter ends the name and the keyboard goes.
     // A tap on the picture brings it back if it was dismissed.
     private func updateNameEntry() {
         if crack_name_entry(flow) {
@@ -546,6 +557,7 @@ final class GameView: UIView {
         let size: CGFloat = 44
         escButton.frame = CGRect(x: bounds.width - inset.right - 4 - size, y: inset.top + 4, width: size, height: size)
         pauseButton.frame = escButton.frame.offsetBy(dx: -(size + 4), dy: 0)
+        nameField.keyboard.place(in: bounds, inset: inset)
     }
 
     // MARK: touch -> pointer moves + tap = click
@@ -972,8 +984,24 @@ private final class StagePicker: UIView {
 
 /// Invisible text field that only exists to bring up the soft keyboard: every typed character, Backspace and
 /// Return is handed over as a core key code (letters as typed, CRACK_KEY_BACKSPACE, CRACK_KEY_ENTER).
+/// v2 (René 2026-11-26): the soft keyboard is the game's own, smaller one (NameKeyboard.swift) with only the keys a
+/// name can use, shown over the game view (GameView adds it) while the field has the focus; its keys take the same way.
+/// The field's input view is empty: no system keyboard.
 private final class NameField: UITextField, UITextFieldDelegate {
     var onText: ((UInt32) -> Void)?
+    let keyboard = NameKeyboard()
+
+    @discardableResult override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        keyboard.show(isFirstResponder)
+        return ok
+    }
+
+    @discardableResult override func resignFirstResponder() -> Bool {
+        let ok = super.resignFirstResponder()
+        keyboard.show(isFirstResponder)
+        return ok
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -984,6 +1012,10 @@ private final class NameField: UITextField, UITextFieldDelegate {
         returnKeyType = .done
         alpha = 0.01
         delegate = self
+        keyboard.onKey = { [weak self] code in self?.onText?(code) }
+        inputView = UIView(frame: .zero) // no system keyboard
+        inputAssistantItem.leadingBarButtonGroups = [] // iPad: no shortcut bar (undo, paste)
+        inputAssistantItem.trailingBarButtonGroups = []
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }

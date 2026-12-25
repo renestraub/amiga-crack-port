@@ -120,6 +120,13 @@ void crack_set_stage(CrackFlow *f, uint32_t letter);
 /* v2: a point of the 320 x 200 menu picture is on a previous / next button (STAGE, DIFFICULTY): a tap there goes to the
  * core as a click (one step), not to the stage picker */
 bool crack_menu_button(double x, double y);
+/* v2: a text in the menu font (art/menu_font.png: A-Z 0-9 : - . and spaces; other characters are skipped), for the
+ * front end's own labels in the game's style (the iOS name-entry keyboard). Fills mask, w x h bytes row by row
+ * (h = crack_font_height(); rows past it stay untouched): 2 = letter, 1 = black (the letter's outline and shadow, as the
+ * menu draws them), 0 = nothing. Returns the width the text needs (draw it into a mask at least this wide; mask NULL:
+ * only measures). */
+uint32_t crack_font_text(const char *text, uint8_t *mask, uint32_t w, uint32_t h);
+uint32_t crack_font_height(void);
 bool crack_cursor_visible(CrackFlow *f);
 bool crack_quit_requested(CrackFlow *f);
 
