@@ -155,10 +155,10 @@ The original game (1988, Switzerland), as listed in its own intro:
 | | |
 |---|---|
 | Programming | R. Straub, Ch. Haller, Ch. Weber |
-| Graphics | O. Petermann, M. Grimmer, R. Straub |
+| Graphics | O. Petermann, R. Straub |
 | Music | H. Melcher |
 | Sound | W. Trumler |
-| Concept | R. Straub, M. Grimmer, Reto Straub, René Straub |
+| Concept | R. Straub, Reto Straub, René Straub |
 | Starring | Herbie Stone |
 
 The coconut game (`amiga/source/coconut_game/`) is by Christian Haller, with graphics by Orlando; the

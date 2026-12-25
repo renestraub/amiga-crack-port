@@ -61,7 +61,7 @@ components=(
   "game|tools/assets/make_game.py|converted/tables/game.json converted/stages/Stage_?.json tools/assets/levels.py tools/assets/test_levels/*.json $G/BackPic?.png $G/Back.png $G/gfx.json converted/bin/Bahn.bin converted/data/frame_data.json converted/data/frame_index.png converted/data/font.bin converted/sound/*.wav converted/data/hiscore_data.jsonc art/game_pic?.png art/game_frame.png art/game_lives.png art/demo_level.json"
   "menu|tools/assets/make_menu.py|$G/MenuGfx.png $G/gfx.json converted/data/font.bin converted/data/menu_copper.json art/menu_stone.png art/menu_font.png art/menu_font.json"
   "hiscore|tools/assets/make_hiscore.py|converted/tables/hiscore.json $G/HiBobs.png $G/gfx.json converted/data/hi_index.png converted/data/hiscore_data.jsonc art/hiscore_sky.json art/hiscore_water.json art/hiscore_pic.png"
-  "intro2|tools/assets/make_intro2.py|converted/tables/intro2.json $G/HiBobs.png $G/Intro2_Gfx.png $G/Intro2_Gfx2.png $G/gfx.json converted/bin/maske.bin converted/bin/Music.bin converted/sound/music_song?.mp3"
+  "intro2|tools/assets/make_intro2.py|converted/tables/intro2.json $G/HiBobs.png $G/Intro2_Gfx.png $G/Intro2_Gfx2.png $G/gfx.json converted/bin/maske.bin converted/bin/Music.bin converted/sound/music_song?.mp3 art/intro2_scroll.json"
   "coconut|tools/assets/make_coconut.py|converted/tables/coconut.json $G/CCNBobs.png $G/CCNDigits.png $G/CCNGfx.png $G/gfx.json"
 )
 original=""

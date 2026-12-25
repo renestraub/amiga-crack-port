@@ -17,8 +17,8 @@ enum { I2_END = 5000, WALK_GONE = 384 + 320 };
  * STARRING scrolls in (counter 2473) and stands (make_intro2.py STARRING_WAIT: 2 s instead of 0.8 s), is about in the
  * middle while HERBIE STONE stands (from about 2629), jumps at about 2742 and is off the screen at about 2788; the
  * scroller's stop after HERBIE STONE (HERBIE_WAIT) lasts until the intro's end. v2 (René 2026-12-25): 248 frames earlier
- * than before (2700), as STARRING comes 248 ticks earlier (make_intro2.py WALK_SHIFT, checked there: the publisher's
- * credit and the M.GRIMMER lines cut, -348; each name stands 1 s, +100); from counter 781 to then only Tarzan (list[0])
+ * than before (2700), as STARRING comes 248 ticks earlier (make_intro2.py WALK_SHIFT, checked there; the text
+ * art/intro2_scroll.json: the credit at the start and two name lines left out, -348; each name stands 1 s, +100); from counter 781 to then only Tarzan (list[0])
  * is in the picture. */
 enum { WALK_START = 2700 - 348 + 100 };
 

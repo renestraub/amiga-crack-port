@@ -1,0 +1,31 @@
+{
+  "_comment": "v2 intro 2 scroller (make_intro2.py): 18-letter lines, each with the frames it stands (null: scrolls on). The HTML reference and the C form read it; the C form makes STARRING: and HERBIE STONE stand longer (STARRING_WAIT, HERBIE_WAIT).",
+  "lines": [
+    ["   PROGRAMMING:   ", 40],
+    ["     R.STRAUB     ", 50],
+    ["    CH.HALLER     ", 50],
+    ["    CH.WEBER      ", 50],
+    ["                  ", null],
+    ["     GRAPHIC:     ", 40],
+    ["   O.PETERMANN    ", 50],
+    ["    R.STRAUB      ", 50],
+    ["                  ", null],
+    ["      MUSIC:      ", 40],
+    ["   H.MELCHER      ", 50],
+    ["                  ", null],
+    ["      SOUND:      ", 40],
+    ["   W.TRUMLER      ", 50],
+    ["                  ", null],
+    ["     CONCEPT:     ", 40],
+    ["    R.STRAUB      ", 50],
+    ["                  ", null],
+    ["     LEVELS:      ", 40],
+    ["   RETO STRAUB    ", 50],
+    ["   RENE STRAUB    ", 50],
+    ["                  ", null],
+    ["    STARRING:     ", 40],
+    ["  HERBIE STONE    ", 80],
+    ["                  ", null],
+    ["                  ", null]
+  ]
+}
