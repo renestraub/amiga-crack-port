@@ -176,6 +176,35 @@ char *crack_take_settings(CrackFlow *f)
 
 void crack_string_free(char *s) { free(s); }
 
+/* v2 item 24: the CgFlowSnap's bytes (cg_flow.h) */
+bool crack_can_snapshot(CrackFlow *f) { return f && cg_flow_can_snapshot(&f->flow); }
+
+uint8_t *crack_snapshot(CrackFlow *f, const char *build, uint32_t *len)
+{
+    CgFlowSnap *s;
+    if (len) *len = 0;
+    if (!f || !len || !cg_flow_can_snapshot(&f->flow) || !(s = malloc(sizeof *s))) return 0;
+    if (!cg_flow_snapshot(&f->flow, build, s)) { free(s); return 0; }
+    *len = (uint32_t)sizeof *s;
+    return (uint8_t *)s;
+}
+
+void crack_snapshot_free(uint8_t *p) { free(p); }
+
+/* copied first: the bytes of a file need not be aligned for CgFlowSnap */
+bool crack_restore(CrackFlow *f, const uint8_t *data, uint32_t len, const char *build)
+{
+    CgFlowSnap *s;
+    int ok;
+    if (!f || !data || len != sizeof *s || !(s = malloc(sizeof *s))) return false;
+    memcpy(s, data, sizeof *s);
+    ok = cg_flow_restore(&f->flow, s, len, build);
+    free(s);
+    return ok != 0;
+}
+
+void crack_hold(CrackFlow *f) { if (f) cg_flow_hold(&f->flow); }
+
 /* the mixer at the output's sample rate (effects and the music: the C music player of the Amiga version) */
 CrackAudio *crack_audio_new(CrackFlow *f, double sample_rate)
 {

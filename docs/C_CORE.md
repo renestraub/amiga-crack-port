@@ -201,6 +201,25 @@ All apps for today's machines are now a thin front end around the C core; the Ru
   `port/host/embed.py`), `-std=c99 -ffp-contract=off`. New in the bridge: `crack_play_field` (`cg_flow_play_field`):
   false on the black page that adds the coconut game's bonus, so the touch pad is hidden there (René 2026-12-05); `crack_ball_in_play` (`cg_flow_ball_in_play`): the pad is bright
   while the ball is not in play (start, lost life, next level).
+- v2 item 24 (2026-12-25), save and resume on iOS: `cg_flow_snapshot` fills a `CgFlowSnap` (`cg_flow.h`): a header
+  (magic "CGSV", `CG_SNAP_VERSION`, size, layout fingerprint = sizes / offsets of the saved structs + `CG_VIEW` + byte
+  order + pointer size, FNV-1a checksum), the host's build text, the flow's options, menu settings, list scores and
+  best level, and the whole `CgGame` as raw bytes with its three pointers (`a`, `vel`, `mb`) zeroed (no addresses in
+  the file). `cg_flow_restore` checks all of it (a mismatch: refused, the flow unchanged), copies the game in, sets
+  the pointers again (`cg_relink`), shows the game screen without the black pause (not `set_screen`: an earlier pointer
+  would move the paddle), stops a playing song, drops the queued requests and builds the renderer again
+  (`cg_render_init`): the following steps and pictures are exactly those after the save (test
+  `snapshot_restore_is_exact`). `cg_flow_hold` / `cg_hold`: the restored game waits, paused as by P (at the continue
+  prompt the countdown starts again at 9), no button or key held. Saved only on the game screen (not the demo), any
+  phase but the end's `CG_FADE` / `CG_BLACK` (so also the level change, the explosion, the game over's wait and the
+  continue prompt); not the other screens (the name entry neither). `CG_SNAPSHOT` (`cg_game.h`) is 0 for vbcc: the
+  Amiga build has no `cg_relink` / `cg_hold`. Bridge: `crack_can_snapshot`, `crack_snapshot` / `crack_snapshot_free`,
+  `crack_restore` (copies the bytes to an aligned buffer first), `crack_hold`. Swift (`GameView.swift`): on
+  `willResignActive` (after the auto pause) and `didEnterBackground` the game goes to `game.save` in Application
+  Support (no game: the file is removed); the build text is the app's version, build number and the executable's date.
+  At the start (without a `--start` argument) a valid save starts the game screen at once, paused (`crack_new` with
+  `CRACK_START_GAME`, `crack_restore`, `crack_hold`); a refused one is deleted. The file is deleted at the first step in
+  which the game runs (the pause ended, the continue prompt counts) or none can be saved (it ended, the menu).
 - The tests and tools moved to C in `port/core/test` (see Tests), each checked against the Rust original before it was
   removed; the pixel comparison scripts moved to `port/tools/compare` (they call `ctool.sh headless`), the Amiga
   coconut test and the web test (`test_wasm.py`) use the C tools.

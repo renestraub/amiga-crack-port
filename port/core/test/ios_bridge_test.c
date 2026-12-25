@@ -306,6 +306,140 @@ static void settings_round_trip_as_json(void)
     crack_free(f);
 }
 
+/* v2 item 24: save and resume. The scripted input of frame i (the same for both flows): the paddle swings, a click
+ * every 37 frames; keys at some frames (cheat mode, three balls, the magnet, the next level) */
+static const char *const SNAP_BUILD = "1.2.3 (45)";
+static void snap_input(CrackFlow *f, int i, int keys)
+{
+    crack_pointer_move(f, i % 40 < 20 ? 13.0 : -13.0);
+    if (i % 37 == 0) tap(f);
+    if (keys && i == 150) { tap_key(f, 'c'); tap_key(f, 'o'); }   /* cheat mode, three balls */
+    if (keys && i == 300) tap_key(f, 'm');                         /* the magnet */
+    if (keys && i == 395) tap_key(f, 'x');                         /* the next level: the save in the slide */
+    if (keys && i == 900) tap_key(f, 'f');                         /* the laser */
+}
+static int same_frame(CrackFlow *a, CrackFlow *b)
+{
+    CrackFrame fa = crack_frame(a), fb = crack_frame(b);
+    return fa.w == fb.w && fa.h == fb.h && fa.xdiv == fb.xdiv && fa.pixels && fb.pixels &&
+           !memcmp(fa.pixels, fb.pixels, (size_t)fa.w * fa.h * 4);
+}
+static void snapshot_restore_is_exact(void)
+{
+    static const char *const SET[2] = {
+        "{\"version\":1,\"stage\":\"A\",\"difficulty\":\"normal\",\"music\":true,\"effects\":true}",
+        "{\"version\":1,\"stage\":\"B\",\"difficulty\":\"hard\",\"music\":true,\"effects\":true}"};
+    int v;
+    for (v = 0; v < 2; v++) {
+        CrackFlow *a = crack_new(7, CRACK_START_GAME, NULL, SET[v]);
+        CrackFlow *b = crack_new(99, CRACK_START_MENU, NULL, NULL);   /* another screen, seed and settings */
+        uint8_t *sa, *sb, *s0;
+        uint32_t na, nb, n0;
+        int i, diff = 0;
+        crack_set_viewport(a, 844.0, 390.0);
+        crack_set_viewport(b, 844.0, 390.0);
+        steps(b, 30);
+        crack_pointer(b, 100.0, 100.0);   /* a pointer seen before must not move the restored paddle */
+        for (i = 0; i < 400; i++) { snap_input(a, i, v); crack_step(a); }
+        CHECK(crack_can_snapshot(a) && !crack_can_snapshot(b), "can snapshot: game yes, menu no");
+        s0 = crack_snapshot(a, SNAP_BUILD, &n0);
+        CHECK(s0 && n0 > 1000, "snapshot %u bytes", n0);
+        if (!s0) { crack_free(a); crack_free(b); continue; }
+        CHECK(crack_restore(b, s0, n0, SNAP_BUILD), "restored");
+        CHECK(crack_screen(b) == CRACK_SCREEN_GAME, "the game screen at once (%u)", crack_screen(b));
+        CHECK(same_frame(a, b), "the same picture after the restore");
+        for (i = 400; i < 2400; i++) {
+            snap_input(a, i, v);
+            snap_input(b, i, v);
+            crack_step(a);
+            crack_step(b);
+            if (!same_frame(a, b)) diff++;
+        }
+        CHECK(diff == 0, "variant %d: %d of 2000 frames differ", v, diff);
+        sa = crack_snapshot(a, SNAP_BUILD, &na);
+        sb = crack_snapshot(b, SNAP_BUILD, &nb);
+        CHECK(sa && sb && na == nb && !memcmp(sa, sb, na), "variant %d: the same state after 2000 frames", v);
+        CHECK(sa && memcmp(sa, s0, na), "variant %d: the game went on", v);
+        crack_snapshot_free(s0); crack_snapshot_free(sa); crack_snapshot_free(sb);
+        crack_free(a); crack_free(b);
+    }
+}
+
+/* refused: another build text, version, layout, a damaged or cut save; the flow stays as it was. None in the menu,
+ * the demo, the intro */
+static void snapshot_mismatch_is_refused(void)
+{
+    CrackFlow *a = crack_new(3, CRACK_START_GAME, NULL, NULL), *b = crack_new(3, CRACK_START_MENU, NULL, NULL);
+    CrackFlow *d = crack_new(3, CRACK_START_DEMO, NULL, NULL), *in = crack_new(3, CRACK_START_INTRO1, NULL, NULL);
+    uint8_t *s, *c;
+    uint32_t n, m;
+    steps(a, 200); steps(b, 5); steps(d, 100); steps(in, 5);
+    CHECK(crack_snapshot(b, SNAP_BUILD, &m) == NULL && m == 0, "none in the menu");
+    CHECK(crack_snapshot(d, SNAP_BUILD, &m) == NULL, "none in the demo");
+    CHECK(crack_snapshot(in, SNAP_BUILD, &m) == NULL, "none in intro 1");
+    s = crack_snapshot(a, SNAP_BUILD, &n);
+    CHECK(s != NULL, "snapshot");
+    if (s && (c = malloc(n))) {
+        CHECK(!crack_restore(b, s, n, "1.2.3 (46)"), "another build");
+        CHECK(!crack_restore(b, s, n, NULL), "no build text");
+        CHECK(!crack_restore(b, s, n - 1, SNAP_BUILD), "cut");
+        CHECK(!crack_restore(b, s, 16, SNAP_BUILD), "only the header");
+        CHECK(!crack_restore(b, NULL, n, SNAP_BUILD), "no data");
+        memcpy(c, s, n); c[4]++;            /* the format version */
+        CHECK(!crack_restore(b, c, n, SNAP_BUILD), "another version");
+        memcpy(c, s, n); c[12] ^= 1;        /* the layout fingerprint */
+        CHECK(!crack_restore(b, c, n, SNAP_BUILD), "another layout");
+        memcpy(c, s, n); c[n / 2] ^= 0x40;  /* a byte of the game */
+        CHECK(!crack_restore(b, c, n, SNAP_BUILD), "damaged");
+        memcpy(c, s, n); c[0] = 'X';        /* the magic */
+        CHECK(!crack_restore(b, c, n, SNAP_BUILD), "not a save");
+        steps(b, 1);
+        CHECK(crack_screen(b) == CRACK_SCREEN_MENU, "still the menu after the refusals");
+        CHECK(crack_restore(b, s, n, SNAP_BUILD) && crack_screen(b) == CRACK_SCREEN_GAME, "the good one is taken");
+        free(c);
+    }
+    crack_snapshot_free(s);
+    crack_free(a); crack_free(b); crack_free(d); crack_free(in);
+}
+
+/* the restored game waits paused (crack_hold); a tap continues; it is saved again when paused */
+static void restored_game_waits_paused(void)
+{
+    CrackFlow *a = crack_new(5, CRACK_START_GAME, NULL, NULL), *b = crack_new(5, CRACK_START_GAME, NULL, NULL);
+    uint8_t *s;
+    uint32_t n;
+    int i;
+    crack_set_viewport(a, 844.0, 390.0);
+    crack_set_viewport(b, 844.0, 390.0);
+    for (i = 0; !crack_ball_in_play(a) && i < 600; i++) { tap(a); crack_step(a); }
+    steps(a, 50);
+    CHECK(crack_ball_in_play(a) && !crack_paused(a), "in play");
+    crack_button(a, CRACK_BUTTON_LEFT, true);   /* a finger held when the app was left */
+    s = crack_snapshot(a, SNAP_BUILD, &n);
+    CHECK(s && crack_restore(b, s, n, SNAP_BUILD), "restored");
+    crack_hold(b);
+    crack_step(b);
+    CHECK(crack_paused(b), "paused after the restore");
+    crack_snapshot_free(s);
+    s = crack_snapshot(b, SNAP_BUILD, &n);
+    steps(b, 100);
+    {
+        uint8_t *t;
+        uint32_t m;
+        CrackFrame f0;
+        t = crack_snapshot(b, SNAP_BUILD, &m);
+        f0 = crack_frame(b);
+        CHECK(f0.w == 320 && crack_paused(b) && crack_ball_in_play(b), "still paused after 100 frames");
+        CHECK(crack_can_snapshot(b) && t != NULL, "saved again while paused");
+        crack_snapshot_free(t);
+    }
+    tap(b);
+    crack_step(b);
+    CHECK(!crack_paused(b), "a tap continues");
+    crack_snapshot_free(s);
+    crack_free(a); crack_free(b);
+}
+
 /* the former c_smoke.c: menu, H, the hall of fame, with sound */
 static void smoke(void)
 {
@@ -344,6 +478,9 @@ int main(void)
     T(aiming_press_holds_release_launches);
     T(magnet_zone_follows_the_hold_bonus);
     T(settings_round_trip_as_json);
+    T(snapshot_restore_is_exact);
+    T(snapshot_mismatch_is_refused);
+    T(restored_game_waits_paused);
     T(smoke);
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "all ok", checks, fails);
     return fails != 0;

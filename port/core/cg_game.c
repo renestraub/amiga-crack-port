@@ -2070,6 +2070,29 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     start_ready(g);
     compose(g);
 }
+#if CG_SNAPSHOT
+/* v2 item 24 (iOS save and resume): the pointers of a CgGame copied in as raw bytes, set again (cg_flow_restore) */
+void cg_relink(CgGame *g, const CgAssets *a)
+{
+    g->a = a;
+    g->vel = g->opt.difficulty == CG_DIFF_HARD ? VEL85 : VEL;   /* as set_difficulty (opt.difficulty: the one in use) */
+    g->mb = 0;
+}
+/* v2 item 24: a restored game waits for the player (no rnd(), no sound) */
+void cg_hold(CgGame *g)
+{
+    g->btn = 0;   /* no finger, button or key is down in the new process */
+    g->keys = 0;
+    g->key_v = 0;
+    if (g->phase == CG_CONTINUE) {   /* the prompt is a box already: its countdown starts again */
+        g->cont_n = CONT_N;
+        g->cont_f = CONT_F;
+        g->pressed = 0;
+    } else if (g->phase != CG_GAMEOVER) {
+        g->game_paused = 1;   /* as P: the pause box, in a level change or an explosion as soon as the play goes on */
+    }
+}
+#endif
 void cg_pointer(CgGame *g, cg_s32 gx)
 {
     g->abs_ptr = 1;

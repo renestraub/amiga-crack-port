@@ -129,6 +129,18 @@ char *crack_take_saved(CrackFlow *f);
 char *crack_take_settings(CrackFlow *f);
 void crack_string_free(char *s);
 
+/* v2 item 24, save and resume: a running game (not the demo, not the end's fade, no other screen) as bytes to store
+ * when the app is left, or NULL (none can be saved); build = the app's version text (a save of another build is
+ * refused). *len = the byte count. Free with crack_snapshot_free. */
+bool crack_can_snapshot(CrackFlow *f);
+uint8_t *crack_snapshot(CrackFlow *f, const char *build, uint32_t *len);
+void crack_snapshot_free(uint8_t *p);
+/* the stored game into the flow (any screen; crack_new with CRACK_START_GAME is cheapest), exactly as saved; false =
+ * refused (another build or layout, damaged or cut: delete the file), the flow unchanged. Then crack_hold: the game
+ * waits paused for the player (a tap continues; at the continue prompt the countdown starts again). */
+bool crack_restore(CrackFlow *f, const uint8_t *data, uint32_t len, const char *build);
+void crack_hold(CrackFlow *f);
+
 /* Sound: a mixer at the output sample rate, fed by crack_step. crack_audio_render runs on the audio thread
  * (fills two float buffers, -1..1); free the handle only after the audio output stopped. */
 CrackAudio *crack_audio_new(CrackFlow *f, double sample_rate);
