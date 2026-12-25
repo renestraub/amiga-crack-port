@@ -1823,6 +1823,31 @@ static void intros_to_menu_with_music(void)
     CHECK(cg_flow_cursor_visible(&f), "cursor in the menu");
 }
 
+/* v2 (René 2026-12-25): a stored MUSIC OFF keeps intro 2 quiet too; the menu after it stays quiet, and MUSIC switched
+ * on there starts song B */
+static void intro2_quiet_with_music_off(void)
+{
+    CgOptions o = opts();
+    CgSettings in;
+    int n, i, plays = 0;
+    in.stage = 'A'; in.difficulty = CG_DIFF_NORMAL; in.music = 0; in.effects = 1;
+    if (!cg_flow_init(&f, &fd, &o, CG_START_INTRO2, 0, &in)) { printf("FAIL: cg_flow_init\n"); exit(1); }
+    cg_flow_set_viewport(&f, 960.0, 600.0);
+    steps(600);                 /* past counter 466, where song A starts with the music on */
+    n = take_music();
+    CHECK(n == 0, "intro 2 with MUSIC OFF: no music requests (%d)", n);
+    click(CG_PB_LEFT);          /* fade-out */
+    run_until(CG_FS_MENU, 200);
+    steps(5);
+    n = take_music();
+    CHECK(n == 0 && !f.music_on, "the menu after it: still quiet (%d requests)", n);
+    f.menu.opt.music = 1;       /* MUSIC switched on in the menu */
+    steps(1);
+    n = take_music();
+    for (i = 0; i < n; i++) if (mus[i].ev == CG_FM_PLAY && mus[i].song == 1) plays = 1;
+    CHECK(plays, "MUSIC on in the menu: song B (%d requests)", n);
+}
+
 static void menu_h_hall_of_fame_and_back(void)
 {
     CgOptions o = opts();
@@ -2340,6 +2365,7 @@ int main(void)
     T(no_ball_while_the_paddle_leaves);
     T(level_changes_without_coconut_game);
     T(intros_to_menu_with_music);
+    T(intro2_quiet_with_music_off);
     T(intro2_ends_when_herby_is_gone);
     T(intro2_herby_walks_through);
     T(menu_h_hall_of_fame_and_back);
