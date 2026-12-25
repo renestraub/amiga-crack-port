@@ -461,6 +461,7 @@ final class GameView: UIView {
         // hires screens (xdiv 2) are w/2 lores pixels wide
         picture.frame = CGRect(x: area.minX + l.x, y: area.minY + l.y, width: Double(w / Int(max(f.xdiv, 1))) * l.scale, height: Double(h) * l.scale)
         CATransaction.commit()
+        if crack_screen(flow) == UInt32(CRACK_SCREEN_HISCORE) { nameField.keyboard.place(picture: picture.frame) } // v2: the name keyboard sits in the picture
     }
 
     // MARK: on-screen buttons (keys a phone does not have)
@@ -557,7 +558,6 @@ final class GameView: UIView {
         let size: CGFloat = 44
         escButton.frame = CGRect(x: bounds.width - inset.right - 4 - size, y: inset.top + 4, width: size, height: size)
         pauseButton.frame = escButton.frame.offsetBy(dx: -(size + 4), dy: 0)
-        nameField.keyboard.place(in: bounds, inset: inset)
     }
 
     // MARK: touch -> pointer moves + tap = click

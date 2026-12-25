@@ -653,6 +653,9 @@ The tightest phase is intro 2 (music 110 KB + block 98 KB + pages 81 KB), then t
 - Input: vertical mouse counter scrolls (1 count = 3 rows, as MouseHandler); keys Esc, cursor up / down, H or
   HELP (hidden credits); name entry with `CodeTabelle` of game.s (raw key code -> character, Backspace writes ',';
   v2: no '=' / '?', Backspace writes a space, the empty name is spaces, not '.': `GAMEPLAY_IMPROVEMENTS.md` item 67).
+  v2 (item 70): the name is typed first (a blinking cursor under the sign's next cell: `print_name` redraws the sign
+  when the name or `cg_hiscore_cursor` changes), then Herby walks in and hammers it into the row a letter per stroke
+  (`hi_overlay(row_n)`: the sign copy (n + 2) / 2 words wide, the last word's mask by n odd / even).
   Attract: any key or button, or 750 frames.
 
 ## Own disk loader (`port/amiga/game/rawdisk.c`, 2026-12-15; the only disk access of the game since 2026-12-19, `feature/loading-time`)
@@ -894,7 +897,7 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   $100/$104/$108.
 - `port/amiga/test/test_hiscore.py [--frames N --every N --keys f:code,...]`: the name entry (built with
   `-DPROFILE -DHITEST=N`, block and list preloaded) in the emulator with scripted raw key codes; prints Herby's
-  position, frame and the phase. Checks the logic (no blitter in the emulator). In test builds `wait_line` returns at
+  position, frame and the phase (v2: also the hammered letters and the cursor cell). Checks the logic (no blitter in the emulator). In test builds `wait_line` returns at
   once, the keyboard handshake does not wait and the CIA flag is cleared by the program.
 - `port/amiga/test/test_intros.py [--click N]`: both intros (built with `-DPROFILE -DINTROTEST`; intro 1's block
   preloaded, the music with its relocation table when the program enters `intro2_run` (`music_load` patches it, so

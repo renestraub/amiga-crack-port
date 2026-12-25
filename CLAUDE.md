@@ -107,7 +107,9 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   brick more per frame, at most 8 at a time); brick flash counter never skips.
 - Kept quirks: font glyph '3' looks like '>'; backspace in the name entry writes ',' (v2: a space;
   keys without a font glyph, e.g. '?' '=', are ignored). The name entry's copy of the
-  sign into the new list row also drew the board's edges as yellow bars (v2: only the name is copied).
+  sign into the new list row also drew the board's edges as yellow bars (v2: only the name is copied). Hall of fame
+  order: Herby walks in, the name is typed while he chisels (v2, item 70: the name first with a blinking cursor, then
+  Herby walks in and hammers it into the row a letter per stroke, René 2026-12-25).
 - Deliberate data choices: Stage A = shipped ADF; frame = `Gfx/Rahmen` (the released one; the 1995 folder's = `Rahmen.1995`, unused); enemy colours 21/22 = shipped values;
   hall-of-fame names ` CRACK  `; `CCNGfx` = 1995 folder. 1995 debug leftovers (`Cheat=-1`, `Score=20000`) are NOT
   ported.

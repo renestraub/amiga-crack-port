@@ -832,16 +832,38 @@ Done and closed items, by number.
 - Problem: the system keyboard cannot be made smaller; on a landscape iPhone it covers about half of the screen,
   Herby and the list included, and it offers characters the name cannot hold.
 - Done (v2, branch `feature/ios-name-keyboard`, René 2026-11-26 / 2026-12-25): `port/ios/Crack/NameKeyboard.swift`,
-  QWERTY in four short rows and a bottom row (`1`-`0`, `Q`-`P`, `A`-`L`, `Z`-`M` + Backspace, `-` `.` SPACE Return),
-  only the characters `name_glyph` takes. Game style: the labels in the menu font with its outline and shadow
-  (`crack_font_text` in `port/ios/CrackCore`, from the built-in menu data, so no extra asset), the menu's label colour,
-  white while pressed, scaled by whole device pixels; dark, see-through keys over the picture. Landscape iPhone: about
-  100 points (rows of 17 points; the system keyboard about 200), the picture's top ~150 of 200 rows stay free; iPad:
-  rows of 34 points, keys at most 76 points wide. A key goes when its finger lifts (it may slide to another key),
-  Backspace at once and repeating while held. Not the text field's `inputView` (iOS puts its light keyboard backdrop
-  behind every input view): the hidden field gets an empty input view and the game view shows the keyboard while
-  the field has the focus; keys take the field's way to the core (`onText`), a hardware keyboard works as before.
-  Test `font_text_masks` (`ios_bridge_test.c`); launch argument `--name-entry` opens the name entry from the menu.
+  QWERTY in four rows and a bottom row (`1`-`0`, `Q`-`P`, `A`-`L`, `Z`-`M` + Backspace, `-` `.` SPACE ENTER),
+  only the characters `name_glyph` takes. Placed in the picture (picture pixels, the same spot on every screen):
+  from below the sign (y 57) to the bottom (y 198), square keys, centred (x 23..297); about 53 x 53 points per key on
+  an iPhone 17. A box with a frame (black, the menu's value colour, black) dims the picture behind and between the
+  keys. Game style: the labels in the menu font with its outline and shadow (`crack_font_text` in
+  `port/ios/CrackCore`, from the built-in menu data, so no extra asset), the menu's label colour, white while pressed,
+  scaled by whole device pixels. The ENTER key stands out: the list's orange, a light border, a white arrow and
+  ENTER. The keyboard may cover the list: the name is typed before Herby comes (item 70). A first version as a band
+  along the bottom (rows of 17 points) was too small to type on (René's try on the iPhone). A key goes when its finger
+  lifts (it may slide to another key), Backspace at once and repeating while held. Not the text field's `inputView`
+  (iOS puts its light keyboard backdrop behind every input view): the hidden field gets an empty input view and the
+  game view shows the keyboard while the field has the focus; keys take the field's way to the core (`onText`), a
+  hardware keyboard works as before. Test `font_text_masks` (`ios_bridge_test.c`); launch argument `--name-entry`
+  opens the name entry from the menu.
+- Priority: done
+
+### 70. Hall of fame: the name first, then Herby hammers it into the list
+- Area: Hall of fame (all platforms)
+- Problem in the original: Herby walks in first and chisels while the name is typed; the typed name shows on the sign
+  and is copied into the new row live. With the iOS keyboard over the picture he would be hidden while typing.
+- Done (v2, branch `feature/ios-name-keyboard`, René 2026-12-25): `cg_hiscore.c` phases NAME (first, no Herby; the
+  name entry starts when the fade in is complete), then WALK (after Enter), HAMMER, WAIT, JUMP, LIST. While the name
+  is typed a cursor blinks under the sign's next cell (`cg_hiscore_cursor`, 16 frames on / off; a bar in rows 8..9 of
+  the cell, plane 3 as the letters; none when the sign is full). After Enter Herby walks in to his place (x 244, as in
+  the original), hammers the name into the row, one letter per stroke: a letter appears when his picture changes to
+  the strike picture 18 (`CG_HI_HAMMER_HIT`; `row_n` letters of the sign copied into the row), the hammering at 2
+  frames per picture (the original's chisel: 4); then the original's wait (51 frames) and jump. An empty name: no
+  hammering. He stands in front of the row, so a short name shows fully when he jumps away (René tried Herby
+  stepping along the row one letter per stroke: dropped, 2026-12-25). Drawing: `cg_hiscore_render.c` and the Amiga
+  (`hiscore.c`: the sign redrawn when the name or the cursor changes; the row blit (n + 2) / 2 words with a mask).
+  Tests: `hiscore_name_entry_saves_and_cheat` (flow_test: order, cursor, one letter per stroke, empty name);
+  `port/amiga/test/test_hiscore.py` (68000 build: phases, row, cursor).
 - Priority: done
 
 ## Open questions

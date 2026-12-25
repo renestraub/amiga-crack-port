@@ -32,6 +32,9 @@ void cg_hiscore_render(const CgHiscore *h, const cg_u8 *bin, CgHiscoreRender *rr
                 cur[j] = (cg_u8)((cur[j] & 0xF7) | ((g[r] >> (7 - k)) & 1 ? 8 : 0));
             }
     }
+    if (v->cursor >= 0)   /* v2: the blinking cursor under the next letter's cell (rows 8..9, plane 3 as the letters) */
+        for (r = 8; r < 10; r++)
+            for (k = 0; k < 7; k++) cur[(41 + r) * W + 40 + v->cursor * 8 + k] |= 8;
     for (y = 0; y < 160; y++)   /* CopyToPic: planes 3 + 4 of the 176 x 160 window := mask ? text : picture */
         for (b = 0; b < TW; b++) {
             cg_u8 m = mask[y * TW + b], t;
@@ -45,9 +48,10 @@ void cg_hiscore_render(const CgHiscore *h, const cg_u8 *bin, CgHiscoreRender *rr
         }
     if (v->overlay) {   /* DrawBobs step 2: plane 3 of the sign (10 rows) into the new list row (y 83). The original copies
                          * x 32..111 to x 176; v2: only the name, x 40..103 to x 184 (the board's edges made yellow bars
-                         * beside the place number and the score) */
+                         * beside the place number and the score); v2: only the letters Herby has hammered (row_n) */
+        int xe = 8 + (v->row_n << 3);
         for (r = 0; r < 10; r++)
-            for (x = 8; x < 72; x++) {
+            for (x = 8; x < xe; x++) {
                 int bit = (cur[(41 + r) * W + 32 + x] >> 3) & 1, j = (83 + r) * W + 176 + x;
                 cur[j] = (cg_u8)((cur[j] & 7) | (bit ? 24 : 0));
             }

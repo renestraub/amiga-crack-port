@@ -1,15 +1,21 @@
 // The hall of fame name entry's own keyboard (TODO, René 2026-11-26), instead of the system keyboard, which cannot be
 // made smaller and covers about half of a landscape iPhone, Herby and the list included. Only the characters the core
-// takes for a name (cg_hiscore.c name_glyph: A-Z, 0-9, '-', '.', space) plus Backspace and Return, QWERTY in four short
-// rows and a bottom row, at about half the system keyboard's height. Game style: the labels in the menu font
-// (art/menu_font.png, from the core: crack_font_text) with its black outline and shadow, the menu's label colour, white
-// while pressed (the menu's hover colour), scaled up by whole device pixels (sharp); dark, see-through keys on a dark,
-// see-through band. Backspace repeats while held.
+// takes for a name (cg_hiscore.c name_glyph: A-Z, 0-9, '-', '.', space) plus Backspace and Return, QWERTY in four rows
+// and a bottom row. Game style: the labels in the menu font (art/menu_font.png, from the core: crack_font_text) with its
+// black outline and shadow, the menu's label colour, white while pressed (the menu's hover colour), scaled up by whole
+// device pixels (sharp); dark keys in a dark box with a frame (black, the menu's value colour, black). Backspace repeats
+// while held.
+//
+// v2 (René 2026-12-25, after a try on the iPhone: the keys of a band along the bottom were too small, above all in
+// height): the keyboard fills the picture from below the sign Herby holds (y 57) to the bottom (y 198), with square
+// keys, centred (x 23..297). The name is typed first and Herby only comes after Enter (cg_hiscore.c), so the keyboard
+// may cover the list meanwhile. The Enter key is orange with a white arrow and ENTER, the one key that stands out. On
+// an iPhone 17 a key is about 53 x 53 points.
 //
 // It is not the text field's inputView: iOS puts its own light keyboard backdrop behind every input view (iOS 26), which
 // hides the picture. The hidden name field (GameView.swift NameField) gets an empty input view instead (no system
-// keyboard) and shows this view over the bottom of the game view while it has the focus; its keys take the field's way
-// to the core (onText). A hardware keyboard keeps working (the field takes its keys as before).
+// keyboard) and shows this view over the picture while it has the focus; its keys take the field's way to the core
+// (onText). A hardware keyboard keeps working (the field takes its keys as before).
 import CrackCore
 import UIKit
 
@@ -34,15 +40,28 @@ final class NameKeyboard: UIView {
         row("1234567890", 0, from: 0)
         row("QWERTYUIOP", 1, from: 0)
         row("ASDFGHJKL", 2, from: 0.5)
-        row("ZXCVBNM", 3, from: 1)
-        k.append(Key(code: UInt32(CRACK_KEY_BACKSPACE), label: "", x: 8, width: 2, row: 3))
-        row("-.", 4, from: 1)
-        k.append(Key(code: 0x20, label: "SPACE", x: 3, width: 5, row: 4))
-        k.append(Key(code: UInt32(CRACK_KEY_ENTER), label: "", x: 8, width: 2, row: 4))
+        row("ZXCVBNM", 3, from: 0.5)
+        k.append(Key(code: UInt32(CRACK_KEY_BACKSPACE), label: "", x: 7.5, width: 2.5, row: 3))
+        row("-.", 4, from: 0)
+        k.append(Key(code: 0x20, label: "SPACE", x: 2, width: 5, row: 4))
+        k.append(Key(code: UInt32(CRACK_KEY_ENTER), label: "", x: 7, width: 3, row: 4))
         return k
     }()
 
-    private static let rows = 5
+    private static let rows = 5, units: CGFloat = 10
+    // the space between the frame and the keys, the keys' gap, the corners (picture pixels)
+    private static let pad: CGFloat = 4, keyGap: CGFloat = 1, radius: CGFloat = 4
+    // v2 (René 2026-12-25): the box in picture pixels (320 x 200): from below the sign (y 57) to the bottom (y 198),
+    // square key units, centred (the name is typed before Herby comes: the list may be covered meanwhile)
+    private static let box: CGRect = {
+        let top: CGFloat = 57, bottom: CGFloat = 198
+        let unit = (bottom - top - 2 * pad) / CGFloat(rows)
+        let w = units * unit + 2 * pad
+        return CGRect(x: (320 - w) / 2, y: top, width: w, height: bottom - top)
+    }()
+    // the Enter key stands out: the list's orange, a light border, a white arrow and ENTER
+    private static let enterRGB: UInt32 = 0xDD6600, enterPressedRGB: UInt32 = 0xFF9933
+    private static let boxAlpha: CGFloat = 200.0 / 255.0, keyAlpha: CGFloat = 225.0 / 255.0
     // the menu's text colours (art/menu_font.json): labels $C98, Backspace / Return as its values $ECA, pressed white
     // (the menu's hover colour)
     private static let labelRGB: UInt32 = 0xCC9988, valueRGB: UInt32 = 0xEECCAA, pressedRGB: UInt32 = 0xFFFFFF
@@ -52,15 +71,23 @@ final class NameKeyboard: UIView {
     private var images: [(normal: CGImage?, pressed: CGImage?)] = []
     private var pressed: [ObjectIdentifier: Int] = [:] // touch -> key index
     private var repeatTimer: Timer?
+    private let panel = CALayer() // the box: dims the picture behind and between the keys
+    private let frameLines = [CALayer(), CALayer(), CALayer()] // black, the menu's value colour, black (thin)
+    private var picPx: CGFloat = 2 // points per picture pixel (place)
 
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 320, height: 100))
         isMultipleTouchEnabled = true
         isHidden = true
-        backgroundColor = UIColor(white: 0, alpha: 0.55)
+        backgroundColor = .clear
+        panel.backgroundColor = UIColor(white: 0, alpha: Self.boxAlpha).cgColor
+        layer.addSublayer(panel)
+        for (i, l) in frameLines.enumerated() {
+            l.borderColor = i == 1 ? Self.color(Self.valueRGB).cgColor : UIColor.black.cgColor
+            layer.addSublayer(l)
+        }
         for k in Self.keys {
             let key = CALayer()
-            key.cornerRadius = 4
             key.borderWidth = 1
             let label = CALayer()
             label.magnificationFilter = .nearest // sharp pixels
@@ -70,7 +97,8 @@ final class NameKeyboard: UIView {
             layer.addSublayer(key)
             keyLayers.append(key)
             labelLayers.append(label)
-            let rgb = k.label.isEmpty ? Self.valueRGB : Self.labelRGB
+            let enter = k.code == UInt32(CRACK_KEY_ENTER)
+            let rgb = enter ? Self.pressedRGB : k.label.isEmpty ? Self.valueRGB : Self.labelRGB
             images.append((Self.image(k, rgb: rgb), Self.image(k, rgb: Self.pressedRGB)))
             style(keyLayers.count - 1, pressed: false)
         }
@@ -79,16 +107,12 @@ final class NameKeyboard: UIView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     // MARK: size and layout
-    // A landscape iPhone (compact height) is the critical case: about 100 points (the system keyboard about 200), so
-    // the picture keeps its top ~150 of 200 rows (Herby stands at the list, rows ~60..135). Larger screens: larger
-    // keys, still well below the picture's middle. Keys at most maxKeyWidth wide (centred), so they stay key-shaped.
+    // Everything in picture pixels (box, pad, keyGap, radius) times the points per picture pixel, so the keyboard
+    // keeps its place in the picture on every screen (iPhone: about 2 points per pixel, iPad more).
 
-    private var compactHeight: Bool { (superview?.bounds.height ?? UIScreen.main.bounds.height) < 500 }
-    private var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
-    private var rowHeight: CGFloat { compactHeight ? 17 : phone ? 30 : 34 }
-    private var gap: CGFloat { compactHeight ? 2 : 4 }
-    private var maxKeyWidth: CGFloat { phone ? 60 : 76 }
-    private var padTop: CGFloat { compactHeight ? 4 : 8 }
+    private static func color(_ rgb: UInt32) -> UIColor {
+        UIColor(red: CGFloat(rgb >> 16 & 0xFF) / 255, green: CGFloat(rgb >> 8 & 0xFF) / 255, blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
+    }
 
     /// Shows or hides the keyboard (the name field gains or loses the focus); hidden, nothing stays pressed.
     func show(_ on: Bool) {
@@ -100,32 +124,47 @@ final class NameKeyboard: UIView {
         isHidden = !on
     }
 
-    /// Its frame at the bottom of the game view (`bounds`, safe area `inset`): the keys above the home indicator, less
-    /// a little (the system keyboard's keys also come close to it).
-    func place(in bounds: CGRect, inset: UIEdgeInsets) {
-        let keys = padTop + CGFloat(Self.rows) * rowHeight + CGFloat(Self.rows - 1) * gap + 4
-        let h = keys + max(4, inset.bottom - 12)
-        frame = CGRect(x: bounds.minX, y: bounds.maxY - h, width: bounds.width, height: h)
-        setNeedsLayout()
+    /// Its frame over the picture (`picture`: the 320 x 200 hall of fame picture's frame in the game view), the box at
+    /// picture pixels `box`. Called with every drawn picture: only a change lays it out again.
+    func place(picture: CGRect) {
+        guard picture.width > 0 else { return }
+        let s = picture.width / 320
+        let b = Self.box
+        let f = CGRect(x: picture.minX + b.minX * s, y: picture.minY + b.minY * s, width: b.width * s, height: b.height * s)
+        if f != frame || s != picPx {
+            picPx = s
+            frame = f
+            setNeedsLayout()
+        }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let inset = safeAreaInsets
-        let avail = bounds.width - max(inset.left, 8) - max(inset.right, 8)
-        let unit = min(maxKeyWidth, (avail - 9 * gap) / 10) + gap // one key unit incl. its gap
-        let left = (bounds.width - (10 * unit - gap)) / 2
+        let s = picPx
         let scale = window?.screen.scale ?? UIScreen.main.scale
-        let fontH = CGFloat(max(crack_font_height(), 1))
-        // whole device pixels per font pixel: the label's cell (13 rows; the letters 10 + outline) about 85 % of the key
-        let px = max(1, Int((rowHeight * 0.85 * scale / fontH).rounded(.down)))
+        func dev(_ v: CGFloat) -> CGFloat { (v * scale).rounded() / scale } // on device pixels
+        let line = max(1 / scale, dev(s)) // one picture pixel
+        let pad = Self.pad * s, gap = Self.keyGap * s
+        let unit = (bounds.width - 2 * pad) / Self.units // one key unit incl. its gap
+        let rowPitch = (bounds.height - 2 * pad) / CGFloat(Self.rows)
+        // whole device pixels per font pixel: half a picture pixel (as the mock-up), at least one
+        let px = max(1, Int((s * 0.5 * scale).rounded(.down)))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        panel.frame = bounds
+        panel.cornerRadius = Self.radius * s
+        for (i, l) in frameLines.enumerated() {
+            let inset = CGFloat(i) * line
+            l.frame = bounds.insetBy(dx: inset, dy: inset)
+            l.cornerRadius = max(0, Self.radius * s - inset)
+            l.borderWidth = i == 2 ? max(1 / scale, dev(s / 2)) : line
+        }
         for (i, k) in Self.keys.enumerated() {
-            let x = ((left + k.x * unit) * scale).rounded() / scale // on device pixels, as the label inside
-            let r = CGRect(x: x, y: padTop + CGFloat(k.row) * (rowHeight + gap),
-                           width: ((k.width * unit - gap) * scale).rounded() / scale, height: rowHeight)
+            let x0 = dev(pad + k.x * unit + gap / 2), x1 = dev(pad + (k.x + k.width) * unit - gap / 2)
+            let y0 = dev(pad + CGFloat(k.row) * rowPitch + gap / 2), y1 = dev(pad + CGFloat(k.row + 1) * rowPitch - gap / 2)
+            let r = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
             keyLayers[i].frame = r
+            keyLayers[i].cornerRadius = 2 * s
             let l = labelLayers[i]
             l.contentsScale = scale / CGFloat(px)
             if let img = images[i].normal {
@@ -145,8 +184,13 @@ final class NameKeyboard: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let key = keyLayers[i]
-        key.backgroundColor = UIColor(white: on ? 0.55 : 0.16, alpha: on ? 0.9 : 0.7).cgColor
-        key.borderColor = UIColor(white: 1, alpha: on ? 0.8 : 0.18).cgColor
+        if Self.keys[i].code == UInt32(CRACK_KEY_ENTER) {
+            key.backgroundColor = Self.color(on ? Self.enterPressedRGB : Self.enterRGB).withAlphaComponent(0.92).cgColor
+            key.borderColor = Self.color(Self.valueRGB).cgColor
+        } else {
+            key.backgroundColor = UIColor(white: on ? 0.55 : 0, alpha: on ? 0.95 : Self.keyAlpha).cgColor
+            key.borderColor = UIColor(white: 1, alpha: on ? 0.8 : 0.24).cgColor
+        }
         labelLayers[i].contents = on ? images[i].pressed : images[i].normal
         CATransaction.commit()
     }
@@ -157,7 +201,19 @@ final class NameKeyboard: UIView {
         guard h > 0 else { return nil }
         var w: Int
         var mask: [UInt8]
-        if k.label.isEmpty {
+        if k.code == UInt32(CRACK_KEY_ENTER) {   // the arrow, a gap, ENTER
+            let (iw, im) = icon(returnIcon, height: h)
+            let tw = Int("ENTER".withCString { crack_font_text($0, nil, 0, 0) })
+            var tm = [UInt8](repeating: 0, count: max(tw, 0) * h)
+            if tw > 0 { "ENTER".withCString { s in tm.withUnsafeMutableBufferPointer { _ = crack_font_text(s, $0.baseAddress, UInt32(tw), UInt32(h)) } } }
+            let gap = 4
+            w = iw + gap + max(tw, 0)
+            mask = [UInt8](repeating: 0, count: w * h)
+            for y in 0..<h {
+                for x in 0..<iw { mask[y * w + x] = im[y * iw + x] }
+                for x in 0..<max(tw, 0) { mask[y * w + iw + gap + x] = tm[y * tw + x] }
+            }
+        } else if k.label.isEmpty {
             (w, mask) = icon(k.code == UInt32(CRACK_KEY_BACKSPACE) ? backspaceIcon : returnIcon, height: h)
         } else {
             w = Int(k.label.withCString { crack_font_text($0, nil, 0, 0) })
