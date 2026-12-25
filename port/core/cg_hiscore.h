@@ -100,6 +100,11 @@ void cg_hiscore_scroll(CgHiscore *h, int counts);   /* the vertical mouse counte
 int cg_hiscore_scroll_rows(const CgHiscore *h);     /* the first text page row in the window */
 int cg_hiscore_can_close(const CgHiscore *h);       /* Esc closes it now */
 int cg_hiscore_entering_name(const CgHiscore *h);
+/* v2: resume a name entry (iOS, the app ended during it): cg_hiscore_entry gives the score as shown (x 10) and the 8
+ * letters typed so far while the name is typed (before Enter), 1, else 0; cg_hiscore_set_name puts such letters back
+ * into a new entry for that score (the cursor after the last letter) */
+int cg_hiscore_entry(const CgHiscore *h, cg_s32 *shown, char *name);
+void cg_hiscore_set_name(CgHiscore *h, const char *name);
 int cg_hiscore_cursor(const CgHiscore *h);   /* v2: the sign's cell with the cursor shown now, -1 = none */
 /* v2: the fade works on the 4-bit colour components (cg_fade_comp: up = appear, down = wipe) */
 /* the fade: cg_fade_comp(c, appear, wipe) of cg_game.h */

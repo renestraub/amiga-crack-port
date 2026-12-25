@@ -302,6 +302,25 @@ static void close_list(CgHiscore *h, int timeout)
     }
 }
 
+int cg_hiscore_entry(const CgHiscore *h, cg_s32 *shown, char *name)
+{   /* v2: the name being typed (before Enter): the score as shown and the letters so far */
+    if (!h->active || h->nphase != CG_HN_NAME) return 0;
+    *shown = h->score * 10;
+    copy8(name, h->buf);
+    return 1;
+}
+
+void cg_hiscore_set_name(CgHiscore *h, const char *name)
+{   /* v2: a resumed name entry: the letters typed before (only glyphs; the cursor after the last one) */
+    int k, n = 0;
+    if (!h->active || h->nphase != CG_HN_NAME) return;
+    for (k = 0; k < 8; k++) h->buf[k] = ' ';
+    for (k = 0; k < 8; k++) if (name_glyph(name[k]) && name[k] != ' ') n = k + 1;
+    for (k = 0; k < n; k++) h->buf[k] = name_glyph(name[k]) ? name[k] : ' ';
+    h->ptr = (cg_s16)n;
+    copy8(h->sign, h->buf);   /* PrintName */
+}
+
 void cg_hiscore_key(CgHiscore *h, int key, int ch)
 {
     h->idle = 0;

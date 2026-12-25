@@ -216,6 +216,27 @@ char *crack_take_saved(CrackFlow *f)
     return s;
 }
 
+bool crack_entry_state(CrackFlow *f, int32_t *score, char *name)
+{
+    cg_s32 s;
+    if (!f || !score || !name || !cg_flow_entry_state(&f->flow, &s, name)) return false;
+    name[8] = 0;
+    *score = (int32_t)s;
+    return true;
+}
+
+bool crack_resume_entry(CrackFlow *f, int32_t score, const char *name)
+{
+    char n[8];
+    int k, end = 0;
+    if (!f || !name) return false;
+    for (k = 0; k < 8; k++) {   /* a shorter string: padded with spaces */
+        if (!name[k]) end = 1;
+        n[k] = end ? ' ' : name[k];
+    }
+    return cg_flow_resume_entry(&f->flow, (cg_s32)score, n) != 0;
+}
+
 char *crack_take_settings(CrackFlow *f)
 {
     const CgSettings *set;

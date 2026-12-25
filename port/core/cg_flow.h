@@ -139,6 +139,11 @@ void cg_flow_set_menu_stage(CgFlow *f, int letter);
 int cg_flow_take_sounds(CgFlow *f, CgSound *out, int max);
 int cg_flow_take_music(CgFlow *f, CgFlowMusic *out, int max);
 const CgHiEntry *cg_flow_take_saved(CgFlow *f);     /* the list after a name entry (once), else 0 */
+/* v2 (iOS): a hall-of-fame name entry left unfinished when the app ended. cg_flow_entry_state: while the name is typed
+ * (before Enter) the score as shown and the 8 letters so far, 1, else 0. cg_flow_resume_entry (right after
+ * cg_flow_init): straight into that entry, the letters back on the sign; 0 = the score does not make the list. */
+int cg_flow_entry_state(const CgFlow *f, cg_s32 *shown, char *name);
+int cg_flow_resume_entry(CgFlow *f, cg_s32 shown, const char *name);
 /* v2: the settings to store (once) after the menu changed them: CG_SETTINGS_WAIT frames after the last change, or when
  * the menu ends; else 0 */
 const CgSettings *cg_flow_take_settings(CgFlow *f);
