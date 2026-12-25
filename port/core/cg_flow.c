@@ -48,8 +48,7 @@ static void compute_layout(CgFlow *f)
 {
     double lw, lh, s;
     if (f->fb_w == 0) return;
-    f->fb_vh = (f->pic_only && f->screen == S_INTRO2) ? CG_I2_VR : f->fb_h;
-    lw = (double)(f->fb_w / f->fb_xdiv); lh = (double)f->fb_vh;
+    lw = (double)(f->fb_w / f->fb_xdiv); lh = (double)f->fb_h;
     s = mind(f->vw / lw, f->vh / lh);
     f->ls = s; f->lx = (f->vw - lw * s) / 2.0; f->ly = (f->vh - lh * s) / 2.0;
 }
@@ -63,8 +62,6 @@ void cg_flow_set_viewport(CgFlow *f, double w, double h)
     compute_layout(f);
 }
 void cg_flow_layout(const CgFlow *f, double *scale, double *ox, double *oy) { *scale = f->ls; *ox = f->lx; *oy = f->ly; }
-void cg_flow_set_picture_only(CgFlow *f, int on) { f->pic_only = on; compute_layout(f); }
-int cg_flow_rows(const CgFlow *f) { return f->fb_vh ? f->fb_vh : f->fb_h; }
 
 /* ---------------------------------------------------------------- outputs */
 static void music(CgFlow *f, int ev, int song, float vol)

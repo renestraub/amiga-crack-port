@@ -2001,7 +2001,7 @@ static void intro_to_menu_with_music(void)
     cg_flow_set_viewport(&f, 960.0, 600.0);
     CHECK(cg_flow_screen(&f) == CG_FS_INTRO2, "screen %d", cg_flow_screen(&f));
     frame_dims(&w, &h, &xd);
-    CHECK(w == 640 && h == 230 && xd == 2, "%dx%d/%d", w, h, xd);
+    CHECK(w == 640 && h == 200 && xd == 2, "%dx%d/%d", w, h, xd);   /* v2: 200 rows like the other screens */
     steps(600);                 /* boot 40 + reveal 52, music A starts at counter 466 */
     n = take_music();
     for (i = 0; i < n; i++) if (mus[i].ev == CG_FM_PLAY && mus[i].song == 0) found = 1;

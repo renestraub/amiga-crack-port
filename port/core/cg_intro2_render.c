@@ -1,12 +1,9 @@
 /* Software renderer of intro 2: see cg_intro2_render.h. As the former Rust Intro2::render / compose_idx. */
 #include "cg_intro2_render.h"
-#include "cg_topaz.h"
 
 #define W CG_I2_W
 #define VR CG_I2_VR
 #define SW (64 * 25)   /* bob sheet width */
-static const cg_u32 GRAD[9] = {0xeeeeee, 0xddddee, 0xccccee, 0xbbbbee, 0xaaaaee, 0x9999ee, 0x7777ee, 0x5555ee, 0x3333ee};
-static const char TEXT[] = "   \xa9 1988-95 by Ren\xe9 Straub";
 
 static cg_u32 rd32(const cg_u8 *p) { return (cg_u32)p[0] << 24 | (cg_u32)p[1] << 16 | (cg_u32)p[2] << 8 | p[3]; }
 const cg_u8 *cg_intro2_section(const cg_u8 *bin, int i) { return bin + rd32(bin + 8 + 4 * i); }
@@ -98,25 +95,25 @@ void cg_intro2_render(const CgIntro2 *s, const cg_u8 *bin, CgIntro2Render *rr, c
         p[29] = sky29;
         p[30] = sky30;
         if (line >= 0x76) p[31] = c12(9, 5, 0);
+        if (r < CG_I2_TOP || r >= CG_I2_TOP + CG_I2_H) continue;   /* v2: cut (the sky gradient above still counts) */
         for (x = 0; x < W; x++) {
             cg_u32 c = black ? 0 : p[rr->idx[r * W + x] & 31];
-            out[r * CG_I2_FB_W + 2 * x] = c;
-            out[r * CG_I2_FB_W + 2 * x + 1] = c;
+            out[(r - CG_I2_TOP) * CG_I2_FB_W + 2 * x] = c;
+            out[(r - CG_I2_TOP) * CG_I2_FB_W + 2 * x + 1] = c;
         }
     }
-    for (i = VR * CG_I2_FB_W; i < CG_I2_H * CG_I2_FB_W; i++) out[i] = 0;
     if (!black && (s->phase == CG_I2_MAIN || s->phase == CG_I2_FADE) && s->vine_on) {   /* the vine (sprite) */
         int last = s->vine_stop - 57, k;
         cg_u32 cols[3];
         cols[0] = base_pal[27]; cols[1] = base_pal[26]; cols[2] = base_pal[25];
-        if (last > VR - 1) last = VR - 1;
-        for (r = 0; r <= last; r++)
+        if (last > CG_I2_TOP + CG_I2_H - 1) last = CG_I2_TOP + CG_I2_H - 1;
+        for (r = CG_I2_TOP; r <= last; r++)
             for (k = 0; k < 3; k++) {
+                cg_u32 *o = out + (r - CG_I2_TOP) * CG_I2_FB_W;
                 x = s->vine_col + 2 + k;
-                if (x >= 0 && x < W) { out[r * CG_I2_FB_W + 2 * x] = cols[k]; out[r * CG_I2_FB_W + 2 * x + 1] = cols[k]; }
+                if (x >= 0 && x < W) { o[2 * x] = cols[k]; o[2 * x + 1] = cols[k]; }
             }
     }
-    if (s->phase != CG_I2_BOOT) cg_topaz_draw(out, CG_I2_FB_W, CG_I2_H, 420, VR + 3, TEXT, GRAD);   /* Move(420, 10) */
     up = cg_intro2_fade_up(s); down = cg_intro2_fade_down(s);   /* v2: the fade in / out of the colour components */
     if (up < 15 || down > 0)
         for (i = 0; i < CG_I2_FB_W * CG_I2_H; i++) out[i] = cg_fade_rgb(out[i], up, down);

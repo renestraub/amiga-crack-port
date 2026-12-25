@@ -5,7 +5,7 @@
  *   --stage X --level N --script basic|catch|catch-even|none --demo --next F (cheat + next level at frame F) --pause F (pause key at frame F)
  *   --magnet F (cheat + hold bonus at frame F, button held from F+20: the armed magnet)
  *   --laser F (cheat + laser bonus at frame F, the button held from F+1: the shots)
- *   --screen intro2 [--click F]           hires PNGs (640 x 230); click = mouse button at frame F (v2: no intro 1)
+ *   --screen intro2 [--click F]           hires PNGs (640 x 200); click = mouse button at frame F (v2: no intro 1)
  *   --screen menu|hiscore [--score N] [--events "f:action:args,..."]   see screen()
  *   --attract                             hiscore: the idle mode (v2: scrolls by itself, then the closing wipe)
  * Built by port/scripts/ctool.sh headless (build/work/ctools/headless). */

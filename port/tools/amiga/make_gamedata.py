@@ -14,7 +14,7 @@ the C player), stage0..6.pk (the stage files A..G, packed; the game loads the ch
 (the background pictures, read at a level start), the disk
 layout disk.h (disk offsets for the C code) and disk.txt (FILE@OFFSET for make_adf.py).
 """
-import argparse, json, os, re, struct, subprocess, sys, wave
+import argparse, json, os, struct, subprocess, sys, wave
 import numpy as np
 from PIL import Image
 
@@ -25,7 +25,7 @@ A =f'{ASSETS}/game'
 # entry order: keep in step with port/amiga/game/gamedata.h
 GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'sound', 'bahn',
         'enemy', 'hiscore', 'bonus', 'icon', 'expl', 'hole', 'padmag', 'demo']   # v2: no drops; magnet paddles; demo level
-INTRO2 = ['bg', 'stone', 'bobs', 'text', 'pal', 'mask', 'font', 'scroll', 'anim', 'sky', 'hammer']
+INTRO2 = ['bg', 'stone', 'bobs', 'pal', 'mask', 'font', 'scroll', 'anim', 'sky', 'hammer']
 MENU = ['pic', 'pal', 'copper', 'font']
 HISC = ['pic', 'init', 'events', 'mask', 'font', 'bobs', 'anim']
 
@@ -201,20 +201,6 @@ def hisc_block():
     return e, lst.ljust(1536, b'\0')
 
 
-def topaz_bitmap(text, wbytes, x0, top):
-    """the copyright line of the intros: hires 1-plane bitmap of wbytes x 20 rows, Topaz-8 glyphs (read from the
-    screenshots, FONT of the HTML reference port/web/intro2/index.html) at hires x0, glyph rows from row top"""
-    html = open(f'{ROOT}/port/web/intro2/index.html', encoding='utf-8').read()
-    font = json.loads(re.search(r'^const FONT = (\{.*\});', html, re.M).group(1))
-    bm = np.zeros((20, wbytes * 8), dtype=np.uint8)
-    for i, ch in enumerate(text):
-        for r, bits in enumerate(font[ch]):
-            for c in range(8):
-                if (bits >> (7 - c)) & 1:
-                    bm[top + r, x0 + 8 * i + c] = 1
-    return np.packbits(bm, axis=1).tobytes()
-
-
 def font_bitmap(text, wbytes):
     """a line in the game's font (common/bin/font.bin: 8 x 10 glyphs from ASCII 32 to 'Z', as the hall of fame):
     lores 1-plane bitmap of wbytes x 10 rows, the text centred"""
@@ -285,7 +271,6 @@ def intro2_block():
     e = {'bg': planes(np.frombuffer(open(f'{I}/bin/bg.bin', 'rb').read(), np.uint8).reshape(230, 320)[:207], 5),  # 5 x 40 x 207 (the rows shown)
          'stone': planes(np.array(Image.open(f'{I}/img/stone.png').convert('RGB'))[:, :, 0], 5),   # 5 x 18 x 36
          'bobs': trimmed_sheet(f'{I}/img/herby_sheet.png', 64, 25),
-         'text': topaz_bitmap('   \u00a9 1988-95 by Ren\u00e9 Straub', 80, 420, 3),           # Move(420, 10)
          'pal': words([(r // 17) << 8 | (g // 17) << 4 | (b // 17) for r, g, b in t['pal']]),
          'mask': bytes(t['mask']), 'font': bytes(t['font'])}
     # the animation tables and the scroller text as the C core reads them, from the C form (make_intro2.py: section 0

@@ -218,7 +218,7 @@ The app icons are not a component: `tools/assets/make_icons.py` (run by `web.sh`
 | `port/core/cg_game.c/.h` | the game screen logic (all platforms) |
 | `port/core/cg_flow.c/.h`, `cg_mixer.c/.h` | screen flow and sound output (desktop, iOS, web) |
 | `port/core/cg_render.c/.h` | software renderer of the game screen (desktop, iOS, web) |
-| `port/core/cg_intro2`, `cg_menu`, `cg_hiscore` (`main` also `cg_intro1`, `cg_coconut`; v2 has neither) | the other screens (logic, all platforms) and their software renderers (`*_render.c`); `cg_topaz.c` the intros' copyright lines |
+| `port/core/cg_intro2`, `cg_menu`, `cg_hiscore` (`main` also `cg_intro1`, `cg_coconut`; v2 has neither) | the other screens (logic, all platforms) and their software renderers (`*_render.c`) |
 | `build/assets/<screen>/bin/<screen>.bin` | the screens' data for the C renderers (the generators, "CGFX" container; not in git) |
 | `port/core/cg_music.c/.h` | the music player (all platforms) |
 | `port/core/test/` | host tests (`flow_test.c`, `ios_bridge_test.c`: `make test`), headless PNG dumps (`headless.c`), the web test's reference (`flow_trace.c`), comparisons: 68000 vs Mac build, music against the original, benchmarks; built by `port/scripts/ctool.sh` |
