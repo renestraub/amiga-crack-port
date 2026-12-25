@@ -10,6 +10,7 @@
 #include "crack.h"
 #include "cg_flow.h"
 #include "cg_mixer.h"
+#include "cg_crt.h"
 #include "assets_embed.h"
 #include "hiscore_json.h"
 #include "settings_json.h"
@@ -22,6 +23,7 @@ struct CrackAudio {
 
 struct CrackFlow {
     CgFlow flow;   /* about 1.5 MB */
+    cg_u32 crt[CG_I2_FB_W * CG_I2_H];   /* v2: the frame in CRT colours (cg_crt.h), as crack_frame returns it */
     CrackAudio *audio;
 };
 
@@ -95,7 +97,8 @@ CrackFrame crack_frame_at(CrackFlow *f, int32_t a)
     CrackFrame r = {0, 0, 0, 1};
     int w, h, xd;
     if (!f) return r;
-    r.pixels = cg_flow_frame_at(&f->flow, (int)a, &w, &h, &xd);
+    cg_crt(cg_flow_frame_at(&f->flow, (int)a, &w, &h, &xd), f->crt, w * h);
+    r.pixels = f->crt;
     r.w = (uint32_t)w; r.h = (uint32_t)h; r.xdiv = (uint32_t)xd;
     return r;
 }
@@ -171,6 +174,8 @@ uint32_t crack_font_height(void)
     CgMenuFont ft;
     return menu_font(&ft) ? (uint32_t)ft.cell_h : 0;
 }
+
+uint32_t crack_crt_rgb(uint32_t rgb) { return cg_crt_rgb(rgb); }
 
 uint32_t crack_font_text(const char *text, uint8_t *mask, uint32_t w, uint32_t h)
 {

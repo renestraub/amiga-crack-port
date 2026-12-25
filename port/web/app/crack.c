@@ -5,6 +5,7 @@
  * wa_frame; the audio callback calls wa_render. */
 #include "cg_flow.h"
 #include "cg_mixer.h"
+#include "cg_crt.h"
 
 #define EXPORT(name) __attribute__((export_name(name)))
 
@@ -95,9 +96,15 @@ static void feed_mixer(void)
 }
 
 EXPORT("wa_step") void wa_step(void) { cg_flow_step(&flow); feed_mixer(); }
-EXPORT("wa_frame") const cg_u32 *wa_frame(void) { return cg_flow_frame(&flow, &fw, &fh, &fx); }
-/* item 40: the moving objects a / 256 of the way from the step before to the last one (a = time since the step) */
-EXPORT("wa_frame_at") const cg_u32 *wa_frame_at(int a) { return cg_flow_frame_at(&flow, a, &fw, &fh, &fx); }
+/* item 40: the moving objects a / 256 of the way from the step before to the last one (a = time since the step);
+ * v2: in CRT colours (cg_crt.h; wa_frame_hash keeps hashing the raw frame) */
+EXPORT("wa_frame_at") const cg_u32 *wa_frame_at(int a)
+{
+    static cg_u32 crt[CG_I2_FB_W * CG_I2_H];   /* the largest picture */
+    cg_crt(cg_flow_frame_at(&flow, a, &fw, &fh, &fx), crt, fw * fh);
+    return crt;
+}
+EXPORT("wa_frame") const cg_u32 *wa_frame(void) { return wa_frame_at(256); }
 EXPORT("wa_frame_w") int wa_frame_w(void) { return fw; }
 EXPORT("wa_frame_h") int wa_frame_h(void) { return fh; }
 EXPORT("wa_frame_xdiv") int wa_frame_xdiv(void) { return fx; }

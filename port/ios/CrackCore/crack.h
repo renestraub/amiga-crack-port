@@ -80,6 +80,8 @@ CrackFrame crack_frame(CrackFlow *f);
 /* item 40: the same, the moving objects of the game a / 256 of the way from the step before to the last step
  * (a = the time since the last step / 20 ms; 256 = crack_frame), for every display frame */
 CrackFrame crack_frame_at(CrackFlow *f, int32_t a);
+/* v2: the frames come in CRT colours (cg_crt.h); this maps one colour 0x00RRGGBB the same way (the name keyboard) */
+uint32_t crack_crt_rgb(uint32_t rgb);
 void crack_set_viewport(CrackFlow *f, double w, double h);
 CrackLayout crack_layout(CrackFlow *f);
 
