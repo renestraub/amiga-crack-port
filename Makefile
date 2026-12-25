@@ -37,7 +37,7 @@
 ##   web-pages     web-build, then the GitHub Pages site -> build/pages (only the app; .github/workflows/pages.yml)
 ##   web-run       web-build, then serve build/web/ and open the app (/app/) in the browser (Ctrl+C stops)
 ##                   START=intro2|menu|game|demo|hiscore|hiscore-demo                  skip the intros
-##                   PAGE=flow|game|intro1|intro2|menu|hiscore|coconut    open a page of the HTML reference instead
+##                   PAGE=flow|game|intro2|menu|hiscore|coconut    open a page of the HTML reference instead
 ##                   PORT=8080                                            server port (default 8000)
 ##
 ## Amiga

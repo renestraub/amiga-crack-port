@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Extract files from the Crack ADF disks (plain block layout, offsets from
 _backup/disk1/game.S + boot.S) and decrunch the RLE-packed graphics.
-usage: adf_extract.py <disk.adf> <out dir>   (normally called by extract_disk.py)"""
+usage: adf_extract.py <disk.adf> <out dir>   (on main called by extract_disk.py; v2 has no disk image and uses only decrunch,
+for amiga_data.py)"""
 import sys,os,csv
 from PIL import Image
 B=512

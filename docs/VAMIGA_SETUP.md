@@ -1,6 +1,6 @@
 # vAmigaImgui (Linux vAmiga with MCP) in the Claude cloud workspace - setup notes (2026-11-17)
 
-Goal: run the original Crack (amiga/disk/Crack.adf, Kickstarts/kick13.rom) next to the HTML port to compare bonuses etc.
+Goal: run the original Crack (amiga/disk/Crack.adf, on `main` only since 2026-12-25; Kickstarts/kick13.rom) next to the HTML port to compare bonuses etc.
 Repo: https://github.com/vschwaberow/vAmigaImgui (SDL2 + Dear ImGui front end, vAmiga core as submodule, embedded MCP server over TCP).
 
 ## Build (worked, ~25 min on 2 cores)

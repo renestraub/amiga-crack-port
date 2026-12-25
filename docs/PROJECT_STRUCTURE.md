@@ -7,7 +7,7 @@ that the desktop (macOS, Linux), iOS, web and new Amiga versions run (the Rust p
 
 | Folder | Content | Edit by hand? |
 |---|---|---|
-| `amiga/` | **original** Amiga sources (`source/`), data (`data/`) and disk image (`disk/`) | no, reference only |
+| `amiga/` | **original** Amiga sources (`source/`) and data (`data/`; v2: the disk image `disk/` is on `main` only) | no, reference only |
 | `converted/` | **made from** `amiga/`: the game's pictures (`gfx/`) and hardware sprites (`sprites/`) as indexed PNGs, the sources' tables as JSON (`tables/`), stages (`stages/`), enemy paths, music file and intro 2 mask (`bin/`), sound effects and the music as MP3 (`sound/`), screen tables (`data/`) | no, made by `tools/convert/` |
 | `custom/` | **edited copies** of `converted/` files, same paths (`gfx/MenuGfx.png`: the menu without "COCONUT-GAME: ON / OFF", v2); the generators take them instead; `make ... ORIGINAL=1` ignores them (`custom/README.md`) | yes |
 | `art/` | **v2 artwork** not in the original (hand-editable indexed PNGs, e.g. the menu's stage letters), read by the generators in every build (`art/README.md`) | yes |
@@ -56,7 +56,6 @@ source/game.s + data ─ render_*.py ─────────────► 
 data/Stages, Datas/Bahn, Sound/Music ─ copy_data.py ─► stages/, bin/ ──────┤                             ├─► web/app (WebAssembly; loads the C form from build/web/assets)
 data/Sound/SoundFX ── cut_sounds.py ────────────► sound/*.wav ─────────────┤                             ├─► desktop/, ios/ (embedded, host/embed.py)
 data/Sound/Music ──── encode_music.py ──────────► sound/*.mp3 ─────────────┘                             └─► amiga/ (Amiga-format blocks, tools/amiga/)
-disk/Crack.adf ─ extract_disk.py ─► build/work/disk: only to compare and to recover files missing in data/
 ```
 
 The original is the data in `amiga/data` (the 1995 folder) and the sources in `amiga/source` (René 2026-12-06:
@@ -91,14 +90,14 @@ build packs it; each of these builds brings the assets up to date first (`port/s
 | Path | Content | Date |
 |---|---|---|
 | `amiga/source/game.s` | main game, menu, hall of fame, coconut game | 1995 |
-| `amiga/source/intro1.S` | intro 1 (Linel logo) | 1995 |
+| `amiga/source/intro1.S` | intro 1 (the publisher's logo; not ported on v2) | 1995 |
 | `amiga/source/intro2.S` | intro 2 (Herby carves the logo) | 1995 |
 | `amiga/source/constr.s`, `amiga/source/iff.s` | level editor "Construction", IFF loader | 1995, 1994 |
 | `amiga/source/makefile` | Amiga makefile | 1995 |
 | `amiga/source/Sprites.i` | enemy sprite data. **Recovered**: the include file was missing and was taken from `game.S` on an old disk | 1988 data, file new |
 | `amiga/source/coconut_game/` | earlier stand-alone coconut game: source and raw data | 1988, 1994 |
 | `amiga/source/include/` | include files for the assembler | 1994-95 |
-| `amiga/source/boot_block.S`, `amiga/source/linel2.S` | boot block, Linel logo helper | old |
+| `amiga/source/boot_block.S`, `amiga/source/linel2.S` | boot block, logo helper | old |
 
 Apart from the recovered and new files below, these files are unchanged since the project's first commits. `game.s` is the 1995 state with some
 debug leftovers; the shipped disk may differ.
@@ -129,7 +128,6 @@ Everything the sources include or load is now in `amiga/`:
 ### Data
 | Path | Content |
 |---|---|
-| `amiga/disk/Crack.adf` | disk image of the game, as spread by a cracker group (with their intro on blocks 2-21); hall of fame names (blocks 185-187) neutralised to ` CRACK  ` on 2026-12-22, as in `amiga/data/Datas/Hiscore` |
 | `amiga/data/Gfx/` | graphics as the game loads them: planar Amiga bitmaps, mostly crunched |
 | `amiga/data/Sound/SoundFX` | sound effects, one bank of 8 bit samples |
 | `amiga/data/Sound/Music`, `Intro2_Song` | music with its 68000 player (both the same file, loaded at $20000). **Recovered** from the disk |
@@ -156,7 +154,7 @@ are byte copies of the disk files (packed ones included), except:
 ## 2. Converted files
 
 ### The disk image: `build/work/disk`
-`tools/convert/extract_disk.py` extracts every file of `Crack.adf` into `build/work/disk` (not in git; `adf_extract.py`,
+(On `main`; v2 has neither the disk image nor these tools since 2026-12-25.) `tools/convert/extract_disk.py` extracted every file of `Crack.adf` into `build/work/disk` (not in git; `adf_extract.py`,
 then `adf_decode_gfx.py` with `bytekiller.py`): `.raw` = the bytes from the disk, `.dec` = unpacked, `.png` = RGB
 previews, `MAP.csv` = which disk blocks each file came from. Nothing of it is kept (`converted/images`, the previews,
 was removed 2026-12-08: `converted/gfx` has the pictures as indexed PNGs). The extraction is for comparing the released game with the 1995 folder and for recovering files into
@@ -167,9 +165,9 @@ in the high scores and was removed.
 ### Images and tables
 | Output | Made from | Tool | Used by the port |
 |---|---|---|---|
-| `converted/gfx/*.png`, `gfx.json` | `amiga/data/Gfx` (unpacked), palettes from the files, `amiga/source` (`intro1.S` `ColorMap`, `game.s` `ColorMap2`) and `converted/data/frame_data.json` | `make_gfx.py` (`--check`: the PNGs give back the original bitplanes byte for byte) | **yes** (since 2026-12-08): the generators get the original bitplane bytes back from them (`assetlib.py` `gfx_bytes`; `gfx.json` `palette_offset` = where a file holds its palette). Indexed PNGs (colour type 3): pixel = colour number, `PLTE` = the original palette; bob files as sheets (frames side by side, the mask = slot 32 transparent); `HiPic_mask.png` = the hall of fame's list window. The copper colour changes during a frame are not in the pictures. Editable in GrafX2 / Aseprite (indexed): keep the palette slots |
+| `converted/gfx/*.png`, `gfx.json` | `amiga/data/Gfx` (unpacked), palettes from the files, `amiga/source` (`game.s` `ColorMap2`) and `converted/data/frame_data.json` | `make_gfx.py` (`--check`: the PNGs give back the original bitplanes byte for byte) | **yes** (since 2026-12-08): the generators get the original bitplane bytes back from them (`assetlib.py` `gfx_bytes`; `gfx.json` `palette_offset` = where a file holds its palette). Indexed PNGs (colour type 3): pixel = colour number, `PLTE` = the original palette; bob files as sheets (frames side by side, the mask = slot 32 transparent); `HiPic_mask.png` = the hall of fame's list window. The copper colour changes during a frame are not in the pictures. Editable in GrafX2 / Aseprite (indexed): keep the palette slots |
 | `converted/sprites/*.png`, `sprites.json` | `amiga/source/game.s`, `amiga/source/Sprites.i` | `slice_sprites.py` (`--check`: the PNGs give back the sprite words) | no, for viewing (the generators take the sprite words from `converted/tables/game.json`). Indexed PNGs, one sheet per sprite set (balls, shot, bomb, bonus, enemy types), pixel = sprite colour 0-3 (0 transparent), `PLTE` = the colours the game gives the sprite (enemies: the shipped colours) |
-| `converted/tables/*.json`, `converted/bin/maske.bin` | `amiga/source` (`game.s`, `Sprites.i`, `intro1.S`, `intro2.S`, `maske`) | `extract_tables.py` | **yes** (since 2026-12-08: the generators read no source any more). One JSON per screen (`game`, `hiscore`, `coconut`, `intro1`, `intro2`) with the tables as in the sources: explosion offsets, falling bonus and enemy sprite words, enemy paths / lists / headers, Herby's animations, colour fades, stars, scroller text and font |
+| `converted/tables/*.json`, `converted/bin/maske.bin` | `amiga/source` (`game.s`, `Sprites.i`, `intro2.S`, `maske`) | `extract_tables.py` | **yes** (since 2026-12-08: the generators read no source any more). One JSON per screen (`game`, `hiscore`, `coconut`, `intro1`, `intro2`) with the tables as in the sources: explosion offsets, falling bonus and enemy sprite words, enemy paths / lists / headers, Herby's animations, colour fades, stars, scroller text and font |
 | `converted/stages/Stage_A-O.json` | `amiga/data/Stages` as level JSON (v2, 2026-12-24: `tools/assets/levels.py`, one grid row per line; they give back the same bytes) | `copy_data.py` (`--check`) | **yes** |
 | `converted/bin/Bahn.bin`, `Music.bin` | `amiga/data` (`Datas/Bahn`, `Sound/Music`), unchanged | `copy_data.py` (`--check`) | **yes** (since 2026-12-08) |
 | `converted/data/frame_index.png`, `frame_data.json` | `amiga/data` (`Gfx/Rahmen`, `Back`, `BackPic1`, `Stages/Stage_A`), `amiga/source/game.s` | `render_game.py` | **yes** |
@@ -193,7 +191,6 @@ were committed as `port/assets`).
 
 | Component | Page source (**new**) | Asset generator |
 |---|---|---|
-| `intro1` | `port/web/intro1/index.html` | `tools/assets/make_intro1.py` |
 | `intro2` | `port/web/intro2/index.html` | `tools/assets/make_intro2.py` |
 | `menu` | `port/web/menu/index.html` | `tools/assets/make_menu.py` |
 | `game` | `port/web/game/game_demo.html` | `tools/assets/make_game.py` |
@@ -247,7 +244,6 @@ were committed as `port/assets`).
 ### Which original became which new code?
 | Amiga | HTML (`port/web`) | C core |
 |---|---|---|
-| `intro1.S` | `intro1/index.html` | `port/core/cg_intro1.c` |
 | `intro2.S` | `intro2/index.html` | `port/core/cg_intro2.c` |
 | `game.s`: menu | `menu/index.html` | `port/core/cg_menu.c` |
 | `game.s`: game | `game/game_demo.html` | `port/core/cg_game.c` |

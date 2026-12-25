@@ -15,7 +15,7 @@ SRC, OUT = f'{root}/port/web', f'{root}/build/web'
 # the assets: build/assets, for the original version (CRACK_ORIGINAL=1) build/original/assets (tools/assets/assetlib.py)
 ASSETS = f'{root}/build/original/assets' if os.environ.get('CRACK_ORIGINAL', '') not in ('', '0') else f'{root}/build/assets'
 VERSION = subprocess.run([f'{root}/port/scripts/version.sh'], capture_output=True, text=True, check=True).stdout.strip()
-PAGES = {'intro1': 'index', 'intro2': 'index', 'menu': 'index', 'game': 'game_demo', 'hiscore': 'index', 'coconut': 'index'}   # component: page name
+PAGES = {'intro2': 'index', 'menu': 'index', 'game': 'game_demo', 'hiscore': 'index', 'coconut': 'index'}   # component: page name
 made = set()
 
 def put(rel, data):
@@ -37,8 +37,6 @@ def asset(path):
 def source(component):
     """page source split into (html before the script, page code, html after it)"""
     t = read(f'{SRC}/{component}/{PAGES[component]}.html')
-    if component == 'intro2':   # the Amiga system font is defined in intro 1
-        t = t.replace('/*TOPAZ*/', next(l for l in read(f'{SRC}/intro1/index.html').splitlines(True) if l.startswith('const FONT')))
     i = t.rindex('<script>'); j = t.index('</script>', i)
     return t[:i], t[i + 8:j].lstrip('\n'), t[j + 9:]
 

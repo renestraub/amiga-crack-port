@@ -15,7 +15,9 @@ original build (`ORIGINAL=1`), but only by v2 code.
 - 320 × 200 pixels (cut from 320 × 256 on 2026-12-16: the rows below 200 are never shown; `make_menu.py` still accepts
   the 256-row form), the menu picture (`custom/gfx/MenuGfx.png`) with all entries removed: EDITOR, ONE PLAYER, TWO
   PLAYER, BATTLE MODE, STAGE, CONTROL:, PLAYER ONE: / TWO:, MOUSE, MOUSE, JOYSTICK, each with its shadow. The stone
-  slab, the title, "by LINEL", the Herbies and the ground are unchanged; same palette as the menu picture.
+  slab, the title, the Herbies and the ground are unchanged; same palette as the menu picture. The publisher's name
+  under the title was painted out on 2026-12-25 (97 pixels, x 228..272, y 28..38, the same way: stone patches matched
+  pixel by pixel from the hole's edge).
 - Made once on 2026-12-12: the text pixels (colours 26..29, and 1 / 6 inside the MOUSE / CONTROL / PLAYER boxes) grown
   by their shadow and a margin (about 11,400 pixels changed, x 68..264, y 38..162) were filled with the picture's own
   stone: exemplar-based inpainting, 9 × 9 patches of plain slab matched on the grey level, hole edge first.
@@ -156,7 +158,7 @@ original build (`ORIGINAL=1`), but only by v2 code.
   `hiscore_water.json`) are applied on top of it. The HTML reference keeps the original picture.
 
 ### `icon.png` — the desktop app's icon (v2)
-- 256 × 256 **RGBA** (not indexed: no game screen shows it), transparent around Herby: his first intro frame
-  (`converted/gfx/Intro1_Bobs.png`, 51 × 49 pixels) scaled × 4 with sharp pixels, centred. Made once on 2026-12-24 by
-  `tools/assets/make_icon.py` (running it again overwrites hand edits).
+- 256 × 256 **RGBA** (not indexed: no game screen shows it), transparent around Herby: his first frame of the original intro 1
+  (51 × 49 pixels) scaled × 4 with sharp pixels, centred. Made once on 2026-12-24 by `tools/assets/make_icon.py` (on
+  `main`; v2 has no intro 1 graphics, so the icon is artwork to keep or redraw).
 - Used by the Linux AppImage (`port/scripts/appimage.sh`: the menu entry's icon and `.DirIcon`); not by the build.

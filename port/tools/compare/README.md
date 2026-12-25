@@ -42,7 +42,6 @@ until the game over; after the black screen the headless run restarts the game b
 ## Intros
 `compare_intro.py` does both sides itself (HTML page driven by `tick()` in Chrome, C headless dumps, diff); run from the project root:
 
-    python3 port/tools/compare/compare_intro.py intro1 0:760:2
     python3 port/tools/compare/compare_intro.py intro2 0:10620:20
     python3 port/tools/compare/compare_intro.py intro2 1490:1560:1 --click 1500
 

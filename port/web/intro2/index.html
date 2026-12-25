@@ -21,7 +21,7 @@
 </head>
 <body>
 <header><h1>Crack – Intro 2</h1>
-<p class="sub">Port of the 1986/88 Amiga intro by Linel Switzerland (R. Straub). Bob engine, copper colour bars, hardware-sprite vine, oval-masked scroller and the original tracker music, driven by the original 50 Hz tables.</p></header>
+<p class="sub">Port of the 1986/88 Amiga intro by René Straub. Bob engine, copper colour bars, hardware-sprite vine, oval-masked scroller and the original tracker music, driven by the original 50 Hz tables.</p></header>
 <div id="wrap"><canvas id="c" width="320" height="230"></canvas><canvas id="t" width="640" height="230"></canvas>
 <div id="over">Click to start<br><small>(sound on)</small></div></div>
 <div class="bar">
@@ -33,7 +33,9 @@
 </div>
 <script>
 const D = ASSET.tables;
-/*TOPAZ*/
+// the Amiga system font Topaz 8 for the copyright line: read pixel-exact from the Amiga screenshots ('-', '5', 'R', 'e acute',
+// 'u' hand-drawn); until 2026-12-25 in the intro 1 page (v2: removed)
+const FONT = {"©": [126, 129, 157, 177, 177, 157, 129, 126], " ": [0, 0, 0, 0, 0, 0, 0, 0], "1": [24, 56, 24, 24, 24, 24, 126, 0], "9": [60, 102, 102, 62, 6, 12, 56, 0], "8": [60, 102, 102, 60, 102, 102, 60, 0], "b": [224, 96, 108, 118, 102, 102, 60, 0], "y": [0, 0, 102, 102, 102, 60, 24, 112], "L": [240, 96, 96, 96, 98, 102, 254, 0], "I": [126, 24, 24, 24, 24, 24, 126, 0], "N": [198, 230, 246, 222, 206, 198, 198, 0], "E": [254, 102, 96, 120, 96, 102, 254, 0], "S": [60, 102, 112, 56, 14, 102, 60, 0], "w": [0, 0, 99, 107, 107, 54, 54, 0], "i": [24, 0, 56, 24, 24, 24, 60, 0], "t": [8, 24, 62, 24, 24, 26, 12, 0], "z": [0, 0, 126, 76, 24, 50, 126, 0], "e": [0, 0, 60, 102, 126, 96, 60, 0], "r": [0, 0, 236, 118, 102, 96, 240, 0], "l": [56, 24, 24, 24, 24, 24, 60, 0], "a": [0, 0, 60, 6, 30, 102, 59, 0], "n": [0, 0, 124, 102, 102, 102, 102, 0], "d": [14, 6, 54, 110, 102, 102, 59, 0], "-": [0, 0, 0, 126, 0, 0, 0, 0], "5": [126, 96, 124, 6, 6, 102, 60, 0], "R": [252, 102, 102, 124, 108, 102, 230, 0], "é": [12, 24, 60, 102, 126, 96, 60, 0], "u": [0, 0, 102, 102, 102, 102, 59, 0]};
 const GRAD=['#eeeeee','#ddddee','#ccccee','#bbbbee','#aaaaee','#9999ee','#7777ee','#5555ee','#3333ee'];
 const cv=document.getElementById('c'), ctx=cv.getContext('2d'), tcv=document.getElementById('t'), tctx=tcv.getContext('2d');
 const img32=ctx.createImageData(320,230), buf32=new Uint32Array(img32.data.buffer);

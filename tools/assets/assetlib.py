@@ -1,5 +1,5 @@
 """Shared helper of the asset generators (make_*.py): writes the graphics, sounds and tables of one component
-(intro1, intro2, menu, game, hiscore, coconut) to build/assets/<component>/
+(intro2, menu, game, hiscore, coconut; v2: no intro1) to build/assets/<component>/
     data/*.json  img/*.png  sound/*.wav|mp3  bin/*.bin  stages/*.raw  manifest.json
 All apps use these files: the HTML build copies them to build/web/assets, the desktop and iOS apps embed them
 (port/host/embed.py), the Amiga build packs them (port/tools/amiga/make_gamedata.py). They are not in git: every

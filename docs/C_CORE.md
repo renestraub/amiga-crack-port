@@ -47,7 +47,7 @@ reference.
   mask, font and text, animation tables), `hilist.bin` (the default list, 1536 bytes like the original `Hiscore`
   file). Each block is also written packed (`*.pk`, `port/tools/amiga/lzpack.py`), plus the music (`music.pk`, the
   original music file unchanged, from `build/assets/intro2/sound/music.bin`), the disk layout for C (`disk.h`) and for the ADF (`disk.txt`). The copyright
-  lines are Topaz glyphs (the `FONT` of `port/web/intro1/index.html`). `make_adf.py`: bootable ADF (bootblock +
+  lines are Topaz glyphs (the `FONT` of `port/web/intro2/index.html`; until 2026-12-25 in the intro 1 page). `make_adf.py`: bootable ADF (bootblock +
   checksum + program, `--blob FILE@OFFSET` for the blocks, overlaps are refused). `port/scripts/amiga.sh` builds
   `build/amiga/colours.adf` and `build/amiga/crack.adf` and checks that code + data end below $24000, the BSS below $7BF00, and that each block fits its memory.
 - `port/tools/amiga/lzpack.py`: LZ packer (LZ4-like: token = literal count << 4 | match length - 4, 15 = more
@@ -406,7 +406,7 @@ The tightest phase is intro 2 (music 110 KB + block 98 KB + pages 81 KB), then t
   one row lower; words left of the screen are not drawn, the blit starts at word -1 with BLTAFWM = low s bits so the
   carry reaches word 0; a bob entirely outside is skipped): pictures identical, the page 28,700 bytes smaller (both
   pages 57,400), drawing per frame 253 -> 178 lines on average (vplay, TIMING[0]). From line 263 a hires 1-plane bitmap with
-  the copyright line ("(c) 1988 by LINEL Switzerland", the disk version), colour 1 changing per line. The star is
+  the copyright line (the disk version's 1988 publisher line), colour 1 changing per line. The star is
   sprite 0.
 - Double-buffered (the original restores saved backgrounds in a copper interrupt): each page restores its last bob
   areas from the picture, then Herby and the logo (cookie cut). Only the used part of the frames is blitted:

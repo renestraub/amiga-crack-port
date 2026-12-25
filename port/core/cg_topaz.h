@@ -1,5 +1,5 @@
-/* Hires Topaz-8 glyphs for the copyright lines of the intros (as the former Rust topaz.rs and FONT of
- * port/web/intro1/index.html: read pixel-exact from the Amiga screenshot, '-', '5', 'R', 'e acute', 'u' hand-drawn). */
+/* Hires Topaz-8 glyphs for the copyright line of intro 2 (as the former Rust topaz.rs and FONT of
+ * port/web/intro2/index.html: read pixel-exact from the Amiga screenshot, '-', '5', 'R', 'e acute', 'u' hand-drawn). */
 #ifndef CG_TOPAZ_H
 #define CG_TOPAZ_H
 #include "cg_game.h"
