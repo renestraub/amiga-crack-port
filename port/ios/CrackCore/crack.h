@@ -24,9 +24,11 @@ typedef struct {
     uint32_t w, h, xdiv;
 } CrackFrame;
 
-/* a lores pixel is scale x scale viewport units; the picture starts at (x, y) */
+/* a lores pixel is scale x scale viewport units; the picture starts at (x, y); rows = the frame's rows shown (from
+ * the top, the rest is cut: intro 2 without its copyright line, crack_set_picture_only) */
 typedef struct {
     double scale, x, y;
+    uint32_t rows;
 } CrackLayout;
 
 enum {
@@ -82,6 +84,8 @@ CrackFrame crack_frame(CrackFlow *f);
 CrackFrame crack_frame_at(CrackFlow *f, int32_t a);
 void crack_set_viewport(CrackFlow *f, double w, double h);
 CrackLayout crack_layout(CrackFlow *f);
+/* v2: 1 = intro 2 shows only its picture (no copyright line, 208 rows); the layout fits it (the iOS app sets it) */
+void crack_set_picture_only(CrackFlow *f, int32_t on);
 
 void crack_pointer(CrackFlow *f, double x, double y);
 /* relative horizontal movement (viewport units): moves the paddle in the game (touch control); others ignore it */

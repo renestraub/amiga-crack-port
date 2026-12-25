@@ -34,6 +34,19 @@ static void intro_frame_and_layout(void)
     l = crack_layout(f);
     CHECK(l.scale > 0 && l.x >= 0 && l.y >= 0, "layout %g %g %g", l.scale, l.x, l.y);
     CHECK(l.x + 320.0 * l.scale <= 844.0 + 1e-9 && l.y + 230.0 * l.scale <= 390.0 + 1e-9, "fits the viewport");
+    CHECK(l.rows == 230, "rows %u", l.rows);
+    crack_set_picture_only(f, 1);   /* v2: without the copyright line: 208 rows, fitted to the height and centred */
+    l = crack_layout(f);
+    CHECK(l.rows == 208 && l.y < 1e-9 && l.scale > 390.0 / 209.0 && l.x + 320.0 * l.scale <= 844.0 + 1e-9,
+          "picture only: rows %u, %g %g %g", l.rows, l.scale, l.x, l.y);
+    fr = crack_frame(f);
+    CHECK(fr.h == 230, "the frame keeps its 230 rows (%u)", fr.h);
+    crack_free(f);
+    f = crack_new(1, CRACK_START_MENU, NULL, NULL);
+    crack_set_picture_only(f, 1);   /* other screens: unchanged */
+    crack_set_viewport(f, 844.0, 390.0);
+    crack_step(f);
+    CHECK(crack_layout(f).rows == 200, "menu rows %u", crack_layout(f).rows);
     crack_free(f);
 }
 

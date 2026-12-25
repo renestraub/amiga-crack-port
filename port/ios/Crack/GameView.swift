@@ -45,6 +45,8 @@ final class GameView: UIView {
         isMultipleTouchEnabled = true // the paddle finger + the magnet finger (item 50); other screens use the first only
         picture.magnificationFilter = .nearest // sharp Amiga pixels
         picture.minificationFilter = .nearest
+        picture.masksToBounds = true // v2: slightly rounded corners on every screen (radius set with the frame, draw())
+        picture.cornerCurve = .continuous
         layer.addSublayer(picture)
         pad.isHidden = true
         layer.addSublayer(pad)
@@ -88,6 +90,7 @@ final class GameView: UIView {
         if flow == nil {
             flow = withOptionalCString(hiscore) { h in withOptionalCString(settings) { s in crack_new(seed, start, h, s) } }
         }
+        crack_set_picture_only(flow, 1) // v2: intro 2 without its copyright line, so its rounded corners show
         audio = GameAudio(flow: flow)
         escButton.addAction(UIAction { [weak self] _ in self?.endTapped() }, for: .touchUpInside)
         pauseButton.addAction(UIAction { [weak self] _ in self?.togglePause() }, for: .touchUpInside)
@@ -298,6 +301,7 @@ final class GameView: UIView {
     private var magnetRect: CGRect? // nil = no magnet zone (no pad): a second finger anywhere
     private static let padBottom: CGFloat = 60 // points kept free at the bottom edge
     private static let padTop: CGFloat = 60
+    private static let cornerShare: CGFloat = 0.03 // v2: the picture's corner radius as a share of its height
     private static let padMargin: CGFloat = 80 // a pad needs this much free width beside the picture
     private static let panelX: CGFloat = 220 // score panel: left edge in the 320 pixel wide picture
     private static let frameLeft: CGFloat = 31 // the left frame (power tower + bamboo) in the 320 pixel wide picture
@@ -459,7 +463,11 @@ final class GameView: UIView {
         CATransaction.setDisableActions(true) // no implicit animations
         picture.contents = image
         // hires screens (xdiv 2) are w/2 lores pixels wide
-        picture.frame = CGRect(x: area.minX + l.x, y: area.minY + l.y, width: Double(w / Int(max(f.xdiv, 1))) * l.scale, height: Double(h) * l.scale)
+        // intro 2: only the top l.rows rows (no copyright line); the other screens show all rows
+        let rows = l.rows > 0 ? min(Int(l.rows), h) : h
+        picture.contentsRect = CGRect(x: 0, y: 0, width: 1, height: Double(rows) / Double(h))
+        picture.frame = CGRect(x: area.minX + l.x, y: area.minY + l.y, width: Double(w / Int(max(f.xdiv, 1))) * l.scale, height: Double(rows) * l.scale)
+        picture.cornerRadius = picture.frame.height * Self.cornerShare // scales with the picture (about 12 pt on a phone)
         CATransaction.commit()
         if crack_screen(flow) == UInt32(CRACK_SCREEN_HISCORE) { nameField.keyboard.place(picture: picture.frame) } // v2: the name keyboard sits in the picture
     }

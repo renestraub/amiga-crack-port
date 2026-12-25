@@ -74,6 +74,7 @@ typedef struct {
     cg_s32 hi_level;                         /* HiStufe: the best level reached (the demo starts there) */
     int fb_w, fb_h, fb_xdiv;
     double vw, vh, ls, lx, ly;               /* viewport; layout: scale, offset x, y */
+    int pic_only, fb_vh;                     /* v2 iOS: intro 2 without its copyright line (rows 0..CG_I2_VR-1); rows shown */
     int has_cursor; double cx, cy;           /* the last pointer position (viewport) */
     int kheld;                               /* v2 keyboard play: the game keys held (cg_flow.c KB_*) */
     CgSound snd[CG_FLOW_MAXSND]; int nsnd;
@@ -120,6 +121,9 @@ const cg_u32 *cg_flow_frame(CgFlow *f, int *w, int *h, int *xdiv);
 const cg_u32 *cg_flow_frame_at(CgFlow *f, int a, int *w, int *h, int *xdiv);
 void cg_flow_set_viewport(CgFlow *f, double w, double h);
 void cg_flow_layout(const CgFlow *f, double *scale, double *ox, double *oy);
+/* v2 (iOS): on = intro 2 shows only its picture (the top CG_I2_VR rows, no copyright line); the layout fits those */
+void cg_flow_set_picture_only(CgFlow *f, int on);
+int cg_flow_rows(const CgFlow *f);         /* the frame's rows the layout shows (from the top; the rest is cut) */
 /* input, viewport coordinates */
 void cg_flow_pointer(CgFlow *f, double x, double y);
 void cg_flow_pointer_move(CgFlow *f, double dx);   /* relative, horizontal: the paddle (touch) */
