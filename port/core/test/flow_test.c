@@ -1678,9 +1678,10 @@ static void hall_of_fame_list_follows_a_drag(void)
 
 /* v2 menu (René 2026-12-12): START, HISCORE, (a gap), STAGE, DIFFICULTY, MUSIC, EFFECTS; the pointer selects by
  * line, the keys move over the six items, a click changes a value once, the keys left / right step it */
+#define VALUE_HIT (CG_MENU_VALUE_X + 4)   /* v2 (René 2026-12-25): a click on a value's letters (START / HISCORE: anywhere) */
 static void click_item(CgMenu *m, int item, int button)
 {
-    cg_menu_down(m, button, 100, cg_menu_item_y(item) + 4);
+    cg_menu_down(m, button, VALUE_HIT, cg_menu_item_y(item) + 4);
     cg_menu_step(m);
     cg_menu_up(m, button);
     cg_menu_step(m);
@@ -1715,7 +1716,7 @@ static void menu_items_values_and_keys(void)
     CHECK(m.opt.difficulty == CG_DIFF_EASY, "round: difficulty %d", m.opt.difficulty);
     click_item(&m, CG_MI_DIFFICULTY, CG_MB_RIGHT);
     CHECK(m.opt.difficulty == CG_DIFF_HARD, "right button back: difficulty %d", m.opt.difficulty);
-    cg_menu_down(&m, CG_MB_LEFT, 100, cg_menu_item_y(CG_MI_MUSIC) + 4);
+    cg_menu_down(&m, CG_MB_LEFT, VALUE_HIT, cg_menu_item_y(CG_MI_MUSIC) + 4);
     for (k = 0; k < 10; k++) cg_menu_step(&m);   /* held: one change only */
     cg_menu_up(&m, CG_MB_LEFT);
     cg_menu_step(&m);
@@ -1739,7 +1740,7 @@ static void menu_items_values_and_keys(void)
     CHECK(m.opt.stage == 'G', "right click back, round from A: %c", m.opt.stage);
     click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
     CHECK(m.opt.stage == 'A', "left click round from G: %c", m.opt.stage);
-    cg_menu_down(&m, CG_MB_LEFT, 100, cg_menu_item_y(CG_MI_STAGE) + 4);
+    cg_menu_down(&m, CG_MB_LEFT, VALUE_HIT, cg_menu_item_y(CG_MI_STAGE) + 4);
     for (k = 0; k < 19; k++) cg_menu_step(&m);
     CHECK(m.opt.stage == 'B', "held: one step for 19 frames: %c", m.opt.stage);
     cg_menu_step(&m);
@@ -1804,7 +1805,95 @@ static void menu_stage_and_difficulty_buttons(void)
     CHECK(cg_menu_button_at(CG_MENU_BTN_DIFF_X + CG_MENU_BTN_W, cg_menu_item_y(CG_MI_DIFFICULTY), &dir) == CG_MI_DIFFICULTY && dir == 1, "edge right");
     CHECK(cg_menu_button_at(CG_MENU_VALUE_X + 4, cg_menu_item_y(CG_MI_STAGE) + 4, &dir) < 0, "the value is no button");
     click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
-    CHECK(m.opt.stage == 'B', "a click on the row (x 100) still steps on: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'B', "a click on the letter still steps on: %c", m.opt.stage);
+}
+
+/* v2 (René 2026-12-25): on STAGE, DIFFICULTY, MUSIC and EFFECTS only a button or the value's letters (+ one pixel)
+ * react, not the label or the gaps; the line under the pointer still lights up; START / HISCORE: the whole line.
+ * The ink table of cg_menu.c (cg_menu_value_ink) is checked against the menu font (art/menu_font.png). */
+static void click_at(CgMenu *m, int x, int y)
+{
+    cg_menu_pointer(m, x, y);
+    cg_menu_down(m, CG_MB_LEFT, x, y);
+    cg_menu_step(m);
+    cg_menu_up(m, CG_MB_LEFT);
+    cg_menu_step(m);
+}
+static void menu_values_react_only_on_their_letters(void)
+{
+    static CgMenu m;
+    static const char *const stages = "ABCDEFG";
+    CgMenuOpt o, s;
+    CgMenuFont ft;
+    const cg_u8 *bin = asset_data[A_MENU];
+    cg_u32 off = (cg_u32)bin[24] << 24 | (cg_u32)bin[25] << 16 | (cg_u32)bin[26] << 8 | bin[27];
+    int item, v, k, y, choice, idle;
+    memset(&o, 0, sizeof o);
+    o.stage = 'A'; o.difficulty = CG_DIFF_NORMAL; o.music = 1; o.effects = 1;
+    CHECK(cg_menu_font_init(&ft, bin + off, asset_len[A_MENU] - off), "menu font");
+    /* the ink table: every value of every item, the first and the last column with letter, outline or shadow */
+    for (item = CG_MI_STAGE; item <= CG_MI_EFFECTS; item++)
+        for (v = 0; v < (item == CG_MI_STAGE ? CG_STAGES : item == CG_MI_DIFFICULTY ? 3 : 2); v++) {
+            int chr[8], cx[8], n, i, r, b, lo = 999, hi = -999;
+            const char *t;
+            cg_menu_init(&m, &o);
+            if (item == CG_MI_STAGE) m.opt.stage = stages[v];
+            if (item == CG_MI_DIFFICULTY) m.opt.difficulty = (cg_u8)v;
+            if (item == CG_MI_MUSIC) m.opt.music = (cg_u8)v;
+            if (item == CG_MI_EFFECTS) m.opt.effects = (cg_u8)v;
+            t = cg_menu_value(&m, item);
+            n = cg_menu_font_layout(&ft, t, 0, chr, cx, 8);
+            for (i = 0; i < n; i++)
+                for (r = 0; r < ft.cell_h; r++) {
+                    cg_u32 bits = cg_menu_font_letter(&ft, chr[i], r) | cg_menu_font_outline(&ft, chr[i], r) |
+                                  cg_menu_font_shadow(&ft, chr[i], r);
+                    for (b = 0; b < 32; b++)
+                        if (bits & (0x80000000u >> b)) {
+                            if (cx[i] + b < lo) lo = cx[i] + b;
+                            if (cx[i] + b > hi) hi = cx[i] + b;
+                        }
+                }
+            CHECK(lo == -1 && hi == cg_menu_value_ink(&m, item), "%s: ink %d..%d, the table says -1..%d", t, lo, hi,
+                  cg_menu_value_ink(&m, item));
+            y = cg_menu_item_y(item) + 4;
+            CHECK(cg_menu_value_at(&m, CG_MENU_VALUE_X - 2, y) == item &&
+                  cg_menu_value_at(&m, CG_MENU_VALUE_X + hi + 1, y) == item, "%s: the edges hit", t);
+            CHECK(cg_menu_value_at(&m, CG_MENU_VALUE_X - 3, y) < 0 && cg_menu_value_at(&m, CG_MENU_VALUE_X + hi + 2, y) < 0,
+                  "%s: beside the letters no hit", t);
+        }
+    /* the value's rows: as the buttons' squares, one row around */
+    cg_menu_init(&m, &o);
+    y = cg_menu_item_y(CG_MI_MUSIC) - CG_MENU_BTN_UP;
+    CHECK(cg_menu_value_at(&m, VALUE_HIT, y - 1) == CG_MI_MUSIC && cg_menu_value_at(&m, VALUE_HIT, y + CG_MENU_BTN_H) == CG_MI_MUSIC &&
+          cg_menu_value_at(&m, VALUE_HIT, y - 2) < 0 && cg_menu_value_at(&m, VALUE_HIT, y + CG_MENU_BTN_H + 1) < 0, "the rows");
+    CHECK(cg_menu_value_at(&m, VALUE_HIT, cg_menu_item_y(CG_MI_START) + 4) < 0, "START has no value");
+    /* a click on a label or a gap: nothing changes, the line lights up */
+    for (item = CG_MI_STAGE; item <= CG_MI_EFFECTS; item++) {
+        y = cg_menu_item_y(item) + 4;
+        click_at(&m, CG_MENU_LABEL_X + 5, y);
+        CHECK(m.sel_pos == item, "item %d: the label lights the line: %d", item, m.sel_pos);
+        click_at(&m, CG_MENU_VALUE_X + cg_menu_value_ink(&m, item) + 3, y);
+        if (item == CG_MI_STAGE) click_at(&m, CG_MENU_BTN_PREV_X + CG_MENU_BTN_W + 1, y);   /* between button and letter */
+    }
+    CHECK(m.opt.stage == 'A' && m.opt.difficulty == CG_DIFF_NORMAL && m.opt.music && m.opt.effects,
+          "labels and gaps change nothing: stage %c difficulty %d music %d effects %d", m.opt.stage, m.opt.difficulty,
+          m.opt.music, m.opt.effects);
+    for (k = 0; k < 5; k++) cg_menu_step(&m);
+    CHECK(!m.stage_active && !m.toggle_lock, "no press left over");
+    /* on the letters: each changes once */
+    for (item = CG_MI_STAGE; item <= CG_MI_EFFECTS; item++) click_at(&m, VALUE_HIT, cg_menu_item_y(item) + 4);
+    CHECK(m.opt.stage == 'B' && m.opt.difficulty == CG_DIFF_HARD && !m.opt.music && !m.opt.effects,
+          "the letters: stage %c difficulty %d music %d effects %d", m.opt.stage, m.opt.difficulty, m.opt.music, m.opt.effects);
+    click_at(&m, CG_MENU_VALUE_X + cg_menu_value_ink(&m, CG_MI_MUSIC) - 1, cg_menu_item_y(CG_MI_MUSIC) + 4);   /* OFF: its last column (wider than ON) */
+    CHECK(m.opt.music, "OFF's last letter: music %d", m.opt.music);
+    /* START and HISCORE: the whole line (the label too) */
+    click_at(&m, CG_MENU_LABEL_X + 5, cg_menu_item_y(CG_MI_START) + 4);
+    for (k = 0; k < 100 && !cg_menu_result(&m, &choice, &s, &idle); k++) cg_menu_step(&m);
+    CHECK(choice == CG_M_START, "START's label: %d", choice);
+    cg_menu_init(&m, &o);
+    click_at(&m, CG_MENU_SLAB_X1 - 5, cg_menu_item_y(CG_MI_HISCORE) + 4);
+    for (k = 0; k < 100 && !cg_menu_result(&m, &choice, &s, &idle); k++) cg_menu_step(&m);
+    CHECK(choice == CG_M_HISC, "HISCORE's right end: %d", choice);
 }
 
 /* ---------------------------------------------------------------- the whole flow, driven like a front end */
@@ -2359,7 +2448,7 @@ static void music_and_effects_switches(void)
     cg_flow_step(&f);
     n = take_music();
     CHECK(n == 1 && mus[0].ev == CG_FM_PLAY, "menu music");
-    at(100.5, cg_menu_item_y(CG_MI_MUSIC) + 4.5, &x, &y);
+    at(VALUE_HIT + 0.5, cg_menu_item_y(CG_MI_MUSIC) + 4.5, &x, &y);
     cg_flow_pointer(&f, x, y);
     click(CG_PB_LEFT);
     steps(2);
@@ -2402,7 +2491,7 @@ static void settings_stored_and_handed_out(void)
     cg_flow_set_viewport(&f, 1280.0, 800.0);
     steps(60);
     CHECK(!cg_flow_take_settings(&f), "no change: nothing to store");
-    at(100.5, cg_menu_item_y(CG_MI_MUSIC) + 4.5, &x, &y);   /* MUSIC OFF */
+    at(VALUE_HIT + 0.5, cg_menu_item_y(CG_MI_MUSIC) + 4.5, &x, &y);   /* MUSIC OFF */
     cg_flow_pointer(&f, x, y);
     click(CG_PB_LEFT);
     for (i = 0; i < CG_SETTINGS_WAIT + 5; i++) {
@@ -2466,6 +2555,7 @@ int main(void)
     T(blend_ends_are_the_two_steps);
     T(menu_items_values_and_keys);
     T(menu_stage_and_difficulty_buttons);
+    T(menu_values_react_only_on_their_letters);
     T(no_ball_while_the_paddle_leaves);
     T(level_changes_without_coconut_game);
     T(intro_to_menu_with_music);
