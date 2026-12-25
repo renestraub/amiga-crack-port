@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Test of the own disk loader (port/amiga/game/rawdisk.c) in the vAmiga core (make amiga-loadtest): builds the test disk
 # build/amiga/loadtest.adf (port/amiga/test/loadtest.c + a pattern over the disk), runs it (vload, real drive speed,
-# the emulator's DSKSYNC helpers off) and prints the result per test. Exit code 0 = all passed.
+# the emulator's DSKSYNC helpers off) and prints the result per test. Exit code 0 = all passed. The loader is built with
+# RD_FAULT: tests 8.. fake read errors (rawdisk.h rd_fault).
 #   SPEED=1|2|4|8|-1   drive speed of the emulator (default 1; -1 = turbo)   FRAMES=3000   KICK=<rom> (Kickstart 1.3)
 set -euo pipefail
 cd "$(dirname "$0")/../.." # project root
@@ -18,7 +19,7 @@ mkdir -p "$W" build/amiga
 for f in start runtime; do "$VASM" -quiet -m68000 -Fvobj -o "$W/$f.o" port/amiga/$f.s; done
 for f in port/amiga/game/rawdisk.c port/amiga/test/loadtest.c; do
     b=$(basename "$f" .c)
-    "$VBCC" -quiet -c99 -cpu=68000 -O=1 -Iport/amiga/game "$f" -o="$W/$b.s"
+    "$VBCC" -quiet -c99 -cpu=68000 -O=1 -DRD_FAULT -Iport/amiga/game "$f" -o="$W/$b.s"
     "$VASM" -quiet -m68000 -Fvobj -o "$W/$b.o" "$W/$b.s"
 done
 "$VLINK" -brawbin1 -T port/amiga/link.ld -M -o "$W/loadtest.full" "$W/start.o" "$W/loadtest.o" "$W/rawdisk.o" "$W/runtime.o" > "$W/loadtest.map"

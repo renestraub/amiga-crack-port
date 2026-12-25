@@ -51,7 +51,9 @@
 ##                   MOUSEVEL=<n>     vAmiga mouse velocity in % (amiga-run; default 66: no wrong-way paddle on fast moves)
 ##                   THREEBALL=1      test disk: three balls whenever one flies high -> crack_threeball.adf
 ##   amiga-loadtest  test of the own disk loader (rawdisk.c) in vAmiga at real drive speed -> build/amiga/loadtest.adf
-##                 (SPEED=1|2|4|8|-1, FRAMES=3000, KICK=<rom>)
+##                 (SPEED=1|2|4|8|-1, FRAMES=3000, KICK=<rom>; tests 8.. fake read errors)
+##   amiga-faulttest  faked read errors in the whole game (v2): a FAULT= build per case in vAmiga, the counters and the
+##                 error screen checked (port/tools/amiga/faulttest.py; CASES="start-fatal ...", KICK=<rom>)
 ##   amiga-bench   frame bench: the BENCH disk in the vAmiga core (vbench), report of the drawing time per frame
 ##                 (needs Kickstarts/kick13.rom; vAmiga core built into .buildtools/ once) -> build/work/bench/
 ##                   BASE=<git ref>|<file.adf>   also run a base version, report side by side (e.g. BASE=v2)
@@ -71,7 +73,7 @@
 ##   ios-project   generate port/ios/Crack.xcodeproj (then: open port/ios/Crack.xcodeproj)
 .DEFAULT_GOAL := build
 .PHONY: help setup check-tools build test check-assets converted clean desktop-build desktop-run web-build web-pages web-run \
-	amiga-build amiga-run amiga-bench amiga-loadtest ios-build ios-run ios-project
+	amiga-build amiga-run amiga-bench amiga-loadtest amiga-faulttest ios-build ios-run ios-project
 
 # ORIGINAL=1: the scripts see CRACK_ORIGINAL=1. The assets are made by the scripts themselves (web.sh --assets in the
 # desktop, iOS, Amiga and test builds), so no target needs another one first.
@@ -138,6 +140,9 @@ amiga-run:
 
 amiga-loadtest:
 	KICK="$(KICK)" SPEED="$(SPEED)" FRAMES="$(FRAMES)" port/scripts/amiga_loadtest.sh
+
+amiga-faulttest:
+	.buildtools/venv/bin/python port/tools/amiga/faulttest.py $(KICK) $(CASES)
 
 amiga-bench:
 	FRAMES="$(FRAMES)" RUBBLE="$(RUBBLE)" LASER="$(LASER)" DEMO="$(DEMO)" AIM="$(AIM)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh

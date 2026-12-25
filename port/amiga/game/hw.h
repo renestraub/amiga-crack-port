@@ -114,7 +114,8 @@ void boot_screen(void);                 /* v2, after sys_takeover: the bootblock
                                            blocking loads keep it and fill its bar */
 void boot_screen_end(void);             /* the loads before intro 2 are done: the loads show the black screen again */
 /* disk: every read is the own loader's (rawdisk.c): the machine stays ours, no OS. A failed read is tried again up to 3
- * times (the head is calibrated again), then the function returns the error: the callers stop with a red screen (halt).
+ * times (the head is calibrated again), then the function returns the error: the callers stop with the error screen
+ * (disk_check / disk_fail: v2, READ ERROR TRACK n on the loading screen, the bar red; before a red screen).
  * The loader's two track buffers are MEM_TRACKS (memmap.h, every phase, below the screens' memory). The machine must be taken over (sys_takeover, main).
  * load_packed: a packed file to dst, unpacked in place; the black copper list shows meanwhile (it overwrites memory
  * the shown screen may use). load_block: a data block (make_gamedata.py: table of (offset, length), then the entries)
@@ -123,6 +124,8 @@ void boot_screen_end(void);             /* the loads before intro 2 are done: th
 int disk_read(void *buf, long offset, long length);
 int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n);
 int load_packed(cg_u8 *dst, long offset);
+void disk_fail(int err);                /* the error screen (never returns) */
+void disk_check(int err);               /* disk_fail when err is not 0 */
 /* the own disk loader (rawdisk.c, hw.c): a packed file in the background, the machine stays ours. bg_start (packed file
  * into buf, MEM_G_NEXT), bg_poll once per frame (1 = running), bg_finish waits and unpacks to dst (0 = ok; else use
  * load_packed), bg_abort stops it. The hall of fame save (disk_write) stops a running load by itself. */

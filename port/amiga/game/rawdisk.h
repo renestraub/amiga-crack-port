@@ -9,7 +9,7 @@
  *
  * Read only: the hall of fame is saved with the OS (hw.c disk_write). Port of the usual trackloader scheme: whole track
  * into a 12.8 KB chip RAM buffer from the first sync mark ($4489), sectors found by their header, checksums checked,
- * 3 retries per track (the second one recalibrates the head to track 0). Two buffers (since 2026-12-22): the next track
+ * 3 retries per track, each track its own count (the second one recalibrates the head to track 0). Two buffers (since 2026-12-22): the next track
  * of a request is read into one while the other is decoded.
  * Design and limits: docs/C_CORE.md (Amiga version, own disk loader). */
 #ifndef RAWDISK_H
@@ -38,5 +38,19 @@ int rd_busy(void);
 int rd_cyl(void);                                  /* the cylinder the head is at (-1: not known) */
 long rd_info(void);                                /* of the last error: track * 256 + retries used; also statistics: see rawdisk.c */
 extern long rd_tracks;                             /* tracks decoded since rd_init */
+
+/* Faked read errors for the tests (only with -DRD_FAULT: make amiga-loadtest, FAULT= port/scripts/amiga.sh): the next
+ * `count` reads of a track fail (RD_FAULT_ALWAYS: every read). RD_F_DATA: the track's last sector the request needs is
+ * missing (found after the others are decoded: RD_E_DATA); RD_F_SYNC: no sync mark (RD_E_SYNC, at once, without the
+ * timeout). Up to RD_FAULTS entries; the table keeps its counts across rd_init (a game build sets it from
+ * RD_FAULT_INIT, the generated fault.h). */
+#ifdef RD_FAULT
+#define RD_FAULTS 8
+#define RD_FAULT_ALWAYS 255
+#define RD_F_DATA 1
+#define RD_F_SYNC 2
+void rd_fault(int i, int track, int count, int kind);   /* entry i (count 0 = off) */
+extern long rd_faults;                                   /* faked errors so far */
+#endif
 
 #endif

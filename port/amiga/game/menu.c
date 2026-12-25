@@ -250,7 +250,7 @@ int menu_run(MenuOpt *o, int *idle)
     const char *shown[CG_MENU_ITEMS];
     CgMenuOpt mo, res;
     music_load();
-    if (load_block(MDATA, MENU_DISK, md, MD_COUNT)) halt(0xf00);
+    disk_check(load_block(MDATA, MENU_DISK, md, MD_COUNT));
     disk_idle();
     if (!cg_menu_font_init(&ft, md[MD_FONT], 0x10000)) halt(0xf0f);
     pic = (cg_u8 *)md[MD_PIC];

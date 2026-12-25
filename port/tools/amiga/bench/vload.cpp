@@ -59,7 +59,7 @@ int main(int argc, char **argv)
     if (std::getenv("VLOAD_DUMP")) for (u32 a = 0x100; a < 0x140; a += 16) std::printf("$%03x: %08x %08x %08x %08x\n", a, rd32(a), rd32(a + 4), rd32(a + 8), rd32(a + 12));
     for (auto &c : checks) std::printf("  checkpoint %u at frame %ld\n", c.first, c.second);
     u32 n = rd32(0x108);
-    for (u32 i = 0; i < n && i < 16; i++) {
+    for (u32 i = 0; i < n && i < 31; i++) {
         u32 a = 0x10c + 16 * i;
         std::printf("  test %u: error %u, mismatches %u, %u frames\n", rd32(a), rd32(a + 4), rd32(a + 8), rd32(a + 12));
     }

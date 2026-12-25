@@ -52,7 +52,8 @@ static u8 rtrk, rlast, rb;    /* the drive: the track it reads (or reads next), 
 static u8 dec_run, db;        /* the decoder: decodes track trk from buffer db (0: waits for the drive) */
 static u8 *dst, *tdst;        /* the next sector's place after this request's finished tracks / this track's start */
 static u16 sec_left;          /* sectors of the request not yet finished */
-static u8 trk, s_lo, s_hi, s_cur, retry;
+static u8 trk, s_lo, s_hi, s_cur;
+static u8 retry_cur, retry_next; /* reads again of track trk (decoded) / of trk + 1 (read ahead meanwhile): each track its own */
 static u8 cache_ok[2], cache_trk[2]; /* buffer i holds track cache_trk[i], scanned (a packed load reads its header sector,
                                         then the rest of the file: its first track is read once) */
 static const u32 *secp[2][11];/* per buffer: where the sectors' data begins (after the sync run) */
@@ -62,6 +63,35 @@ static long info;
 static int result;
 
 long rd_tracks, rd_retries;   /* statistics: tracks decoded, tracks read again */
+
+#ifdef RD_FAULT                /* faked read errors for the tests (rawdisk.h) */
+#ifdef RD_FAULT_CFG
+#include "fault.h"             /* the game's fault build: RD_FAULT_INIT (port/scripts/amiga.sh FAULT=) */
+#endif
+#ifndef RD_FAULT_INIT
+#define RD_FAULT_INIT {0, 0, 0}
+#endif
+static struct { u8 trk, cnt, kind; } ftab[RD_FAULTS] = { RD_FAULT_INIT };
+long rd_faults;
+
+void rd_fault(int i, int track, int count, int kind)
+{
+    ftab[i].trk = (u8)track; ftab[i].cnt = (u8)count; ftab[i].kind = (u8)kind;
+}
+
+static int fault(u8 t, u8 kind)       /* this read of track t fails */
+{
+    int i;
+    for (i = 0; i < RD_FAULTS; i++) {
+        if (ftab[i].cnt && ftab[i].trk == t && ftab[i].kind == kind) {
+            if (ftab[i].cnt != RD_FAULT_ALWAYS) ftab[i].cnt--;
+            rd_faults++;
+            return 1;
+        }
+    }
+    return 0;
+}
+#endif
 
 /* ---------------------------------------------------------------- timer */
 static void dly_chunk(void)
@@ -271,7 +301,7 @@ int rd_start(void *d, long offset, long length)
     rlast = 0;
     while (a >= 11) { a -= 11; rlast++; }
     dst = (u8 *)d;
-    retry = 0; info = 0;
+    retry_cur = retry_next = 0; info = 0;
     active = 1;
     rtrk = trk;
     rb = 0;
@@ -298,12 +328,14 @@ static int fail(int code)              /* the request ends with an error */
 
 static int again(int code, u8 t)       /* the drive reads track t again (the second time after a recalibration) or gives up */
 {
-    retry++;
+    u8 n = t == trk ? ++retry_cur : ++retry_next;   /* t: the decoded track, or the one read ahead */
     rd_retries++;
-    info = (long)t * 256 + retry;
-    if (retry > 3) return fail(code);
+    info = (long)t * 256 + n;
+    if (n > 3) return fail(code);
     rtrk = t;
-    if (retry == 2) { calibrated = 0; steps = 0; dstate = ST_CAL; } else dstate = ST_SEEK;
+    if (n == 2 || !calibrated) {       /* (!calibrated: a calibration runs, for the other track: it goes on, cyl is not known) */
+        calibrated = 0; steps = 0; dstate = ST_CAL;
+    } else dstate = ST_SEEK;
     return RD_BUSY;
 }
 
@@ -350,6 +382,9 @@ static int drive(void)
     }
     case ST_GO:
         if (!dly_done()) return RD_BUSY;
+#ifdef RD_FAULT
+        if (fault(rtrk, RD_F_SYNC)) return again(RD_E_SYNC, rtrk);
+#endif
         dma_start();
         dly_start(600L * TICKS_MS);    /* a revolution is 200 ms, plus the wait for the first sync */
         dstate = ST_DMA;
@@ -386,6 +421,9 @@ int rd_poll(void)
         if (dstate != ST_FULL) return RD_BUSY;
         db = rb;
         scan(db);
+#ifdef RD_FAULT
+        if (fault(trk, RD_F_DATA)) have[db] &= (u16)~(1 << s_hi);   /* its last sector of the request is missing */
+#endif
         cache_ok[db] = 1; cache_trk[db] = trk;
         tdst = dst;
         s_cur = s_lo;
@@ -407,7 +445,8 @@ int rd_poll(void)
     trk++;
     s_lo = 0;
     s_hi = (u8)(sec_left > 11 ? 10 : sec_left - 1);
-    retry = 0;
+    retry_cur = retry_next;            /* the track read ahead is the decoded one now */
+    retry_next = 0;
     return RD_BUSY;
 }
 
