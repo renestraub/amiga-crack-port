@@ -6,6 +6,8 @@
     app/index.html, app/crack.wasm   the web version on the C core (port/web/app/crack.c + port/core, WebAssembly) and
                            the data files it fetches (assets/<screen>/bin/*.bin, stages, sounds, the music file)
     version.txt            the build version (port/scripts/version.sh); the copied pages get it for @CRACK_VERSION@
+    favicon-32.png, favicon-64.png, apple-touch-icon.png   the icons (build/work/icons, made from art/icon.png by
+                           tools/assets/make_icons.py with the assets); every page gets the links to them (put())
 Plain Python, no packages (the WebAssembly build: clang and wasm-ld from wasi-sdk in .buildtools/, see wasi_sdk()).
 Files that do not belong to the build are removed from build/web.
 --pages: also the site for GitHub Pages, build/pages (only the app; see the end of this file)."""
@@ -17,11 +19,21 @@ ASSETS = f'{root}/build/original/assets' if os.environ.get('CRACK_ORIGINAL', '')
 VERSION = subprocess.run([f'{root}/port/scripts/version.sh'], capture_output=True, text=True, check=True).stdout.strip()
 PAGES = {'intro2': 'index', 'menu': 'index', 'game': 'game_demo', 'hiscore': 'index', 'coconut': 'index'}   # component: page name
 made = set()
+ICONS = ['favicon-32.png', 'favicon-64.png', 'apple-touch-icon.png']   # build/work/icons -> build/web/
+
+def icon_links(rel):
+    """the <link> lines for the icons at the top of build/web, relative to the page rel"""
+    up = '../' * rel.count('/')
+    return (f'<link rel="icon" type="image/png" sizes="32x32" href="{up}favicon-32.png">'
+            f'<link rel="icon" type="image/png" sizes="64x64" href="{up}favicon-64.png">'
+            f'<link rel="apple-touch-icon" href="{up}apple-touch-icon.png">')
 
 def put(rel, data):
-    """write build/web/<rel>, only if the content changed"""
+    """write build/web/<rel>, only if the content changed; a page gets the icon links after its </title>"""
     made.add(rel); path = f'{OUT}/{rel}'
     if isinstance(data, str): data = data.encode('utf-8')
+    if rel.endswith('.html') and b'</title>' in data and b'rel="icon"' not in data:
+        data = data.replace(b'</title>', b'</title>' + icon_links(rel).encode(), 1)
     if os.path.exists(path):
         with open(path, 'rb') as f:
             if f.read() == data: return
@@ -126,6 +138,11 @@ for d, _, files in os.walk(SRC):   # everything else in port/web is copied as it
             if f.endswith('.html'): data = data.replace(b'@CRACK_VERSION@', VERSION.encode())
             put(rel, data)
 put('version.txt', VERSION + '\n')
+for f in ICONS:
+    if os.path.exists(f'{root}/build/work/icons/{f}'):
+        with open(f'{root}/build/work/icons/{f}', 'rb') as h: put(f, h.read())
+    else:
+        print(f'build/work/icons/{f} missing (port/scripts/web.sh --assets makes it): no icon')
 for d, _, files in os.walk(OUT, topdown=False):   # left over from an earlier build
     for f in files:
         if os.path.relpath(f'{d}/{f}', OUT).replace(os.sep, '/') not in made: os.remove(f'{d}/{f}')
@@ -140,7 +157,7 @@ if '--pages' in sys.argv:
     SITE = f'{root}/build/pages'
     if 'app/crack.wasm' not in made: raise SystemExit('--pages: the app was not built (wasi-sdk missing? make setup)')
     shutil.rmtree(SITE, ignore_errors=True)
-    for rel in ['app/index.html', 'app/crack.wasm', 'version.txt'] + [f'assets/{p}' for p in APP_FILES]:
+    for rel in ['app/index.html', 'app/crack.wasm', 'version.txt'] + [f for f in ICONS if f in made] + [f'assets/{p}' for p in APP_FILES]:
         os.makedirs(os.path.dirname(f'{SITE}/{rel}'), exist_ok=True)
         shutil.copyfile(f'{OUT}/{rel}', f'{SITE}/{rel}')
     with open(f'{SITE}/index.html', 'w', encoding='utf-8') as h:
@@ -148,7 +165,7 @@ if '--pages' in sys.argv:
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Crack {VERSION}</title>
+<title>Crack {VERSION}</title>{icon_links('index.html')}
 <meta http-equiv="refresh" content="0; url=app/">
 <script>location.replace('app/' + location.search + location.hash);</script>
 </head>

@@ -45,8 +45,8 @@ IFS=$'\t' read -r name udid ident <<<"$line"
 echo "device: $name ($udid)"
 
 [[ -x ../.buildtools/xcodegen/bin/xcodegen ]] || fail "XcodeGen missing: run make setup"
+scripts/web.sh --assets # build/assets and the app icon's catalog (not in git): made or brought up to date first
 (cd ios && ../../.buildtools/xcodegen/bin/xcodegen generate --quiet)
-scripts/web.sh --assets # build/assets (not in git): made or brought up to date first
 python3 host/embed.py ../build/work/ios/assets.c # also before the first build: Xcode plans the build with the file
 scripts/version.sh --xcconfig ../build/work/ios/Version.xcconfig # version + build number (Signing.xcconfig)
 # -allowProvisioningUpdates: Xcode registers the device and creates the provisioning profile (Automatic signing)

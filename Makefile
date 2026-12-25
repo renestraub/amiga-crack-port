@@ -157,4 +157,5 @@ else
 endif
 
 ios-project:
+	port/scripts/web.sh --assets
 	cd port/ios && ../../.buildtools/xcodegen/bin/xcodegen generate

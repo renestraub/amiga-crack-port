@@ -198,6 +198,10 @@ were committed as `port/assets`).
 | `coconut` | `port/web/coconut/index.html` | `tools/assets/make_coconut.py` |
 | `common` | - | shared file (`font.bin`), written by `make_game.py` and `make_menu.py` |
 
+The app icons are not a component: `tools/assets/make_icons.py` (run by `web.sh` with the assets) makes them from
+`art/icon.png` into `build/work/icons/` (Linux 256, web favicons, `apple-touch-icon.png`) and the iOS asset catalog
+`build/work/ios/Assets.xcassets` (`art/README.md`).
+
 - In each component: `data/` (JSON tables), `img/` (PNGs holding colour **numbers** instead of colours, so they look dark),
   `sound/`, `bin/`, for the game `stages/`, and `manifest.json` (the files the page loads).
 - `port/web/game/cycle_demo.html` is an old experiment; the web build copies it unchanged.

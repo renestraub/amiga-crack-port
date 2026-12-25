@@ -56,7 +56,7 @@ make setup
   Fedora 37+, Ubuntu 23.04+ (job `linux-test` starts it on Debian 12, Fedora and Ubuntu 24.04), for x86_64 and arm64
   (aarch64; GitHub's `ubuntu-24.04-arm` runner).
 - **AppImage** (one of the release's two Linux downloads, next to the Flatpak): `port/scripts/appimage.sh` (after `make desktop-build`; needs
-  `mksquashfs`, Debian: `squashfs-tools`) packs `build/linux/crack` with a menu entry and the icon `art/icon.png` into
+  `mksquashfs`, Debian: `squashfs-tools`) packs `build/linux/crack` with a menu entry and the icon `build/linux/crack.png` (256 × 256 from `art/icon.png`, written by `desktop.sh`) into
   `build/linux/crack-<version>-linux-<x86_64|arm64>.AppImage`: the pinned AppImage runtime (AppImage/type2-runtime,
   checksum in the script, downloaded once into `.buildtools/appimage/`) followed by a squashfs image, which is what
   appimagetool makes. The program inside is the same file: SDL2 static, the data built in, no bundled libraries.
@@ -67,7 +67,7 @@ make setup
   `port/scripts/flatpak.sh` (after `make desktop-build`; needs `flatpak`, `flatpak-builder`, `appstream`; CI only, job
   `flatpak`) packs the same `build/linux/crack` unchanged into `build/linux/crack-<version>-linux-<x86_64|arm64>.flatpak`,
   app id `io.github.renestraub.Crack`. Manifest, menu entry and AppStream metainfo are in `port/desktop/flatpak/` (the
-  script fills in the release: version and commit date); icon `art/icon.png`. Runtime `org.freedesktop.Platform` 25.08
+  script fills in the release: version and commit date); icon `build/linux/crack.png` (from `art/icon.png`; the job `linux` passes it on with the program). Runtime `org.freedesktop.Platform` 25.08
   from Flathub (the bundle names Flathub, so installing it fetches the runtime when it is missing). Permissions only
   Wayland, X11 as fallback (with `--share=ipc` for X11 shared memory), PulseAudio and the GPU (`--device=dri`); no file system access: the hall of fame and the
   settings go to `$XDG_DATA_HOME/crack`, inside the sandbox `~/.var/app/io.github.renestraub.Crack/data/crack/`.

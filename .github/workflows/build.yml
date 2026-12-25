@@ -194,12 +194,14 @@ jobs:
           objdump -T build/linux/crack | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
           ldd build/linux/crack
 
-      # the bare program for the Flatpak (job "flatpak" packs it unchanged)
+      # the bare program and its icon for the Flatpak (job "flatpak" packs them unchanged)
       - uses: actions/upload-artifact@v7
         with:
           name: linux-flatpak-bin-${{ matrix.arch }}
           retention-days: 1
-          path: build/linux/crack
+          path: |
+            build/linux/crack
+            build/linux/crack.png
 
       # the AppImage (the program, its menu entry and icon in one file): crack-<v>-linux-<arch>.AppImage
       - name: Package
