@@ -179,6 +179,14 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
   rebuilt in the logic phase only when the angle changes, 1-pixel exact x (H0 bit): no cost in the drawing budget.
   The paddle 2 px lower (see Paddle) moves the waiting ball and the pointer with it.
   The dots may reach over the bamboo frame next to a wall (sprites are in front, as the shot).
+- **EASY: the brick the waiting ball would hit** (item 55 of GAMEPLAY_IMPROVEMENTS.md, René 2026-12-24/25): while the
+  pointer shows, `aim_trace` (from `ready_step`) moves a copy of ball 1 at the pointer's angle through the model until
+  its first brick: `BALL_SUB_STEP`, the sub-step code of `move_ball` (a macro with hooks for the effects: walls,
+  bricks, paddle line), so the trace cannot drift from the real path; bricks by `brick_ci` (as `brick_hit`), no
+  effect, no `rnd()` call. Result `CgGame.mark[2]` (the cells, two when the side enters two bricks at once), drawn
+  as the brick darkened with a white outline, steady (`cg_aim_mark`; Amiga: drawn into the bitplanes). No mark if
+  the ball returns to the paddle line first, if the loop breaker could turn it at a wall, or after 1024 sub-steps.
+  Stretches of 32 / 8 sub-steps where nothing can happen are taken at once (exact). Test `easy_aim_marks_the_brick_hit`.
 
 ### Other users of the ball
 - Enemy collision (`enemy_hit`, `CLXDAT` emulation) unchanged, in pixel coordinates; the "shake" after an enemy

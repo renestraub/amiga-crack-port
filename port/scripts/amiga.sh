@@ -16,6 +16,8 @@
 #            the laser always on and the button held (several shots in flight), three balls as always: *_laser.adf
 #   DEMO=1: with BENCH=1, the bench of the demo (it steers itself, a new seed each time; main.c / game.c, BENCH_DEMO):
 #            *_demo.adf
+#   AIM=1: with BENCH=1, the bench of the waiting ball (v2 item 55, EASY: the aim trace every frame): the ball is never
+#            launched, the paddle sweeps (stands still now and then); AIM=2 the same on NORMAL (no trace): *_aim.adf
 # Tools: vasm, vlink and vbcc, built from pinned sources into .buildtools/ by port/scripts/amiga_tools.sh (run here when
 # missing). Called by `make amiga-build`.
 set -euo pipefail
@@ -35,9 +37,12 @@ RUBBLE=${RUBBLE:-}
 DEMO=${DEMO:-}
 [[ $DEMO == 0 ]] && DEMO=""
 [[ -z $DEMO || $BENCH ]] || { echo "DEMO=1 needs BENCH=1" >&2; exit 1; }
+AIM=${AIM:-}
+[[ $AIM == 0 ]] && AIM=""
+[[ -z $AIM || $BENCH ]] || { echo "AIM=1 needs BENCH=1" >&2; exit 1; }
 HIDEMO=${HIDEMO:-}
 [[ $HIDEMO == 0 ]] && HIDEMO=""
-SUFFIX=${BENCH:+_bench}${THREEBALL:+_threeball}${HIDEMO:+_hidemo}${RUBBLE:+_rubble}${LASER:+_laser}${DEMO:+_demo}   # ADF name and work folder of a test build
+SUFFIX=${BENCH:+_bench}${THREEBALL:+_threeball}${HIDEMO:+_hidemo}${RUBBLE:+_rubble}${LASER:+_laser}${DEMO:+_demo}${AIM:+_aim}   # ADF name and work folder of a test build
 port/scripts/amiga_tools.sh >/dev/null
 port/scripts/web.sh --assets # build/assets (not in git): made or brought up to date first
 VBCC=.buildtools/amiga/vbccm68k
@@ -56,7 +61,7 @@ asm68() {
 cc68() {
     local base
     base=$(basename "$1" .c)
-    "$VBCC" -quiet -c99 -cpu=68000 -O=1 ${BENCH:+-DBENCH} ${THREEBALL:+-DTHREEBALL} ${HIDEMO:+-DHIDEMO} ${RUBBLE:+-DRUBBLE} ${DEMO:+-DBENCH_DEMO} ${LASER:+-DBENCH_LASER} -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
+    "$VBCC" -quiet -c99 -cpu=68000 -O=1 ${BENCH:+-DBENCH} ${THREEBALL:+-DTHREEBALL} ${HIDEMO:+-DHIDEMO} ${RUBBLE:+-DRUBBLE} ${DEMO:+-DBENCH_DEMO} ${LASER:+-DBENCH_LASER} ${AIM:+-DBENCH_AIM=$AIM} -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
     asm68 "$W/$base.s"
 }
 

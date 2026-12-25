@@ -64,7 +64,9 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument('--seed', type=int, default=7)
     a.add_argument('--frames', type=int, default=3000)
-    a.add_argument('--script', type=int, default=0, help='0 follow, 1 wave, 2 catch')
+    a.add_argument('--script', type=int, default=0, help='0 follow, 1 wave, 2 catch, 3 wait (no launch: the aim pointer '
+                   'swings), 4 wait with brick row 0 only (the longest aim traces)')
+    a.add_argument('--difficulty', type=int, default=1, help='0 EASY, 1 NORMAL, 2 HARD')
     a.add_argument('--stage', default='A')
     a.add_argument('--level', type=int, default=1)
     a.add_argument('--demo', action='store_true')
@@ -77,7 +79,7 @@ def main():
     syms = profile_build() if o.profile else None
     host = f'{W}/emu_host.bin'
     run([f'{W}/emu_trace', '--seed', str(o.seed), '--frames', str(o.frames), '--script', str(o.script), '--stage', o.stage,
-         '--level', str(o.level), '--out', host] + (['--demo'] if o.demo else []))
+         '--level', str(o.level), '--difficulty', str(o.difficulty), '--out', host] + (['--demo'] if o.demo else []))
     ref = open(host, 'rb').read()
 
     if syms:
@@ -137,7 +139,7 @@ def load_all(mem, o, hi, binary):
     mem.w_block(HISC, b''.join(struct.pack('>i', v) for v in hi))
     mem.w_block(DEMO, open(f'{ROOT}/build/assets/game/stages/Demo.raw', 'rb').read())
     words = [STAGES + i * 6144 for i in range(7)] + [BAHN, ENEMY, HISC, o.seed & 0xffffffff, ord(o.stage), o.level,
-                                                      o.frames, o.script, OUT, int(o.demo), DEMO]
+                                                      o.frames, o.script, OUT, int(o.demo), DEMO, o.difficulty + 1]
     mem.w_block(PARAMS, b''.join(struct.pack('>I', w) for w in words))
     mem.w16(RET, 0x60FE)   # bra.s * : stop here
     mem.w32(STACK, RET)

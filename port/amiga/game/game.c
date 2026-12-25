@@ -598,6 +598,9 @@ static int brick_cell(int i, int shade)
  * at its end if a cell came or went */
 static cg_u8 pend_c[176], pend_m[176];
 static int pend_h, pend_n, sw_i, sw_left, sw_moved;
+static cg_s16 mk_cell[2] = {-1, -1};   /* v2 item 55: the cells with the aim mark drawn (mark_update), -1 = none */
+static cg_u8 mk_t[2];
+static cg_u16 mk_k[2];
 #define BRICKS_PENDING (pend_n || sw_left)
 
 /* bricks: all = level start (every cell, all shadows); dirty_all (the level again, or more changes than CG_MAXDIRTY):
@@ -646,6 +649,56 @@ static void draw_bricks(int all)
     g.bricks_dirty = 0;
     g.dirty_n = 0;
     g.dirty_all = 0;
+    if (all) { mk_cell[0] = -1; mk_cell[1] = -1; }   /* v2 item 55: the whole field anew, no mark on it */
+}
+
+/* v2 item 55 (EASY, René 2026-12-25): the brick the waiting ball would hit, drawn into the bitplanes (as cg_render.c):
+ * its inside darkened (plane 6, the halfbrite bit: a brick's plane 6 is 0) and its edge pixels white (colour 1: plane 1
+ * set, planes 2..6 clear). The cell's words are aligned (x 32 + 16 c): 8 rows x 6 planes of CPU writes. Gone = the
+ * brick drawn again (brick_cell) and its plane 6 (shade_cell). mk_t / mk_k = the brick under the mark when it was
+ * drawn: when brick_cell draws the cell anew (a glint, a hit flash, another ball), the mark is drawn on it again. */
+static void mark_paint(int i)
+{
+    cg_u16 *d = (cg_u16 *)(SCREEN + Y40(7 + (cell_r[i] << 3))) + 2 + cell_c[i], *s = d + 5 * PLANE / 2, e, ne;
+    int y;
+    BWAIT();
+    for (y = 0; y < 8; y++, d += 20, s += 20) {
+        e = (y == 0 || y == 7) ? 0xffff : 0x8001;
+        ne = (cg_u16)~e;
+        d[0] |= e;
+        d[PLANE / 2] &= ne; d[PLANE] &= ne; d[3 * PLANE / 2] &= ne; d[2 * PLANE] &= ne;
+        *s = (y == 0 || y == 7) ? 0 : 0x7ffe;
+    }
+}
+
+static void mark_clear(int i)
+{
+    if (g.rub.on && cell_r[i] == g.rub.row) return;   /* the rubble draws that row */
+    drawn_t[i] = 0xff;   /* (drawn anew whatever it is) */
+    brick_cell(i, 0);
+    BWAIT();
+    shade_cell(i);
+}
+
+static void mark_update(void)
+{
+    cg_s32 w0 = cg_aim_mark(&g, 0), w1 = cg_aim_mark(&g, 1);
+    int k;
+    for (k = 0; k < 2; k++) {   /* first take away what is no longer wanted */
+        int c = mk_cell[k];
+        if (c >= 0 && c != w0 && c != w1) { mark_clear(c); mk_cell[k] = -1; }
+    }
+    for (k = 0; k < 2; k++) {
+        int c = (int)(k ? w1 : w0), s;
+        if (c < 0 || drawn_t[c] == 0 || drawn_t[c] == 0xff || pend_m[c]) continue;   /* a brick on the screen only */
+        if (g.rub.on && cell_r[c] == g.rub.row) continue;
+        s = mk_cell[0] == c ? 0 : mk_cell[1] == c ? 1 : mk_cell[0] < 0 ? 0 : 1;
+        if (mk_cell[s] == c && mk_t[s] == drawn_t[c] && mk_k[s] == drawn_k[c]) continue;   /* drawn, the brick the same */
+        mark_paint(c);
+        mk_cell[s] = (cg_s16)c;
+        mk_t[s] = drawn_t[c];
+        mk_k[s] = drawn_k[c];
+    }
 }
 
 #include "rubble.h"   /* v2 item 39: the falling rubble of a cleared row */
@@ -1296,6 +1349,7 @@ static void update_display(cg_s32 lines)
         if (g.bricks_dirty || BRICKS_PENDING) draw_bricks(0);
         if (rub_pend) rub_draw();
     }
+    if (g.mark[0] >= 0 || mk_cell[0] >= 0 || mk_cell[1] >= 0) mark_update();   /* v2 item 55 (EASY only sets g.mark) */
     if ((g.door_k >> 1) != gate_n || (g.door_k == CG_DOOR_OPEN) != gate_arrow) draw_gate();
     SECTION(0x00f, 2);
     /* restore the old places of paddles and explosion, then the things on the picture, then draw them anew */
@@ -1711,6 +1765,17 @@ static void game_load(int stage)
 /* the test bench (make amiga-bench): the paddle steered as the catch script of the headless test
  * (port/core/test/headless.c): under the ball with a changing offset, under a falling bonus while the ball is high or
  * the bonus is about to be caught; a click at frame 26 (after the start fade in) and every 300 frames (launch, release a held ball) */
+#ifdef BENCH_AIM
+/* v2 item 55 (AIM=1 / 2): the ball waits for ever; the paddle sweeps 1 px per frame over the field 300 of 400 frames
+ * and stands still 100 (the trace's result kept while nothing changes); the movement keeps the auto launch away */
+static void bench_input(cg_s32 f)
+{
+    static int ax = 60, ad = 1, c400;
+    if (c400 < 300) { ax += ad; if (ax <= 50 || ax >= 190) ad = -ad; }
+    if (++c400 == 400) c400 = 0;
+    cg_pointer(&g, ax * CG_FIX);
+}
+#else
 static void bench_input(cg_s32 f)
 {
     static const signed char TAB2[6] = {19, 18, 17, 16, 15, 15}, OFF[5] = {0, 4, -4, 8, -8};
@@ -1730,6 +1795,7 @@ static void bench_input(cg_s32 f)
     if (++c250 == 250) { c250 = 0; ph = ph == 4 ? 0 : ph + 1; }
     if (++c300 == 300) c300 = 0;
 }
+#endif
 #endif
 
 #if defined(BENCH) || defined(THREEBALL) || defined(PROFILE_BALLS)

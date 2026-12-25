@@ -4,8 +4,9 @@
  *
  * Amiga side: the parameters are 32-bit words at PARAMS, written by emu_compare.py:
  *   0..6 stage files A..G, 7 Bahn, 8 enemy.bin, 9 hiscore scores (100 words), 10 seed, 11 stage letter,
- *   12 level, 13 frames, 14 script (0 follow, 1 wave, 2 catch), 15 output buffer (NF words per frame), 16 demo,
- *   17 the demo level (Demo.raw). MARK: 2 f + 1 while frame f's cg_step runs, 2 f + 2 after it (emu_compare.py --steps) */
+ *   12 level, 13 frames, 14 script (0 follow, 1 wave, 2 catch, v2 item 55: 3 wait = the paddle waves, no click: the ball
+ *   waits, the aim pointer swings; 4 wait with brick row 0 only: the longest aim traces), 15 output buffer (NF words per
+ *   frame), 16 demo, 17 the demo level (Demo.raw), 18 difficulty + 1 (0 = NORMAL). MARK: 2 f + 1 while frame f's cg_step runs, 2 f + 2 after it (emu_compare.py --steps) */
 #include "cg_game.h"
 
 #define NF 32
@@ -33,19 +34,20 @@ static void emu_run(EmuRun *e)
     cg_s32 f, t = 0, c250 = 0, k5 = 0, c300 = 0;   /* script counters: no division in the test loop (profiling) */
     int i;
     cg_init(&g, &e->a, &e->o);
+    if (e->script == 4) { for (i = 14 + 11; i < 14 + 176; i++) g.z[i] = 0; g.bb_state = 0; }
     for (f = 0; f < e->frames; f++) {
         static const cg_s32 OFF[5] = {0, 4, -4, 8, -8}, T2[6] = {19, 18, 17, 16, 15, 15};
         cg_u32 zs = 0, ps = 0;
         cg_s32 *r = e->out + f * NF;
         if (!e->o.demo) {
             cg_s32 gx;
-            if (e->script == 1) gx = 40 + (t < 180 ? t : 360 - t);   /* t = (f * 2) % 360 */
+            if (e->script == 1 || e->script >= 3) gx = 40 + (t < 180 ? t : 360 - t);   /* t = (f * 2) % 360 */
             else if (e->script == 2 && g.fall[0].type && (CG_BALL_Y(&g) < 107 || (g.fall[0].v > 190 && CG_BALL_Y(&g) < 152))) {
                 gx = 2 * (g.fall[0].h - 74) - T2[g.size] + 46;
             } else gx = CG_BALL_X(&g) + 4 + OFF[k5];   /* k5 = (f / 250) % 5 */
             cg_pointer(&g, gx * CG_FIX);
-            if (f == 10 || (f >= 300 && c300 == 0)) cg_button(&g, 1);   /* c300 = f % 300 */
-            if (f == 12 || (f >= 300 && c300 == 2)) cg_button(&g, 0);
+            if (e->script < 3 && (f == 10 || (f >= 300 && c300 == 0))) cg_button(&g, 1);   /* c300 = f % 300 */
+            if (e->script < 3 && (f == 12 || (f >= 300 && c300 == 2))) cg_button(&g, 0);
         }
         if ((t += 2) == 360) t = 0;
         if (++c250 == 250) { c250 = 0; if (++k5 == 5) k5 = 0; }
@@ -55,6 +57,7 @@ static void emu_run(EmuRun *e)
         MARK = (cg_u32)(f + f + 2);
         for (i = 0; i < 190; i++) zs = rot(zs, g.z[i]);
         for (i = 0; i < 176; i++) zs = rot(zs, g.fl[i] ^ ((cg_u32)g.fkeep[i] << 8));
+        zs = rot(zs, (cg_u32)(cg_u16)g.mark[0] ^ ((cg_u32)(cg_u16)g.mark[1] << 16));   /* v2 item 55: the aim trace */
         for (i = 0; i < 25; i++) ps = rot(ps, (cg_u32)g.pw_col[i]);
         r[0] = (cg_s32)g.frame; r[1] = g.phase; r[2] = g.b.x; r[3] = g.b.y; r[4] = g.b.vx; r[5] = g.b.vy; r[6] = g.mous_x;
         r[7] = g.size; r[8] = g.score; r[9] = g.lives; r[10] = g.power; r[11] = g.las_heat; r[12] = (cg_s32)g.seed;
@@ -66,7 +69,8 @@ static void emu_run(EmuRun *e)
 }
 
 #ifdef HOST
-/* emu_trace --seed N --frames N --script 0|1|2 [--stage X --level N --demo] --out file: records as big-endian words */
+/* emu_trace --seed N --frames N --script 0..4 [--stage X --level N --demo --difficulty 0|1|2] --out file: records as
+ * big-endian words */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -99,6 +103,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--stage")) e.o.stage = argv[++i][0];
         else if (!strcmp(argv[i], "--level")) e.o.level = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--demo")) e.o.demo = 1;
+        else if (!strcmp(argv[i], "--difficulty")) e.o.difficulty = (cg_u8)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--out")) out = argv[++i];
         else { fprintf(stderr, "unknown argument %s\n", argv[i]); return 1; }
     }
@@ -132,7 +137,8 @@ int main(void)
     e.a.enemy = (const cg_u8 *)p[8];
     e.a.hiscore = (const cg_s32 *)p[9];
     e.a.demo = (const cg_u8 *)p[17];
-    e.o.seed = p[10]; e.o.stage = (char)p[11]; e.o.level = (cg_s32)p[12]; e.o.pic = 1; e.o.demo = (cg_u8)p[16]; e.o.difficulty = CG_DIFF_NORMAL;
+    e.o.seed = p[10]; e.o.stage = (char)p[11]; e.o.level = (cg_s32)p[12]; e.o.pic = 1; e.o.demo = (cg_u8)p[16];
+    e.o.difficulty = p[18] ? (cg_u8)(p[18] - 1) : CG_DIFF_NORMAL;
     e.frames = (cg_s32)p[13]; e.script = (cg_s32)p[14]; e.out = (cg_s32 *)p[15];
     emu_run(&e);
     return 0;

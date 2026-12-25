@@ -108,6 +108,10 @@ machine68k (68000 emulator, `.buildtools/venv`) for the emulator test below.
   whole frame by it), catch-up counters ($1F4 steps run, $1FC overruns without one). An A/B test of a game.c change
   without a commit: build the base disk yourself (`BENCH=1 port/scripts/amiga.sh`, copy the ADF), then `BASE=<adf>`;
   compare runs on the same game path only (`frames with all three balls drawn` equal), else the counts are noise.
+  v2 item 55: `AIM=1` the waiting ball on EASY (never launched, the paddle sweeps 300 of 400 frames: the aim trace in
+  the logic line), `AIM=2` the same on NORMAL (no trace): `AIM=2 make amiga-bench`, copy `build/amiga/crack_bench_aim.adf`,
+  then `AIM=1 make amiga-bench BASE=<that adf>`. `emu_compare.py --difficulty 0..2`, `--script 3` (the same wait) /
+  `4` (only brick row 0: the longest traces) with `--steps`: the trace's 68000 cycles; the record includes the marks.
 
 ## Software renderer (`port/core/cg_render.c`, 2026-12-05)
 - The plan (René, 2026-12-05: "it's time to move everything to the C core"): 1. the game screen on the C core in the
@@ -863,7 +867,11 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   (blitter clear, then only the cells with shadow bits). Paddle shadow: the mask for 2 (`make_gamedata.py`), drawn
   2 lines lower.
 - Sprites as in game.s: 0/1 balls, 2 enemy, 6 laser shot, 7 falling bonus (v2: the balls are bobs;
-  the two bonuses are the attached pairs 4 / 5 and 0 / 1, their pictures copied when they change).
+  the two bonuses are the attached pairs 4 / 5 and 0 / 1, their pictures copied when they change; 6 also the aim
+  pointer; 3 and 7 unused). v2 item 55, EASY: the brick the waiting ball would hit is drawn into the bitplanes
+  (`mark_paint`: plane 6 = the inside darkened, the edge pixels colour 1 = white; 8 rows x 6 planes of CPU writes, the
+  cell's words aligned), taken away by drawing the brick anew (`mark_clear`: `brick_cell` + `shade_cell`); drawn
+  again when `brick_cell` redraws the cell under it (`mark_update`, after the bricks).
 - Input: mouse counter JOY0DAT (2 counts = 1 paddle pixel, `cg_pointer_rel`), left button CIA-A PRA bit 6 (right
   button POTINP bit 10: ends the demo, like the left one).
   Keyboard without the OS: CIA-A serial register (ICR bit 3), handshake KDAT low for 3 raster lines (CRA bit 6),
