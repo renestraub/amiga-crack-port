@@ -7,7 +7,11 @@
 #                        0.1.0+custom           with edited copies in custom/ that differ from converted/
 #                                               (not for the original version, CRACK_ORIGINAL=1 / make ... ORIGINAL=1)
 #                        0.0.0+84.gabc1234      before the first tag
+#                        2.0.0-beta.1           on a pre-release tag v2.0.0-beta.1 (also -rc.N; René 2026-12-26),
+#                        2.0.0-beta.1+5.gabc1234 5 commits after it (SemVer: 2.0.0-beta.1 < 2.0.0-rc.1 < 2.0.0)
 #   version.sh --short   0.1.0                  the last release (iOS CFBundleShortVersionString)
+#                        2.0.0                  on / after v2.0.0-beta.1: without the pre-release part (Apple takes
+#                                               only digits and dots; the betas differ by --build)
 #   version.sh --build   84                     commit count, rises with every commit (iOS CFBundleVersion)
 #   version.sh --xcconfig FILE    writes MARKETING_VERSION (--short) and CURRENT_PROJECT_VERSION (--build) for
 #                                 Xcode (included by port/ios/Signing.xcconfig); only when they changed
@@ -31,10 +35,15 @@ if ! git rev-parse --git-dir >/dev/null 2>&1; then
     exit 0
 fi
 tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)
+# a release tag on the same commit as a pre-release tag wins (v2.0.0 put on the commit of v2.0.0-rc.1)
+if [[ $tag == *-* ]]; then
+    rel=$(git tag --points-at "$tag^{commit}" --list 'v[0-9]*.[0-9]*.[0-9]*' | grep -v -- - | head -n 1 || true)
+    [[ $rel ]] && tag=$rel
+fi
 short=${tag#v}
 [[ $short ]] || short=0.0.0
 case ${1:-} in
-    --short) echo "$short"; exit 0 ;;
+    --short) echo "${short%%-*}"; exit 0 ;;
     --build) git rev-list --count HEAD; exit 0 ;;
     '') ;;
     *) echo "usage: version.sh [--short|--build]" >&2; exit 1 ;;
