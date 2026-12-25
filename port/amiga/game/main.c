@@ -36,6 +36,7 @@ int main(void)
     int ch = 0;
     sys_init();
     sys_takeover();
+    mem_clear();
     disk_check(disk_read(hilist, HILIST_DISK, HILIST_BYTES));
     for (;;) hiscore_run(HI_NEW, hilist[98].score * 10, hilist, &ch);
     return 0;
@@ -45,6 +46,7 @@ int main(void)
     int i;
     sys_init();
     sys_takeover();
+    mem_clear();
     disk_check(disk_read(hilist, HILIST_DISK, HILIST_BYTES));
     for (i = 0; i < 100; i++) hiscores[i] = hilist[i].score;
 #ifdef BENCH_DEMO
@@ -75,6 +77,7 @@ int main(void)
     sys_init();
     sys_takeover();   /* the machine is ours from here on: no OS access any more */
     boot_screen();    /* v2: the bootblock's loading screen until intro 2 (it loads the music and its block under it) */
+    mem_clear();      /* v2: a defined memory (0) at each start, before the first load */
     disk_check(disk_read(hilist, HILIST_DISK, HILIST_BYTES));   /* LoadHiScore */
     intro2_run();
     mo.stage = 'A'; mo.difficulty = CG_DIFF_NORMAL; mo.music = 1; mo.effects = 1; mo.idle_demo = 1;

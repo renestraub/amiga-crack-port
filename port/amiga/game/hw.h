@@ -112,6 +112,8 @@ void sys_init(void);                    /* once: the black copper list, the exce
 void sys_takeover(void);                /* no interrupts, no DMA except the blitter */
 void boot_screen(void);                 /* v2, after sys_takeover: the bootblock's loading screen on again (MEM_BOOTSCR); the
                                            blocking loads keep it and fill its bar */
+void mem_clear(void);                   /* v2, once after sys_takeover, before the first load: the memory outside code, data,
+                                           BSS and $0..$FFF to 0 (a defined state at each start) */
 void boot_screen_end(void);             /* the loads before intro 2 are done: the loads show the black screen again */
 /* disk: every read is the own loader's (rawdisk.c): the machine stays ours, no OS. A failed read is tried again up to 3
  * times (the head is calibrated again), then the function returns the error: the callers stop with the error screen
