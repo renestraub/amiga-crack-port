@@ -3,7 +3,10 @@
  * the program takes over the machine, reads various ranges with rd_read / rd_poll, compares them with the pattern and
  * writes a result block at $100 (longs): [0] magic 'LDT1' (written last), [1] 1 = all passed, [2] number of tests,
  *   then per test 4 longs from $10C: id, error code, mismatching longs, frames used.
- * COLOR00 ends green (all passed) or red. vload (port/tools/amiga/bench/vload.cpp) reads the block. */
+ * COLOR00 ends green (all passed) or red. vload (port/tools/amiga/bench/vload.cpp) reads the block.
+ * v2: tests 8.. fake read errors (rawdisk.c, built with RD_FAULT): their error field is 0 when the read ended with the
+ * expected code, else $100 + the code; their mismatch field adds 1000000 + the retries when the number of retries is
+ * wrong, 2000000 when rd_info (track, tries) is wrong. */
 #include "rawdisk.h"
 
 #define CUSTOM    ((volatile unsigned short *)0xdff000)
@@ -23,6 +26,8 @@ typedef unsigned short u16;
 #define TRACKBUF ((void *)0x60000) /* RD_BUFS_SIZE bytes (two track buffers) */
 #define RES ((volatile u32 *)0x100)
 #define BASE 0x10000L              /* the pattern starts here on the disk */
+
+extern long rd_retries;            /* rawdisk.c: tracks read again since rd_init */
 
 static u16 frames, lastline;
 static long nres;
@@ -111,6 +116,29 @@ static void test_background(long id, long offset, long length)
     record(id, err, err ? length >> 2 : verify(BUF, offset, length), (u16)(frames - f0));
 }
 
+/* a read with faked errors (rd_fault set before): the error code, the retries and (on an error) rd_info expected;
+ * slow: one rd_poll per frame (the track read ahead fails while the one before is still decoded) */
+static void test_fault(long id, long offset, long length, int slow, int expect, long einfo, long eretries)
+{
+    u16 f0;
+    int err;
+    long r0 = rd_retries, bad;
+    clear_buf(length);
+    f0 = frames;
+    err = rd_start(BUF, offset, length);
+    if (!err) {
+        while ((err = rd_poll()) == RD_BUSY) {
+            if (slow) { u16 f = frames; while (f == frames) tick(); } else tick();
+        }
+    }
+    tick();
+    bad = expect ? (rd_info() != einfo ? 2000000L : 0) : verify(BUF, offset, length);
+    if (rd_retries - r0 != eretries) bad += 1000000L + (rd_retries - r0);
+    record(id, err == expect ? 0 : 0x100 + err, bad, (u16)(frames - f0));
+}
+
+#define TRK(t) ((long)(t) * 5632)
+
 int main(void)
 {
     long i, fails = 0;
@@ -127,6 +155,22 @@ int main(void)
     test_read(5, BASE, 4 * 512);                           /* and back */
     test_read(6, BASE + 0x40000L, 22 * 512);               /* a different place: two tracks */
     test_background(7, BASE + 0x20000L, 120 * 512L);       /* 60 KB with a frame loop running */
+
+    rd_fault(0, 40, 2, RD_F_DATA);                         /* a sector missing twice: the third read has it */
+    test_fault(8, TRK(40), 11 * 512, 0, RD_OK, 0, 2);
+    rd_fault(0, 41, 3, RD_F_SYNC);                         /* no sync three times (the second retry recalibrates) */
+    test_fault(9, TRK(41), 11 * 512, 0, RD_OK, 0, 3);
+    rd_fault(0, 42, 4, RD_F_DATA);                         /* four times: the track fails after its 4 reads */
+    test_fault(10, TRK(42) + 512, 512, 0, RD_E_DATA, 42 * 256 + 4, 4);
+    rd_fault(0, 43, RD_FAULT_ALWAYS, RD_F_SYNC);           /* never a sync: RD_E_SYNC */
+    test_fault(11, TRK(43), 22 * 512, 0, RD_E_SYNC, 43 * 256 + 4, 4);
+    rd_fault(0, 0, 0, 0);
+    rd_fault(0, 44, 3, RD_F_DATA);                         /* each track its own 4 reads: 3 failures of track 44 and */
+    rd_fault(1, 45, 3, RD_F_SYNC);                         /* 3 of track 45 (read ahead meanwhile) in one request */
+    test_fault(12, TRK(44), 22 * 512, 1, RD_OK, 0, 6);
+    rd_fault(0, 46, 1, RD_F_SYNC);                         /* a failure in the middle of a long read */
+    test_fault(13, TRK(45) + 5 * 512, 30 * 512, 0, RD_OK, 0, 1);
+    test_read(14, BASE + 0x800, 11 * 512);                 /* and a read without faults after them */
     rd_off();
 
     for (i = 0; i < nres; i++) {

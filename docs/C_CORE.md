@@ -666,18 +666,26 @@ The tightest phase is intro 2 (music 110 KB + block 98 KB + pages 81 KB), then t
 ## Own disk loader (`port/amiga/game/rawdisk.c`, 2026-12-15; the only disk access of the game since 2026-12-19, `feature/loading-time`)
 No OS for disk access: the machine stays ours during a load, the music goes on. `rawdisk.c` reads the ADF layout straight
 from the drive: CIA-B for motor / step / side, one disk DMA per track (12.8 KB buffer, WORDSYNC `$4489`), the CPU
-decodes the MFM sectors and checks both checksums, 3 retries per track (the second recalibrates). Asynchronous:
+decodes the MFM sectors and checks both checksums, 3 retries per track (the second recalibrates; v2: each track its own
+count, also the one read ahead while the one before is decoded; a calibration running for one track goes on when the
+other fails). Asynchronous:
 `rd_start`, `rd_poll` (a call takes about 3 ms at most), delays with CIA-B timer B, no interrupt. Read only.
 Two track buffers (since 2026-12-22): while the CPU decodes one track, the head steps to the next track of the request
 and its DMA runs into the other buffer (`rd_poll` advances the drive first, then the decoder: a scan or one sector).
 A decode failure stops the running DMA (a step's or the settling's delay runs on) and reads the track again.
-`hw.c` builds the load functions on it (all return 0 or an error; the callers stop with a red screen, `halt(0xf00)`):
+`hw.c` builds the load functions on it (all return 0 or an error; the callers stop with the error screen, `disk_check`;
+before v2 a red screen, `halt(0xf00)`):
 - `load_packed(dst, offset)`: a packed file (LZ, `port/tools/amiga/lzpack.py`): header, then the file to the top of
   the memory (`LOAD_TOP` $78000 minus its size), unpacked in place downwards. The black copper list shows meanwhile
   (the unpacking overwrites memory the shown screen may use). `load_block(dst, offset, tbl, n)`: the same for a
   data block with its entry table. `disk_read(buf, offset, length)`: plain blocks, the screen stays.
 - A failed load is tried again up to 3 times (`RAW_RETRIES`, the head calibrated again; error 98 = the file does
   not fit: no retry), counters `raw_ok`, `raw_fail`, `raw_err`, `raw_retries` (BSS, read from the map by the tests).
+- v2: the error screen (`disk_fail`): the bootblock's loading screen (`MEM_BOOTSCR`, kept in every phase) with
+  `READ ERROR TRACK n` in place of its text (the game's font, glyph rows 1..7 from `err_font.h`, made by
+  `make_gamedata.py`; the track 0..159 = cylinder x 2 + side, from `rd_info`; without it for the errors that have no
+  track: 98 / 99 / no drive), the bar red, interrupts (the music), audio, sprite and disk DMA off, the motor off; the
+  machine stays there. The bootblock's own read (trackdisk) still ends with a red screen (no room in the bootblock).
 - `bg_start` / `bg_start_ex`, `bg_poll`, `bg_finish`: a packed file in the background, advanced once per frame (at most
   about 3 ms: one sector decode or one track scan), unpacked at the end.
 - The two track buffers are one region for every phase: `MEM_TRACKS` $1DC00..$24000 (25.6 KB, `RD_BUFS_SIZE`), between
@@ -752,8 +760,17 @@ music's memory) until the music is unpacked; else a black screen (`screen_black`
   run (intro 1 and 2 clicked through, menu, hall of fame and back, game, Esc, menu again): `raw_ok` 12, `raw_fail` 0, no OS
   access, all blocks identical to the old OS path (words compared). Retries checked by making the first tries fail: 2 failed
   tries -> loaded on the third; 4 failed tries -> 3 retries, then the red screen.
+- v2, faked read errors (`-DRD_FAULT`, `rawdisk.h` `rd_fault`: the next n reads of a track fail, `data` = the request's
+  last sector of the track missing, `sync` = no sync mark, at once): `make amiga-loadtest` tests 8..14 (a track's own
+  retries, the recalibration, the errors with `rd_info`, two tracks of one request each with 3 failures while the
+  second is read ahead: failed with the old shared count); `make amiga-faulttest` (`port/tools/amiga/faulttest.py`):
+  game disks built with `FAULT=track:count[:data|sync],...` (`port/scripts/amiga.sh`, `crack_fault.adf`), run with
+  `vplay`: the start (the high score list, the music: the track's retries, the load's second try, fatal), intro 2's
+  block (sync, the track read ahead), the menu block (the music playing), the level picture (the background load
+  fails, then the blocking one recovers / fails); checked: the counters, the error screen's text and red bar from the
+  picture, DMACON / INTENA (no sound, no interrupts).
 - Not verified: a real drive (timing margins: spin-up 500 ms + /RDY, 4 ms per step, 20 ms settle), the error paths with a
-  corrupted track, no disk, the level change while a background load runs (`bg_abort`).
+  corrupted track (only faked errors), no disk, the level change while a background load runs (`bg_abort`).
 
 ### Disk layout and load speed (2026-12-22, `feature/disk-layout`)
 A track read costs about 215 ms (one revolution + the wait for the first sync) however few of its 11 sectors are

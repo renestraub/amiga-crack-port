@@ -310,15 +310,15 @@ static void bg_begin(int n)
 }
 
 /* the picture of g.pic_no into PICBUF: the next level's picture was started in the background while the power tower
- * counts down (game_run); else (game start) it is loaded now. Waits for the end of the load; the OS loads it if the own
- * loader fails (then the blocking load, with retries) */
+ * counts down (game_run); else (game start) it is loaded now. Waits for the end of the load; if the background load
+ * failed, the blocking load reads it again (with its retries; the error screen if that fails too) */
 static void load_pic(void)
 {
     static const long pic_disk[] = PIC_DISK;
     if (bg_pic != g.pic_no) bg_begin(g.pic_no);
     bg_pic = 0;
     if (bg_finish(PICBUF)) {
-        if (load_packed(PICBUF, pic_disk[(g.pic_no - 1) & 7])) halt(0xf00);   /* the blocking load, with retries */
+        disk_check(load_packed(PICBUF, pic_disk[(g.pic_no - 1) & 7]));   /* the blocking load, with retries */
         set_copper(cop[cop_front]);   /* it showed the black copper list */
     }
     disk_idle();   /* the last load of a game start or level change (the motor ran on from the block and the stage) */
@@ -1756,8 +1756,8 @@ static void game_load(int stage)
 {
     static const long stage_disk[] = STAGE_DISK;
     music_gone();   /* the screen covers the music player */
-    if (load_block(GDATA, GAME_DISK, gdp, GD_COUNT)) halt(0xf00);
-    if (load_packed(STAGEBUF, stage_disk[stage])) halt(0xf00);
+    disk_check(load_block(GDATA, GAME_DISK, gdp, GD_COUNT));
+    disk_check(load_packed(STAGEBUF, stage_disk[stage]));
 }
 
 

@@ -537,7 +537,7 @@ void intro2_run(void)
 {
     int i, k, lmb;
     music_load();
-    if (load_block(I2DATA, INTRO2_DISK, d2, I2_COUNT)) halt(0xf00);
+    disk_check(load_block(I2DATA, INTRO2_DISK, d2, I2_COUNT));
     disk_idle();
     boot_screen_end();   /* v2: the loading screen stays until the copper list below replaces it (no intro 1) */
     page[0] = PAGE0; page[1] = PAGE1;

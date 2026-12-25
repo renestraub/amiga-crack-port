@@ -197,7 +197,7 @@ cg_u8 sound_music = 1, sound_effects = 1;
 void music_load(void)   /* the file from disk unless it is there */
 {
     if (music_res) return;
-    if (load_packed(MUSIC, MUSIC_DISK)) halt(0xf00);
+    disk_check(load_packed(MUSIC, MUSIC_DISK));
     cm_init(&music_player, MUSIC, MUSIC_LEN, MUSIC_BASE, 0, 0);   /* the original file: its pointers are for $20000 */
     music_res = 1;
 }
@@ -425,7 +425,7 @@ static void load_log(long offset, cg_u32 t0)   /* hw.h LoadLog: one blocking loa
 }
 
 /* A packed file to dst, blocking (the machine stays ours; the black copper list shows meanwhile, the load overwrites
- * memory the shown screen may use). Returns 0, or the error after the retries (the callers stop with a red screen). */
+ * memory the shown screen may use). Returns 0, or the error after the retries (the callers stop with the error screen: disk_check). */
 int load_packed(cg_u8 *dst, long offset)
 {
     cg_u32 n, t0;
@@ -477,3 +477,53 @@ int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n)
     int err = load_packed(dst, offset);
     return err ? err : block_table(dst, tbl, n);
 }
+
+/* v2: a load failed after all its retries: the bootblock's loading screen (MEM_BOOTSCR, every phase) with READ ERROR
+ * TRACK n instead of its text (the track when the drive saw one: no sync, a sector missing or wrong; else READ ERROR
+ * only), the bar red; the music and the sound stop, the motor off; the machine stays there (a reset starts again). */
+#include "err_font.h"
+
+static void put_glyph(cg_u8 *p, const cg_u8 *g)   /* rows 1..7 of a glyph into the text (20 bytes per row) */
+{
+    int r;
+    for (r = 0; r < 7; r++) { *p = *g++; p += 20; }
+}
+
+void disk_fail(int err)
+{
+    cg_u8 *txt = MEM_BOOTSCR + 40, *p;   /* boot.s s_txt: 20 bytes x 7 rows, after the bar's two rows */
+    cg_u16 *c = (cg_u16 *)(MEM_BOOTSCR + BOOT_COP);
+    cg_u8 d[3];
+    int n = ERR_LEN, nd = 0, k;
+    cg_u32 a = (cg_u32)c;
+    REG(INTENA) = 0x7fff;                /* no interrupts: the music's player stops */
+    for (k = 0; k < 4; k++) REG(AUD0LCH + 8 + 16 * k) = 0;   /* volumes 0 */
+    bwait();
+    REG(DMACON) = 0x7fff;                /* all DMA off: audio, sprites, blitter, disk, the picture */
+    for (k = 0; k < 8; k++) { REG(SPR0PTH + 0x22 + 8 * k) = 0; REG(SPR0PTH + 0x24 + 8 * k) = 0; REG(SPR0PTH + 0x26 + 8 * k) = 0; }   /* SPRxCTL, DATA, DATB: no sprite left armed */
+    rd_off();
+    if (err == RD_E_SYNC || err == RD_E_DATA) {   /* the track, in decimal (0..159; no division) */
+        int t = (int)(rd_info() >> 8), h = 0, z = 0;
+        while (t >= 100) { t -= 100; h++; }
+        while (t >= 10) { t -= 10; z++; }
+        if (h) d[nd++] = (cg_u8)h;
+        if (h || z) d[nd++] = (cg_u8)z;
+        d[nd++] = (cg_u8)t;
+        n += 1 + nd;
+    }
+    p = txt;
+    for (k = 0; k < 140; k++) *p++ = 0;
+    p = txt + ((20 - n) >> 1);
+    for (k = 0; k < ERR_LEN; k++) put_glyph(p++, err_text[k]);
+    p++;                                 /* the space before the number */
+    for (k = 0; k < nd; k++) put_glyph(p++, err_digit[d[k]]);
+    p = MEM_BOOTSCR;
+    for (k = 0; k < 20; k++) *p++ = 0xff;   /* the whole bar */
+    for (; c[0] != 0xffff; c += 2) if (c[0] == 0x184 || c[0] == 0x186) c[1] = 0xe00;   /* in red (its colours 2, 3) */
+    REG(COP1LCH) = (cg_u16)(a >> 16); REG(COP1LCH + 2) = (cg_u16)a;
+    REG(DMACON) = 0x8380;                /* copper, bitplanes */
+    REG(COPJMP1) = 0;                    /* the copper in the list at once */
+    for (;;) ;
+}
+
+void disk_check(int err) { if (err) disk_fail(err); }
