@@ -7,8 +7,8 @@ the callers get the plain planar bitmap.
     load('Gfx/BackPic3')      # unpacked, 25284 bytes
     load('Stages/Stage_A')    # stored unpacked: the file as it is
 
-Files the 1995 folder lacks or has in another version are reconstructed from the disk image amiga/disk/Crack.adf
-(extract_disk.py extracts it) and added next to it, see docs/PROJECT_STRUCTURE.md "Recovered files"; e.g.
+Files the 1995 folder lacks or has in another version were reconstructed from the disk image (amiga/disk/Crack.adf
+and extract_disk.py, on main; v2 has neither) and added next to it, see docs/PROJECT_STRUCTURE.md "Recovered files"; e.g.
 Gfx/Rahmen = the game frame of the released game, from the disk (Gfx/Rahmen.1995 is the folder's 1995 version with
 another palette, read by no tool)."""
 import os, sys
@@ -23,8 +23,7 @@ DATA = f'{ROOT}/amiga/data'
 PACKED = {**{f'Gfx/BackPic{n}': ('rle', 25284) for n in range(1, 9)},
           'Gfx/MenuGfx': ('rle', 51264), 'Gfx/Rahmen': ('rle', 40000),
           'Gfx/HiPic': ('bytekiller', 18924), 'Gfx/HiBobs': ('bytekiller', 29480),
-          'Gfx/Intro2_Bobs': ('bytekiller', 29480), 'Gfx/CCNBobs': ('bytekiller', 45448),
-          'Gfx/Intro1_Bobs': ('bytekiller', 21900), 'Gfx/Intro1_Gfx': ('bytekiller', 7484)}
+          'Gfx/Intro2_Bobs': ('bytekiller', 29480), 'Gfx/CCNBobs': ('bytekiller', 45448)}   # v2: not intro 1's (removed)
 
 
 def path(name):

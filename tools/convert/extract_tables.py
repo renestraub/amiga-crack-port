@@ -9,7 +9,6 @@ enemy colours) stays in the generators. The parsing code was moved here from too
                                     shapes of Sprites.i and Kugel
     converted/tables/hiscore.json   game.s: Herby's animation of the new-high-score screen (AnimSeq1-3, AnimCoord1/3)
     converted/tables/coconut.json   game.s: HupfTab2, AnimSeq22, MovePrg22, ColorMap2
-    converted/tables/intro1.json    intro1.S: o1, c5 (colour fades), Starlist, stern0-7
     converted/tables/intro2.json    intro2.S: Animseq1-3, Animcoord1-4, the scroller text, the font
     converted/bin/maske.bin         amiga/source/maske: the scroller mask of intro 2 (360 bytes)
 
@@ -125,20 +124,6 @@ def coconut():
     return {'hupf': table('HupfTab2'), 'anim': table('AnimSeq22'), 'move': table('MovePrg22'), 'palette': words}
 
 
-# ---------------------------------------------------------------- intro1.S (from make_intro1.py)
-def intro1():
-    src = read('intro1.S').replace('\r', '')
-    o1 = [[int(x, 16) for x in re.findall(r'\$?([0-9a-fA-F]{3})', l)] for l in re.search(r'^o1:(.*?)\n\n', src, re.S | re.M).group(1).split('\n') if 'dc.w' in l or l.strip().startswith('$')]
-    c5 = [[int(x, 16) for x in re.findall(r'\$([0-9a-fA-F]{3})', l)] for l in re.search(r'^c5:(.*?)Starlist', src, re.S | re.M).group(1).split('\n') if 'dc.w' in l]
-    star = [list(map(int, re.findall(r'\d+', l))) for l in re.search(r'^Starlist:(.*?)StList', src, re.S | re.M).group(1).split('\n') if 'dc.w' in l][:-1]
-    stern = []
-    for i in range(8):
-        blk = re.search(rf'^stern{i}:(.*?)(?=^stern{i+1}:|^\S)', src, re.S | re.M | re.I)
-        words = [int(x, 16) for x in re.findall(r'\$([0-9A-Fa-f]{4})', blk.group(1))]
-        stern.append([words[k] for k in range(0, 50, 2)])   # plane A word per line (A==B in all tables)
-    return dict(o1=o1, c5=c5, stars=star, stern=stern)
-
-
 # ---------------------------------------------------------------- intro2.S (from make_intro2.py)
 def intro2():
     src = read('intro2.S').replace('\r', '')
@@ -188,11 +173,11 @@ def intro2():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for name, f in (('game', game), ('hiscore', hiscore), ('coconut', coconut), ('intro1', intro1), ('intro2', intro2)):
+    for name, f in (('game', game), ('hiscore', hiscore), ('coconut', coconut), ('intro2', intro2)):
         json.dump(f(), open(f'{OUT}/{name}.json', 'w'), indent=None, separators=(',', ':'))
     os.makedirs(f'{ROOT}/converted/bin', exist_ok=True)
     open(f'{ROOT}/converted/bin/maske.bin', 'wb').write(open(f'{SRC}/maske', 'rb').read()[:360])
-    print('converted/tables: game, hiscore, coconut, intro1, intro2 (.json); converted/bin/maske.bin')
+    print('converted/tables: game, hiscore, coconut, intro2 (.json); converted/bin/maske.bin')
 
 
 if __name__ == '__main__':

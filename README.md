@@ -150,7 +150,7 @@ copy; the next build uses it. The rules (size, palette slots that may change) ar
 
 ## Credits
 
-The original game (1988, published by Linel Software, Switzerland), as listed in its own intro:
+The original game (1988, Switzerland), as listed in its own intro:
 
 | | |
 |---|---|
@@ -162,7 +162,7 @@ The original game (1988, published by Linel Software, Switzerland), as listed in
 | Starring | Herbie Stone |
 
 The coconut game (`amiga/source/coconut_game/`) is by Christian Haller, with graphics by Orlando; the
-"Bob Master Routine" in it and in intro 1 ("Chris") is by Christian Haller as well. The 2026 port (C core, desktop,
+"Bob Master Routine" in it is by Christian Haller as well. The 2026 port (C core, desktop,
 iOS, web and the new Amiga version) is by René Straub.
 
 ## License
@@ -170,9 +170,9 @@ iOS, web and the new Amiga version) is by René Straub.
 - **The port** (everything outside `amiga/`, `converted/` and `custom/`: the C core, the apps, the tools, the
   scripts, the docs; in `art/` the new v2 pieces `clock_tick.wav`, `menu_font.json`, `hiscore_sky.json`,
   `hiscore_water.json`): [MIT License](LICENSE).
-- **The original game** (`amiga/`: the 68000 sources, graphics, sounds, music, stages, the disk image; and the
+- **The original game** (`amiga/`: the 68000 sources, graphics, sounds, music, stages; and the
   data derived from it in `converted/`, `custom/` and the v2 pictures in `art/`, which are reworks of or cut from
-  the original pictures): © 1988 René Straub and the contributors above. Linel Software
-  no longer exists; the game is treated as abandonware and published here for preservation and non-commercial use.
+  the original pictures): © 1988 René Straub and the contributors above. The
+  original publisher no longer exists; the game is treated as abandonware and published here for preservation and non-commercial use.
   The MIT License does not apply to it.
 - Kickstart ROMs are not part of this repository.

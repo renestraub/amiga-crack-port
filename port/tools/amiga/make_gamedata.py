@@ -203,8 +203,8 @@ def hisc_block():
 
 def topaz_bitmap(text, wbytes, x0, top):
     """the copyright line of the intros: hires 1-plane bitmap of wbytes x 20 rows, Topaz-8 glyphs (read from the
-    screenshots, FONT of the HTML reference port/web/intro1/index.html) at hires x0, glyph rows from row top"""
-    html = open(f'{ROOT}/port/web/intro1/index.html', encoding='utf-8').read()
+    screenshots, FONT of the HTML reference port/web/intro2/index.html) at hires x0, glyph rows from row top"""
+    html = open(f'{ROOT}/port/web/intro2/index.html', encoding='utf-8').read()
     font = json.loads(re.search(r'^const FONT = (\{.*\});', html, re.M).group(1))
     bm = np.zeros((20, wbytes * 8), dtype=np.uint8)
     for i, ch in enumerate(text):

@@ -7,7 +7,7 @@
 #   render_hiscore.py   converted/data/hiscore_data.jsonc, hi_index.png  (game.s, HiPic, Hiscore)
 #   make_gfx.py         converted/gfx: the pictures as indexed PNGs     (amiga/data/Gfx; frame_data.json for the palette)
 #   slice_sprites.py    converted/sprites: the hardware sprites          (game.s, Sprites.i)
-#   extract_tables.py   converted/tables/*.json, converted/bin/maske.bin (game.s, Sprites.i, intro1.S, intro2.S, maske)
+#   extract_tables.py   converted/tables/*.json, converted/bin/maske.bin (game.s, Sprites.i, intro2.S, maske)
 #   copy_data.py        converted/stages, converted/bin/Bahn.bin, Music.bin
 #   cut_sounds.py       converted/sound/*.wav                            (SoundFX, the ds.b sizes of game.s)
 #   encode_music.py     converted/sound/music_song{A,B}.mp3              (Music.bin; only when it changed: ffmpeg)

@@ -1866,7 +1866,7 @@ static void intro2_fades_in_and_out(void)
 }
 
 /* v2 (René 2026-12-23): intro 2 alone ends in the menu as soon as Herby 5 has jumped off the screen (about counter
- * 3036, plus the boot and the fade) */
+ * 2788 since the scroller changes of 2026-12-25, 3036 before; plus the boot and the fade) */
 static void intro2_ends_when_herby_is_gone(void)
 {
     CgOptions o = opts();
@@ -1876,11 +1876,11 @@ static void intro2_ends_when_herby_is_gone(void)
         if (c < 0 && f.i2.phase == CG_I2_FADE) c = f.i2.counter;
         steps(1);
     }
-    CHECK(c > 3000 && c < 3060 && run_until(CG_FS_MENU, 300) >= 0, "intro 2 fades out at counter %d (%d frames)", c, n);
+    CHECK(c > 2752 && c < 2812 && run_until(CG_FS_MENU, 300) >= 0, "intro 2 fades out at counter %d (%d frames)", c, n);
 }
 
 /* v2 (René 2026-12-23): Herby 5 walks through intro 2 with the scroller's "STARRING: HERBIE STONE" (cg_intro2.c
- * WALK_START): in the picture from counter 2700, jumps off at the right, and the intro ends; STARRING stands 2 s */
+ * WALK_START): in the picture from counter 2452 (2700 before the scroller changes), jumps off at the right, and the intro ends; STARRING stands 2 s */
 static void intro2_herby_walks_through(void)
 {
     CgOptions o = opts();
@@ -1888,16 +1888,16 @@ static void intro2_herby_walks_through(void)
     flow_new(&o, CG_START_INTRO2, 0);
     while (cg_flow_screen(&f) == CG_FS_INTRO2 && n++ < 6000) {
         const CgIntro2 *s = &f.i2;
-        int c = s->counter, w = s->nlist >= 2 && c >= 2600;   /* (from 781 on only Tarzan, list[0]) */
+        int c = s->counter, w = s->nlist >= 2 && c >= 2352;   /* (from 781 on only Tarzan, list[0]) */
         if (s->phase == CG_I2_FADE) { if (fade < 0) { fade = c; standing = s->timer > 0; } steps(1); continue; }
         steps(1);
         if (w && in < 0) in = c;
         if (w && s->list[1].img >= 19 && jump < 0) jump = c;
         if (w && s->list[1].x >= 704 && out < 0) out = c;   /* off the screen (cg_intro2.c WALK_GONE) */
         if (w && s->list[1].img >= 0) { if (s->list[1].x < minx) minx = s->list[1].x; if (s->list[1].x > maxx) maxx = s->list[1].x; }
-        if (c > 2700 && s->timer > 60 && stop0 < 0) stop0 = c;   /* the scroller's stop after HERBIE STONE */
+        if (c > 2452 && s->timer > 60 && stop0 < 0) stop0 = c;   /* the scroller's stop after HERBIE STONE */
     }
-    CHECK(in == 2700 && jump > 2960 && jump < 3020 && out > jump && minx <= 321 && maxx >= 700,
+    CHECK(in == 2452 && jump > 2712 && jump < 2772 && out > jump && minx <= 321 && maxx >= 700,
           "walker: in %d, jump %d, off the screen %d, x %d..%d", in, jump, out, minx, maxx);
     CHECK(stop0 > in && stop0 < jump && fade >= out && fade <= out + 2 && standing,
           "HERBIE STONE stands from %d, the fade at %d (still standing %d), walker gone %d", stop0, fade, standing, out);

@@ -9,15 +9,18 @@ static const cg_u8 TILE_ORDER[3][12] = {{34, 26, 35, 31, 25, 27, 30, 24, 32, 29,
 static const cg_u8 TILES_AT[3][7] = {{2, 2, 2, 1, 2, 2, 1}, {2, 2, 2, 2, 2, 2, 0}, {2, 2, 2, 1, 2, 2, 1}};
 
 /* v2 (René 2026-12-23): intro 2 fades into the menu as soon as Herby 5 has jumped off the screen (WALK_START, about
- * counter 3036, 61 s); without him (the original version's data) after 1 min 40 s, counter I2_END (the original:
+ * counter 2788, 56 s; before the scroller changes of 2026-12-25 3036); without him (the original version's data) after 1 min 40 s, counter I2_END (the original:
  * 10420, about 3.5 min). WALK_GONE: his picture's left edge past the screen's right edge (screen x = x - 384). */
 enum { I2_END = 5000, WALK_GONE = 384 + 320 };
 /* v2 (René 2026-12-23): Herby 5 walks through the picture from the left and jumps off at the right as the cracking
  * Herbies do (make_intro2.py: sequence and move list 5), with the scroller's "STARRING: HERBIE STONE": he starts while
- * STARRING scrolls in (counter 2721) and stands (make_intro2.py STARRING_WAIT: 2 s instead of 0.8 s), is about in the
- * middle while HERBIE STONE stands (from about 2877), jumps at about 2990 and is off the screen at about 3036; the
- * scroller's stop after HERBIE STONE (HERBIE_WAIT) lasts until the intro's end */
-enum { WALK_START = 2700 };
+ * STARRING scrolls in (counter 2473) and stands (make_intro2.py STARRING_WAIT: 2 s instead of 0.8 s), is about in the
+ * middle while HERBIE STONE stands (from about 2629), jumps at about 2742 and is off the screen at about 2788; the
+ * scroller's stop after HERBIE STONE (HERBIE_WAIT) lasts until the intro's end. v2 (René 2026-12-25): 248 frames earlier
+ * than before (2700), as STARRING comes 248 ticks earlier (make_intro2.py WALK_SHIFT, checked there: the publisher's
+ * credit and the M.GRIMMER lines cut, -348; each name stands 1 s, +100); from counter 781 to then only Tarzan (list[0])
+ * is in the picture. */
+enum { WALK_START = 2700 - 348 + 100 };
 
 static cg_s16 rdw(const cg_u8 *p, int i) { return (cg_s16)(p[2 * i] << 8 | p[2 * i + 1]); }
 

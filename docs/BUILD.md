@@ -218,7 +218,7 @@ make web-build           # make the changed assets, build build/web
 make web-run             # web-build, serve build/web/ on http://localhost:8000/, open the app
                          # (/app/: the C core in WebAssembly, like the desktop and iOS apps)
 make web-run START=menu  # the app from a screen (also intro2, game, demo, hiscore, hiscore-demo: as for desktop / iOS)
-make web-run PAGE=flow   # a page of the HTML reference instead (flow = the full flow; game, intro1, intro2, menu,
+make web-run PAGE=flow   # a page of the HTML reference instead (flow = the full flow; game, intro2, menu,
                          # hiscore, coconut: the original's coconut game, only in the reference)
 make web-run PORT=8080   # another port
 ```
@@ -250,7 +250,7 @@ The desktop and iOS apps embed the assets, so rebuild them afterwards (`make des
 ```sh
 make amiga-build                 # -> build/amiga/crack.adf
 make amiga-run                   # build, then open it in vAmiga
-make amiga-run ADF=amiga/disk/Crack.adf   # another disk, without building (here: the original)
+make amiga-run ADF=other.adf             # another disk, without building (the original's image: on main)
 make amiga-run MODEL=A1200       # an Amiga 1200 (AGA, 2 MB chip RAM, Kickstarts/kick31.ROM) instead of the A500
 make amiga-run THREEBALL=1       # a test disk: three balls whenever one flies high (as port/scripts/amiga.sh)
 ```

@@ -16,15 +16,15 @@
 <iframe id="f" allow="autoplay; pointer-lock; fullscreen"></iframe>
 <div id="start"><h1>CRACK</h1><div>click to start<br><small>(sound on - Amiga game by René Straub, 1986/88 - HTML port)</small></div></div>
 <div id="note"></div>
-<div id="dev"><span id="st"></span> &nbsp; jump: <button data-s="intro1">intro 1</button><button data-s="intro2">intro 2</button><button data-s="menu">menu</button><button data-s="game">game</button><button data-s="hiscore">hall of fame</button><button data-s="coconut">coconut</button><button data-s="hiscore5000">hiscore (new 50000)</button></div>
+<div id="dev"><span id="st"></span> &nbsp; jump: <button data-s="intro2">intro 2</button><button data-s="menu">menu</button><button data-s="game">game</button><button data-s="hiscore">hall of fame</button><button data-s="coconut">coconut</button><button data-s="hiscore5000">hiscore (new 50000)</button></div>
 <script>
-/* Game flow of the Amiga original:  Intro1 -> Intro2 -> Menu -> Game -> (Game over) -> Hall of Fame -> Menu
+/* Game flow of the Amiga original (v2: without intro 1):  Intro2 -> Menu -> Game -> (Game over) -> Hall of Fame -> Menu
    Each screen is its own self-contained page (web/<name>/...); they report to this frame with postMessage:
-     {intro1:'done'} {intro2:'done'} {menu:'ONE'|'TWO'|'BATTLE'|'EDIT'|'HISC'|'DEMO'|'COCONUT'|'HITEST', stage, player2, coconut}
+     {intro2:'done'} {menu:'ONE'|'TWO'|'BATTLE'|'EDIT'|'HISC'|'DEMO'|'COCONUT'|'HITEST', stage, player2, coconut}
      {game:'over', score} {hiscore:'open'|'closed'|'noentry'} {coconut:'done'|'quit', nuts}   (menu key C = coconut game)
    The flow only keeps the menu choices (stage letter, player 2 device, coconut game on/off) and the last score. */
 console.info('Crack @CRACK_VERSION@');   // the build version (build_web.py fills it in)
-const PAGES={intro1:'intro1/index.html',intro2:'intro2/index.html',menu:'menu/index.html',game:'game/game_demo.html',hiscore:'hiscore/index.html',coconut:'coconut/index.html'};
+const PAGES={intro2:'intro2/index.html',menu:'menu/index.html',game:'game/game_demo.html',hiscore:'hiscore/index.html',coconut:'coconut/index.html'};
 const f=document.getElementById('f'), st=document.getElementById('st'), note=document.getElementById('note');
 const q=new URLSearchParams(location.search);
 const opt={stage:'A',player2:'joystick',coconut:true,cheat:false,hiLevel:1,idleNext:'DEMO'};   // hiLevel = HiStufe (best level reached, the demo starts there); idleNext = FromMenu toggle (demo / hall of fame in turns)
@@ -63,8 +63,7 @@ function say(txt,then){ note.innerHTML=txt+'<br><small>click to continue</small>
 
 window.addEventListener('message',e=>{
   if(e.source!==f.contentWindow) return; const m=e.data||{};
-  if(m.intro1==='done' && cur==='intro1') go('intro2',{flow:1,autostart:1});
-  else if(m.intro2==='done' && cur==='intro2') menu();
+  if(m.intro2==='done' && cur==='intro2') menu();
   else if(m.menu && cur==='menu'){
     opt.stage=m.stage||opt.stage; opt.player2=m.player2||opt.player2; opt.coconut=m.coconut!==undefined?m.coconut:opt.coconut;
     if(m.idle) opt.idleNext=(m.menu==='DEMO'?'HISC':'DEMO');                          // MenuCnt ran out: FromMenu toggles (demo / hall of fame in turns)
@@ -85,7 +84,7 @@ window.addEventListener('message',e=>{
   else if(m.hiscore==='closed' && cur==='hiscore') musicFade(menu);
 });
 
-document.getElementById('start').onclick=function(){ this.style.display='none'; go(q.get('start')||'intro1',q.get('start')==='intro2'?{flow:1,autostart:1}:{flow:1}); };
+document.getElementById('start').onclick=function(){ this.style.display='none'; go(q.get('start')||'intro2',(q.get('start')||'intro2')==='intro2'?{flow:1,autostart:1}:{flow:1}); };
 if(q.get('dev')){ document.getElementById('dev').style.display='block'; }
 document.querySelectorAll('#dev [data-s]').forEach(b=>b.onclick=()=>{
   document.getElementById('start').style.display='none'; const s=b.dataset.s;

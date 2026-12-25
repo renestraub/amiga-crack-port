@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Add the game-flow hooks (postMessage to the parent frame port/web/index.html) to the page sources (done; kept for reference). Idempotent.
-Messages: {intro1:'done'} {intro2:'done'} {menu:..} {game:'over',score} {hiscore:'open'|'closed'|'noentry'}"""
+Messages (v2: no intro 1 page): {intro2:'done'} {menu:..} {game:'over',score} {hiscore:'open'|'closed'|'noentry'}"""
 import os,sys
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 SEND="function flowSend(m){ try{ if(window.parent!==window) window.parent.postMessage(m,'*'); }catch(e){} }\n"
@@ -11,13 +11,6 @@ def patch(fn, edits, marker='flowSend'):
         if t.count(old)!=1: sys.exit(f'{fn}: anchor not unique/found: {old[:60]}')
         t=t.replace(old,new)
     open(p,'w').write(t); print(fn,'patched')
-# intro 1: done -> message; click/key in flow mode skips
-patch('intro1_template.html',[
- ("if (++f >= 26){ phase = 'done'; over.style.display = 'flex'; }",
-  "if (++f >= 26){ phase = 'done'; over.style.display = 'flex'; flowSend({intro1:'done'}); }"),
- ("cv.addEventListener('pointerdown', () => { pressed = true;",
-  SEND+"const FLOW = window.parent!==window;\ndocument.addEventListener('keydown', e => { if(FLOW && phase!=='done' && (e.key==='Escape'||e.key===' '||e.key==='Enter')){ phase='done'; flowSend({intro1:'done'}); } });\ncv.addEventListener('pointerdown', () => { if(FLOW && phase!=='done'){ phase='done'; flowSend({intro1:'done'}); return; } pressed = true;"),
-])
 # intro 2: done -> message; ?autostart=1 clicks the start overlay
 patch('intro2_template.html',[
  ("phase='done';stopAudio();showOver('Intro finished<br><small>click to replay</small>');",

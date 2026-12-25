@@ -1,6 +1,8 @@
 # The original: sources, data and the Crack ADF
 
-Technical notes on the original 1986–1995 material in `amiga/` (moved here from the README on 2026-12-11).
+Technical notes on the original 1986–1995 material in `amiga/` (moved here from the README on 2026-12-11). v2: the disk
+image `amiga/disk/Crack.adf` and its extraction tools (`extract_disk.py`, `adf_decode_gfx.py`) were removed on
+2026-12-25; they are on `main`. The layout notes below describe that image.
 
 ## Latest versions
 The files that were in the root folder are the newest (Feb 1995) and replace all copies on the disks:
