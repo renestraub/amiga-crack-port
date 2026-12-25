@@ -97,7 +97,8 @@ CrackFrame crack_frame_at(CrackFlow *f, int32_t a)
     CrackFrame r = {0, 0, 0, 1};
     int w, h, xd;
     if (!f) return r;
-    cg_crt(cg_flow_frame_at(&f->flow, (int)a, &w, &h, &xd), f->crt, w * h);
+    const cg_u32 *px = cg_flow_frame_at(&f->flow, (int)a, &w, &h, &xd);   /* first: it sets w, h */
+    cg_crt(px, f->crt, w * h);
     r.pixels = f->crt;
     r.w = (uint32_t)w; r.h = (uint32_t)h; r.xdiv = (uint32_t)xd;
     return r;

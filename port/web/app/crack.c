@@ -101,7 +101,8 @@ EXPORT("wa_step") void wa_step(void) { cg_flow_step(&flow); feed_mixer(); }
 EXPORT("wa_frame_at") const cg_u32 *wa_frame_at(int a)
 {
     static cg_u32 crt[CG_I2_FB_W * CG_I2_H];   /* the largest picture */
-    cg_crt(cg_flow_frame_at(&flow, a, &fw, &fh, &fx), crt, fw * fh);
+    const cg_u32 *px = cg_flow_frame_at(&flow, a, &fw, &fh, &fx);   /* first: it sets fw, fh */
+    cg_crt(px, crt, fw * fh);
     return crt;
 }
 EXPORT("wa_frame") const cg_u32 *wa_frame(void) { return wa_frame_at(256); }
