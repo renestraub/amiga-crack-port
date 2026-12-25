@@ -6,11 +6,13 @@
 #   make check-assets   the original version's assets match tools/assets/original.sha256
 #   make converted      converted/ is made again from the original and must equal the committed one (macOS job only)
 # Next to it the Linux desktop app for x86_64 and arm64, packed as an AppImage (job "linux", in a Debian 12 container),
-# and a start test of the AppImage on Debian, Fedora and Ubuntu (job "linux-test").
+# a start test of the AppImage on Debian, Fedora and Ubuntu (job "linux-test"), and the same program packed as a
+# Flatpak bundle, installed and started once (job "flatpak").
 # When it runs: see "on:" below (pull requests; a merge only when it changes a cache key; tags; by hand). macOS minutes
 # count ten times against a private repo's allowance; a run takes a few minutes.
 # Versions (port/scripts/version.sh): a release is a tag vMAJOR.MINOR.PATCH; pushing it builds as above and then
-# publishes a GitHub release with the Amiga disk, the web build, the macOS and the Linux desktop app (job "release").
+# publishes a GitHub release with the Amiga disk, the web build, the macOS and the Linux desktop app (AppImage and
+# Flatpak; job "release").
 name: Build
 
 # When it runs (to save Actions minutes, René 2026-12-21):
@@ -192,6 +194,13 @@ jobs:
           objdump -T build/linux/crack | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
           ldd build/linux/crack
 
+      # the bare program for the Flatpak (job "flatpak" packs it unchanged)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-flatpak-bin-${{ matrix.arch }}
+          retention-days: 1
+          path: build/linux/crack
+
       # the AppImage (the program, its menu entry and icon in one file): crack-<v>-linux-<arch>.AppImage
       - name: Package
         run: |
@@ -247,9 +256,74 @@ jobs:
           if [[ $s != 124 ]]; then echo "::error::crack ended after less than 10 s (exit $s)"; exit 1; fi
           echo "ran 10 s"
 
+  # the Flatpak bundle (port/scripts/flatpak.sh): the program of job "linux" with its menu entry, icon and AppStream
+  # data, on the freedesktop runtime from Flathub: crack-<v>-linux-<arch>.flatpak. Built on the runner itself (not in a
+  # container: flatpak-builder needs bubblewrap's user namespaces; Ubuntu 24.04 restricts them by AppArmor, the sysctl
+  # lifts that on this throwaway runner). Then installed and started: --version, and the demo 10 s with SDL's dummy
+  # video and sound drivers, as the AppImage test.
+  flatpak:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends flatpak flatpak-builder appstream
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          flatpak --version
+          flatpak-builder --version
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the version comes from git
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-flatpak-bin-${{ matrix.arch }}
+          path: build/linux
+
+      - name: Version
+        id: version
+        run: |
+          v=$(port/scripts/version.sh)
+          echo "Crack $v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          mv "$(port/scripts/flatpak.sh)" dist/
+          ls -l dist
+
+      - name: Keep the results
+        uses: actions/upload-artifact@v7
+        with:
+          name: crack-${{ steps.version.outputs.version }}-linux-${{ matrix.arch }}-flatpak
+          retention-days: 14
+          path: dist/*
+
+      # no session bus on the runner (flatpak warns and goes on); a runtime folder of its own if none is set
+      - name: Start
+        run: |
+          flatpak install --user -y --noninteractive --bundle dist/crack-*.flatpak
+          export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$(mktemp -d)}
+          flatpak run io.github.renestraub.Crack --version
+          s=0
+          timeout -k 5 10 flatpak run --env=SDL_VIDEODRIVER=dummy --env=SDL_AUDIODRIVER=dummy \
+            io.github.renestraub.Crack --start demo || s=$?
+          if [[ $s != 124 ]]; then echo "::error::crack ended after less than 10 s (exit $s)"; exit 1; fi
+          echo "ran 10 s"
+
   # a pushed version tag: the GitHub release with the packaged results (on Linux: cheaper, nothing is built here)
   release:
-    needs: [macos, linux, linux-test]
+    needs: [macos, linux, linux-test, flatpak]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -257,7 +331,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          pattern: crack-${{ needs.macos.outputs.version }}* # the macOS job's results and the Linux AppImages
+          pattern: crack-${{ needs.macos.outputs.version }}* # the macOS job's results, the AppImages, the Flatpaks
           merge-multiple: true
           path: dist
       - name: Release

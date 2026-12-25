@@ -5,7 +5,7 @@ There are three versions of the game for today's machines, all built from this r
 
 | Version | Code | Runs on |
 |---|---|---|
-| Desktop app | `port/desktop/` (C + SDL2) | macOS, Linux (AppImage) |
+| Desktop app | `port/desktop/` (C + SDL2) | macOS, Linux (AppImage, Flatpak) |
 | iOS app | `port/ios/` (Swift) + the C core through `port/ios/CrackCore/crack.h` | iPhone/iPad, simulator |
 | HTML version | `port/web/` (page sources) + the assets (`build/assets`, made from `converted/`) | any browser |
 
@@ -55,7 +55,7 @@ make setup
 - The GitHub workflow (job `linux`) builds the Linux app in a Debian 12 container (glibc 2.36): it runs on Debian 12+,
   Fedora 37+, Ubuntu 23.04+ (job `linux-test` starts it on Debian 12, Fedora and Ubuntu 24.04), for x86_64 and arm64
   (aarch64; GitHub's `ubuntu-24.04-arm` runner).
-- **AppImage** (the release's Linux download): `port/scripts/appimage.sh` (after `make desktop-build`; needs
+- **AppImage** (one of the release's two Linux downloads, next to the Flatpak): `port/scripts/appimage.sh` (after `make desktop-build`; needs
   `mksquashfs`, Debian: `squashfs-tools`) packs `build/linux/crack` with a menu entry and the icon `art/icon.png` into
   `build/linux/crack-<version>-linux-<x86_64|arm64>.AppImage`: the pinned AppImage runtime (AppImage/type2-runtime,
   checksum in the script, downloaded once into `.buildtools/appimage/`) followed by a squashfs image, which is what
@@ -63,6 +63,18 @@ make setup
   To run it: `chmod +x crack-*.AppImage`, then start it. It mounts itself with FUSE (most desktops have it); without
   FUSE: `./crack-*.AppImage --appimage-extract-and-run` (or `APPIMAGE_EXTRACT_AND_RUN=1`, as the CI start test);
   `--appimage-extract` unpacks it into `squashfs-root/` (the bare program: `squashfs-root/usr/bin/crack`).
+- **Flatpak** (the other Linux download, René 2026-12-25: AppImage and Flatpak, before: AppImage only):
+  `port/scripts/flatpak.sh` (after `make desktop-build`; needs `flatpak`, `flatpak-builder`, `appstream`; CI only, job
+  `flatpak`) packs the same `build/linux/crack` unchanged into `build/linux/crack-<version>-linux-<x86_64|arm64>.flatpak`,
+  app id `io.github.renestraub.Crack`. Manifest, menu entry and AppStream metainfo are in `port/desktop/flatpak/` (the
+  script fills in the release: version and commit date); icon `art/icon.png`. Runtime `org.freedesktop.Platform` 25.08
+  from Flathub (the bundle names Flathub, so installing it fetches the runtime when it is missing). Permissions only
+  Wayland, X11 as fallback (with `--share=ipc` for X11 shared memory), PulseAudio and the GPU (`--device=dri`); no file system access: the hall of fame and the
+  settings go to `$XDG_DATA_HOME/crack`, inside the sandbox `~/.var/app/io.github.renestraub.Crack/data/crack/`.
+  The CI job installs the bundle on the runner and starts it (`--version`, the demo 10 s with SDL's dummy drivers).
+  To install: `flatpak install --user crack-*.flatpak` (Flathub must be a remote: `flatpak remote-add --user
+  --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`), start: `flatpak run io.github.renestraub.Crack`
+  or the menu entry.
 
 ### HTML version (optional)
 - Python 3. That is enough to serve the pages.
@@ -307,8 +319,8 @@ git tag -a v0.2.0 -m "Crack 0.2.0"
 git push origin v0.2.0
 ```
 The GitHub workflow builds and tests the tag and publishes a GitHub release with `crack-0.2.0.adf`,
-`crack-0.2.0-web.zip`, `crack-0.2.0-macos.zip`, `crack-0.2.0-linux-x86_64.AppImage` and
-`crack-0.2.0-linux-arm64.AppImage` (up to v1.0.0: `.tar.gz` with the bare program). Releases so far: `v0.1.0`, `v1.0.0` (baseline, 2026-12-09).
+`crack-0.2.0-web.zip`, `crack-0.2.0-macos.zip`, `crack-0.2.0-linux-x86_64.AppImage`,
+`crack-0.2.0-linux-arm64.AppImage`, `crack-0.2.0-linux-x86_64.flatpak` and `crack-0.2.0-linux-arm64.flatpak` (up to v1.0.0: `.tar.gz` with the bare program). Releases so far: `v0.1.0`, `v1.0.0` (baseline, 2026-12-09).
 
 The desktop app is not signed or notarized, so macOS 15 blocks its first start ("cannot be opened"); right
 click -> Open no longer helps there. Either allow it once in System Settings -> Privacy & Security -> "Open
@@ -387,7 +399,7 @@ The vAmiga core (GPL v3) is a test tool only and never part of the game.
 Saved hall of fame (`hiscore.json`) and, v2, the menu's settings (`settings.json`: stage, difficulty, music, effects):
 - Desktop, macOS: `~/Library/Application Support/Crack/`
 - Desktop, Windows: `%APPDATA%\Crack`
-- Desktop, Linux: `~/.local/share/crack`
+- Desktop, Linux: `~/.local/share/crack` (`$XDG_DATA_HOME/crack`; the Flatpak: `~/.var/app/io.github.renestraub.Crack/data/crack`)
 - iOS: the app's Application Support folder
 - Web: the browser's localStorage, `crack.hiscore.v2` and `crack.settings.v1`, the same JSON texts
 
