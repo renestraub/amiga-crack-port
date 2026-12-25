@@ -150,6 +150,30 @@ void sys_takeover(void)
     REG(DMACON) = 0x8640;   /* blitter DMA on at once (else bwait never ends), blitter nasty as the originals */
 }
 
+/* v2: the memory the program has not set yet to 0 (once, after sys_takeover, before the first load): a defined state at
+ * every start instead of what the OS left there, so bugs reading memory nothing wrote show the same way each time.
+ * Cleared: the end of code + data (link.ld __edata) .. LOAD_TOP and the end of the BSS (__end) .. MEM_TOP; kept: $0..$FFF
+ * (vectors, the bench's counters, the loading screen, the stack), code + data, the BSS (start.s cleared it). The blitter,
+ * in blits of 64 KB (1024 rows of 32 words; BLTSIZE 0 = 1024 rows), ~0.1 s. */
+extern char _edata[], _end[];   /* link.ld __edata, __end */
+
+static void clear_range(cg_u8 *d, cg_u8 *e)
+{
+    cg_u32 n;
+    d = (cg_u8 *)(((cg_u32)d + 1) & ~1ul);   /* the blitter writes words */
+    n = (cg_u32)(e - d);
+    while (n >= 0x10000ul) { blit_clear(d, 1024, 32, 0); d += 0x10000ul; n -= 0x10000ul; }
+    if (n >= 64) { blit_clear(d, (int)(n >> 6), 32, 0); d += n & ~63ul; n &= 63; }
+    if (n >= 2) blit_clear(d, 1, (int)(n >> 1), 0);
+}
+
+void mem_clear(void)
+{
+    clear_range((cg_u8 *)_edata, (cg_u8 *)LOAD_TOP);
+    clear_range((cg_u8 *)_end, (cg_u8 *)MEM_TOP);
+    bwait();
+}
+
 /* v2: the bootblock's loading screen (boot.s; MEM_BOOTSCR: the bar's row at the start, the copper list at BOOT_COP) stays
  * on while the program loads until intro 2 (v2: no intro 1): the blocking loads keep it (no black copper list) and fill
  * the bar from BOOT_BAR_PX to its end, BAR_STEP per track read (BAR_TRACKS: the high score list, the music's and intro

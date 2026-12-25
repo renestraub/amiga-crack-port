@@ -2,7 +2,8 @@
  *
  * All of it is chip memory (A500, 512 KB: $0..$7FFFF is all a program can count on). The OS is gone since the bootblock
  * (boot/boot.s): everything above the exception vectors ($0..$3FF) is ours. Code + data are linked to $1000 (limit
- * MEM_CODE_TOP, then the loader's track buffers up to $24000), the BSS to $78000 (port/amiga/link.ld). Each screen
+ * MEM_CODE_TOP, then the loader's track buffers up to $24000), the BSS to $78000 (port/amiga/link.ld). v2: at the start
+ * all memory from the end of code + data up, except the BSS, is set to 0 (hw.c mem_clear, before the first load). Each screen
  * (phase) uses the memory between $24000 and the BSS as it likes:
  * the regions of one phase must not overlap, the regions of different phases may (a phase loads or draws everything
  * it needs again). Packed files are read just below MEM_LOAD_TOP and unpacked in place downwards (hw.c read_packed),
