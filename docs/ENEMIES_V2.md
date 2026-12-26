@@ -349,8 +349,10 @@ Open:
   the bat (`loop_turn`, `foe_loop`).
 - Renderer (`cg_render.c draw_foes`): the enemies in colour indices of their own (not 21..23), so the old colour defect
   does not occur on desktop, web and iOS.
-- Built so far: bat (paths `eight`, `zigzag`, `swirl`), boulder (`shadow`, `guard`), the loop breaker (path `loop`),
-  the hawk (path `swoop`), the will-o'-wisp (path `drift`), the shell turtle (path `walk`; EASY), the mason beetle (path `build`, for a test run: in no cast yet); casts: EASY none, NORMAL bat + wisp (René 2026-12-26), HARD bat + boulder + hawk (René 2026-12-26). Test
+- Built so far: bat (paths `eight`, `zigzag`: 1 or 2 rounds, 9..17 s, René 2026-12-26; `swirl`), boulder (`shadow`,
+  `guard`), the loop breaker (path `loop`), the hawk (path `swoop`), the will-o'-wisp (path `drift`), the shell turtle
+  (path `walk`), the mason beetle (path `build`); casts (René 2026-12-26): EASY the turtle after a lost ball (the bat
+  as loop breaker), NORMAL bat + wisp, HARD bat + boulder + hawk + beetle. Test
   levels `enemy_bat`, `enemy_boulder`, `enemy_loop`, `enemy_hawk`, `enemy_wisp`, `enemy_turtle`, `enemy_beetle`, the test set `enemies`. Flow tests
   `foe_bounce_never_down`, `foe_hits_and_points`, `foe_loop_breaker`, `enemy_on_paddle_does_nothing`,
   `foe_test_set_per_level`, `foe_hawk_swoops_at_the_ball`, `foe_wisp_pulls_towards_the_brick`, `foe_turtle_saves_falling_balls`, `foe_beetle_builds_a_brick`.

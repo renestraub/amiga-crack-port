@@ -41,7 +41,7 @@
       ["MOVE", 184, 120],
       ["MOVE", 56, 96],
       ["MOVE", 184, 64],
-      ["JUMP", 0, 1, 2],
+      ["JUMP", 0, 0, 1],
       ["LEAVE"]
     ],
     "swirl": [
@@ -95,6 +95,6 @@
   "casts": {
     "EASY": [],
     "NORMAL": [["bat", "eight"], ["bat", "zigzag"], ["bat", "swirl"], ["wisp", "drift"]],
-    "HARD": [["bat", "eight"], ["bat", "zigzag"], ["bat", "swirl"], ["boulder", "shadow"], ["hawk", "swoop"]]
+    "HARD": [["bat", "eight"], ["bat", "zigzag"], ["bat", "swirl"], ["boulder", "shadow"], ["hawk", "swoop"], ["beetle", "build"]]
   }
 }
