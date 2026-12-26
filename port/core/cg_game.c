@@ -130,7 +130,7 @@ static void level_change(CgGame *g, cg_s32 dir, int after_slide);
 static void clear_bonus(CgGame *g);
 static void no_fall(CgGame *g);
 #if CG_ENEMY2
-enum { FOE_MOVE = 1, FOE_ARC, FOE_HOVER, FOE_PATROL, FOE_SHADOW, FOE_JUMP, FOE_LEAVE };
+enum { FOE_MOVE = 1, FOE_ARC, FOE_HOVER, FOE_PATROL, FOE_SHADOW, FOE_JUMP, FOE_LEAVE, FOE_AIM };
 enum {
     FOE_GATE_X = 120 * 16, FOE_GATE_Y = -6 * 16,   /* where an enemy comes in and leaves (the hole in the top border) */
     FOE_PEEK = 25,                                  /* frames it peeks (a ghost) before it flies */
@@ -2025,6 +2025,8 @@ const cg_u8 *cg_foe_type(const CgGame *g, int type)
 #define FT_R(t) rdu16((t) + 12)
 #define FT_SPEED(t) rdu16((t) + 14)
 #define FT_LOOP(t) (rdu16((t) + 16) & 1)
+#define FT_CRACKS(t) (rdu16((t) + 16) & 2)   /* crack pictures after the 4 frames (the boulder; a roller) */
+#define FT_POSES(t) (rdu16((t) + 16) & 4)    /* 5 poses: glide 1, 2, wind-up, its flash, swoop (the hawk) */
 const cg_u8 *cg_foe_pic(const CgGame *g, int type, int pic)
 {
     const cg_u8 *b = foe_blk(g), *t = cg_foe_type(g, type);
@@ -2216,6 +2218,7 @@ static void foe_begin(CgGame *g, CgFoe *f)
         f->left = (cg_s16)FS_A(s, 3); f->tx = (cg_s16)x; f->ty = (cg_s16)FS_A(s, 2); f->rate = 0;
         break;
     }
+    case FOE_AIM: f->tx = f->x; f->ty = f->y; f->ang = f->x; f->left = f->y; break;   /* ang, left: where it starts */
     case FOE_JUMP:
         if (!f->rep) f->rep = (cg_u8)(1 + FS_A(s, 1) + (FS_A(s, 2) > FS_A(s, 1) ? foe_rnd(g) % (FS_A(s, 2) - FS_A(s, 1) + 1) : 0));
         if (--f->rep) f->seg = (cg_u8)FS_A(s, 0); else f->seg++;
@@ -2282,6 +2285,21 @@ static void foe_seg(CgGame *g, CgFoe *f)
             break;
         }
         if (foe_roll(f, f->tx, sp, 0)) { f->st = 2; f->t = FOE_SHADOW_STOP; }
+        break;
+    case FOE_AIM:   /* the hawk: the wind-up (it hangs still), the swoop at the ball's position then, back up */
+        if (f->st == 0) {
+            if (++f->t < FS_A(s, 0)) break;
+            {
+                cg_s32 x = (g->b.x >> 4) + 40, y = (g->b.y >> 4) + 40;   /* ball 1's centre */
+                if (y > FS_A(s, 2)) y = FS_A(s, 2);   /* never below the line (rule 4) */
+                if (x < 40 * 16) x = 40 * 16;
+                if (x > 199 * 16) x = 199 * 16;
+                f->tx = (cg_s16)x; f->ty = (cg_s16)y; f->st = 1;
+            }
+            break;
+        }
+        if (f->st == 1) { if (foe_toward(f, f->tx, f->ty, FS_A(s, 1))) f->st = 2; break; }
+        if (foe_toward(f, f->ang, f->left, sp)) { f->seg++; foe_begin(g, f); }
         break;
     default: f->on = CG_FOE_LEAVE; break;
     }
@@ -2373,7 +2391,7 @@ static void foe_step(CgGame *g)
     if (g->foe_lw) g->foe_lw--;
     for (i = 0; i < CG_FOE_N; i++) {
         CgFoe *f = &g->foe[i];
-        const cg_u8 *t = cg_foe_type(g, f->type);
+        const cg_u8 *t = cg_foe_type(g, f->type), *s;
         int k, moved;
         cg_s32 ox = f->x, oy = f->y;
         if (!f->on) continue;
@@ -2408,17 +2426,22 @@ static void foe_step(CgGame *g)
             if (++f->t >= FOE_BREAK_F) { foe_gone(g, f); n--; }
             break;
         }
-        /* the picture: the cracks of a hurt boulder (the pictures after its frames), else the animation (a roller
-         * only while it moves) */
+        /* the picture: the cracks of a hurt boulder (the pictures after its frames), the hawk's poses in its AIM
+         * (the wind-up: wings up, the second half flashing every 4 frames; the swoop), else the animation (a roller
+         * only while it moves; the hawk's glide: frames 0, 1) */
         moved = f->x != ox || f->y != oy;
-        if (FT_NF(t) > 4 && f->hp < FT_HP(t)) {
+        if (FT_CRACKS(t) && f->hp < FT_HP(t)) {
             k = 4 + FT_HP(t) - f->hp - 1 + (f->on == CG_FOE_BREAK);
             f->pic = (cg_u8)(k < FT_NF(t) ? k : FT_NF(t) - 1);
-        } else if ((FT_NF(t) <= 4 || moved) && ++f->anim >= FT_ANIM(t)) {
+        } else if (FT_POSES(t) && f->on == CG_FOE_FLY && !f->loop && f->st < 2 &&
+                   (s = foe_segp(g, f->path, f->seg)) != 0 && FS_OP(s) == FOE_AIM) {
+            f->pic = (cg_u8)(f->st == 1 ? 4 : 2 + (2 * f->t >= FS_A(s, 0) && (f->t & 4)));
             f->anim = 0;
-            f->pic = (cg_u8)((f->pic + 1) & 3);
+        } else if ((!FT_CRACKS(t) || moved) && ++f->anim >= FT_ANIM(t)) {
+            f->anim = 0;
+            f->pic = (cg_u8)(FT_POSES(t) ? f->pic == 0 : (f->pic + 1) & 3);
             if (f->pic >= FT_NF(t)) f->pic = 0;
-        }
+        } else if (FT_POSES(t) && f->pic > 1) f->pic = 0;
     }
     g->foe_tnew = 0;
     /* a test level's "loop": the loop breaker due again whenever no enemy is out (its next reflection calls the bat) */

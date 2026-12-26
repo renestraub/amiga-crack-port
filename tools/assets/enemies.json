@@ -1,5 +1,5 @@
 {
-  "_doc": "v2 enemies (docs/ENEMIES_V2.md): types, paths and the casts per difficulty, read by make_game.py into the v2 block of enemy.bin. Coordinates: the enemy's centre in screen pixels (the field x 32..207, the lowest brick row ends at y 134). Speeds in px per frame. Path segments: MOVE to a point; ARC around a centre (from: the angle in degrees, 0 = right, clockwise on the screen; turns: + clockwise, - the other way); HOVER frames; PATROL x0..x1 at y with a stop of stop frames at each end, for frames; SHADOW (the boulder's guard) x0..x1 at y for frames; JUMP back to segment to, repeated min..max times; LEAVE through the gate.",
+  "_doc": "v2 enemies (docs/ENEMIES_V2.md): types, paths and the casts per difficulty, read by make_game.py into the v2 block of enemy.bin. Coordinates: the enemy's centre in screen pixels (the field x 32..207, the lowest brick row ends at y 134). Speeds in px per frame. Path segments: MOVE to a point; ARC around a centre (from: the angle in degrees, 0 = right, clockwise on the screen; turns: + clockwise, - the other way); HOVER frames; PATROL x0..x1 at y with a stop of stop frames at each end, for frames; SHADOW (the boulder's guard) x0..x1 at y for frames; JUMP back to segment to, repeated min..max times; AIM wind-up frames, then a swoop at the ball's position (px per frame, its y at most ymax), then back to where it started; LEAVE through the gate. Type flags: cracks (pictures after the frames, one per lost hit point; a roller), poses (5 frames: glide 1, 2, wind-up, its flash, swoop).",
   "types": {
     "bat": {
       "art": "enemy_bat.png", "w": 16, "h": 12, "frames": 4, "anim": 5,
@@ -8,6 +8,10 @@
     "boulder": {
       "art": "enemy_boulder.png", "w": 20, "h": 14, "frames": 4, "cracks": 3, "anim": 6,
       "hp": 3, "body": [3, 6], "speed": 0.75
+    },
+    "hawk": {
+      "art": "enemy_hawk.png", "w": 24, "h": 12, "frames": 5, "poses": true, "anim": 8,
+      "hp": 2, "body": [6, 4], "speed": 1
     }
   },
   "paths": {
@@ -43,6 +47,18 @@
     "guard": [
       ["MOVE", 120, 124],
       ["PATROL", 50, 190, 124, 50, 1000],
+      ["LEAVE"]
+    ],
+    "swoop": [
+      ["MOVE", 120, 40],
+      ["HOVER", 40],
+      ["AIM", 30, 5, 124],
+      ["MOVE", 72, 44],
+      ["HOVER", 30],
+      ["AIM", 30, 5, 124],
+      ["MOVE", 168, 44],
+      ["HOVER", 30],
+      ["AIM", 30, 5, 124],
       ["LEAVE"]
     ],
     "loop": [

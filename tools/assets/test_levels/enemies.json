@@ -47,6 +47,10 @@
         ".  .  .  .  .  .  .  .  .  .  .",
         ".  .  .  .  .  .  .  .  .  .  ."
       ]
+    },
+    {
+      "level": 7,
+      "enemies": [{"type": "hawk", "path": "swoop", "always": true}]
     }
   ]
 }
