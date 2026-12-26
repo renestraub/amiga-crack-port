@@ -71,8 +71,8 @@ the stages feel different.
 
 | Type | Job | Path | Hit points | Special |
 |---|---|---|---|---|
-| **Bat** | the basic bumper | flutters in loops and figure eights over the bricks | 1 | none: it just is in the way and bounces the ball |
-| **Boulder** (rolling stone head) | protects the bricks | patrols left / right just below the lowest brick row (only above y 134) with stops | 3 | shows cracks after each hit; a shield the player must break or play around |
+| **Bat** | the basic bumper | flutters in loops and figure eights over the bricks | 1 | the loop breaker: when the ball repeats its line, a bat flies into it (5.1) |
+| **Boulder** (rolling stone head) | protects the bricks | patrols left / right just below the lowest brick row (only above y 134) with stops; on HARD it shadows the ball (5.1) | 3 | shows cracks after each hit; a shield the player must break or play around |
 | **Hawk** | a sudden change of direction | hovers high, then a telegraphed swoop across the ball's line | 2 | wind-up 0.6 s (wings up, a flash), then a fast straight swoop (5 px per frame), back up |
 | **Mason beetle** | pressure: undoes progress | walks along the top of the brick field to an empty cell next to bricks | 1 | builds a 1-hit brick there in 2 s (visible scaffold); hit it before it finishes and the brick is not built. At most 3 per level, only while more than 10 bricks are left (no new "last brick" trouble) |
 | **Will-o'-wisp** | bends the line | drifts slowly in wide curves | 2 | a weak pull: a ball within 32 px turns one velocity step (2.5°) towards it every 4 frames. Shown by its halo (larger while it pulls) so the pull is visible |
@@ -83,8 +83,8 @@ Notes:
 - The mason beetle is the "harder" enemy in a nasty but fair way: it never touches the ball, it only takes time.
 - Not proposed: bombs, paddle-shrinking, stealing bonuses, reversing the control: they punish without a chance to
   react, which is rule 1.
-- Synergy with item 21 (the "last brick" loops): with few bricks left, a bat or a wisp drifting towards the ball's
-  repeating line breaks the loop in a natural way (today the loop nudge does it invisibly).
+- Synergy with item 21 (the "last brick" loops): a bat flying into the ball's repeating line breaks the loop in a
+  visible way (today the loop nudge does it invisibly); see 5.1, "Bat: loop breaker".
 
 ## 5. Paths
 
@@ -121,6 +121,55 @@ Data per path: 4 .. 12 segments of 6 bytes (about 50 bytes; the old tables 5120 
 
 Speed: the bat 1.5 px per frame, the boulder 1, the hawk 1 (swoop 5), the beetle 0.75, the wisp 0.75. From the second
 half of a stage + 25 %.
+
+### 5.1 Reacting paths
+
+The paths are scripts; three points react to the game: the hawk's `AIM` (the ball's position at that moment), the
+beetle's target (an empty cell next to bricks) and the two variants below. None follows the paddle: anything aimed at
+the paddle would reach the player's own zone below y 134 (rule 3). Both variants read only state the core already has,
+so they stay deterministic (the tests replay them exactly).
+
+**Boulder: shadow guard** (HARD; on EASY / NORMAL it patrols as above). Segment `SHADOW x0, x1`:
+- The boulder takes a new target x each time a ball leaves the paddle: that ball's x at the hit, clamped to
+  `x0 .. x1`. It does not follow the ball in flight, so it reacts to the paddle shot, not to the ball's line.
+- It rolls towards the target at 0.75 px per frame (slower than the ball's sideways speed at any angle over 10°) and
+  stops 0.5 s when it gets there. So a straight shot up is blocked often, an angled one gets past: the player beats the
+  guard by aiming with the paddle (the v2 angle by hit position), not by luck.
+- With several balls: the target comes from the ball that left the paddle last.
+- While the ball is within 24 px of it, the boulder stands still (no side swipe at a ball passing close by: every
+  bounce comes from the ball moving into a resting body, easy to read).
+- `SHADOW` ends like `PATROL`: broken (3 hits) or after its time, then `LEAVE`.
+- Picture: its eyes turn towards the target before it rolls (the telegraph, 8 frames).
+
+```
+ y 120   [boulder] ----->  target = ball x at the paddle hit         rolls 0.75 px/f, stop 0.5 s
+                      ^
+                      |  ball leaves the paddle here
+ y 181        ======paddle======
+```
+
+**Bat: loop breaker.** The loop detector (`loop_turn`, `docs/BALL_MODEL.md`, Loops) already knows when the ball
+repeats its state. Today it turns the ball once, invisibly. New:
+- On a detected loop (or the 15 s time fallback) the core keeps the reflection points of the repeating part (the last
+  ring entries' positions, up to 8) and picks the highest one above y 134 that is not at a wall (a brick reflection if
+  there is one).
+- A bat on screen gets a `MOVE` to a point 12 px before that reflection on the ball's way in (the ball position a few
+  sub-steps earlier, kept with the ring entry), then `HOVER` there for up to 4 s. If no bat is out, one comes out of the
+  gate for it (the normal rhythm's next enemy, brought forward). HARD only, as all enemies; on EASY / NORMAL the nudge
+  breaks the loop as today (question 7).
+- The ball runs into the bat: a normal enemy bounce, the loop is broken in a visible way. The bat then goes back to its
+  script.
+- Fallback: the invisible nudge stays. It waits while the bat is on its way, then acts as today if the loop still runs
+  after 4 s, if the whole loop is below y 134, or if the level has no bats (stages without them, the demo).
+- So with few bricks left the bat is a helper: the HARD player meets it as an obstacle, the stuck player as a rescue.
+
+```
+   bricks (indestructible)   #########           the ball loops  o -> # -> wall -> paddle -> o ...
+                                 ^  reflection point (highest, a brick)
+                              [bat]  hovers 12 px before it on the ball's way in, up to 4 s
+   y 134 - - - - - - - - - - - - - - - - - - -
+                         ======paddle======
+```
 
 ## 6. Graphics
 
@@ -169,7 +218,8 @@ row 0; precomputed frames).
 
 1. Path engine (segment lists, `make_game.py` + core) with the old types' sprites, bounce + hit points + score; a
    flow test per rule (no hit below y 134, a deterministic bounce, the ignore window, no enemy during the aim).
-2. Bat and boulder with placeholder pictures; play on HARD.
+2. Bat and boulder with placeholder pictures, incl. the boulder's `SHADOW` and the bat as loop breaker (5.1; a flow
+   test: a looping test level is broken by the bat before the nudge acts); play on HARD.
 3. New sprites (art), the wide enemies on sprites 2 + 3, the colour reservation in the v2 pictures.
 4. Hawk, mason beetle, wisp; the stage mix; tuning by playing.
 
@@ -182,3 +232,5 @@ row 0; precomputed frames).
 5. May an enemy bounce a ball downwards at all (within rule 3), or only sideways and up?
 6. Graphics: who draws them (René, in `art/`), and keep 16 px sprites or allow larger blitter enemies (cost on the
    Amiga's drawing budget)?
+7. The bat as loop breaker on EASY / NORMAL too (there as a helper only: one bat when a loop is detected, no other
+   enemies)? Today these levels break loops with the invisible nudge alone.
