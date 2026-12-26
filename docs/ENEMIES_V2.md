@@ -247,21 +247,53 @@ row 0; precomputed frames).
   the logic's room (`summary.txt` logic line).
 - The mason beetle's brick: drawn as a destroyed brick is restored, through the existing brick drawing (one brick per
   build, rare).
-- Bench: an `ENEMY=1` bench (as `LASER=1`): two enemies always out, three balls.
+- Bench: an `ENEMY=1` bench (as `LASER=1`): test level `enemy_bench` (7.1), two enemies always out (a wide and a
+  narrow one, so sprites 2 and 3 are both busy), three balls.
 - Risk: the bounce must not create loops (enemy + wall + enemy); the 8-frame ignore and the paths' movement break them.
   Test with the flow tests (a fixed seed, a ball sent at a hovering bat, the angle checked).
+
+### 7.1 Test levels
+
+One test level per enemy (René 2026-12-26), in `tools/assets/test_levels/` as `laser.json`, played with the
+existing `CRACK_TEST_LEVEL=<name>` on every target (desktop, web, iOS, Amiga). Each level is built for its enemy's job,
+so the enemy can be checked by playing and by a flow test.
+
+New, optional fields in a level of the level JSON (`tools/assets/levels.py`; the stage files ignore them):
+- `"enemies": [{"type": "boulder", "path": "shadow", "always": true}, ...]`: the enemies of this level instead of the
+  stage's mix. `type` and `path` by name (the path list of the stage data). `always`: the enemy comes again at once
+  (after 1 s) when it leaves or breaks, instead of the 6 .. 12 s rhythm, so it can be tested without waiting.
+- `"difficulty": "EASY" | "NORMAL" | "HARD"`: the test level plays at this difficulty whatever the menu says (the casts
+  differ per difficulty, section 4).
+- Test levels only: the asset tool rejects both fields in the stage files.
+
+| Test level | Difficulty | Enemy | Layout and what to check |
+|---|---|---|---|
+| `enemy_bat` | HARD | bat, figure eight, always | a few brick rows high up, an open field below: the loops, the bounce (up-going ball glances off up, falling ball bounces up), 1 hit = +2500 |
+| `enemy_loop` | NORMAL | bat as loop breaker | indestructible bricks that force a loop (a corridor with one breakable brick behind it): the bat flies into the loop and breaks it before the nudge acts; the same level on EASY with the bat switched off (a flow test) checks that the nudge still acts alone |
+| `enemy_boulder` | HARD | boulder, shadow, always | one full row of bricks at the bottom of the field (row 14): the shadow guard follows the paddle shot, angled shots get past, 3 crack states, the break into stone chips |
+| `enemy_hawk` | HARD | hawk, swoop, always | two brick rows at the top, the field empty: the wind-up (0.6 s, the flash), the swoop at the ball's position, never below y 134 |
+| `enemy_beetle` | HARD | mason beetle, always | a brick field with single gaps: the walk to a gap, the scaffold, the new 1-hit brick; a hit during the 2 s stops it; no build once ≤ 10 bricks are left |
+| `enemy_wisp` | NORMAL | will-o'-wisp, always | 6 bricks left in one corner: the pull towards them (only up-going balls), the halo's size |
+| `enemy_turtle` | EASY | shell turtle | a normal brick field; the level starts as after a lost ball (a test flag of the level, `"lost": 1`), so the turtle comes at once: the walk at y 160, 3 saves or 20 s, no points |
+| `enemy_bench` | HARD | boulder + bat, always | as the bench's other levels (bricks everywhere, the bonus test row): the `ENEMY=1` bench, the Amiga's cost with both sprites busy |
+
+Flow tests (`port/core/test/flow_test.c`) play the same levels with a fixed seed and scripted input and check the
+rules: never downwards (every enemy bounce leaves the ball with an upward velocity), no hit below y 134 (but the
+turtle), the same hit gives the same bounce, the ignore window, the points (+500 / +2500), the loop broken by the bat
+before the nudge, no enemy during the aim or the level end. The headless tool (`ctool.sh headless --script`) dumps
+frames of each for a look at the pictures.
 
 ## 8. Order of work
 
 0. Preview pictures (Claude, `art/`, a preview sheet), René checks them.
-1. Path engine (segment lists, `make_game.py` + core) with the old types' sprites, bounce + hit points + score; a
-   flow test per rule (never downwards, no hit below y 134 but the turtle, a deterministic bounce, the ignore window,
-   no enemy during the aim).
-2. Bat and boulder, incl. the boulder's `SHADOW` and the bat as loop breaker on every difficulty (5.1; a flow test: a
-   looping test level is broken by the bat before the nudge acts); play on HARD.
+1. Path engine (segment lists, `make_game.py` + core) with the old types' sprites, bounce + hit points + score; the
+   test level fields `enemies` / `difficulty` (7.1); a flow test per rule (never downwards, no hit below y 134 but the
+   turtle, a deterministic bounce, the ignore window, no enemy during the aim).
+2. Bat and boulder, incl. the boulder's `SHADOW` and the bat as loop breaker on every difficulty (5.1), with their test
+   levels `enemy_bat`, `enemy_loop`, `enemy_boulder` and `enemy_bench` (the `ENEMY=1` bench); play on HARD.
 3. The new sprites in the game, the wide enemies on sprites 2 + 3, the colour reservation in the v2 pictures.
-4. Hawk, mason beetle (HARD), will-o'-wisp (NORMAL), shell turtle (EASY); the stage mix per difficulty; tuning by
-   playing.
+4. Hawk, mason beetle (HARD), will-o'-wisp (NORMAL), shell turtle (EASY), each with its test level; the stage mix per
+   difficulty; tuning by playing.
 
 ## 9. Decisions and open questions
 
