@@ -230,7 +230,7 @@ open). The full text until then (problems, ideas, earlier tries, measurements):
 ### 45. Game screen: bricks without the black line, left border aligned, life icons with a shadow
 - Done (v2, `feature/game-screen-polish`, 2026-12-10 / 11 / 21): bricks fill their cell (`make_game.py`, bevel
   colours 2 / 7); bricks, paddle, life icons cast a 2 / 2 shadow (`shade_cell`, `shade_around`, `shade_all`; all 16
-  brick rows, `shade_low`); the left bamboo 1 px left, the picture from x 32, the top rows kept (`art/game_pic1..8.png`,
+  brick rows, `shade_low`); the left bamboo 1 px left, the picture from x 32, the top rows kept (`art/game_pic_border.png`,
   `art/game_frame.png`, `art/game_lives.png`); "GAME PAUSED" in colour 1 with a shadow; the ball shaded in colours
   0..7 (`BALLCOL`); the drops removed, the bamboos closed. The HTML reference keeps the original graphics.
 

@@ -312,7 +312,7 @@ René (intros 2026-12-04).
   Disk (`disk.txt`, generated): program from $400 up to $23400 (as much as it may take in memory, $1000..$24000;
   until 2026-12-20 up to $13400), the hall of fame list $23400 (v2 2026-12-26: tracks 159 and 158, $23400 unused), the packed blocks from
   $24000 in load order, each on a track boundary where that saves a track (since 2026-12-22: intro 1, music, intro 2,
-  menu, hall of fame, game, the 7 stage files, the 8 pictures; see "Disk layout and load speed"); used up to $A4A00 of
+  menu, hall of fame, game, the 7 stage files, the 12 pictures; see "Disk layout and load speed"); used up to $B9400 of
   $DC000. A list saved on an older ADF is not taken over.
 - Copper lists are built at run time; `COP_END(p, list, n)` stops with a magenta screen if one is longer than its
   space (the hall of fame list once overwrote Herby's animation pointers).
@@ -946,9 +946,9 @@ Runs at 50 Hz on vAmiga, confirmed by René.
 - Data block (120.5 KB, 84 KB packed): the frame is LZ-packed inside the block and unpacked into the screen at a
   level start; the samples of `SoundFX` (66 KB, without NussFangen) are in the block. The stages and pictures are
   not: the 7 stage files A..G (v2: not H..O, copies of one template) are packed files of their own on
-  the disk (`STAGE_DISK` in `disk.h`), the game loads the chosen one at the start; the 12 background pictures (v2 2026-12-26, before: 8) are
+  the disk (`STAGE_DISK` in `disk.h`), the game loads the chosen one at the start; the 12 background pictures are
   packed files too (`PIC_DISK`, 16-22 KB each, at most 24 KB = `BG_MAX`, 25,220 bytes unpacked), the current one is read at a level start
-  with a new picture (`load_pic` in `draw_screen`, as LoadBackPic in game.s; the screen is black then; afterwards
+  with a new picture (`load_pic` in `draw_screen`; the screen is black then; afterwards
   the game's or the bonus screen's copper list is set again, the disk access showed the black one). 2026-12-04:
   first the stages (room for the samples), then the pictures (the reload after the coconut game: 10 s -> 8 s, a
   level change 1-2 s on vAmiga).

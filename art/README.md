@@ -77,12 +77,12 @@ original build (`ORIGINAL=1`), but only by v2 code.
 - Made by `tools/convert/make_backgrounds.py <folder with the plates>` (by hand, not in the build): the part of the
   plate (`CROPS`), the bare paper at a plate's edge filled, 11 sepia colours + black, light ordered dither. To move or
   zoom a picture change its `CROPS` line and run it again; it overwrites all 12 files, so do hand edits afterwards.
-- The original pictures `BackPic1..8` were removed from the repository on 2026-12-26 (`amiga/data/Gfx`, `converted/gfx`,
-  the copy of picture 1 in the frame pictures, screenshots); the HTML reference page shows these pictures too.
+- They replace the original game's 8 background pictures (`BackPic1..8`), which v2 does not contain for licence reasons
+  (2026-12-26); v1 (`main`) keeps them. This is the only note about them on v2.
 - Colours: the game takes the pictures' own colours **16, 19, 20, 23..30** from the PNG's palette (12 bit colours; 30
   must stay the darkest: outline and symbol of the bonus coins). Colours 0..4, 6, 7, 17, 18 are the same in every
   picture. Keep 5 (power tower), 8..15 (brick rows), 21 / 22 (enemies) and 31 (cycles) out; the build checks it.
-- Read by `tools/assets/make_game.py` (`BackPics_index.png`, `backpic_palettes.json`, `gfx.bin` sections 1 and 2
+- Read by `tools/assets/make_game.py` (`game_pics_index.png`, `backpic_palettes.json`, `gfx.bin` sections 1 and 2
   for the desktop / iOS / web renderer; Amiga: one packed file per picture, `port/tools/amiga/make_gamedata.py`, at most
   24 KB packed).
 

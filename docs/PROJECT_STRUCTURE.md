@@ -118,8 +118,7 @@ Everything the sources include or load is now in `amiga/`:
 | `data/Stages/Stage_N`, `_O` | `game.s` | `Crack.adf` |
 | `data/Gfx/Rahmen` | the asset pipeline (`render_game.py`) | `Crack.adf`, packed as on the disk (2026-12-06, named `Rahmen.shipped` until 2026-12-12): the game frame of the released game. The folder's 1995 version is now `data/Gfx/Rahmen.1995` (unpacked, own palette with other colour numbers, drops drawn in), kept as part of the original tree, read by no tool |
 
-- `BackPic0` in `game.s` is only a name pattern: `LoadBackPic` replaces the digit by 1 to 8. The
-  eight files `data/Gfx/BackPic1..8` were removed on v2 (2026-12-26, licence; `art/README.md`).
+- The background pictures `game.s` loads are not in v2 (licence, `art/README.md`).
 - `boot_block.S` is identical to `_backup/disk1/boot.S`. It starts the parts from fixed disk blocks, the same ones as on
   `Crack.adf`. The boot block on that disk was changed by the crackers.
 - The 1995 sources load their data as **files** (DOS version), so they need an AmigaDOS disk, not this boot block.

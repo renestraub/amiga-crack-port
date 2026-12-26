@@ -17,7 +17,7 @@ const PAD=ASSET.paddle;
 const HISC_DEFAULT=ASSET.hiscore_default;   // default hall of fame (name, score/10) = amiga/data/Datas/Hiscore
 const BONUS=ASSET.bonus;   // fspr1: falling bonus sprite, 11 frames x 13 rows (sprite words A,B per row)
 const ICON=ASSET.icon, EXPL=ASSET.explosion, FLASHT=ASSET.flash;   // FLASHT: brick hit animation frames (Back sheet)
-const STAGES=ASSET.stages, PICS={pals:ASSET.backpic_palettes, png:ASSET.backpics};   // stage files A..O (raw, 32 levels x 190 bytes) and the background pictures art/game_pic1..12.png (palette + index image; the original BackPic1..8 are removed)
+const STAGES=ASSET.stages, PICS={pals:ASSET.backpic_palettes, png:ASSET.backpics};   // stage files A..O (raw, 32 levels x 190 bytes) and the background pictures art/game_pic1..12.png (palettes + index image)
 const FONT=Array.from(ASSET.font);   // 'Font' of game.s: 10 bytes per character from ' '
 const PIC=ASSET.frame_index;            // gray PNG: value = colour index 0..31 (+32 = half bright shadow, EHB)
 const cv=document.getElementById('c'),ctx=cv.getContext('2d'),img=ctx.createImageData(320,200);
@@ -69,7 +69,7 @@ function flashStep(){
     FKEEP[i]=FL[i]; bricksDirty=true; }
 }
 // ---- level change (NextLevel / PreLevel of game.s): Dunk fade-out (16 frames), Stufe2 += 190 (-190 for PreLevel, level 1 stays level 1; after level 32 the game is finished: EndGame=2),
-// LoadBackPic = next picture (piccounter 1..8 wrap; every 3rd level change with the coconut game on plays the coconut game instead and keeps the picture), then BuildLevel, WaitStart and the Hell fade-in.
+// next picture (1..NPICS wrap; every 3rd level change with the coconut game on plays the coconut game instead and keeps the picture), then BuildLevel, WaitStart and the Hell fade-in.
 const COCONUT=_q.get('coconut')!=='0';
 if(_q.get('cheat')==='1') cheat=true;           // name 'AMIGA 88' in the hall of fame sets Cheat=1 (stays on for the session)
 // ---- sound effects (SoundOn* of game.s): Paula channels 0..3 (0,3 = left, 1,2 = right); every effect is cut after its SoundcNT frames by the interrupt (Soundi), a new one on the same channel restarts it.
@@ -87,7 +87,7 @@ function sfx(name,frames,chan,rate){   // rate = 180/period (default 1 = period 
   const s=actx.createBufferSource(); s.buffer=sbuf[name]; if(rate) s.playbackRate.value=rate; const pn=actx.createStereoPanner(); pn.pan.value=PANCH[chan]*PANK; s.connect(pn); pn.connect(actx.destination);
   s.start(); s.stop(actx.currentTime+frames*0.02+0.01); chanSrc[chan]=s;
 }
-// NextLevel: 'Play Fx' starts Harve on all 4 channels (ch0/ch3 from byte 2000, ch1/ch2 from the start) with no timeout (the interrupt is off); 'Stop SoundFx' after LoadBackPic only points the channels to the silent
+// NextLevel: 'Play Fx' starts Harve on all 4 channels (ch0/ch3 from byte 2000, ch1/ch2 from the start) with no timeout (the interrupt is off); 'Stop SoundFx' after loading the picture only points the channels to the silent
 // sample, so every channel plays its pass to the end (about 1.3 s) while the power tower is counted down. A fast disk load is assumed: one pass, no repeat.
 function soundLevelEnd(){
   if(!soundOn) return; audioInit(); if(!actx) return; if(actx.state==='suspended') actx.resume();

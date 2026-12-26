@@ -37,7 +37,7 @@ Plain 512-byte block layout, no filesystem. Offsets come from `_backup/disk1/gam
 | 617 | 10 | Bahn (ball paths) |
 | 627 / 723 | 96 / 89 | CCNGfx (crunched, 320x256x5) / CCNBobs |
 | 812 / 871 | 58 / 37 | HiBobs / HiPic |
-| 910 + 46*n | 46 each | BackPic1-8 (crunched, 208x194x5 + 64 byte palette) |
+| 910 + 46*n | 46 each | the 8 background pictures (not in v2) |
 | 1278 | 50 | Back (crunched, 320x200x5) |
 | 1328 | 36 | Rahmen (crunched, 320x200x5) |
 | 1364 | 79 | MenuGfx (crunched, 320x256x5 + palette) |
@@ -50,7 +50,7 @@ Unreferenced non-empty blocks: 167-175, 468, 870, 1443-1446, 1603-1626 (probably
 
 ### ADF graphics decoding (`tools/convert/adf_extract.py`, then `tools/convert/adf_decode_gfx.py`; both run by `extract_disk.py`)
 Two crunchers are used:
-1. **RLE** (`Decruncher`): Back, Rahmen, MenuGfx, CCNGfx, BackPic1-8.
+1. **RLE** (`Decruncher`): Back, Rahmen, MenuGfx, CCNGfx.
 2. **ByteKiller** (`Decru`, `tools/convert/bytekiller.py`): HiPic, HiBobs (= Intro2_Bobs), CCNBobs, Intro1_Bobs, Intro1_Gfx.
    Data is read backwards from the end pointer (`ReadC`, e.g. HiPic 18924, HiBobs 29480, CCNBobs 45448, Intro1_Bobs 21900, Intro1_Gfx 7484); trailer = length, checksum, first longword. All checksums verify.
 
@@ -59,7 +59,6 @@ Two crunchers are used:
 | Back, Rahmen | 40000 | 320x200, 5 planes, no palette (previews: the game screen's, `converted/gfx/Back.png`) |
 | MenuGfx | 51264 | 320x256, 5 planes + 64 byte palette |
 | CCNGfx | 51200 | 320x256, 5 planes (palette: amiga/source/coconut_game/hszsbackpal) |
-| BackPic1-8 | 25284 | 208x194, 5 planes + palette |
 | HiPic | 43584 | 3520 byte mask, then 320x200x5 planes, palette at +43520 |
 | Intro1_Gfx | 73600 | 512x230, 5 planes (palette in intro1.S copper list) |
 | Intro2_Gfx | 46080 | 320x230, 5 planes + 32 palette words at +46000 |

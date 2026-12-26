@@ -12,7 +12,6 @@ TABLE=[('boot_block',0,2,'raw'),('Game_code',22,78,'raw'),('Editor_code',100,32,
  ('Hiscore',185,3,'raw'),('Music',188,220,'raw'),('Constr_Pic',408,50,'raw'),('Intro2_Gfx2',458,10,'raw'),
  ('Intro2_Gfx',469,90,'raw'),('Intro1_Gfx',559,15,'raw'),('Intro1_Bobs',574,43,'raw'),('Bahn',617,10,'raw'),
  ('CCNGfx',627,96,'crunch:51200'),('CCNBobs',723,89,'raw'),('HiBobs',812,58,'raw'),('HiPic',871,37,'raw')]
-TABLE+=[(f'BackPic{i+1}',910+46*i,46,'crunch:25284') for i in range(8)]
 TABLE+=[('Back',1278,50,'crunch:40000'),('Rahmen',1328,36,'crunch:40000'),('MenuGfx',1364,79,'crunch:51264')]
 TABLE+=[(f'Stage_{chr(65+i)}',1447+12*i,12,'raw') for i in range(15)]  # A..O, O ends at SoundFX
 TABLE+=[('SoundFX',1627,132,'raw')]
@@ -56,8 +55,6 @@ def main(adf,out):
     planar(rd('Back'),320,200,5,gp).save(f'{out}/Back.png')
     m=rd('MenuGfx');planar(m,320,256,5,pal(m[51200:51264])).save(f'{out}/MenuGfx.png')
     planar(rd('CCNGfx'),320,256,5,gp).save(f'{out}/CCNGfx.png')
-    for i in range(1,9):
-        b=rd(f'BackPic{i}');planar(b,208,194,5,pal(b[25220:25284])).save(f'{out}/BackPic{i}.png')
     with open(f'{out}/MAP.csv','w',newline='') as o:
         w=csv.writer(o);w.writerow(['name','block','blocks','byte_offset','raw_bytes','kind','decrunched_bytes']);w.writerows(rows)
 if __name__=='__main__': main(sys.argv[1],sys.argv[2])

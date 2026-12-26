@@ -83,8 +83,8 @@ PIC_MAX = 24576   # the largest packed one, in whole blocks (hw.c BG_MAX)
 
 def pic_files():
     """the background pictures (5 planes x 26 x 194): separate packed files on the disk, the game reads the current
-    one at a level start (as LoadBackPic in game.s)"""
-    a = np.array(Image.open(f'{A}/img/BackPics_index.png'))
+    one at a level start"""
+    a = np.array(Image.open(f'{A}/img/game_pics_index.png'))
     assert a.shape == (194 * PICS, 208), a.shape
     return [planes(a[194 * k:194 * (k + 1)], 5) for k in range(PICS)]
 

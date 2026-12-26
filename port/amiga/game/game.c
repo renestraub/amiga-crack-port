@@ -294,7 +294,7 @@ static void update_colours(void)
 }
 
 /* ---------------------------------------------------------------- bitplanes */
-/* the current background picture (5 planes x 26 x 194), read from disk at a level start (LoadBackPic) */
+/* the current background picture (5 planes x 26 x 194), read from disk at a level start */
 #define PICBUF MEM_G_PIC                /* memmap.h; a packed file is read above it, below LOAD_TOP */
 #define PICSIZE (5 * 26 * 194)
 #define STAGEBUF MEM_G_STAGE            /* the chosen stage file (6144 bytes), below PICBUF */

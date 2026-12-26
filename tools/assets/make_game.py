@@ -88,7 +88,7 @@ for L in 'ABCDEFGHIJKLMNO':
 # v2: the demo level (art/demo_level.json, René 2026-12-23) -> stages/Demo.raw, 190 bytes as one level of a stage file
 P.bin('stages.Demo',levels.one_level_bytes(os.path.join(HERE,'../../art/demo_level.json')),'Demo.raw','stages')
 # --- background pictures (CopyPic of game.s): one gray PNG 208 x (12*194), value = colour index, + 32-colour palette each.
-# v2: art/game_pic1..12.png (art/README.md), also on the HTML page; the original BackPic1..8 are removed from the repository.
+# v2: art/game_pic1..12.png (art/README.md), also on the HTML page.
 # The pictures' own colours (PIC_COLS) come from the PNG's palette, the other colour registers from frame_data.json.
 PICS=12                                     # cg_game.h CG_PICS, game_demo.html NPICS
 PIC_COLS=[16,19,20,*range(23,31)]
@@ -111,7 +111,7 @@ for n in range(1,PICS+1):
 _init=json.load(open(src('data/frame_data.json')))['init'][:32]
 pals=[art_palette(f'game_pic{n}.png',_init) for n in range(1,PICS+1)]
 bio=io.BytesIO(); Image.fromarray(np.vstack(pics),'L').save(bio,'PNG',optimize=True)
-P.json('backpic_palettes',pals); P.png('backpics',bio.getvalue(),'BackPics_index.png')
+P.json('backpic_palettes',pals); P.png('backpics',bio.getvalue(),'game_pics_index.png')
 # falling bonus sprite (fspr1 of game.s): 11 animation frames, 13 rows each, two words per row (sprite plane A, B: colour = A+2*B -> register 28+colour); frame k starts 60 bytes after frame k-1, frame 0 right after the 4 byte header
 brows=GT['fspr1_rows']
 bframes=[brows[1+15*k:1+15*k+13] for k in range(11)]; assert len(bframes[10])==13

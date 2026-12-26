@@ -24,10 +24,10 @@ c45b132361da7add9e6c1c47728be7657379c69c604ff04c2aee64c7e45ae3b3  ./game/data/ic
 92d1cb5b17487752c8cea7410cc1e31b5f6c48552b6dbf2b69fd39c146de6603  ./game/data/lives.json
 a66eec5da12929aeb40afba3b516ddbf1decd1c0824af945da9f84aa0a1dbf18  ./game/data/magnet.json
 3df2f70d30102d4fa2ecbb3f38c358bf347d17916c1c64cddc102c2f0d687ced  ./game/data/paddle.json
-8d1b81a91698ed11c55fa37cbfe71f97b938fc3675c969eff0bb4b8eaebceb69  ./game/img/BackPics_index.png
 fedb97ff9bb8e20459968918178b75daf9326a568e3c591c15803e1b33668d5e  ./game/img/frame_index.png
 9a5b943a2e386d1aeff7349518a513994843eff38d676e5b5c151d9d3ac4d1ea  ./game/img/frame_index_v2.png
-19d75f635e80db9505f9d2c91e49d0203a6f2d19d109c6a557177159a9442942  ./game/manifest.json
+8d1b81a91698ed11c55fa37cbfe71f97b938fc3675c969eff0bb4b8eaebceb69  ./game/img/game_pics_index.png
+33ae0666f19d537788591d09976b6d7146ae8a6c1ce7f674f855c65929bdb1f0  ./game/manifest.json
 40f63639df3ba73a1e0f10271a1f4c5b4ff8ca5269b09472df709d678abd289a  ./game/sound/BallHolz.wav
 0bfe964b5bb47c878a27766e3477cec576f9de8dd52efa25501ea3b966b9fd49  ./game/sound/BallStein.wav
 f1cbda91d5c4784284ba5935e13467f0b28f18bf502a772cb184940b133899d6  ./game/sound/BallStock.wav
