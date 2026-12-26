@@ -240,17 +240,17 @@ row 0; precomputed frames).
 
 ## 7. Amiga cost and risk
 
-- Sprites: 2 and 3 (3 is unused today): one wide enemy or two narrow ones; with a wide one out, a second enemy waits
-  (or reuses a sprite lower down when they never share lines). Sprite 7 (unused) is no option for an enemy of its own
+- Sprites: 2 and 3 (3 is unused today): one wide enemy or two narrow ones of one type (decision 8: with a wide one out,
+  or a narrow one of another type, a second enemy waits; no sprite reuse lower down). Sprite 7 (unused) is no option for an enemy of its own
   colours: it shares 29 .. 31 with the laser shot and the colour cycling. No blitter, no bitplane drawing: the frame
   budget of the drawing does not change. Copper: the enemy colours when one appears (as now).
-- Logic (`cg_step`, may run during the picture): per enemy the path step (a table lookup, a few adds), per ball and
-  sub-step the octagon test (3 balls × 4 sub-steps × 2 enemies = 24 tests, about 20 instructions each). Well inside
-  the logic's room (`summary.txt` logic line).
+- Logic (`cg_step`, may run during the picture): per enemy the path step, per ball and sub-step the collision. The
+  estimate (about 20 instructions per test, well inside the room) was far off: measured, the logic grew from 94 to 151
+  lines a frame on average (section 11, where it went and what brought it down to about 110).
 - The mason beetle's brick: drawn as a destroyed brick is restored, through the existing brick drawing (one brick per
   build, rare).
-- Bench: an `ENEMY=1` bench (as `LASER=1`): test level `enemy_bench` (7.1), two enemies always out (a wide and a
-  narrow one, so sprites 2 and 3 are both busy), three balls.
+- Bench: an `ENEMY=1` bench (as `LASER=1`): the test levels `enemy_bench` (7.1), two bats, the boulder (wide: both
+  sprites), the mason beetle (the scaffold) and the hawk always out, three balls.
 - Risk: the bounce must not create loops (enemy + wall + enemy); the 8-frame ignore and the paths' movement break them.
   Test with the flow tests (a fixed seed, a ball sent at a hovering bat, the angle checked).
 
@@ -277,7 +277,7 @@ New, optional fields in a level of the level JSON (`tools/assets/levels.py`; the
 | `enemy_beetle` | HARD | mason beetle, always | a brick field with single gaps: the walk to a gap, the scaffold, the new 1-hit brick; a hit during the 2 s stops it; no build once ≤ 10 bricks are left |
 | `enemy_wisp` | NORMAL | will-o'-wisp, always | 6 bricks left in one corner: the pull towards them (only up-going balls), the halo's size |
 | `enemy_turtle` | EASY | shell turtle | a normal brick field; the level starts as after a lost ball (a test flag of the level, `"lost": 1`), so the turtle comes at once: the walk at y 160, 3 saves or 20 s, no points |
-| `enemy_bench` | HARD | boulder + bat, always | as the bench's other levels (bricks everywhere, the bonus test row): the `ENEMY=1` bench, the Amiga's cost with both sprites busy |
+| `enemy_bench` | HARD | level 1 two bats (figure eight, zigzag), 2 the boulder (shadow), 3 the mason beetle, 4 the hawk, all always; then the HARD cast | Stage A's bricks (no grid; a test set as `enemies`): the `ENEMY=1` bench, the Amiga's cost with both sprites busy (two narrow or one wide), the scaffold |
 
 **Test set `enemies`** (René 2026-12-26: all in Stage A, walked in cheat mode). `CRACK_TEST_LEVEL=enemies` makes
 Stage A's first ten levels test levels, one enemy each, HARD (the set's level 1 sets it at the game start); **X** /
@@ -327,6 +327,9 @@ Decided (René 2026-12-26):
 5. An enemy never sends a ball down (rule 3, the bounce in 3.1).
 6. Graphics: Claude proposes sprite-ready pictures (3 colours + transparent), René checks them.
 7. The bat as loop breaker on EASY / NORMAL too.
+8. Two enemies at once only as a pair of one narrow type (René 2026-12-26, for the Amiga's sprites 2 + 3 that share
+   colours 21..23; on every target, the same game): next to a boulder or a hawk nothing comes, not the loop breaker
+   either (the nudge acts alone); the shell turtle waits while the loop breaker is out (`foe_pair_ok`).
 
 Open:
 1. The EASY helper: the shell turtle as in section 4 (after a lost ball, 20 s or 3 saves), or another idea? Built
@@ -342,8 +345,8 @@ Open:
   `make_game.py foe_block` → a block `FOE1` after the original enemies' frames in `enemy.bin` (no new asset file on any
   platform). The asset tool rejects a path whose solid part reaches y 134. A test level's `difficulty` / `enemies`
   (`tools/assets/levels.py`) go into the same block when it is built with `CRACK_TEST_LEVEL=<name>`.
-- Core (`cg_game.c`, section "v2 enemies", `foe_*`): `CG_ENEMY2` 1 on desktop, web and iOS; the Amiga keeps the
-  original's enemies (`CG_ENEMY2` 0) until step 3 draws the new ones. The enemies draw their own random numbers
+- Core (`cg_game.c`, section "v2 enemies", `foe_*`): `CG_ENEMY2` 1 on every target (the Amiga since step 3, section
+  11; 0 = the original's enemies, compiled out otherwise). The enemies draw their own random numbers
   (`foe_rnd`), so the game's `rnd()` sequence is unchanged. The bounce works in angles of 2.5 deg (`vec_ang`, no
   division); the collision runs in every ball sub-step (`move_ball`); the loop detector keeps the reflection points for
   the bat (`loop_turn`, `foe_loop`).
@@ -382,4 +385,38 @@ Open:
   straight line at `speed` (5 px per frame; the swoop pose), flies back to where it started at its own speed (glide).
   Type flags in `enemy.bin`: 1 the loop breaker, 2 crack pictures (a roller), 4 poses (5 frames: glide 1, 2, wind-up,
   flash, swoop).
-- Not yet: the break's stone chips (a white flash instead), the boulder's eyes as its telegraph, the Amiga (sprites 2 + 3), `enemy_bench`.
+- Not yet: the break's stone chips (a white flash instead), the boulder's eyes as its telegraph.
+
+## 11. The Amiga (step 3, `feature/amiga-enemies`)
+
+- Sprites (`port/amiga/game/game.c foe_sprites`, logic phase, into the back copper list): slot 0 on sprite 2, slot 1 on
+  sprite 3, a wide enemy (boulder, hawk) on both (left and right 16 columns). The rows are copied from the `FOE1` block
+  (already sprite words, at even addresses: `make_game.py` checks it, and at most 32 × 16 px) only when the picture,
+  its look or its clip change; rows above the screen are cut (the gate's peek). Ghost = every other screen row empty;
+  white (a hit, the break) = every pixel colour 3 with register 23 white (a second bat's colour 3 flashes with it).
+  No drawing: the bitplane budget is unchanged.
+- Colours 21..23 = the type's (the first enemy out; two at once are of one type), in the palette key of
+  `update_colours`, faded with the screen; kept while none is out. The v2 pictures leave 21..23 free: the sepia ramp
+  of `tools/convert/make_backgrounds.py` has 10 shades now (23 = 0x986 dropped; the pictures re-made from the plates).
+- The mason beetle's scaffold (`scaffold_paint` / `scaffold_update`, as the aim mark of item 71): CPU writes into the
+  empty cell's aligned word, once per stage, taken away by drawing the cell again. `cg_foe_look` (core) gives the look
+  and the scaffold to `cg_view` and to the Amiga alike. The desktop's scaffold sat 1 px high (y 6 + 8 r, the cells
+  start at 7 + 8 r); fixed.
+- Code space: with the new enemies only 1.9 KB were left; the original enemy's logic (`move_f2spr`, `enemy_hit`,
+  `check_coll`, its sprite buffer in `game.c`) is compiled out under `CG_ENEMY2`.
+- Logic time (the cost the concept underestimated; `make amiga-bench`, HARD, three balls, and the per-function
+  profile `port/amiga/test/profile_game.py --hard --balls`). Average logic 94 lines on v2, 151 with the enemies as
+  built for the host. Causes and fixes (each with the same results on every target):
+  - `foe_blk` found the `FOE1` block anew at every type / segment access (two 32-bit multiplications, library calls on
+    the 68000), per ball sub-step: now its offset is found once (`foe_bo`, `foe_find`).
+  - The collision called `foe_ball` per ball and sub-step: now a box per enemy (`foe_box`) and their union
+    (`foe_union`, checked inline by `FOE_NEAR`) — no call while the ball is far from all of them.
+  - The type / segment fields read through `rdu16` calls: now in place (`FT_U16`, `FS_A`).
+  - Divisions: the runtime's `__divs` is a 32-step bit loop (~1000 cycles); `foe_toward` divides twice a frame, the
+    mason beetle's gap search 350 times (`i % 11`, `i / 11`; a lost frame each time it was a spawn candidate), the
+    wisp's brick search the same every 4th frame. Now the scans count rows and columns, and `__divs` has a fast path
+    (`divu.w` when divisor and quotient fit 16 bits: at most ~140 cycles; tested against C's division in the 68000
+    emulator).
+  - The Amiga's sprite code: pointers instead of indices into the per-list arrays, word copies.
+  Result: logic about 110 lines (bench), frames over 313 lines 0.5 % (v2 0.05 %); the `ENEMY=1` bench (enemies always
+  out) 125 lines, 1.3 %. What is left is the enemies' fixed cost per frame (path step, sprites, about 3,300 cycles).

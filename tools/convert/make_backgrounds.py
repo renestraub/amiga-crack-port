@@ -7,7 +7,7 @@ Source: H. N. Hutchinson, "Extinct Monsters" (5th edition, London 1897), plates 
 https://www.gutenberg.org/ebooks/42584 (pictures: https://www.gutenberg.org/cache/epub/42584/images/<plate>.png).
 
 Per picture: a part of the plate (CROPS) scaled to the 176 x 193 pixels inside the bamboo frame, its greys spread over the
-sepia ramp (11 free colours + black) with a light 4 x 4 ordered dither; the frame part comes from art/game_pic_border.png."""
+sepia ramp (10 free colours + black) with a light 4 x 4 ordered dither; the frame part comes from art/game_pic_border.png."""
 import os
 import sys
 import numpy as np
@@ -32,8 +32,9 @@ CROPS = [
 ]
 # the colours that are the same in every picture (the frame, bricks, ball, HUD use them)
 FIXED = {0: 0x000, 1: 0xFFF, 2: 0xDDD, 3: 0xCCC, 4: 0xFCA, 6: 0xC97, 7: 0x777, 17: 0xBBC, 18: 0x99A}
-# the picture's own colours, dark -> light; 30 must stay the darkest (outline and symbol of the bonus coins)
-RAMP = {30: 0x210, 29: 0x321, 28: 0x432, 27: 0x542, 26: 0x653, 25: 0x764, 24: 0x875, 23: 0x986, 20: 0xA97, 19: 0xBA8, 16: 0xCB9}
+# the picture's own colours, dark -> light; 30 must stay the darkest (outline and symbol of the bonus coins). 21..23 stay
+# out of the pictures: the v2 enemies' colours (sprites 2 + 3 on the Amiga, René 2026-12-26; until then 23 was 0x986)
+RAMP = {30: 0x210, 29: 0x321, 28: 0x432, 27: 0x542, 26: 0x653, 25: 0x764, 24: 0x875, 20: 0xA97, 19: 0xBA8, 16: 0xCB9}
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - 0.47
 
 

@@ -14,6 +14,8 @@
 #   RUBBLE=1: with BENCH=1, the bench of the falling rubble (item 39, game/rubble.h): *_rubble.adf
 #   LASER=1: with BENCH=1, the bench of the laser (v2): the test level laser (CRACK_TEST_LEVEL, no bonus test row),
 #            the laser always on and the button held (several shots in flight), three balls as always: *_laser.adf
+#   ENEMY=1: with BENCH=1, the bench of the v2 enemies: the test levels enemy_bench (CRACK_TEST_LEVEL, no bonus test
+#            row; two bats, the boulder, the mason beetle, the hawk, then the HARD cast), three balls: *_enemy.adf
 #   DEMO=1: with BENCH=1, the bench of the demo (it steers itself, a new seed each time; main.c / game.c, BENCH_DEMO):
 #            *_demo.adf
 #   AIM=1: with BENCH=1, the bench of the waiting ball (v2 item 71, EASY: the aim trace every frame): the ball is never
@@ -32,7 +34,11 @@ BENCH=${BENCH:-}
 LASER=${LASER:-}
 [[ $LASER == 0 ]] && LASER=""
 [[ -z $LASER || $BENCH ]] || { echo "LASER=1 needs BENCH=1" >&2; exit 1; }
+ENEMY=${ENEMY:-}
+[[ $ENEMY == 0 ]] && ENEMY=""
+[[ -z $ENEMY || $BENCH ]] || { echo "ENEMY=1 needs BENCH=1" >&2; exit 1; }
 if [[ $LASER ]]; then export CRACK_TEST_LEVEL=laser; unset CRACK_TEST_BONUS
+elif [[ $ENEMY ]]; then export CRACK_TEST_LEVEL=enemy_bench; unset CRACK_TEST_BONUS
 elif [[ $BENCH ]]; then export CRACK_TEST_BONUS=${CRACK_TEST_BONUS:-all}; fi
 THREEBALL=${THREEBALL:-}
 [[ $THREEBALL == 0 ]] && THREEBALL=""
@@ -49,7 +55,7 @@ HIDEMO=${HIDEMO:-}
 [[ $HIDEMO == 0 ]] && HIDEMO=""
 FAULT=${FAULT:-}
 [[ -z $FAULT || -z $BENCH$THREEBALL$HIDEMO ]] || { echo "FAULT= is a build of its own (not with BENCH, THREEBALL, HIDEMO)" >&2; exit 1; }
-SUFFIX=${BENCH:+_bench}${THREEBALL:+_threeball}${HIDEMO:+_hidemo}${FAULT:+_fault}${RUBBLE:+_rubble}${LASER:+_laser}${DEMO:+_demo}${AIM:+_aim}   # ADF name and work folder of a test build
+SUFFIX=${BENCH:+_bench}${THREEBALL:+_threeball}${HIDEMO:+_hidemo}${FAULT:+_fault}${RUBBLE:+_rubble}${LASER:+_laser}${DEMO:+_demo}${AIM:+_aim}${ENEMY:+_enemy}   # ADF name and work folder of a test build
 port/scripts/amiga_tools.sh >/dev/null
 port/scripts/web.sh --assets # build/assets (not in git): made or brought up to date first
 VBCC=.buildtools/amiga/vbccm68k
@@ -68,7 +74,7 @@ asm68() {
 cc68() {
     local base
     base=$(basename "$1" .c)
-    "$VBCC" -quiet -c99 -cpu=68000 -O=1 ${BENCH:+-DBENCH} ${THREEBALL:+-DTHREEBALL} ${HIDEMO:+-DHIDEMO} ${RUBBLE:+-DRUBBLE} ${DEMO:+-DBENCH_DEMO} ${LASER:+-DBENCH_LASER} ${AIM:+-DBENCH_AIM=$AIM} ${FAULT:+-DRD_FAULT -DRD_FAULT_CFG} -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
+    "$VBCC" -quiet -c99 -cpu=68000 -O=1 ${BENCH:+-DBENCH} ${THREEBALL:+-DTHREEBALL} ${HIDEMO:+-DHIDEMO} ${RUBBLE:+-DRUBBLE} ${DEMO:+-DBENCH_DEMO} ${LASER:+-DBENCH_LASER} ${ENEMY:+-DBENCH_ENEMY} ${AIM:+-DBENCH_AIM=$AIM} ${FAULT:+-DRD_FAULT -DRD_FAULT_CFG} -Iport/core -Iport/amiga/game -I"$W" "$1" -o="$W/$base.s"
     asm68 "$W/$base.s"
 }
 

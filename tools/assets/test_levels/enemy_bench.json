@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "enemy_bench",
+  "levels": [
+    {"level": 1, "difficulty": "HARD", "enemies": [{"type": "bat", "path": "eight", "always": true}, {"type": "bat", "path": "zigzag", "always": true}]},
+    {"level": 2, "enemies": [{"type": "boulder", "path": "shadow", "always": true}]},
+    {"level": 3, "enemies": [{"type": "beetle", "path": "build", "always": true}]},
+    {"level": 4, "enemies": [{"type": "hawk", "path": "swoop", "always": true}]}
+  ]
+}

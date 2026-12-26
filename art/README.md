@@ -75,7 +75,7 @@ original build (`ORIGINAL=1`), but only by v2 code.
   pterodactyls, 2 XXIII moa, 3 XX mammoth, 4 X stegosaurus, 5 XVIII ground sloth, 6 IX scelidosaurus, 7 III
   plesiosaur, 8 IV brontosaurus, 9 XI triceratops, 10 VIII iguanodon, 11 XXV Irish deer, 12 VII iguanodon.
 - Made by `tools/convert/make_backgrounds.py <folder with the plates>` (by hand, not in the build): the part of the
-  plate (`CROPS`), the bare paper at a plate's edge filled, 11 sepia colours + black, light ordered dither. To move or
+  plate (`CROPS`), the bare paper at a plate's edge filled, 10 sepia colours + black (21..23 stay free: the enemies' colours), light ordered dither. To move or
   zoom a picture change its `CROPS` line and run it again; it overwrites all 12 files, so do hand edits afterwards.
 - They replace the original game's 8 background pictures (`BackPic1..8`), which v2 does not contain for licence reasons
   (2026-12-26); v1 (`main`) keeps them. This is the only note about them on v2.

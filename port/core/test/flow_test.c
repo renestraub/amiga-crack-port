@@ -957,6 +957,58 @@ static void foe_loop_breaker(void)
         CHECK(gone >= 0, "%d: it left after hovering (sent %d there %d)", d, sent, there);
     }
 }
+/* one frame with the auto paddle (the ball stays in play) */
+static void foe_step_auto(void)
+{
+    g.autop = 1;
+    cg_step(&g);
+}
+/* René 2026-12-26 (the Amiga's sprites 2 + 3, one colour set): two enemies at once only as a pair of the same narrow
+ * type. Next to a boulder (wide) nothing comes, not the loop breaker either (the nudge acts alone); next to a bat only a
+ * bat; the shell turtle waits while the loop breaker is out, and comes once it has left */
+static void foe_pairs_same_type(void)
+{
+    int i, other = 0, second = -1, sent = 0;
+    foe_game(CG_DIFF_HARD);
+    g.foe_max = 2;
+    foe_put(FOE_BOULDER, 120, 30)->hp = 255;   /* stays out however often it is hit */
+    for (i = 0; i < 1500; i++) {
+        g.foe_wait = 0;
+        foe_step_auto();
+        if (g.foe[1].on) other = 1;
+    }
+    CHECK(g.foe[0].on == CG_FOE_FLY && !other, "nothing next to a boulder (on %d, other %d)", g.foe[0].on, other);
+    foe_game(CG_DIFF_HARD);
+    g.foe_max = 2;
+    foe_put(FOE_BAT, 120, 30)->hp = 255;
+    for (i = 0; i < 1500 && second < 0; i++) {
+        g.foe_wait = 0;
+        foe_step_auto();
+        if (g.foe[1].on) second = g.foe[1].type;
+    }
+    CHECK(second == FOE_BAT, "a bat next to a bat (%d after %d frames)", second, i);
+    foe_game(CG_DIFF_NORMAL);
+    foe_put(FOE_BOULDER, 120, 30)->hp = 255;
+    g.loop_h[0] = 1; g.loop_x[0] = 100; g.loop_y[0] = 60; g.loop_vx[0] = 0; g.loop_vy[0] = 256; g.loop_wall[0] = 0;
+    g.loop_t = 750; g.loop_w = 0; g.loop_n = 0;
+    for (i = 0; i < 1500 && !g.loop_n; i++) {
+        if (g.loop_t < 750) g.loop_t = 750;   /* keep it due */
+        foe_step_auto();
+        if (g.foe[1].on || g.foe[0].loop) sent = 1;
+    }
+    CHECK(!sent && g.loop_n == 1, "no loop breaker next to a boulder (sent %d), the nudge turned (%d)", sent, g.loop_n);
+    foe_game(CG_DIFF_EASY);
+    foe_put(FOE_BAT, 120, 30)->hp = 255;
+    g.foe_help = 1; g.foe_hwait = 0;
+    for (i = 0; i < 300; i++) {
+        foe_step_auto();
+        if (g.foe[1].on) other = 1;
+    }
+    CHECK(!other && g.foe_help == 1, "the turtle waits while a bat is out (other %d, due %d)", other, g.foe_help);
+    g.foe[0].on = CG_FOE_OFF;
+    for (i = 0; i < 50 && !g.foe[0].on; i++) foe_step_auto();
+    CHECK(g.foe[0].on && g.foe[0].type == FOE_TURTLE, "then it comes (%d, type %d)", g.foe[0].on, g.foe[0].type);
+}
 /* v2 (René 2026-12-24): an enemy on the paddle line does nothing (the original: +30 power, the bonus cleared, the enemy
  * gone with a plopp, past 240 power the paddle blew up); v2 enemies: a boulder put on the paddle line is a ghost (rule
  * 4), the paddle and its bonus stay */
@@ -2961,6 +3013,7 @@ int main(void)
     T(foe_hits_and_points);
     T(foe_boulder_accelerates);
     T(foe_loop_breaker);
+    T(foe_pairs_same_type);
     T(shine_runs_as_a_wave);
     T(falling_bonus_shows_its_type);
     T(bonus_falls_at_half_the_ball_speed);
