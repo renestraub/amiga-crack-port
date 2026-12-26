@@ -778,33 +778,247 @@ static void laser_fires_several_shots(void)
         CHECK(fall_at(11, fh, 220) && !g.laser, "%d: another bonus ends it", d);
     }
 }
-/* v2 (René 2026-12-24): an enemy on the paddle line does nothing (the original: +30 power, the bonus cleared, the
- * enemy gone with a plopp, past 240 power the paddle blew up): type 0 held over the paddle for 30 frames, the ball
- * parked mid-field */
-static void enemy_on_paddle_does_nothing(void)
+/* ---------------------------------------------------------------- v2 enemies (docs/ENEMIES_V2.md, René 2026-12-26)
+ * The types and paths in the order of tools/assets/enemies.json */
+enum { FOE_BAT, FOE_BOULDER };
+enum { PATH_EIGHT, PATH_ZIGZAG, PATH_SWIRL, PATH_SHADOW, PATH_GUARD, PATH_LOOP };
+/* a game on difficulty d, the ball launched and flying, no enemy yet (the next one far away) */
+static void foe_game(int d)
 {
     CgOptions o = opts();
-    int i, plopp = 0, gone = 0;
-    o.difficulty = CG_DIFF_HARD;
+    int i;
+    o.difficulty = (cg_u8)d; o.cheat = 1;
     game_new(&o);
-    CHECK(to_play(), "level start not reached");
+    to_play();
     cg_pointer(&g, 120 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
     for (i = 0; i < 6; i++) cg_step(&g);
-    CHECK(!g.kept, "ball launched");
-    g.hold = 1;   /* a bonus the touch would have ended */
-    for (i = 0; i < 30; i++) {
-        CgSound sv[CG_MAXSND];
-        int k, ns;
-        g.b.y = 100 * CG_FIX; g.b.vx = 0; g.b.vy = 0;
-        g.en_on = 1; g.away = 1; g.en.t = 0; g.en.path = 0; g.f2cnt = 0; g.en.v = 215;
-        g.en.h = (cg_s16)(((g.mous_x & 255) >> 1) + 74 + 8);
-        cg_step(&g);
-        ns = (int)cg_take_sounds(&g, sv, CG_MAXSND);
-        for (k = 0; k < ns; k++) plopp += sv[k].snd == CG_SND_PLOPP;
-        gone += !g.en_on;
+    g.foe_wait = 30000;
+}
+/* enemy slot 0: type t hovering at (x, y) screen px (the path "loop": its HOVER, long) */
+static CgFoe *foe_put(int t, int x, int y)
+{
+    CgFoe *f = &g.foe[0];
+    memset(f, 0, sizeof *f);
+    f->on = CG_FOE_FLY; f->type = (cg_u8)t; f->path = PATH_LOOP; f->seg = 0;
+    f->hp = (cg_u8)(cg_foe_type(&g, t)[9]);
+    f->x = (cg_s16)(x * 16); f->y = (cg_s16)(y * 16); f->tx = f->x; f->ty = f->y; f->left = 30000;
+    return f;
+}
+/* ball 1 at screen px (x, y) (its top left), angle index k (-24..24) of the difficulty's table, up or down */
+static void ball_at(int x, int y, int k, int up)
+{
+    g.b.x = x * CG_FIX; g.b.y = y * CG_FIX; g.b.slow = 0; g.b.acc = 0; g.xballs = 0;
+    g.b.vx = (cg_s16)(k * 9); g.b.vy = (cg_s16)(up ? -200 : 200);   /* set exactly below */
+    {
+        static const cg_s16 V[25][2] = {
+            {0, 256}, {11, 256}, {22, 255}, {33, 254}, {44, 252}, {55, 250}, {66, 247}, {77, 244}, {88, 241}, {98, 237},
+            {108, 232}, {118, 227}, {128, 222}, {138, 216}, {147, 210}, {156, 203}, {165, 196}, {173, 189}, {181, 181},
+            {189, 173}, {196, 165}, {203, 156}, {210, 147}, {216, 138}, {222, 128}};
+        int a = k < 0 ? -k : k;
+        g.b.vx = (cg_s16)(k < 0 ? -V[a][0] : V[a][0]); g.b.vy = (cg_s16)(up ? -V[a][1] : V[a][1]);
     }
-    CHECK(!gone && !plopp && g.hold && !g.power && g.phase == CG_PLAY, "enemy on the paddle: %d frames gone, %d plopps, "
-          "hold %d, power %d, phase %d", gone, plopp, g.hold, g.power, g.phase);
+}
+/* frames until enemy f is hit (its hit points drop or it breaks), at most n; -1 = not hit */
+static int foe_wait_hit(CgFoe *f, int n)
+{
+    int i, hp = f->hp;
+    for (i = 0; i < n; i++) {
+        cg_step(&g);
+        if (f->hp != hp || f->on == CG_FOE_BREAK) return i;
+    }
+    return -1;
+}
+/* rule 3 (never down) and rule 2 (the same hit, the same bounce): a boulder at (120, 90) hit from every side at many
+ * angles (NORMAL, the 3.0 px table); after every hit the ball flies up, and a hit played twice bounces the same */
+static void foe_bounce_never_down(void)
+{
+    int dx, k, up, hits = 0, down = 0, differ = 0;
+    foe_game(CG_DIFF_NORMAL);
+    for (up = 0; up < 2; up++)
+        for (dx = -24; dx <= 24; dx += 4)
+            for (k = -20; k <= 20; k += 5) {
+                cg_s16 vx[2], vy[2];
+                int run, hit = 0;
+                for (run = 0; run < 2; run++) {
+                    CgFoe *f;
+                    foe_game(CG_DIFF_NORMAL);
+                    f = foe_put(FOE_BOULDER, 120, 90);
+                    /* the ball 30 px above or below the boulder, moving towards it, offset dx */
+                    ball_at(117 + dx - k * 30 / 20, up ? 118 : 56, k, up);
+                    hit = foe_wait_hit(f, 40) >= 0;
+                    vx[run] = g.b.vx; vy[run] = g.b.vy;
+                }
+                if (!hit) continue;
+                hits++;
+                if (vy[0] >= 0) down++;
+                if (vx[0] != vx[1] || vy[0] != vy[1]) differ++;
+            }
+    CHECK(hits > 60, "hits %d", hits);
+    CHECK(down == 0, "%d of %d hits sent the ball down", down, hits);
+    CHECK(differ == 0, "%d of %d hits bounced differently the second time", differ, hits);
+}
+/* rule 4: below the line an enemy is a ghost (no hit); hit points and points: a boulder takes 3 hits, +50 each (shown
+ * 500), the third breaks it (+250 instead); a bat breaks at the first; the laser hits them too */
+static void foe_hits_and_points(void)
+{
+    CgFoe *f;
+    cg_s32 s0;
+    int i;
+    foe_game(CG_DIFF_HARD);
+    f = foe_put(FOE_BOULDER, 120, 140);   /* centre below 134 */
+    ball_at(117, 168, 0, 1);
+    g.b.vx = 11;
+    CHECK(foe_wait_hit(f, 40) < 0 && f->hp == 3, "a ghost below the line was hit (hp %d)", f->hp);
+    foe_game(CG_DIFF_HARD);
+    f = foe_put(FOE_BOULDER, 120, 90);
+    for (i = 0; i < 3; i++) {
+        s0 = g.score;
+        ball_at(117, 118, 2, 1);
+        f->ign[0] = 0;
+        CHECK(foe_wait_hit(f, 40) >= 0, "hit %d", i + 1);
+        CHECK(g.score - s0 == (i < 2 ? 50 : 250), "hit %d: +%d", i + 1, (int)(g.score - s0));
+    }
+    CHECK(f->on == CG_FOE_BREAK && f->hp == 0, "the third hit breaks it (on %d hp %d)", f->on, f->hp);
+    for (i = 0; i < 20; i++) cg_step(&g);
+    CHECK(f->on == CG_FOE_OFF, "gone after the break (on %d)", f->on);
+    foe_game(CG_DIFF_HARD);
+    f = foe_put(FOE_BAT, 120, 90);
+    s0 = g.score;
+    ball_at(117, 118, 2, 1);
+    CHECK(foe_wait_hit(f, 40) >= 0 && f->on == CG_FOE_BREAK && g.score - s0 == 250, "the bat breaks at the first hit");
+    /* the laser: a shot under the boulder's centre */
+    foe_game(CG_DIFF_HARD);
+    f = foe_put(FOE_BOULDER, 120, 90);
+    g.b.y = 30 * CG_FIX; g.b.vx = 0;
+    g.shot_n = 1; g.shot[0].v = 200; g.shot[0].h = (cg_s16)((120 - 2 + 129) >> 1);
+    for (i = 0; i < 30 && f->hp == 3; i++) cg_step(&g);
+    CHECK(f->hp == 2 && g.shot_n == 0, "the laser hit it (hp %d, shots %d)", f->hp, g.shot_n);
+}
+/* the boulder's guard rolls with acceleration (René 2026-12-26): after a paddle shot far to the side it looks
+ * (FOE_SHADOW_T), speeds up by 1/16 px per frame to its speed (0.75 px), brakes and stops at the shot's x */
+static void foe_boulder_accelerates(void)
+{
+    CgFoe *f;
+    int i, prev = 0, jump = 0, fast = 0, moved = 0;
+    foe_game(CG_DIFF_HARD);
+    f = foe_put(FOE_BOULDER, 60, 124);
+    f->path = PATH_SHADOW; f->seg = 1; f->st = 2; f->left = 30000; f->rate = 0;
+    g.b.x = 40 * CG_FIX; g.b.y = 30 * CG_FIX; g.b.vx = 0; g.b.vy = 0;   /* far away, standing */
+    g.foe_tx = 180; g.foe_tnew = 1;
+    for (i = 0; i < 400; i++) {
+        int x0 = f->x, v;
+        g.b.y = 30 * CG_FIX; g.b.vy = 0;
+        cg_step(&g);
+        v = f->x - x0;
+        if (v) moved++;
+        if (v - prev > 1 || prev - v > 1) jump++;
+        if (v > 12 || v < -12) fast++;
+        prev = v;
+    }
+    CHECK(moved > 100, "it rolled (%d frames)", moved);
+    CHECK(!jump && !fast, "speed changes of more than 1/16 px: %d, faster than 0.75 px: %d", jump, fast);
+    CHECK(f->x == 180 * 16 && f->rate == 0, "stopped at the shot's x (x %d / 16, speed %d)", f->x, f->rate);
+}
+/* the loop breaker (5.1): the loop detector's turn (here: the time fallback) sends a bat to the loop's highest
+ * reflection; the nudge waits for it (no turn); the bat hovers there, then leaves. On EASY too; not in the demo (the
+ * nudge turns the ball at once) */
+static void foe_loop_breaker(void)
+{
+    int d;
+    for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD + 1; d++) {
+        int i, sent = -1, there = -1, gone = -1, slot = -1;
+        if (d <= CG_DIFF_HARD) foe_game(d);
+        else {   /* the demo */
+            CgOptions o = opts();
+            o.demo = 1;
+            game_new(&o);
+            for (i = 0; i < 400 && g.kept; i++) cg_step(&g);
+        }
+        g.loop_h[0] = 1; g.loop_x[0] = 100; g.loop_y[0] = 60; g.loop_vx[0] = 0; g.loop_vy[0] = 256; g.loop_wall[0] = 0;
+        g.loop_h[1] = 2; g.loop_x[1] = 150; g.loop_y[1] = 40; g.loop_vx[1] = 0; g.loop_vy[1] = 256; g.loop_wall[1] = 1;
+        g.loop_t = 750; g.loop_w = 0; g.loop_n = 0;
+        for (i = 0; i < 600; i++) {
+            int k;
+            cg_step(&g);
+            if (g.loop_t < 750 && sent < 0 && g.loop_n == 0 && slot < 0) { g.loop_t = 750; }   /* keep it due */
+            for (k = 0; k < CG_FOE_N; k++) if (g.foe[k].loop && slot < 0) { slot = k; sent = i; }
+            if (slot >= 0 && there < 0 && g.foe[slot].loop == 2) there = i;
+            if (slot >= 0 && there >= 0 && gone < 0 && g.foe[slot].on == CG_FOE_OFF) gone = i;
+            if (sent < 0 && g.loop_n) break;   /* the nudge turned the ball instead */
+        }
+        if (d > CG_DIFF_HARD) {
+            CHECK(sent < 0 && g.loop_n == 1, "demo: no bat (sent %d), the nudge turned (%d)", sent, g.loop_n);
+            continue;
+        }
+        CHECK(sent >= 0, "%d: a bat was sent", d);
+        if (sent < 0) continue;
+        CHECK(g.foe[slot].type == FOE_BAT, "%d: it is a bat (%d)", d, g.foe[slot].type);
+        CHECK(there >= 0, "%d: it reached the loop", d);
+        CHECK(gone >= 0, "%d: it left after hovering (sent %d there %d)", d, sent, there);
+    }
+}
+/* v2 (René 2026-12-24): an enemy on the paddle line does nothing (the original: +30 power, the bonus cleared, the enemy
+ * gone with a plopp, past 240 power the paddle blew up); v2 enemies: a boulder put on the paddle line is a ghost (rule
+ * 4), the paddle and its bonus stay */
+static void enemy_on_paddle_does_nothing(void)
+{
+    CgFoe *f;
+    int i;
+    foe_game(CG_DIFF_HARD);
+    g.hold = 1;
+    f = foe_put(FOE_BOULDER, 32 + g.mous_x + 15, 184);
+    for (i = 0; i < 30; i++) { g.b.y = 100 * CG_FIX; g.b.vx = 0; g.b.vy = 0; cg_step(&g); }
+    CHECK(f->on == CG_FOE_FLY && f->hp == 3 && g.hold && g.phase == CG_PLAY, "on %d hp %d hold %d phase %d", f->on, f->hp,
+          g.hold, g.phase);
+}
+/* v2 (René 2026-12-26): a test set (CRACK_TEST_LEVEL=enemies, test_levels/enemies.json) forces an enemy per Stage A
+ * level. The test entries are the FOE1 block's last part: a copy of enemy.bin gets this set instead of its own (none):
+ * A1..A5 one enemy each (always), A6 none but the loop breaker, A7 not in the set (the cast) */
+static void foe_test_set_per_level(void)
+{
+    static cg_u8 buf[65536];
+    static const cg_u8 SET[] = {
+        0xff, 0xff, 0, 6,                                     /* the menu's difficulty, 6 entries */
+        0, 1, 0, 1, 0, 0, FOE_BAT, PATH_EIGHT, 1, 0,          /* level, n, flags, n x (type, path, always, 0) */
+        0, 2, 0, 1, 0, 0, FOE_BAT, PATH_ZIGZAG, 1, 0,
+        0, 3, 0, 1, 0, 0, FOE_BAT, PATH_SWIRL, 1, 0,
+        0, 4, 0, 1, 0, 0, FOE_BOULDER, PATH_SHADOW, 1, 0,
+        0, 5, 0, 1, 0, 0, FOE_BOULDER, PATH_GUARD, 1, 0,
+        0, 6, 0, 0, 0, 1 };
+    static const int WT[6] = {FOE_BAT, FOE_BAT, FOE_BAT, FOE_BOULDER, FOE_BOULDER, FOE_BAT};
+    static const int WP[6] = {PATH_EIGHT, PATH_ZIGZAG, PATH_SWIRL, PATH_SHADOW, PATH_GUARD, PATH_LOOP};
+    const cg_u8 *enemy = ga.enemy;
+    unsigned len = asset_len[A_ENEMY], i, blk = 0, tofs;
+    int lv, f, k;
+    CHECK(len + sizeof SET <= sizeof buf, "enemy.bin fits (%u)", len);
+    if (len + sizeof SET > sizeof buf) return;
+    memcpy(buf, enemy, len);
+    for (i = 0; i + 4 <= len; i++) if (!memcmp(buf + i, "FOE1", 4)) blk = i;   /* the last one */
+    CHECK(blk != 0, "FOE1 block found");
+    if (!blk) return;
+    tofs = (unsigned)(buf[blk + 14] << 8 | buf[blk + 15]);
+    CHECK(blk + tofs + 4 == len && buf[blk + tofs + 2] == 0 && buf[blk + tofs + 3] == 0,
+          "the test entries last and empty (offset %u of %u)", tofs, len - blk);
+    memcpy(buf + blk + tofs, SET, sizeof SET);
+    ga.enemy = buf;
+    for (lv = 1; lv <= 7; lv++) {
+        CgOptions o = opts();
+        o.level = (cg_u8)lv; o.difficulty = CG_DIFF_HARD; o.cheat = 1;
+        game_new(&o);
+        to_play();
+        cg_pointer(&g, 120 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
+        if (lv == 7) { CHECK(g.foe_force < 0 && !g.foe_tloop, "A7: the cast (force %d)", g.foe_force); continue; }
+        for (f = 0, k = -1; f < 800 && k < 0; f++) {
+            int j;
+            cg_step(&g);
+            if (g.phase != CG_PLAY) break;
+            for (j = 0; j < CG_FOE_N; j++) if (g.foe[j].on) k = j;
+        }
+        CHECK(k >= 0 && g.foe[k].type == WT[lv - 1] && g.foe[k].path == WP[lv - 1] && g.foe[k].always == (lv < 6),
+              "A%d: type %d path %d always %d (frame %d)", lv, k >= 0 ? g.foe[k].type : -1, k >= 0 ? g.foe[k].path : -1,
+              k >= 0 ? g.foe[k].always : -1, f);
+    }
+    ga.enemy = enemy;
 }
 /* v2 (René 2026-12-23): bonus 16 adds two balls, 17 one, up to three; another catch keeps them */
 static void bonus_adds_balls_up_to_three(void)
@@ -1049,7 +1263,8 @@ static void difficulty_settings(void)
             o.bonus_s = 0;
         }
         o.cheat = 0;
-        /* enemies: none in 3000 frames on EASY / NORMAL (cheat: no game over); HARD has some (seeded) */
+        /* v2 enemies (docs/ENEMIES_V2.md): none in 6000 frames on EASY (only the loop breaker could come; cheat: no
+         * game over); NORMAL and HARD have some (seeded) */
         o.cheat = 1; o.seed = 0x13579bdfu;
         game_new(&o);
         launched = 0;
@@ -1057,9 +1272,9 @@ static void difficulty_settings(void)
             cg_pointer(&g, (CG_BALL_X(&g) + 3) * CG_FIX);
             if (g.kept && g.phase == CG_PLAY) { cg_button(&g, 1); cg_button(&g, 0); }
             cg_step(&g);
-            if (g.en_on || g.loch_dir) launched = 1;
+            if ((g.foe[0].on && !g.foe[0].loop) || (g.foe[1].on && !g.foe[1].loop)) launched = 1;
         }
-        CHECK(launched == (d == CG_DIFF_HARD), "%d: enemies %d", d, launched);
+        CHECK(launched == (d != CG_DIFF_EASY), "%d: enemies %d", d, launched);
     }
 }
 
@@ -2571,6 +2786,11 @@ int main(void)
     T(bonus_adds_balls_up_to_three);
     T(laser_fires_several_shots);
     T(enemy_on_paddle_does_nothing);
+    T(foe_test_set_per_level);
+    T(foe_bounce_never_down);
+    T(foe_hits_and_points);
+    T(foe_boulder_accelerates);
+    T(foe_loop_breaker);
     T(shine_runs_as_a_wave);
     T(falling_bonus_shows_its_type);
     T(bonus_falls_at_half_the_ball_speed);

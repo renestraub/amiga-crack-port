@@ -1,8 +1,9 @@
 # Enemies in v2: concept (item 5 of GAMEPLAY_IMPROVEMENTS.md)
 
-Status: **concept agreed in principle, nothing implemented** (René 2026-12-26: keep enemies, the new model; decisions
-in section 9). Scope: v2, **every difficulty, each with its own cast**: helpers on EASY, friendly ones on NORMAL,
-challengers on HARD. Branch for the work: none yet.
+Status: **concept agreed** (René 2026-12-26: keep enemies, the new model; decisions in section 9). Scope: v2, **every
+difficulty, each with its own cast**: helpers on EASY, friendly ones on NORMAL, challengers on HARD. Work: branch
+`feature/enemies`, steps 1 and 2 of section 8 (the core with the bat, the boulder and the loop breaker; desktop, web,
+iOS). Implementation notes in section 10.
 
 ## 1. Goal and ground rules
 
@@ -77,7 +78,7 @@ On HARD it lowers the challenge. The random direction also feels arbitrary: noth
   stage a second one may join (at most 2); on EASY / NORMAL one at a time.
 - Leaving: through the gate again or out at a side gate (the field's left / right edge at y 20 .. 40, a small door
   that opens; or simply fading out), never through the bottom.
-- An enemy lives 8 .. 15 s (path length), then leaves. Points only for hits: leaving it alone costs nothing.
+- An enemy lives 8 .. 15 s (path length), the boulder 20 s (René 2026-12-26: hard to break in 15 s), then leaves. Points only for hits: leaving it alone costs nothing.
 
 ## 4. Enemy types (roster)
 
@@ -140,7 +141,7 @@ Bat "figure eight"                    Boulder "guard"                   Hawk "sw
         (  x  )  (  x  )   y 40..80     ... falls to y 120             x  ---- AIM: MOVE to the ball, 5 px/f
          '--'      '--'                 <======== SHADOW ========>     \      (straight, 0.4 s)
    ARC, ARC, ARC, ARC, JUMP 1, 12 s     x 48..190, y 120, stop 0.5 s     \___ back up, HOVER, repeat 3 x
-   then LEAVE gate                      until broken (3 hits) or 15 s     then LEAVE side gate
+   then LEAVE gate                      until broken (3 hits) or 20 s     then LEAVE side gate
 
 Shell turtle (EASY)                   Will-o'-wisp (NORMAL)
   side gate, y 160                      gate
@@ -165,8 +166,9 @@ All of them read only state the core already has, so they stay deterministic (th
 **Boulder: shadow guard** (HARD). Segment `SHADOW x0, x1`:
 - The boulder takes a new target x each time a ball leaves the paddle: that ball's x at the hit, clamped to
   `x0 .. x1`. It does not follow the ball in flight, so it reacts to the paddle shot, not to the ball's line.
-- It rolls towards the target at 0.75 px per frame (slower than the ball's sideways speed at any angle over 10°) and
-  stops 0.5 s when it gets there. So a straight shot up is often turned aside (rule 3: it glances off, up), an angled
+- It rolls towards the target at up to 0.75 px per frame (slower than the ball's sideways speed at any angle over 10°),
+  speeding up and braking by 1/16 px per frame each frame (René 2026-12-26: 0 to full speed in 12 frames, it stops
+  exactly at the target; a target behind it: it brakes first), and stops 0.5 s when it gets there. So a straight shot up is often turned aside (rule 3: it glances off, up), an angled
   one gets past: the player beats the guard by aiming with the paddle (the v2 angle by hit position), not by luck.
 - With several balls: the target comes from the ball that left the paddle last.
 - While the ball is within 24 px of it, the boulder stands still (no side swipe at a ball passing close by: every
@@ -209,7 +211,7 @@ New:
 The old sprites (leaf, the turning letters, spear, balls, Herby on a liane) are small, flat and do not read as
 enemies. Proposal: new sprites in the game's world (stone, jungle, the hammer and chisel of Herby Stone), drawn for
 **3 colours + transparent** with one of the three a dark outline, so they read on any level picture. Hardware sprites
-2 and 3 share colours 21 .. 23: a wide enemy (boulder 24 px, hawk 32 px) is the two side by side; two narrow enemies are
+2 and 3 share colours 21 .. 23: a wide enemy (boulder 20 px, hawk 32 px) is the two side by side; two narrow enemies are
 one each. (An attached pair would give 15 colours, but its registers 17 .. 31 are shared with the bonus sprites and
 the laser shot and every level picture rewrites 16 .. 30: not usable without a palette redesign.)
 
@@ -221,7 +223,7 @@ an enlarged preview sheet, René checks and asks for changes.
 | Bat | a cave bat, dark body, lighter wing skin, bright eyes | 16 × 12 | 4 wing beats |
 | Shell turtle | a turtle from the side, a domed stone shell, the head out | 16 × 12 | 2 walk, 1 bounce (head in) |
 | Will-o'-wisp | a glowing ball of light with a halo | 16 × 16 | 4 flicker; the pull shown by the halo's size |
-| Boulder | a round stone with a face (as the stone heads of the intro and the menu), cracks drawn on per hit | 24 × 16 (sprites 2 + 3; René 2026-12-26: 32 × 20 too large) | 4 roll + 3 crack states |
+| Boulder | a round stone with a face (as the stone heads of the intro and the menu), cracks drawn on per hit | 20 × 14 (sprites 2 + 3; René 2026-12-26: 32 × 20 and 24 × 16 too large) | 4 roll + 3 crack states |
 | Hawk | a bird of prey from the side, wings up for the wind-up | 32 × 14 (sprites 2 + 3) | 2 glide, 2 wind-up, 1 swoop |
 | Mason beetle | a stag beetle with a tiny trowel; the scaffold is a brick drawn in outline that fills up | 16 × 10 | 2 walk, 2 work |
 
@@ -269,13 +271,29 @@ New, optional fields in a level of the level JSON (`tools/assets/levels.py`; the
 | Test level | Difficulty | Enemy | Layout and what to check |
 |---|---|---|---|
 | `enemy_bat` | HARD | bat, figure eight, always | a few brick rows high up, an open field below: the loops, the bounce (up-going ball glances off up, falling ball bounces up), 1 hit = +2500 |
-| `enemy_loop` | NORMAL | bat as loop breaker | indestructible bricks that force a loop (a corridor with one breakable brick behind it): the bat flies into the loop and breaks it before the nudge acts; the same level on EASY with the bat switched off (a flow test) checks that the nudge still acts alone |
-| `enemy_boulder` | HARD | boulder, shadow, always | one full row of bricks at the bottom of the field (row 14): the shadow guard follows the paddle shot, angled shots get past, 3 crack states, the break into stone chips |
+| `enemy_loop` | NORMAL | bat as loop breaker (`"enemies": []`: no other enemy; `"loop": true`: the breaker due from the launch, the bat flies to the ball's next reflection, no real loop needed) | indestructible bricks that force a loop (a corridor with one breakable brick behind it): the bat flies into the loop and breaks it before the nudge acts; the same level on EASY with the bat switched off (a flow test) checks that the nudge still acts alone |
+| `enemy_boulder` | HARD | boulder, shadow, always | two full rows of bricks (rows 7, 8; the boulder guards at y 124, below them): the shadow guard follows the paddle shot, angled shots get past, the crack states, the break |
 | `enemy_hawk` | HARD | hawk, swoop, always | two brick rows at the top, the field empty: the wind-up (0.6 s, the flash), the swoop at the ball's position, never below y 134 |
 | `enemy_beetle` | HARD | mason beetle, always | a brick field with single gaps: the walk to a gap, the scaffold, the new 1-hit brick; a hit during the 2 s stops it; no build once ≤ 10 bricks are left |
 | `enemy_wisp` | NORMAL | will-o'-wisp, always | 6 bricks left in one corner: the pull towards them (only up-going balls), the halo's size |
 | `enemy_turtle` | EASY | shell turtle | a normal brick field; the level starts as after a lost ball (a test flag of the level, `"lost": 1`), so the turtle comes at once: the walk at y 160, 3 saves or 20 s, no points |
 | `enemy_bench` | HARD | boulder + bat, always | as the bench's other levels (bricks everywhere, the bonus test row): the `ENEMY=1` bench, the Amiga's cost with both sprites busy |
+
+**Test set `enemies`** (René 2026-12-26: all in Stage A, walked in cheat mode). `CRACK_TEST_LEVEL=enemies` makes
+Stage A's first six levels test levels, one enemy each, HARD (the set's level 1 sets it at the game start); **X** /
+**Y** in cheat mode go to the next / previous level. A level of the set without `grid` keeps Stage A's bricks and
+colours (`tools/assets/levels.py`, `test_levels(path)`); the entries sit last in the `FOE1` block (`make_game.py`), so a
+flow test appends its own (`foe_test_set_per_level`).
+
+| Level | Enemy | Bricks |
+|---|---|---|
+| A1 | bat, figure eight, always | Stage A level 1 |
+| A2 | bat, zigzag, always | Stage A level 2 |
+| A3 | bat, swirl, always | Stage A level 3 |
+| A4 | boulder, shadow guard, always | Stage A level 4 |
+| A5 | boulder, patrol (`guard`), always | Stage A level 5 |
+| A6 | loop breaker only (`"enemies": []`, `"loop": true`) | the `enemy_loop` grid (the steel row forces a loop) |
+| A7.. | the HARD cast, as in a normal game | Stage A |
 
 Flow tests (`port/core/test/flow_test.c`) play the same levels with a fixed seed and scripted input and check the
 rules: never downwards (every enemy bounce leaves the ball with an upward velocity), no hit below y 134 (but the
@@ -309,3 +327,23 @@ Decided (René 2026-12-26):
 Open:
 1. The EASY helper: the shell turtle as in section 4 (after a lost ball, 20 s or 3 saves), or another idea?
 2. The NORMAL wisp's pull towards the bricks: help enough, or too strong / too weak (tuning by playing)?
+
+## 10. Implementation (steps 1 and 2, `feature/enemies`)
+
+- Data: `tools/assets/enemies.json` (types, paths, casts per difficulty) and the pictures `art/enemy_bat.png`,
+  `art/enemy_boulder.png` (the previews of section 6, frames side by side, colours 1..3 + transparent 0) →
+  `make_game.py foe_block` → a block `FOE1` after the original enemies' frames in `enemy.bin` (no new asset file on any
+  platform). The asset tool rejects a path whose solid part reaches y 134. A test level's `difficulty` / `enemies`
+  (`tools/assets/levels.py`) go into the same block when it is built with `CRACK_TEST_LEVEL=<name>`.
+- Core (`cg_game.c`, section "v2 enemies", `foe_*`): `CG_ENEMY2` 1 on desktop, web and iOS; the Amiga keeps the
+  original's enemies (`CG_ENEMY2` 0) until step 3 draws the new ones. The enemies draw their own random numbers
+  (`foe_rnd`), so the game's `rnd()` sequence is unchanged. The bounce works in angles of 2.5 deg (`vec_ang`, no
+  division); the collision runs in every ball sub-step (`move_ball`); the loop detector keeps the reflection points for
+  the bat (`loop_turn`, `foe_loop`).
+- Renderer (`cg_render.c draw_foes`): the enemies in colour indices of their own (not 21..23), so the old colour defect
+  does not occur on desktop, web and iOS.
+- Built so far: bat (paths `eight`, `zigzag`, `swirl`), boulder (`shadow`, `guard`), the loop breaker (path `loop`);
+  casts: EASY none, NORMAL the bat, HARD bat + boulder. Test levels `enemy_bat`, `enemy_boulder`, `enemy_loop`.
+  Flow tests `foe_bounce_never_down`, `foe_hits_and_points`, `foe_loop_breaker`, `enemy_on_paddle_does_nothing`.
+- Not yet: the break's stone chips (a white flash instead), the boulder's eyes as its telegraph, hawk, mason beetle,
+  will-o'-wisp, shell turtle, the Amiga (sprites 2 + 3), `enemy_bench`.

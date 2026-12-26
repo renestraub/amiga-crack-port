@@ -1,0 +1,58 @@
+{
+  "_doc": "v2 enemies (docs/ENEMIES_V2.md): types, paths and the casts per difficulty, read by make_game.py into the v2 block of enemy.bin. Coordinates: the enemy's centre in screen pixels (the field x 32..207, the lowest brick row ends at y 134). Speeds in px per frame. Path segments: MOVE to a point; ARC around a centre (from: the angle in degrees, 0 = right, clockwise on the screen; turns: + clockwise, - the other way); HOVER frames; PATROL x0..x1 at y with a stop of stop frames at each end, for frames; SHADOW (the boulder's guard) x0..x1 at y for frames; JUMP back to segment to, repeated min..max times; LEAVE through the gate.",
+  "types": {
+    "bat": {
+      "art": "enemy_bat.png", "w": 16, "h": 12, "frames": 4, "anim": 5,
+      "hp": 1, "body": [2, 5], "speed": 1.5, "loop_breaker": true
+    },
+    "boulder": {
+      "art": "enemy_boulder.png", "w": 20, "h": 14, "frames": 4, "cracks": 3, "anim": 6,
+      "hp": 3, "body": [3, 6], "speed": 0.75
+    }
+  },
+  "paths": {
+    "eight": [
+      ["MOVE", 120, 92],
+      ["ARC", 98, 92, 22, 0, 1],
+      ["ARC", 142, 92, 22, 180, -1],
+      ["JUMP", 1, 2, 3],
+      ["LEAVE"]
+    ],
+    "zigzag": [
+      ["MOVE", 56, 64],
+      ["MOVE", 184, 96],
+      ["MOVE", 56, 120],
+      ["MOVE", 184, 120],
+      ["MOVE", 56, 96],
+      ["MOVE", 184, 64],
+      ["JUMP", 0, 1, 2],
+      ["LEAVE"]
+    ],
+    "swirl": [
+      ["MOVE", 170, 80],
+      ["ARC", 120, 80, 50, 0, 2],
+      ["HOVER", 40],
+      ["ARC", 120, 80, 30, 0, -1],
+      ["LEAVE"]
+    ],
+    "shadow": [
+      ["MOVE", 120, 124],
+      ["SHADOW", 44, 196, 124, 1000],
+      ["LEAVE"]
+    ],
+    "guard": [
+      ["MOVE", 120, 124],
+      ["PATROL", 50, 190, 124, 50, 1000],
+      ["LEAVE"]
+    ],
+    "loop": [
+      ["HOVER", 200],
+      ["LEAVE"]
+    ]
+  },
+  "casts": {
+    "EASY": [],
+    "NORMAL": [["bat", "eight"], ["bat", "zigzag"], ["bat", "swirl"]],
+    "HARD": [["bat", "eight"], ["bat", "zigzag"], ["bat", "swirl"], ["boulder", "shadow"]]
+  }
+}

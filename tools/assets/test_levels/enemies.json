@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "stage": "enemies",
+  "levels": [
+    {
+      "level": 1,
+      "difficulty": "HARD",
+      "enemies": [{"type": "bat", "path": "eight", "always": true}]
+    },
+    {
+      "level": 2,
+      "enemies": [{"type": "bat", "path": "zigzag", "always": true}]
+    },
+    {
+      "level": 3,
+      "enemies": [{"type": "bat", "path": "swirl", "always": true}]
+    },
+    {
+      "level": 4,
+      "enemies": [{"type": "boulder", "path": "shadow", "always": true}]
+    },
+    {
+      "level": 5,
+      "enemies": [{"type": "boulder", "path": "guard", "always": true}]
+    },
+    {
+      "level": 6,
+      "hits": 0,
+      "colours": ["f44", "fa0", "ff0", "4d4", "4af", "c4f"],
+      "enemies": [],
+      "loop": true,
+      "grid": [
+        "1  1  1  1  1  1  1  1  1  1  1",
+        "2  2  2  2  2  2  2  2  2  2  2",
+        ".  .  .  .  .  .  .  .  .  .  .",
+        ".  .  .  .  .  .  .  .  .  .  .",
+        "X  X  X  X  X  X  X  X  X  X  .",
+        ".  .  .  .  .  .  .  .  .  .  .",
+        ".  .  .  .  .  .  .  .  .  .  .",
+        ".  .  .  .  .  .  .  .  .  .  .",
+        ".  .  .  .  .  .  .  .  .  .  .",
+        ".  .  .  .  .  .  .  .  .  .  .",
+        ".  .  .  .  .  .  .  .  .  .  .",
+        ".  .  .  .  .  .  .  .  .  .  .",
+        ".  .  .  .  .  .  .  .  .  .  .",
+        ".  .  .  .  .  .  .  .  .  .  .",
+        ".  .  .  .  .  .  .  .  .  .  .",
+        ".  .  .  .  .  .  .  .  .  .  ."
+      ]
+    }
+  ]
+}

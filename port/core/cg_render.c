@@ -277,6 +277,37 @@ static void draw_enemy(CgRender *r, const CgGame *g, const CgView *v)
     draw_sprite16(r, 2 * v->en_h - 129, v->en_v - 44, g->a->enemy + rdu16(td + 18) + v->en_data_f * hd * 4, mini(h, hd), 20);
 }
 
+/* v2 enemies (docs/ENEMIES_V2.md): the pictures of the v2 block (cg_foe_pic: per 16 px column group h rows of 2
+ * words), centred on the enemy, as hardware sprites in front of the bobs (not darkened by a shadow). Colour indices
+ * 64 + 4 slot + 1..3 (their own colours, cg_render_at: not the picture's 21..23); white (CG_LOOK_WHITE) colour 1; a
+ * ghost (CG_LOOK_GHOST) every other row */
+static void draw_foes(CgRender *r, const CgGame *g, const CgView *v)
+{
+#if CG_ENEMY2
+    int i;
+    for (i = 0; i < CG_FOE_N; i++) {
+        const cg_u8 *t, *p;
+        int w, h, sx, sy, gx, rr, x, look = v->foe[i].look;
+        if (look == CG_LOOK_NONE || !(t = cg_foe_type(g, v->foe[i].type)) || !(p = cg_foe_pic(g, v->foe[i].type, v->foe[i].pic)))
+            continue;
+        w = rdu16(t); h = rdu16(t + 2);
+        sx = v->foe[i].x - (w >> 1); sy = v->foe[i].y - (h >> 1);
+        for (gx = 0; gx < w; gx += 16, p += 4 * h)
+            for (rr = 0; rr < h; rr++) {
+                cg_s32 a = rdu16(p + 4 * rr), b = rdu16(p + 4 * rr + 2);
+                int py = sy + rr;
+                if (py < 0 || py >= 200 || (look == CG_LOOK_GHOST && (py & 1))) continue;
+                for (x = 0; x < 16; x++) {
+                    int c = (int)(((a >> (15 - x)) & 1) | (((b >> (15 - x)) & 1) << 1)), px = sx + gx + x;
+                    if (c == 0 || px < 0 || px >= 320) continue;
+                    r->idx[py * W + px] = (cg_u8)(look == CG_LOOK_WHITE ? 1 : 64 + 4 * i + c);
+                }
+            }
+    }
+#else
+    (void)r; (void)g; (void)v;
+#endif
+}
 static void draw_hole(CgRender *r, const CgView *v)
 {
     const cg_u8 *f;
@@ -444,6 +475,7 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
             }
             draw_bonus(r, v, 0);
             draw_enemy(r, g, v);   /* sprite priority: second bonus 0 / 1 over enemy 2 over bonus 4 / 5 over shot 6 */
+            draw_foes(r, g, v);    /* v2 enemies: sprites 2 / 3, as the original's */
             draw_bonus(r, v, 1);
         }
     } else if (v->phase == CG_EXPLODE && v->exp_k < 18) {
@@ -551,6 +583,13 @@ static const CgView *blend_view(const CgGame *g, int a, CgView *o)
     if (c->en_on && p->en_on && c->en_v && p->en_v && c->en_t == p->en_t) {
         o->en_h = (cg_s16)lerp(p->en_h, c->en_h, a, 8); o->en_v = (cg_s16)lerp(p->en_v, c->en_v, a, 8);
     }
+    {   /* v2 enemies: from where each was a step before (the same type in the same slot) */
+        int i;
+        for (i = 0; i < CG_FOE_N; i++)
+            if (c->foe[i].look && p->foe[i].look && c->foe[i].type == p->foe[i].type) {
+                o->foe[i].x = (cg_s16)lerp(p->foe[i].x, c->foe[i].x, a, 8); o->foe[i].y = (cg_s16)lerp(p->foe[i].y, c->foe[i].y, a, 8);
+            }
+    }
     if (c->phase == CG_SLIDE) o->slide_x = (cg_s16)lerp(p->slide_x, c->slide_x, a, 16);
     return o;
 }
@@ -560,7 +599,7 @@ void cg_render(CgRender *r, const CgGame *g, cg_u32 *out) { cg_render_at(r, g, 2
 void cg_render_at(CgRender *r, const CgGame *g, int a, cg_u32 *out)
 {
     const cg_u8 *pal, *ev = r->sec[S_EVENTS], *cy = r->sec[S_CYCLE];
-    cg_s32 st[32], c1v[16], c2v[32], f;
+    cg_s32 st[32], c1v[16], c2v[32], f, fc[4 * CG_FOE_N];
     int i, y, x, k = 0, nev = rdu16(ev), pwn = 0, fading, glow = (int)cg_magnet_glow(g), flash = (int)cg_laser_flash(g);
     if (g->game_paused) {   /* Rust composes again while paused */
         CgView v;
@@ -598,6 +637,14 @@ void cg_render_at(CgRender *r, const CgGame *g, int a, cg_u32 *out)
     f = g->phase == CG_BLACK ? 16 : g->fade_n;
     if (fading)
         for (i = 0; i < 32; i++) st[i] = fade_col(st[i], f);
+    for (i = 0; i < 4 * CG_FOE_N; i++) fc[i] = 0;   /* v2 enemies: their own colours (the type's), faded with the screen */
+#if CG_ENEMY2
+    for (i = 0; i < CG_FOE_N; i++) {
+        const cg_u8 *t = cg_foe_type(g, g->view.foe[i].type);
+        int c;
+        if (t) for (c = 1; c <= 3; c++) fc[4 * i + c] = fading ? fade_col(rdu16(t + 16 + 2 * c), f) : rdu16(t + 16 + 2 * c);
+    }
+#endif
     for (y = 0; y < H; y++) {
         cg_u32 p[32], ph[32];
         while (k < nev && rdu16(ev + 2 + 8 * k) <= y) {
@@ -620,7 +667,7 @@ void cg_render_at(CgRender *r, const CgGame *g, int a, cg_u32 *out)
         for (i = 0; i < 32; i++) { p[i] = rgb(st[i], 0); ph[i] = rgb(st[i], 1); }
         for (x = 0; x < W; x++) {
             cg_u8 v = r->idx[y * W + x];
-            out[y * W + x] = v & 32 ? ph[v & 31] : p[v & 31];
+            out[y * W + x] = v & 64 ? rgb(fc[v & (4 * CG_FOE_N - 1)], (v & 32) != 0) : v & 32 ? ph[v & 31] : p[v & 31];
         }
     }
 }
