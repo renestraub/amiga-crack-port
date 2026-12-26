@@ -25,18 +25,7 @@ Empty: René picks the next item (`HANDOFF.md`, "Exact next step"). Finished wor
 
 ## High
 
-### 5. Rethink the enemies
-- Area: Bricks/Levels, Difficulty
-- Problem in the original: the enemies add no real benefit to the gameplay.
-- Improvement idea: redesign completely or remove; decide after analysing what they currently do. René (later on
-  v2): to be removed; the loop nudge (item 21) no longer needs them.
-- Amiga cost/risk: depends on the redesign.
-- Analysis: (todo) document current enemy types, movement, collision and effects.
-- v2 (René 2026-12-13): enemies only on difficulty HARD (EASY / NORMAL have none; `cg_game.c do_loch`).
-- v2 (René 2026-12-23): the demo always runs on NORMAL, whatever the menu's DIFFICULTY (`cg_init`), so it shows no
-  enemies.
-- v2 (René 2026-12-24, #46): an enemy on the paddle does nothing (was: +30 power, the falling bonus cleared); a ball
-  hitting one still turns and the enemy is gone (`check_coll`). Maybe removed completely later (`TODO.md`).
+(none open)
 
 ## Medium
 
@@ -49,10 +38,6 @@ Empty: René picks the next item (`HANDOFF.md`, "Exact next step"). Finished wor
 - Problem in the original: the editor "Construction" (`amiga/source/constr.s`) is a separate program and not ported.
 - Improvement idea: port it (desktop first) to build and change levels; maybe share levels.
 
-### 25. Haptics (iOS)
-- Area: Platform, Audio
-- Improvement idea: a light vibration on paddle and brick hits (and a stronger one for the explosion); can be switched off.
-
 ### 28. Touch settings: paddle sensitivity, left-hand mode
 - Area: Platform, Paddle/Control
 - Improvement idea: adjustable paddle speed for the finger (`paddleGain`), and the touch pad on the left side for left-handed players.
@@ -61,6 +46,11 @@ Empty: René picks the next item (`HANDOFF.md`, "Exact next step"). Finished wor
   pad's width, 1.6..2.4), the magnet zone over the score panel. Open: the paddle sensitivity.
 
 ## Disregarded
+
+### 25. Haptics (iOS)
+- Area: Platform, Audio
+- Improvement idea: a light vibration on paddle and brick hits (and a stronger one for the explosion); can be switched off.
+- DISREGARD (René 2026-12-26).
 
 ### 27. Game Center leaderboard
 - Area: UI/Score, Platform
@@ -89,6 +79,13 @@ open). The full text until then (problems, ideas, earlier tries, measurements):
 - Done (v2, `feature/ball-shadow`, 2026-12-09): the ball is a bob (EHB-darkened under shadows), with a shadow 2 right
   / 2 down. `cg_render.c draw_ball_at` / `draw_ball_shadow`; Amiga `game.c` ("the ball as a bob": saves and restores
   the 6 planes under its box).
+
+### 5. Rethink the enemies
+- Done (v2, #76 + #78, 2026-12-26): redesigned instead of removed (`docs/ENEMIES_V2.md`): six new enemies with their own
+  paths and sprites, a cast per difficulty (EASY the shell turtle after a lost ball, NORMAL bat + will-o'-wisp, HARD bat
+  + boulder + hawk + mason beetle; the bat as loop breaker on every difficulty), a bounce that never sends a ball down,
+  hit points and points; two at once only as a pair of one narrow type; on the Amiga as sprites 2 + 3. Still open
+  (`TODO.md`): the mix and the helpers judged by playing, the Amiga's logic time, stone chips on a break.
 
 ### 6. Level change: only the right side opening
 - Done (v2, with item 46, 2026-12-14): the door bonus (15) opens only on the right (`gate_step` / `open_door`); only
