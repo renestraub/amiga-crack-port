@@ -44,7 +44,7 @@ On HARD it lowers the challenge. The random direction also feels arbitrary: noth
 ## 3. The new model
 
 ### 3.1 Body and bounce
-- Each enemy has a **collision body**: a circle (centre, radius 5 .. 9 px) or, for the wide ones (32 px), a capsule
+- Each enemy has a **collision body**: a circle (centre, radius 5 .. 9 px) or, for the wide ones (24 .. 32 px), a capsule
   (two circles).
   Independent of the picture (as today the collision is independent of how the ball is drawn).
 - Hit test per ball sub-step (the ball model's swept steps, `docs/BALL_MODEL.md`): the ball's centre within
@@ -209,7 +209,7 @@ New:
 The old sprites (leaf, the turning letters, spear, balls, Herby on a liane) are small, flat and do not read as
 enemies. Proposal: new sprites in the game's world (stone, jungle, the hammer and chisel of Herby Stone), drawn for
 **3 colours + transparent** with one of the three a dark outline, so they read on any level picture. Hardware sprites
-2 and 3 share colours 21 .. 23: a wide enemy (boulder, hawk) is the two side by side (32 px); two narrow enemies are
+2 and 3 share colours 21 .. 23: a wide enemy (boulder 24 px, hawk 32 px) is the two side by side; two narrow enemies are
 one each. (An attached pair would give 15 colours, but its registers 17 .. 31 are shared with the bonus sprites and
 the laser shot and every level picture rewrites 16 .. 30: not usable without a palette redesign.)
 
@@ -221,7 +221,7 @@ an enlarged preview sheet, René checks and asks for changes.
 | Bat | a cave bat, dark body, lighter wing skin, bright eyes | 16 × 12 | 4 wing beats |
 | Shell turtle | a turtle from the side, a domed stone shell, the head out | 16 × 12 | 2 walk, 1 bounce (head in) |
 | Will-o'-wisp | a glowing ball of light with a halo | 16 × 16 | 4 flicker; the pull shown by the halo's size |
-| Boulder | a round stone with a face (as the stone heads of the intro and the menu), cracks drawn on per hit | 32 × 20 (sprites 2 + 3) | 4 roll + 3 crack states |
+| Boulder | a round stone with a face (as the stone heads of the intro and the menu), cracks drawn on per hit | 24 × 16 (sprites 2 + 3; René 2026-12-26: 32 × 20 too large) | 4 roll + 3 crack states |
 | Hawk | a bird of prey from the side, wings up for the wind-up | 32 × 14 (sprites 2 + 3) | 2 glide, 2 wind-up, 1 swoop |
 | Mason beetle | a stag beetle with a tiny trowel; the scaffold is a brick drawn in outline that fills up | 16 × 10 | 2 walk, 2 work |
 
