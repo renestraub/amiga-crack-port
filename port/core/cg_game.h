@@ -317,7 +317,8 @@ typedef struct {
     cg_u8 frozen;                  /* v2: the score is frozen (a continued game): its HUD digits in colour 7 */
     cg_u8 z[176], fkeep[176], fade[176], fade_t[176];   /* the brick cells (z[14..189] of CgGame), their kept flash frames, fade counters (z[542..]) and tiles (z[366..]) */
     CgRubble rub;                  /* v2 item 39 */
-    struct { cg_s16 x, y; cg_u8 type, pic, look; } foe[CG_FOE_N];   /* v2 enemies: the centre (screen px), CG_LOOK_* */
+    struct { cg_s16 x, y; cg_u8 type, pic, look; cg_s16 bcell; cg_u8 bstage; } foe[CG_FOE_N];   /* v2 enemies: the centre
+                                    * (screen px), CG_LOOK_*; the mason beetle's scaffold: its cell 0..175 (-1 none), stage 0..2 */
 } CgView;
 
 typedef struct {
@@ -438,6 +439,7 @@ typedef struct {
     cg_u16 foe_tofs;   /* the level's test entry: offset of its enemy list in the FOE1 block (foe_force >= 0) */
     cg_u8 foe_help;    /* the helper due (EASY, after a lost ball): 1 once, 2 a test level's "lost" (again after it left) */
     cg_s16 foe_hwait;  /* frames until it comes (once the ball flies) */
+    cg_u8 foe_built;   /* bricks the mason beetle built in this level */
     cg_s8 foe_force;
     cg_u32 foe_seed;
     cg_s16 loop_x[CG_LOOP_RING], loop_y[CG_LOOP_RING], loop_vx[CG_LOOP_RING], loop_vy[CG_LOOP_RING];

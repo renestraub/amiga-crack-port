@@ -280,7 +280,7 @@ New, optional fields in a level of the level JSON (`tools/assets/levels.py`; the
 | `enemy_bench` | HARD | boulder + bat, always | as the bench's other levels (bricks everywhere, the bonus test row): the `ENEMY=1` bench, the Amiga's cost with both sprites busy |
 
 **Test set `enemies`** (René 2026-12-26: all in Stage A, walked in cheat mode). `CRACK_TEST_LEVEL=enemies` makes
-Stage A's first nine levels test levels, one enemy each, HARD (the set's level 1 sets it at the game start); **X** /
+Stage A's first ten levels test levels, one enemy each, HARD (the set's level 1 sets it at the game start); **X** /
 **Y** in cheat mode go to the next / previous level. A level of the set without `grid` keeps Stage A's bricks and
 colours (`tools/assets/levels.py`, `test_levels(path)`); the entries sit last in the `FOE1` block (`make_game.py`), so a
 flow test appends its own (`foe_test_set_per_level`).
@@ -296,7 +296,8 @@ flow test appends its own (`foe_test_set_per_level`).
 | A7 | hawk, swoop, always | Stage A level 7 |
 | A8 | will-o'-wisp, drift, always (on HARD here; its own test level `enemy_wisp` is NORMAL) | Stage A level 8 |
 | A9 | shell turtle (`"enemies": []`, `"lost": true`: due from the launch, again 1 s after it left) | Stage A level 9 |
-| A10.. | the HARD cast, as in a normal game | Stage A |
+| A10 | mason beetle, build, always | Stage A level 10 |
+| A11.. | the HARD cast, as in a normal game | Stage A |
 
 Flow tests (`port/core/test/flow_test.c`) play the same levels with a fixed seed and scripted input and check the
 rules: never downwards (every enemy bounce leaves the ball with an upward velocity), no hit below y 134 (but the
@@ -349,10 +350,20 @@ Open:
 - Renderer (`cg_render.c draw_foes`): the enemies in colour indices of their own (not 21..23), so the old colour defect
   does not occur on desktop, web and iOS.
 - Built so far: bat (paths `eight`, `zigzag`, `swirl`), boulder (`shadow`, `guard`), the loop breaker (path `loop`),
-  the hawk (path `swoop`), the will-o'-wisp (path `drift`), the shell turtle (path `walk`, for a test run); casts: EASY none, NORMAL bat + wisp (René 2026-12-26), HARD bat + boulder + hawk (René 2026-12-26). Test
-  levels `enemy_bat`, `enemy_boulder`, `enemy_loop`, `enemy_hawk`, `enemy_wisp`, `enemy_turtle`, the test set `enemies`. Flow tests
+  the hawk (path `swoop`), the will-o'-wisp (path `drift`), the shell turtle (path `walk`; EASY), the mason beetle (path `build`, for a test run: in no cast yet); casts: EASY none, NORMAL bat + wisp (René 2026-12-26), HARD bat + boulder + hawk (René 2026-12-26). Test
+  levels `enemy_bat`, `enemy_boulder`, `enemy_loop`, `enemy_hawk`, `enemy_wisp`, `enemy_turtle`, `enemy_beetle`, the test set `enemies`. Flow tests
   `foe_bounce_never_down`, `foe_hits_and_points`, `foe_loop_breaker`, `enemy_on_paddle_does_nothing`,
-  `foe_test_set_per_level`, `foe_hawk_swoops_at_the_ball`, `foe_wisp_pulls_towards_the_brick`, `foe_turtle_saves_falling_balls`.
+  `foe_test_set_per_level`, `foe_hawk_swoops_at_the_ball`, `foe_wisp_pulls_towards_the_brick`, `foe_turtle_saves_falling_balls`, `foe_beetle_builds_a_brick`.
+- The mason beetle (type flag 32; 16 x 10, the left-facing frames mirrored): segment `BUILD frames` (twice in its
+  path, then it leaves). It picks a random gap (empty, not fading out, not in a row being cleared, no ball in it, next
+  to any brick), at most 3 per level and only while more than 10 bricks are left; flies straight down to the gap's
+  row (simplified for the test run: over the bricks, no climbing), walks along it to the free side of the gap (else
+  on top of it), works for `frames` (100 = 2 s; work 1, 2), then the brick: a coloured neighbour's colour (else colour
+  1), 1 hit; it waits while a ball is in the cell. A hit (1 hit point) breaks it and stops the build. A beetle comes
+  only when it can build (`foe_can`: past its limit it flashed at the gate and left at once, René 2026-12-26); the cast
+  then picks among the others. The scaffold is
+  drawn by `cg_render.c` (`draw_scaffold`, from `CgView.foe[].bcell` / `bstage`): a dotted outline in the bricks'
+  bevel colours 2 / 7, filled from the bottom in the coming brick's colour.
 - The shell turtle (type flag 16, the helper; header words 20, 22: its type and path): due after a lost ball on EASY
   (`die`), it appears 0.5 s after the launch at a side of its line (a ghost, no gate), walks `WALK x0, x1, y, stop,
   frames` (PATROL below the line, y 136..170) at 0.5 px per frame, faces its way (the left-facing frames mirrored by
@@ -369,5 +380,4 @@ Open:
   straight line at `speed` (5 px per frame; the swoop pose), flies back to where it started at its own speed (glide).
   Type flags in `enemy.bin`: 1 the loop breaker, 2 crack pictures (a roller), 4 poses (5 frames: glide 1, 2, wind-up,
   flash, swoop).
-- Not yet: the break's stone chips (a white flash instead), the boulder's eyes as its telegraph, mason beetle,
-  the Amiga (sprites 2 + 3), `enemy_bench`.
+- Not yet: the break's stone chips (a white flash instead), the boulder's eyes as its telegraph, the Amiga (sprites 2 + 3), `enemy_bench`.

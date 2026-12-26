@@ -172,7 +172,8 @@ eb+=fdat
 #     loop breaker, 2 = crack pictures after its frames (a roller, animated only while it moves), 4 = poses: frames 0, 1
 #     glide, 2 wind-up, 3 its flash, 4 swoop (the AIM segment picks them), 8 = the pull (the wisp: frames 0..3 flicker,
 #     4, 5 its wide halo while it pulls a ball), 16 = the helper (the shell turtle: frames 0, 1 walk, 2 bounce, 3..5 the
-#     same facing left; solid below the line, only for falling balls, no points, hit points = saves)), colours 1..3 ($RGB), frames offset; a frame = per 16 px column group h rows of 2 words (A, B)
+#     same facing left; solid below the line, only for falling balls, no points, hit points = saves), 32 = the mason (the beetle: frames 0, 1
+#     walk, 2, 3 work, 4..7 the same facing left; BUILD)), colours 1..3 ($RGB), frames offset; a frame = per 16 px column group h rows of 2 words (A, B)
 #   paths: per path a word offset; a path = nseg, then nseg segments of 14 bytes: op, 0, 6 words (FOE_* in cg_game.c)
 #   casts: EASY, NORMAL, HARD: n, then n x (type, path) bytes
 #   frames, then (last, so a test can append its own) test: the difficulty (0xFFFF = the menu's; a game started at
@@ -183,7 +184,7 @@ def foe_block(tlevel_obj):
     import math
     E=load_jsonc(os.path.join(HERE,'enemies.json'))
     tnames=list(E['types']); pnames=list(E['paths'])
-    OPS={'MOVE':1,'ARC':2,'HOVER':3,'PATROL':4,'SHADOW':5,'JUMP':6,'LEAVE':7,'AIM':8,'WISP':9,'WALK':10}
+    OPS={'MOVE':1,'ARC':2,'HOVER':3,'PATROL':4,'SHADOW':5,'JUMP':6,'LEAVE':7,'AIM':8,'WISP':9,'WALK':10,'BUILD':11}
     FIX=16; ATURN=4096; SOLID_Y=134
     def amiga(rgb): return ((rgb[0]+8)//17<<8)|((rgb[1]+8)//17<<4)|((rgb[2]+8)//17)
     types=[]; frames=bytearray()
@@ -197,8 +198,10 @@ def foe_block(tlevel_obj):
         assert not t.get('poses') or (t['frames']==5 and not t.get('cracks')), f'{n}: "poses" needs 5 frames, no cracks'
         assert not t.get('pull') or (t['frames']==6 and not t.get('cracks')), f'{n}: "pull" needs 6 frames, no cracks'
         assert not t.get('helper') or (t['frames']==3 and not t.get('cracks')), f'{n}: "helper" needs 3 frames, no cracks'
-        if t.get('helper'):   # walk 1, 2, bounce facing right, then the same mirrored (facing left)
-            a=np.concatenate([a,a[:,::-1][:,list(range(2*w,3*w))+list(range(w,2*w))+list(range(0,w))]],axis=1); nf=6
+        assert not t.get('mason') or (t['frames']==4 and not t.get('cracks')), f'{n}: "mason" needs 4 frames, no cracks'
+        if t.get('helper') or t.get('mason'):   # the frames facing right, then the same mirrored (facing left)
+            k=t['frames']; m=a[:,::-1]
+            a=np.concatenate([a]+[m[:,(k-1-j)*w:(k-j)*w] for j in range(k)],axis=1); nf=2*k
         types.append((n,t,nf,cols,len(frames)))
         for f in range(nf):
             for s in range(0,w,16):
@@ -236,6 +239,9 @@ def foe_block(tlevel_obj):
         if op=='WALK':   # the helper's PATROL below the line (the shell turtle): x0..x1 at y, stop frames at each end, frames
             x0,x1,y,stop,fr=args; assert 136<=y<=170, where
             return [x0*FIX,x1*FIX,y*FIX,stop,fr,0]
+        if op=='BUILD':   # the mason beetle: to a gap next to bricks, builds a 1-hit brick there in frames
+            fr,=args; assert fr>0, where
+            return [fr,0,0,0,0,0]
         if op=='LEAVE': return [0]*6
         raise SystemExit(f'{where}: unknown segment {op}')
     pdata=[]
@@ -281,7 +287,7 @@ def foe_block(tlevel_obj):
     for n,t,nf,cols,fo in types:
         e,r=t['body']
         blk+=struct.pack('>13H',t['w'],t['h'],nf,t['anim'],t['hp'],e,r,round(t['speed']*FIX),
-                         (1 if t.get('loop_breaker') else 0)|(2 if t.get('cracks') else 0)|(4 if t.get('poses') else 0)|(8 if t.get('pull') else 0)|(16 if t.get('helper') else 0),
+                         (1 if t.get('loop_breaker') else 0)|(2 if t.get('cracks') else 0)|(4 if t.get('poses') else 0)|(8 if t.get('pull') else 0)|(16 if t.get('helper') else 0)|(32 if t.get('mason') else 0),
                          *cols,o_frames+fo)
     blk+=b''.join(struct.pack('>H',p) for p in poffs)+b''.join(pdata)+casts+frames+test
     assert len(blk)<0x8000

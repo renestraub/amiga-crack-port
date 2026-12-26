@@ -281,10 +281,34 @@ static void draw_enemy(CgRender *r, const CgGame *g, const CgView *v)
  * words), centred on the enemy, as hardware sprites in front of the bobs (not darkened by a shadow). Colour indices
  * 64 + 4 slot + 1..3 (their own colours, cg_render_at: not the picture's 21..23); white (CG_LOOK_WHITE) colour 1; a
  * ghost (CG_LOOK_GHOST) every other row */
+#if CG_ENEMY2
+/* the mason beetle's scaffold on brick cell c (0..175), stage 0..2: a dotted outline (top / left colour 2, bottom /
+ * right colour 7, the bricks' bevel), filled from the bottom (2 rows per stage) in the colour the brick gets (a
+ * coloured neighbour's, as foe_build: level colours 8..13) */
+static void draw_scaffold(CgRender *r, const CgGame *g, int c, int stage)
+{
+    static const int NB[4] = {-1, 1, -11, 11};
+    int k, col = 1, x, y, x0 = 32 + 16 * (c % 11), y0 = 6 + 8 * (c / 11);
+    for (k = 0; k < 4; k++) {
+        int j = c + NB[k], t;
+        if (j < 0 || j >= 176 || (k < 2 && j / 11 != c / 11)) continue;
+        t = g->z[14 + j] & 31;
+        if (t >= 1 && t <= 6) { col = t; break; }
+    }
+    for (y = 0; y < 8; y++)
+        for (x = 0; x < 16; x++) {
+            int v = 0, edge = y == 0 || y == 7 || x == 0 || x == 15;
+            if (edge && !((x + y) & 1)) v = y == 0 || x == 0 ? 2 : 7;
+            else if (!edge && y >= 7 - 2 * stage) v = 7 + col;
+            if (v) r->idx[(y0 + y) * W + x0 + x] = (cg_u8)v;
+        }
+}
+#endif
 static void draw_foes(CgRender *r, const CgGame *g, const CgView *v)
 {
 #if CG_ENEMY2
     int i;
+    for (i = 0; i < CG_FOE_N; i++) if (v->foe[i].bcell >= 0 && v->foe[i].bcell < 176) draw_scaffold(r, g, v->foe[i].bcell, v->foe[i].bstage);
     for (i = 0; i < CG_FOE_N; i++) {
         const cg_u8 *t, *p;
         int w, h, sx, sy, gx, rr, x, look = v->foe[i].look;

@@ -1,5 +1,5 @@
 {
-  "_doc": "v2 enemies (docs/ENEMIES_V2.md): types, paths and the casts per difficulty, read by make_game.py into the v2 block of enemy.bin. Coordinates: the enemy's centre in screen pixels (the field x 32..207, the lowest brick row ends at y 134). Speeds in px per frame. Path segments: MOVE to a point; ARC around a centre (from: the angle in degrees, 0 = right, clockwise on the screen; turns: + clockwise, - the other way); HOVER frames; PATROL x0..x1 at y with a stop of stop frames at each end, for frames; SHADOW (the boulder's guard) x0..x1 at y for frames; JUMP back to segment to, repeated min..max times; AIM wind-up frames, then a swoop at the ball's position (px per frame, its y at most ymax), then back to where it started; LEAVE through the gate. WISP frames, below: the will-o'-wisp drifts from brick to brick among those left, below px under them, and pulls rising balls within 32 px towards the nearest brick. WALK x0, x1, y, stop, frames: the helper's PATROL below the line (y 136..170). Type flags: helper (the shell turtle: 3 frames walk 1, 2, bounce facing right, the left-facing ones mirrored by make_game.py; comes after a lost ball on EASY; solid below the line, only for falling balls, which it sends up; no points; hp = saves); pull (6 frames: flicker 1..4, the wide halo 1, 2 while it pulls); cracks (pictures after the frames, one per lost hit point; a roller), poses (5 frames: glide 1, 2, wind-up, its flash, swoop).",
+  "_doc": "v2 enemies (docs/ENEMIES_V2.md): types, paths and the casts per difficulty, read by make_game.py into the v2 block of enemy.bin. Coordinates: the enemy's centre in screen pixels (the field x 32..207, the lowest brick row ends at y 134). Speeds in px per frame. Path segments: MOVE to a point; ARC around a centre (from: the angle in degrees, 0 = right, clockwise on the screen; turns: + clockwise, - the other way); HOVER frames; PATROL x0..x1 at y with a stop of stop frames at each end, for frames; SHADOW (the boulder's guard) x0..x1 at y for frames; JUMP back to segment to, repeated min..max times; AIM wind-up frames, then a swoop at the ball's position (px per frame, its y at most ymax), then back to where it started; LEAVE through the gate. WISP frames, below: the will-o'-wisp drifts from brick to brick among those left, below px under them, and pulls rising balls within 32 px towards the nearest brick. BUILD frames: the mason beetle picks a gap next to bricks (at most 3 per level, only while more than 10 bricks are left), comes down to its row, walks to it and builds a 1-hit brick there in frames (a hit breaks it and stops the build). WALK x0, x1, y, stop, frames: the helper's PATROL below the line (y 136..170). Type flags: mason (the beetle: 4 frames walk 1, 2, work 1, 2 facing right, the left-facing ones mirrored); helper (the shell turtle: 3 frames walk 1, 2, bounce facing right, the left-facing ones mirrored by make_game.py; comes after a lost ball on EASY; solid below the line, only for falling balls, which it sends up; no points; hp = saves); pull (6 frames: flicker 1..4, the wide halo 1, 2 while it pulls); cracks (pictures after the frames, one per lost hit point; a roller), poses (5 frames: glide 1, 2, wind-up, its flash, swoop).",
   "types": {
     "bat": {
       "art": "enemy_bat.png", "w": 16, "h": 12, "frames": 4, "anim": 5,
@@ -20,6 +20,10 @@
     "turtle": {
       "art": "enemy_turtle.png", "w": 16, "h": 12, "frames": 3, "helper": true, "anim": 10,
       "hp": 3, "body": [3, 4], "speed": 0.5
+    },
+    "beetle": {
+      "art": "enemy_beetle.png", "w": 16, "h": 10, "frames": 4, "mason": true, "anim": 6,
+      "hp": 1, "body": [4, 3], "speed": 0.75
     }
   },
   "paths": {
@@ -72,6 +76,11 @@
     "drift": [
       ["MOVE", 120, 60],
       ["WISP", 750, 16],
+      ["LEAVE"]
+    ],
+    "build": [
+      ["BUILD", 100],
+      ["BUILD", 100],
       ["LEAVE"]
     ],
     "walk": [
