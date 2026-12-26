@@ -312,6 +312,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--stage")) o.stage = v[0];
         else if (!strcmp(a, "--difficulty")) o.difficulty = (cg_u8)(v[0] == 'e' || v[0] == 'E' ? CG_DIFF_EASY : v[0] == 'h' || v[0] == 'H' ? CG_DIFF_HARD : CG_DIFF_NORMAL);
         else if (!strcmp(a, "--level")) o.level = atoi(v);
+        else if (!strcmp(a, "--pic")) o.pic = atoi(v);
         else if (!strcmp(a, "--frames")) {
             const char *p = v;
             nframes = 0;

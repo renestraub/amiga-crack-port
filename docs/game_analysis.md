@@ -14,7 +14,6 @@ End: DoHiScore (3904).
 |---|---|---|---|
 | amiga/data/Gfx/Rahmen.1995 | 40064 | play-field frame, Screen1 (6 planes 40x200); the folder's 1995 version with its palette, read by no tool (the released frame, used by the ports: `Gfx/Rahmen`, from the disk; an IFF copy `Rahmen.iff` was removed 2026-12-06, in the git history) | PNG exists |
 | amiga/data/Gfx/Back | 40000 | paddle + brick graphics, Screen2 | to convert |
-| amiga/data/Gfx/BackPic1..8 | 25284 crunched / 23552 | level backgrounds (Decruncher), palette from plane-6 data | PNG exists (check) |
 | amiga/data/Stages/Stage_A..M | 6144 | level data -> HtoZ -> 11x16 block map (low 5 bits = block type) | to decode |
 | amiga/data/Datas/Bahn | 5120 | ball flight path tables Bahn1..10 | to decode |
 | amiga/data/Datas/Hiscore | 1536 | high-score list | trivial |
@@ -102,10 +101,10 @@ Stage file = 32 levels x 190 bytes (+64 bytes junk). Level = word 'hits' (editor
 ## Game screen composition (`tools/convert/render_game.py` -> preview PNG, by default in the temp folder)
 Reproduces `LoadScr`/`CopyPic`/`BuildLevel`/`DrawBlock`/`Shadow`/`DrawSchlaeger`/`Print` and the copper list `copperl`:
 - Screen1 = 320x200, 6 bitplanes (EHB: plane 6 = shadow plane, shadow pixels show the colour at half brightness). Planes 0-4 = `Rahmen` (frame + HUD).
-- Background picture `BackPic1..8` (208x194, 5 planes, palette 32 words at the end) copied to x=16,y=6 after clearing 2 rows (rows 1-2, bytes 2-23) and masking bits 6/5 of byte 2 of every row. Its palette supplies colours 0-7 and 16-30; colours 8-13 come from the level header (brick types 1-6); 14/15/31 from the copper list. Which BackPic is used follows `piccounter` (incremented with every level loaded, wraps 8 -> 1).
+- Background picture (not in v2's preview; 208x194, 5 planes, palette 32 words at the end) copied to x=16,y=6 after clearing 2 rows (rows 1-2, bytes 2-23) and masking bits 6/5 of byte 2 of every row. Its palette supplies colours 0-7 and 16-30; colours 8-13 come from the level header (brick types 1-6); 14/15/31 from the copper list. Which picture is used follows `piccounter` (incremented with every level loaded, wraps 8 -> 1).
 - Bricks: Back x=16*type,y=0 blitted to x=32+16*col, y=7+8*row. Shadows: exact port of `Shadow`/`ShadowAll` (plane 6 word/byte masks). Paddle at x=32+MousX, y=179 (size 4 = 48 px; cookie cut with mask at y+8 rows in Back; shadow from Back y=16 into plane 6, 3 rows lower). Lives: icon at x=192-16*i, y=192.
 - HUD digits are the 8x10 `Font` glyphs written into all 5 planes (colour 31), copper changes colour 31 (digits) and colour 5 (power gauge) per line. Positions: points 1876, level 3711, place 3717, score 5556, hiscore 7396 (byte offsets in Screen1, rightmost digit).
-- Verified against screenshots 019/020/021: brick layout, colours, shadows, HUD and gauge match; backgrounds differ only because of the piccounter state.
+- Verified against screenshots of the original: brick layout, colours, shadows, HUD and gauge match; backgrounds differ only because of the piccounter state.
 
 ## Copper colour cycling (`port/web/game/cycle_demo.html`, old experiment)
 `ColorCycle1` (called from MainInt at 50 Hz) writes 9 values from `cyclelist1` into the colour-5 copper entries at the bottom (lines $e0-$e8, the small bar at the lower left) and 23 values from `cyclelist2` into the colour-31 entries (the digit colour, $2e..$c8 lines). Pointers `c1cnt`/`c2cnt` count down by 2 (reset 178/182), so the colours run as a moving rainbow. Note: cyclelist1's end label is directly followed by cyclelist2 in memory, so the wrap reads one word of cyclelist2 (ported exactly). The power gauge (colour 5, `Powerturm`, lines $2e-$c8) is static in this demo.

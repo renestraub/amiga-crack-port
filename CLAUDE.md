@@ -144,7 +144,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 `art/demo_level.json`, `tools/assets/test_levels/*.json`), `bin/` (Bahn, Music,
 maske), `sound/*.wav` + `music_song{A,B}.mp3`, `data/` (frame / menu / hall-of-fame tables and index PNGs).
 `custom/<same path>` overrides a converted file (checked: size, mode, editable palette slots). `art/`: v2 artwork, new
-(`menu_stone.png`, `menu_font.png` + `.json`: the v2 menu draws its texts at run time) or v2 reworks the HTML reference does not use (`game_pic1..8.png`, `game_frame.png`, `game_lives.png`),
+(`menu_stone.png`, `menu_font.png` + `.json`: the v2 menu draws its texts at run time) or v2 reworks the HTML reference does not use (`game_frame.png`, `game_lives.png`; `game_pic1..12.png` = the v2 backgrounds, public-domain plates in sepia with their own palettes, made by `tools/convert/make_backgrounds.py`; never bring the original game's background pictures to v2: licence),
 hand-edited, read by the generators (`art/README.md`).
 → `tools/assets/make_*.py` (every build, hash-stamped) → **`build/assets/<screen>/`** (not in git): HTML form
 (`data/*.json`, `img/*.png`, `sound/*`, `manifest.json`) and C form (`bin/<screen>.bin` = "CGFX" container of sections,

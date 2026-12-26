@@ -118,7 +118,7 @@ def gfx_bytes(name):
     out = bytearray(info['offset']) + planes(idx, info['planes'])   # HiPic: its list window mask before the planes is not needed here
     if 'palette_offset' in info:
         # the PLTE colours as $0RGB words; where the colour is the one in gfx.json, its full word (some files have bits
-        # above the 12 colour bits, which the Amiga ignores: e.g. BackPic1 colour 31 = $827C)
+        # above the 12 colour bits, which the Amiga ignores)
         pal = img.getpalette()[:96]
         words = []
         for i in range(32):
