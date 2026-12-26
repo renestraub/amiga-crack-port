@@ -4,7 +4,8 @@ Living list of things the author (René) sees as deficiencies or improvement opp
 
 **Status:** the faithful version is `main` (v1.0.0); items are implemented on the `v2` branch one by one.
 
-Sections: **Priority** (next up), **High**, **Medium**, **Low**, **Done** (done and closed). The item numbers stay
+Sections: **Priority** (next up), **High**, **Medium**, **Low**, **Disregarded** (not to be done, René's call),
+**Done** (done and closed). The item numbers stay
 fixed (other docs and commits refer to them); within a section the items are in number order. René decides the
 section; move an item by moving its block.
 
@@ -52,16 +53,19 @@ Empty: René picks the next item (`HANDOFF.md`, "Exact next step"). Finished wor
 - Area: Platform, Audio
 - Improvement idea: a light vibration on paddle and brick hits (and a stronger one for the explosion); can be switched off.
 
-### 27. Game Center leaderboard
-- Area: UI/Score, Platform
-- Improvement idea: a global hall of fame in addition to the local one.
-
 ### 28. Touch settings: paddle sensitivity, left-hand mode
 - Area: Platform, Paddle/Control
 - Improvement idea: adjustable paddle speed for the finger (`paddleGain`), and the touch pad on the left side for left-handed players.
 - Left-hand mode done (v2, 2026-12-13, with item 50): "Left-handed" in the iOS Settings app (`Settings.bundle`,
   `left_handed`): the picture at the right, the paddle pad on the left (margin + left frame; `paddleGain` from the
   pad's width, 1.6..2.4), the magnet zone over the score panel. Open: the paddle sensitivity.
+
+## Disregarded
+
+### 27. Game Center leaderboard
+- Area: UI/Score, Platform
+- Improvement idea: a global hall of fame in addition to the local one.
+- DISREGARD (René 2026-12-25).
 
 ## Done
 
