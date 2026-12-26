@@ -222,7 +222,7 @@ an enlarged preview sheet, René checks and asks for changes.
 |---|---|---|---|
 | Bat | a cave bat, dark body, lighter wing skin, bright eyes | 16 × 12 | 4 wing beats |
 | Shell turtle | a turtle from the side, a domed stone shell, the head out | 16 × 12 | 2 walk, 1 bounce (head in) |
-| Will-o'-wisp | a glowing ball of light with a halo | 16 × 16 | 4 flicker; the pull shown by the halo's size |
+| Will-o'-wisp | a glowing ball of light with a flickering flame tip and a dotted halo, no face (René 2026-12-26: "pure light") | 16 × 16 (the body 9 × 11) | 4 flicker; 2 with the wide halo while it pulls |
 | Boulder | a round stone with a face (as the stone heads of the intro and the menu), cracks drawn on per hit | 20 × 14 (sprites 2 + 3; René 2026-12-26: 32 × 20 and 24 × 16 too large) | 4 roll + 3 crack states |
 | Hawk | a bird of prey from the front, wings spread (symmetric as the bat: reads in any swoop direction, no mirrored frames), wings up for the wind-up, swept up for the swoop (an arrow) | 24 × 12 (sprites 2 + 3; René 2026-12-26: the size ok) | 2 glide, wind-up, its flash, 1 swoop |
 | Mason beetle | a stag beetle with a tiny trowel; the scaffold is a brick drawn in outline that fills up | 16 × 10 | 2 walk, 2 work |
@@ -280,7 +280,7 @@ New, optional fields in a level of the level JSON (`tools/assets/levels.py`; the
 | `enemy_bench` | HARD | boulder + bat, always | as the bench's other levels (bricks everywhere, the bonus test row): the `ENEMY=1` bench, the Amiga's cost with both sprites busy |
 
 **Test set `enemies`** (René 2026-12-26: all in Stage A, walked in cheat mode). `CRACK_TEST_LEVEL=enemies` makes
-Stage A's first seven levels test levels, one enemy each, HARD (the set's level 1 sets it at the game start); **X** /
+Stage A's first eight levels test levels, one enemy each, HARD (the set's level 1 sets it at the game start); **X** /
 **Y** in cheat mode go to the next / previous level. A level of the set without `grid` keeps Stage A's bricks and
 colours (`tools/assets/levels.py`, `test_levels(path)`); the entries sit last in the `FOE1` block (`make_game.py`), so a
 flow test appends its own (`foe_test_set_per_level`).
@@ -294,7 +294,8 @@ flow test appends its own (`foe_test_set_per_level`).
 | A5 | boulder, patrol (`guard`), always | Stage A level 5 |
 | A6 | loop breaker only (`"enemies": []`, `"loop": true`) | the `enemy_loop` grid (the steel row forces a loop) |
 | A7 | hawk, swoop, always | Stage A level 7 |
-| A8.. | the HARD cast, as in a normal game | Stage A |
+| A8 | will-o'-wisp, drift, always (on HARD here; its own test level `enemy_wisp` is NORMAL) | Stage A level 8 |
+| A9.. | the HARD cast, as in a normal game | Stage A |
 
 Flow tests (`port/core/test/flow_test.c`) play the same levels with a fixed seed and scripted input and check the
 rules: never downwards (every enemy bounce leaves the ball with an upward velocity), no hit below y 134 (but the
@@ -344,14 +345,18 @@ Open:
 - Renderer (`cg_render.c draw_foes`): the enemies in colour indices of their own (not 21..23), so the old colour defect
   does not occur on desktop, web and iOS.
 - Built so far: bat (paths `eight`, `zigzag`, `swirl`), boulder (`shadow`, `guard`), the loop breaker (path `loop`),
-  the hawk (path `swoop`, for a test run: in no cast yet); casts: EASY none, NORMAL the bat, HARD bat + boulder. Test
-  levels `enemy_bat`, `enemy_boulder`, `enemy_loop`, `enemy_hawk`, the test set `enemies`. Flow tests
+  the hawk (path `swoop`), the will-o'-wisp (path `drift`, for a test run: in no cast yet); casts: EASY none, NORMAL the bat, HARD bat + boulder + hawk (René 2026-12-26). Test
+  levels `enemy_bat`, `enemy_boulder`, `enemy_loop`, `enemy_hawk`, `enemy_wisp`, the test set `enemies`. Flow tests
   `foe_bounce_never_down`, `foe_hits_and_points`, `foe_loop_breaker`, `enemy_on_paddle_does_nothing`,
-  `foe_test_set_per_level`, `foe_hawk_swoops_at_the_ball`.
+  `foe_test_set_per_level`, `foe_hawk_swoops_at_the_ball`, `foe_wisp_pulls_towards_the_brick`.
+- The wisp's segment `WISP frames, below`: it flies to a spot `below` px under a brick picked at random of those left
+  (not the indestructible ones; y 24..120), rests 0.8 s, picks the next; when none is left it goes on with its path.
+  The pull every 4 frames: a rising ball within 32 px (above y 134) turns one step towards the brick nearest to it
+  (at most 60 deg from vertical, so it stays rising); the wide halo shows 16 frames after a pull. Type flag 8.
 - The hawk's segment `AIM wind, speed, ymax`: it hangs still for `wind` frames (the wind-up pose, the second half
   flashing every 4 frames), takes ball 1's centre then (y at most `ymax`, x inside the field), swoops there in a
   straight line at `speed` (5 px per frame; the swoop pose), flies back to where it started at its own speed (glide).
   Type flags in `enemy.bin`: 1 the loop breaker, 2 crack pictures (a roller), 4 poses (5 frames: glide 1, 2, wind-up,
   flash, swoop).
 - Not yet: the break's stone chips (a white flash instead), the boulder's eyes as its telegraph, mason beetle,
-  will-o'-wisp, shell turtle, the Amiga (sprites 2 + 3), `enemy_bench`.
+  shell turtle, the Amiga (sprites 2 + 3), `enemy_bench`.

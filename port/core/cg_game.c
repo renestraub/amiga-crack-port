@@ -130,7 +130,7 @@ static void level_change(CgGame *g, cg_s32 dir, int after_slide);
 static void clear_bonus(CgGame *g);
 static void no_fall(CgGame *g);
 #if CG_ENEMY2
-enum { FOE_MOVE = 1, FOE_ARC, FOE_HOVER, FOE_PATROL, FOE_SHADOW, FOE_JUMP, FOE_LEAVE, FOE_AIM };
+enum { FOE_MOVE = 1, FOE_ARC, FOE_HOVER, FOE_PATROL, FOE_SHADOW, FOE_JUMP, FOE_LEAVE, FOE_AIM, FOE_WISP };
 enum {
     FOE_GATE_X = 120 * 16, FOE_GATE_Y = -6 * 16,   /* where an enemy comes in and leaves (the hole in the top border) */
     FOE_PEEK = 25,                                  /* frames it peeks (a ghost) before it flies */
@@ -2027,6 +2027,7 @@ const cg_u8 *cg_foe_type(const CgGame *g, int type)
 #define FT_LOOP(t) (rdu16((t) + 16) & 1)
 #define FT_CRACKS(t) (rdu16((t) + 16) & 2)   /* crack pictures after the 4 frames (the boulder; a roller) */
 #define FT_POSES(t) (rdu16((t) + 16) & 4)    /* 5 poses: glide 1, 2, wind-up, its flash, swoop (the hawk) */
+#define FT_PULL(t) (rdu16((t) + 16) & 8)     /* the pull: 4 flicker frames, 2 of the wide halo (the wisp) */
 const cg_u8 *cg_foe_pic(const CgGame *g, int type, int pic)
 {
     const cg_u8 *b = foe_blk(g), *t = cg_foe_type(g, type);
@@ -2193,6 +2194,51 @@ static int foe_roll(CgFoe *f, cg_s32 tx, cg_s32 vmax, int halt)
     f->rate = (cg_s16)v;
     return 0;
 }
+/* a brick the wisp drifts to or pulls towards: any but the indestructible one (type 8) */
+static int foe_brick(const CgGame *g, int i) { int t = g->z[14 + i] & 31; return t != 0 && t != 8; }
+/* the wisp's next spot: below a brick picked at random of those left (clamped to y 24..120); 0 = none left */
+static int foe_wisp_to(CgGame *g, CgFoe *f, cg_s32 below)
+{
+    int i, n = 0, k;
+    cg_s32 y;
+    for (i = 0; i < 176; i++) n += foe_brick(g, i);
+    if (!n) return 0;
+    k = (int)(foe_rnd(g) % n);
+    for (i = 0; i < 176; i++) if (foe_brick(g, i) && k-- == 0) break;
+    y = (14 + 8 * (i / 11)) * 16 + below;   /* the brick's bottom edge + below */
+    f->tx = (cg_s16)((40 + 16 * (i % 11)) * 16);
+    f->ty = (cg_s16)(y < 24 * 16 ? 24 * 16 : y > 120 * 16 ? 120 * 16 : y);
+    return 1;
+}
+/* the wisp's pull (section 4): every 4 frames each rising ball within 32 px (above the line, rule 4) turns one step
+ * (2.5 deg) towards the brick nearest to it, at most 60 deg from vertical (rule 3: it stays rising); the wide halo
+ * shows for 16 frames after a pull (ang) */
+static void foe_pull(CgGame *g, CgFoe *f)
+{
+    int n, i;
+    if (f->ang) f->ang--;
+    if ((f->left & 3) || !foe_solid(f)) return;
+    for (n = 0; n <= g->xballs; n++) {
+        CgXBall *b = n ? &g->xb[n - 1] : &g->b;
+        cg_s32 bx = (b->x >> 4) + 40, by = (b->y >> 4) + 40, best = 0x7fffffff, tx = 0, ty = 0, k, kd, a;
+        if (b->vy >= 0 || by >= CG_FOE_SOLID_Y * 16 || oct_dist(bx - f->x, by - f->y) > 32 * 16) continue;
+        for (i = 0; i < 176; i++) {
+            cg_s32 cx, cy, d;
+            if (!foe_brick(g, i)) continue;
+            cx = (40 + 16 * (i % 11)) * 16; cy = (10 + 8 * (i / 11)) * 16;
+            d = oct_dist(cx - bx, cy - by);
+            if (d < best) { best = d; tx = cx; ty = cy; }
+        }
+        if (best == 0x7fffffff) continue;
+        a = vec_ang(tx - bx, ty - by);   /* 0 = up, clockwise */
+        kd = a <= 72 ? (a > 24 ? 24 : a) : (a < 120 ? -24 : a - 144);
+        k = ball_k(g, b->vx);
+        if (kd == k) continue;
+        k = min_angle(k + (kd > k ? 1 : -1), kd > k ? 1 : -1);
+        ball_dir(g, &b->vx, &b->vy, k, 1);
+        f->ang = 16;
+    }
+}
 /* the next segment (seg already moved on) */
 static void foe_begin(CgGame *g, CgFoe *f)
 {
@@ -2218,6 +2264,10 @@ static void foe_begin(CgGame *g, CgFoe *f)
         f->left = (cg_s16)FS_A(s, 3); f->tx = (cg_s16)x; f->ty = (cg_s16)FS_A(s, 2); f->rate = 0;
         break;
     }
+    case FOE_WISP:
+        f->left = (cg_s16)FS_A(s, 0); f->ang = 0;
+        if (!foe_wisp_to(g, f, FS_A(s, 1))) { f->tx = f->x; f->ty = f->y; }
+        break;
     case FOE_AIM: f->tx = f->x; f->ty = f->y; f->ang = f->x; f->left = f->y; break;   /* ang, left: where it starts */
     case FOE_JUMP:
         if (!f->rep) f->rep = (cg_u8)(1 + FS_A(s, 1) + (FS_A(s, 2) > FS_A(s, 1) ? foe_rnd(g) % (FS_A(s, 2) - FS_A(s, 1) + 1) : 0));
@@ -2285,6 +2335,15 @@ static void foe_seg(CgGame *g, CgFoe *f)
             break;
         }
         if (foe_roll(f, f->tx, sp, 0)) { f->st = 2; f->t = FOE_SHADOW_STOP; }
+        break;
+    case FOE_WISP:   /* the will-o'-wisp: to a spot below a brick, a rest of 0.8 s, the next; the pull meanwhile */
+        if (--f->left <= 0) { f->seg++; foe_begin(g, f); break; }
+        foe_pull(g, f);
+        if (f->st == 0) { if (foe_toward(f, f->tx, f->ty, sp)) { f->st = 1; f->t = 40; } break; }
+        if (--f->t <= 0) {
+            if (!foe_wisp_to(g, f, FS_A(s, 1))) { f->seg++; foe_begin(g, f); break; }
+            f->st = 0;
+        }
         break;
     case FOE_AIM:   /* the hawk: the wind-up (it hangs still), the swoop at the ball's position then, back up */
         if (f->st == 0) {
@@ -2437,6 +2496,9 @@ static void foe_step(CgGame *g)
                    (s = foe_segp(g, f->path, f->seg)) != 0 && FS_OP(s) == FOE_AIM) {
             f->pic = (cg_u8)(f->st == 1 ? 4 : 2 + (2 * f->t >= FS_A(s, 0) && (f->t & 4)));
             f->anim = 0;
+        } else if (FT_PULL(t)) {   /* the wisp: flicker 0..3 every 8 frames, the wide halo 4, 5 after a pull */
+            f->rate = (cg_s16)((f->rate + 1) & 0x3fff);
+            f->pic = (cg_u8)(f->ang && f->on == CG_FOE_FLY ? 4 + ((f->rate >> 2) & 1) : (f->rate >> 3) & 3);
         } else if ((!FT_CRACKS(t) || moved) && ++f->anim >= FT_ANIM(t)) {
             f->anim = 0;
             f->pic = (cg_u8)(FT_POSES(t) ? f->pic == 0 : (f->pic + 1) & 3);

@@ -780,8 +780,8 @@ static void laser_fires_several_shots(void)
 }
 /* ---------------------------------------------------------------- v2 enemies (docs/ENEMIES_V2.md, René 2026-12-26)
  * The types and paths in the order of tools/assets/enemies.json */
-enum { FOE_BAT, FOE_BOULDER, FOE_HAWK };
-enum { PATH_EIGHT, PATH_ZIGZAG, PATH_SWIRL, PATH_SHADOW, PATH_GUARD, PATH_SWOOP, PATH_LOOP };
+enum { FOE_BAT, FOE_BOULDER, FOE_HAWK, FOE_WISP };
+enum { PATH_EIGHT, PATH_ZIGZAG, PATH_SWIRL, PATH_SHADOW, PATH_GUARD, PATH_SWOOP, PATH_DRIFT, PATH_LOOP };
 /* a game on difficulty d, the ball launched and flying, no enemy yet (the next one far away) */
 static void foe_game(int d)
 {
@@ -999,23 +999,53 @@ static void foe_hawk_swoops_at_the_ball(void)
         CHECK(f->seg == 3 && f->on == CG_FOE_FLY, "ball %d: back up, the next segment (%d)", k, f->seg);
     }
 }
+/* the wisp's pull (ENEMIES_V2.md 4): one brick left, top right; a ball rising up-left near the wisp turns one step
+ * towards it every 4 frames (rising all the time), the wide halo shows; a falling ball and one far away are not pulled */
+static void foe_wisp_pulls_towards_the_brick(void)
+{
+    CgFoe *f;
+    int i, k0, k1, halo = 0, up = 1;
+    foe_game(CG_DIFF_NORMAL);
+    for (i = 0; i < 176; i++) g.z[14 + i] = 0;
+    g.z[14 + 2 * 11 + 10] = 1;   /* row 2, column 10: centre (200, 26) */
+    f = foe_put(FOE_WISP, 100, 80);
+    f->path = PATH_DRIFT; f->seg = 1; f->st = 1; f->t = 30000; f->left = 1000;   /* resting in its WISP */
+    ball_at(96, 92, -6, 1);
+    k0 = g.b.vx;
+    for (i = 0; i < 16; i++) {
+        cg_s16 vx = g.b.vx, vy = g.b.vy;
+        ball_at(96, 92, 0, 1); g.b.vx = vx; g.b.vy = vy;   /* held there, its direction kept */
+        cg_step(&g);
+        halo += f->pic >= 4;
+        if (g.b.vy >= 0) up = 0;
+    }
+    k1 = g.b.vx;
+    CHECK(k1 > k0 && up, "turned towards the brick, still rising (vx %d -> %d, up %d)", k0, k1, up);
+    CHECK(k1 <= g.vel[2][0] && k1 >= -g.vel[6][0], "one step per 4 frames (vx %d)", k1);
+    CHECK(halo > 0, "the wide halo while it pulls");
+    for (i = 0; i < 16; i++) { ball_at(96, 92, -6, 0); cg_step(&g); }   /* falling */
+    CHECK(g.b.vx == -g.vel[6][0], "a falling ball is not pulled (vx %d)", g.b.vx);
+    for (i = 0; i < 16; i++) { ball_at(40, 60, -6, 1); cg_step(&g); }   /* 60 px away */
+    CHECK(g.b.vx == -g.vel[6][0], "a ball far away is not pulled (vx %d)", g.b.vx);
+}
 /* v2 (René 2026-12-26): a test set (CRACK_TEST_LEVEL=enemies, test_levels/enemies.json) forces an enemy per Stage A
  * level. The test entries are the FOE1 block's last part: a copy of enemy.bin gets this set instead of its own (none):
- * A1..A5 one enemy each (always), A6 none but the loop breaker, A7 the hawk, A8 not in the set (the cast) */
+ * A1..A5 one enemy each (always), A6 none but the loop breaker, A7 the hawk, A8 the wisp, A9 not in the set (the cast) */
 static void foe_test_set_per_level(void)
 {
     static cg_u8 buf[65536];
     static const cg_u8 SET[] = {
-        0xff, 0xff, 0, 7,                                     /* the menu's difficulty, 7 entries */
+        0xff, 0xff, 0, 8,                                     /* the menu's difficulty, 8 entries */
         0, 1, 0, 1, 0, 0, FOE_BAT, PATH_EIGHT, 1, 0,          /* level, n, flags, n x (type, path, always, 0) */
         0, 2, 0, 1, 0, 0, FOE_BAT, PATH_ZIGZAG, 1, 0,
         0, 3, 0, 1, 0, 0, FOE_BAT, PATH_SWIRL, 1, 0,
         0, 4, 0, 1, 0, 0, FOE_BOULDER, PATH_SHADOW, 1, 0,
         0, 5, 0, 1, 0, 0, FOE_BOULDER, PATH_GUARD, 1, 0,
         0, 6, 0, 0, 0, 1,
-        0, 7, 0, 1, 0, 0, FOE_HAWK, PATH_SWOOP, 1, 0 };
-    static const int WT[7] = {FOE_BAT, FOE_BAT, FOE_BAT, FOE_BOULDER, FOE_BOULDER, FOE_BAT, FOE_HAWK};
-    static const int WP[7] = {PATH_EIGHT, PATH_ZIGZAG, PATH_SWIRL, PATH_SHADOW, PATH_GUARD, PATH_LOOP, PATH_SWOOP};
+        0, 7, 0, 1, 0, 0, FOE_HAWK, PATH_SWOOP, 1, 0,
+        0, 8, 0, 1, 0, 0, FOE_WISP, PATH_DRIFT, 1, 0 };
+    static const int WT[8] = {FOE_BAT, FOE_BAT, FOE_BAT, FOE_BOULDER, FOE_BOULDER, FOE_BAT, FOE_HAWK, FOE_WISP};
+    static const int WP[8] = {PATH_EIGHT, PATH_ZIGZAG, PATH_SWIRL, PATH_SHADOW, PATH_GUARD, PATH_LOOP, PATH_SWOOP, PATH_DRIFT};
     const cg_u8 *enemy = ga.enemy;
     unsigned len = asset_len[A_ENEMY], i, blk = 0, tofs;
     int lv, f, k;
@@ -1030,13 +1060,13 @@ static void foe_test_set_per_level(void)
           "the test entries last and empty (offset %u of %u)", tofs, len - blk);
     memcpy(buf + blk + tofs, SET, sizeof SET);
     ga.enemy = buf;
-    for (lv = 1; lv <= 8; lv++) {
+    for (lv = 1; lv <= 9; lv++) {
         CgOptions o = opts();
         o.level = (cg_u8)lv; o.difficulty = CG_DIFF_HARD; o.cheat = 1;
         game_new(&o);
         to_play();
         cg_pointer(&g, 120 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
-        if (lv == 8) { CHECK(g.foe_force < 0 && !g.foe_tloop, "A8: the cast (force %d)", g.foe_force); continue; }
+        if (lv == 9) { CHECK(g.foe_force < 0 && !g.foe_tloop, "A9: the cast (force %d)", g.foe_force); continue; }
         for (f = 0, k = -1; f < 1500 && k < 0; f++) {   /* a lost ball (the paddle stands still): launch again */
             int j;
             if (g.kept && g.phase == CG_PLAY) { cg_button(&g, 1); cg_button(&g, 0); }
@@ -2817,6 +2847,7 @@ int main(void)
     T(enemy_on_paddle_does_nothing);
     T(foe_test_set_per_level);
     T(foe_hawk_swoops_at_the_ball);
+    T(foe_wisp_pulls_towards_the_brick);
     T(foe_bounce_never_down);
     T(foe_hits_and_points);
     T(foe_boulder_accelerates);

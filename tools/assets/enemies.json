@@ -1,5 +1,5 @@
 {
-  "_doc": "v2 enemies (docs/ENEMIES_V2.md): types, paths and the casts per difficulty, read by make_game.py into the v2 block of enemy.bin. Coordinates: the enemy's centre in screen pixels (the field x 32..207, the lowest brick row ends at y 134). Speeds in px per frame. Path segments: MOVE to a point; ARC around a centre (from: the angle in degrees, 0 = right, clockwise on the screen; turns: + clockwise, - the other way); HOVER frames; PATROL x0..x1 at y with a stop of stop frames at each end, for frames; SHADOW (the boulder's guard) x0..x1 at y for frames; JUMP back to segment to, repeated min..max times; AIM wind-up frames, then a swoop at the ball's position (px per frame, its y at most ymax), then back to where it started; LEAVE through the gate. Type flags: cracks (pictures after the frames, one per lost hit point; a roller), poses (5 frames: glide 1, 2, wind-up, its flash, swoop).",
+  "_doc": "v2 enemies (docs/ENEMIES_V2.md): types, paths and the casts per difficulty, read by make_game.py into the v2 block of enemy.bin. Coordinates: the enemy's centre in screen pixels (the field x 32..207, the lowest brick row ends at y 134). Speeds in px per frame. Path segments: MOVE to a point; ARC around a centre (from: the angle in degrees, 0 = right, clockwise on the screen; turns: + clockwise, - the other way); HOVER frames; PATROL x0..x1 at y with a stop of stop frames at each end, for frames; SHADOW (the boulder's guard) x0..x1 at y for frames; JUMP back to segment to, repeated min..max times; AIM wind-up frames, then a swoop at the ball's position (px per frame, its y at most ymax), then back to where it started; LEAVE through the gate. WISP frames, below: the will-o'-wisp drifts from brick to brick among those left, below px under them, and pulls rising balls within 32 px towards the nearest brick. Type flags: pull (6 frames: flicker 1..4, the wide halo 1, 2 while it pulls); cracks (pictures after the frames, one per lost hit point; a roller), poses (5 frames: glide 1, 2, wind-up, its flash, swoop).",
   "types": {
     "bat": {
       "art": "enemy_bat.png", "w": 16, "h": 12, "frames": 4, "anim": 5,
@@ -12,6 +12,10 @@
     "hawk": {
       "art": "enemy_hawk.png", "w": 24, "h": 12, "frames": 5, "poses": true, "anim": 8,
       "hp": 2, "body": [6, 4], "speed": 1
+    },
+    "wisp": {
+      "art": "enemy_wisp.png", "w": 16, "h": 16, "frames": 6, "pull": true, "anim": 8,
+      "hp": 2, "body": [0, 4], "speed": 0.75
     }
   },
   "paths": {
@@ -61,6 +65,11 @@
       ["AIM", 30, 5, 124],
       ["LEAVE"]
     ],
+    "drift": [
+      ["MOVE", 120, 60],
+      ["WISP", 750, 16],
+      ["LEAVE"]
+    ],
     "loop": [
       ["HOVER", 200],
       ["LEAVE"]
@@ -69,6 +78,6 @@
   "casts": {
     "EASY": [],
     "NORMAL": [["bat", "eight"], ["bat", "zigzag"], ["bat", "swirl"]],
-    "HARD": [["bat", "eight"], ["bat", "zigzag"], ["bat", "swirl"], ["boulder", "shadow"]]
+    "HARD": [["bat", "eight"], ["bat", "zigzag"], ["bat", "swirl"], ["boulder", "shadow"], ["hawk", "swoop"]]
   }
 }

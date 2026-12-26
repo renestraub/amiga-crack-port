@@ -169,7 +169,8 @@ eb+=fdat
 #   'FOE1', ntypes, npaths, types offset, paths offset, casts offset, test offset, the loop breaker's type and path (words)
 #   type (13 words): w, h, nframes (+ cracks), anim, hp, body e, body r, speed (1/16 px per frame), flags (1 = the
 #     loop breaker, 2 = crack pictures after its frames (a roller, animated only while it moves), 4 = poses: frames 0, 1
-#     glide, 2 wind-up, 3 its flash, 4 swoop (the AIM segment picks them)), colours 1..3 ($RGB), frames offset; a frame = per 16 px column group h rows of 2 words (A, B)
+#     glide, 2 wind-up, 3 its flash, 4 swoop (the AIM segment picks them), 8 = the pull (the wisp: frames 0..3 flicker,
+#     4, 5 its wide halo while it pulls a ball)), colours 1..3 ($RGB), frames offset; a frame = per 16 px column group h rows of 2 words (A, B)
 #   paths: per path a word offset; a path = nseg, then nseg segments of 14 bytes: op, 0, 6 words (FOE_* in cg_game.c)
 #   casts: EASY, NORMAL, HARD: n, then n x (type, path) bytes
 #   frames, then (last, so a test can append its own) test: the difficulty (0xFFFF = the menu's; a game started at
@@ -180,7 +181,7 @@ def foe_block(tlevel_obj):
     import math
     E=load_jsonc(os.path.join(HERE,'enemies.json'))
     tnames=list(E['types']); pnames=list(E['paths'])
-    OPS={'MOVE':1,'ARC':2,'HOVER':3,'PATROL':4,'SHADOW':5,'JUMP':6,'LEAVE':7,'AIM':8}
+    OPS={'MOVE':1,'ARC':2,'HOVER':3,'PATROL':4,'SHADOW':5,'JUMP':6,'LEAVE':7,'AIM':8,'WISP':9}
     FIX=16; ATURN=4096; SOLID_Y=134
     def amiga(rgb): return ((rgb[0]+8)//17<<8)|((rgb[1]+8)//17<<4)|((rgb[2]+8)//17)
     types=[]; frames=bytearray()
@@ -192,6 +193,7 @@ def foe_block(tlevel_obj):
         pal=im.getpalette(); cols=[amiga(pal[3*i:3*i+3]) for i in (1,2,3)]
         assert w<=32 and h<=32, n
         assert not t.get('poses') or (t['frames']==5 and not t.get('cracks')), f'{n}: "poses" needs 5 frames, no cracks'
+        assert not t.get('pull') or (t['frames']==6 and not t.get('cracks')), f'{n}: "pull" needs 6 frames, no cracks'
         types.append((n,t,nf,cols,len(frames)))
         for f in range(nf):
             for s in range(0,w,16):
@@ -223,6 +225,9 @@ def foe_block(tlevel_obj):
         if op=='AIM':   # wind-up frames, then a swoop at the ball (px per frame, its y at most ymax), back to the start
             wind,spd,ymax=args; assert ymax<SOLID_Y and wind>0 and spd>0, where
             return [wind,round(spd*FIX),ymax*FIX,0,0,0]
+        if op=='WISP':   # the wisp: drifts from brick to brick among those left, below px under them, for frames
+            fr,below=args; assert fr>0 and 8<=below<=24, where
+            return [fr,below*FIX,0,0,0,0]
         if op=='LEAVE': return [0]*6
         raise SystemExit(f'{where}: unknown segment {op}')
     pdata=[]
@@ -265,7 +270,7 @@ def foe_block(tlevel_obj):
     for n,t,nf,cols,fo in types:
         e,r=t['body']
         blk+=struct.pack('>13H',t['w'],t['h'],nf,t['anim'],t['hp'],e,r,round(t['speed']*FIX),
-                         (1 if t.get('loop_breaker') else 0)|(2 if t.get('cracks') else 0)|(4 if t.get('poses') else 0),
+                         (1 if t.get('loop_breaker') else 0)|(2 if t.get('cracks') else 0)|(4 if t.get('poses') else 0)|(8 if t.get('pull') else 0),
                          *cols,o_frames+fo)
     blk+=b''.join(struct.pack('>H',p) for p in poffs)+b''.join(pdata)+casts+frames+test
     assert len(blk)<0x8000

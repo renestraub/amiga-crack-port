@@ -51,6 +51,10 @@
     {
       "level": 7,
       "enemies": [{"type": "hawk", "path": "swoop", "always": true}]
+    },
+    {
+      "level": 8,
+      "enemies": [{"type": "wisp", "path": "drift", "always": true}]
     }
   ]
 }
