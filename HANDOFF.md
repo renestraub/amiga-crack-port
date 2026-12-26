@@ -29,7 +29,8 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
 
 ## Key technical findings (verified, do not re-investigate)
 - **vAmiga's drive display shows the cylinder;** our track numbers (error screen, `FAULT=`) are AmigaDOS 0-159.
-  Fault cases: HILIST 25, MUSIC 26, INTRO2 48, MENU 55, PIC0 90.
+  Fault cases: hall of fame copies 159 / 158 (`feature/amiga-disk-write`; before: HILIST 25), MUSIC 26, INTRO2 48,
+  MENU 55, PIC0 90.
 - **iOS device files:** `xcrun devicectl device copy from|to --device <id> --domain-type appDataContainer
   --domain-identifier ch.straubr.crack --source … --destination "Library/Application Support/<file>"` (hiscore.json,
   settings.json, entry.json); relaunch with `devicectl device process launch --terminate-existing ch.straubr.crack`

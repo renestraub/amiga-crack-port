@@ -13,8 +13,11 @@
  * 0), 0 /STEP. The motor bit is latched when /SEL0 goes low. CIA-A port A: bit 5 /RDY, bit 4 /TK0. Delays: CIA-B timer B
  * one-shot, 0.709379 MHz (1.41 us per tick).
  * Timing used (a real drive needs these, an emulator does not care): spin-up 500 ms then ready (at most 1.5 s more, a
- * drive without a ready line is tried anyway), 4 ms per step, 20 ms to settle after stepping, 1 ms after a side change. */
+ * drive without a ready line is tried anyway), 4 ms per step, 20 ms to settle after stepping, 1 ms after a side change.
+ * CIA-A port A for the writer: bit 3 /WPRO (low = write protected), bit 2 /CHNG (low = the disk was removed; it stays
+ * low until a step pulse with a disk in the drive). */
 #include "rawdisk.h"
+#include "mfm.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -456,4 +459,93 @@ int rd_read(void *d, long offset, long length)
     if (r) return r;
     while ((r = rd_poll()) == RD_BUSY) ;
     return r;
+}
+
+/* ---------------------------------------------------------------- the writer (v2) */
+long rd_writes;
+
+static void wait_ticks(u32 t) { dly_start(t); while (!dly_done()) ; }
+
+static int wfail(int code)             /* a write ends with an error: the DMA off, the head stays where it is */
+{
+    REG(DSKLEN) = 0x4000;
+    REG(DMACON) = 0x0010;
+    REG(INTREQ) = 0x0002;
+    REG(ADKCON) = 0x7f00;
+    dly_stop();
+    return code;
+}
+
+int rd_write(const void *src, int track)
+{
+    u8 want;
+    int n;
+    if (active || track < 0 || track > 159 || !bufs[0]) return RD_E_BUSY;
+    want = (u8)(track >> 1);
+    info = (long)track << 8;
+    cache_ok[0] = cache_ok[1] = 0;     /* the first buffer gets the MFM */
+    mfm_track((void *)bufs[0], (const unsigned char *)src, track);
+#ifdef RD_FAULT
+    if (fault((u8)track, RD_F_WBAD)) bufs[0][4 * (MFM_PREGAP + 16) + 1] ^= 0x04;   /* data bit 18 of sector 0's first
+                                                                                        odd data long: its data checksum
+                                                                                        fails on reading */
+#endif
+    if (!motor) {                      /* spin-up as for a read: 500 ms, then up to 1.5 s for /RDY */
+        motor_on();
+        wait_ticks(500L * TICKS_MS);
+        dly_start(1500L * TICKS_MS);
+        while ((PRA_A & 0x20) && !dly_done()) ;
+        dly_stop();
+        motor = 1;
+    } else PRB = prb;                  /* selected (it stays so after a read; the status lines need it) */
+    pause();
+    /* a disk taken out since the last step: before any step (a step with a disk in would clear the flag) */
+    if (!(PRA_A & 0x04)) return wfail(RD_E_CHANGE);
+#ifdef RD_FAULT
+    if (fault((u8)track, RD_F_CHANGE)) return wfail(RD_E_CHANGE);
+#endif
+    if (!calibrated) {
+        for (n = 0; PRA_A & 0x10; n++) {
+            if (n >= 90) return wfail(RD_E_NODISK);
+            step(1);
+            wait_ticks(4L * TICKS_MS);
+        }
+        cyl = 0; calibrated = 1; stepped = 1;
+    }
+    while (cyl != want) {
+        step(cyl > want);
+        if (cyl > want) cyl--; else cyl++;
+        stepped = 1;
+        wait_ticks(4L * TICKS_MS);
+    }
+    if ((track & 1) != side_now) { set_side(track & 1); wait_ticks(1L * TICKS_MS); }
+    if (stepped) { wait_ticks(20L * TICKS_MS); stepped = 0; }   /* the head settles */
+    if (!(PRA_A & 0x04)) return wfail(RD_E_CHANGE);   /* taken out during the seek (an empty drive reports /WPRO low) */
+    if (!(PRA_A & 0x08)) return wfail(RD_E_WPROT);
+#ifdef RD_FAULT
+    if (fault((u8)track, RD_F_WPROT)) return wfail(RD_E_WPROT);
+    if (fault((u8)track, RD_F_WSKIP)) { rd_writes++; return RD_OK; }
+    if (fault((u8)track, RD_F_WDMA)) { wait_ticks(600L * TICKS_MS); return wfail(RD_E_WDMA); }
+#endif
+    REG(DMACON) = 0x0010;              /* disk DMA off */
+    REG(INTREQ) = 0x0002;
+    REG(ADKCON) = 0x7f00;
+    /* MFM precompensation as trackdisk: none on the outer cylinders 0..39, 140 ns on the inner ones; MFMPREC, FAST (2 us
+       per bit); no WORDSYNC (a write starts at once) */
+    REG(ADKCON) = (u16)(want >= 40 ? 0xb100 : 0x9100);
+    REG(DSKPTH) = (u16)((u32)bufs[0] >> 16);
+    REG(DSKPTL) = (u16)(u32)bufs[0];
+    REG(DSKLEN) = 0x4000;
+    REG(DMACON) = 0x8210;              /* DMAEN + DSKEN */
+    REG(DSKLEN) = 0xc000 | (MFM_TRACK_LONGS * 2);   /* DMAEN + WRITE, in words */
+    REG(DSKLEN) = 0xc000 | (MFM_TRACK_LONGS * 2);   /* the second write starts it */
+    dly_start(600L * TICKS_MS);        /* 205 ms of data */
+    while (!(REG(INTREQR) & 2)) if (dly_done()) return wfail(RD_E_WDMA);
+    dly_stop();
+    wait_ticks(2L * TICKS_MS);         /* DSKBLK comes with the last word fetched: Paula still sends it (and the erase
+                                          head trails the write head) before the write gate may close */
+    wfail(0);                          /* the DMA off, the disk bits of ADKCON back */
+    if (!(PRA_A & 0x04)) return RD_E_CHANGE;   /* taken out during the write */
+    rd_writes++;
+    return RD_OK;
 }

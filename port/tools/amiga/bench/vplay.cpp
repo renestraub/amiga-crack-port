@@ -4,7 +4,9 @@
 //   script:    "f:click" (left button), "f:rclick", "f:key:<raw keycode>" (pressed 8 frames), "f:move:<dx>:<dy>"
 //              (the mouse moved by dx / dy counts in that frame, signed), comma separated
 //              (Amiga raw codes: C $33, X $32, Esc $45, Space $40)
+//              v2: "f:eject" (the disk out), "f:insert" (the ADF in again, as the file is)
 //   snapshots: "f1,f2,..." -> <out dir>/snap<f>.ppm        peek: "addr,addr,..." (hex): the words at the end
+//   v2: VPLAY_WP=1 the disk write protected; VPLAY_EXPORT=<adf> the disk at the end (with what the program wrote)
 #include "VAmiga.h"
 #include <chrono>
 #include <cstdio>
@@ -74,7 +76,7 @@ int main(int argc, char **argv)
                     DeniseRevEnum::key((DeniseRev)v.get(Opt::DENISE_REVISION)), MotherboardModelEnum::key((MotherboardModel)v.get(Opt::MOBO_MODEL)),
                     (long)v.get(Opt::MEM_CHIP_RAM), (long)v.get(Opt::MEM_SLOW_RAM), (long)v.get(Opt::DC_SPEED));
         v.set(Opt::AMIGA_WARP_MODE, (i64)Warp::ALWAYS);
-    } else v.df0.insert(argv[2], false);
+    } else v.df0.insert(argv[2], std::getenv("VPLAY_WP") != nullptr);
     v.powerOn();
     auto rd16 = [&](u32 a) { return (u32)v.mem.debugger.spypeek16(Accessor::CPU, a); };
     for (long f = 0; f < frames; f++) {
@@ -86,6 +88,10 @@ int main(int argc, char **argv)
                 if (f == a.f + 2) m.trigger(r ? GamePadAction::RELEASE_RIGHT : GamePadAction::RELEASE_LEFT);
             } else if (a.what == "move") {
                 if (f == a.f) v.controlPort1.mouse.setDxDy((double)a.key, (double)a.dy);
+            } else if (a.what == "eject") {
+                if (f == a.f) v.df0.ejectDisk();
+            } else if (a.what == "insert") {
+                if (f == a.f) v.df0.insert(argv[2], std::getenv("VPLAY_WP") != nullptr);
             } else if (a.what == "key") {
                 if (f == a.f) v.keyboard.press((KeyCode)a.key);
                 if (f == a.f + 8) v.keyboard.release((KeyCode)a.key);
@@ -107,6 +113,9 @@ int main(int argc, char **argv)
         }
     }
     for (u32 a : peeks) std::printf("$%x: %u\n", a, rd16(a));
+    if (const char *e = std::getenv("VPLAY_EXPORT")) {
+        if (v.df0.getInfo().hasDisk) v.df0.writeToFile(e); else std::printf("export: no disk in the drive\n");
+    }
     v.halt();
     return 0;
 }
