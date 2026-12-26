@@ -177,11 +177,11 @@ void mem_clear(void)
 /* v2: the bootblock's loading screen (boot.s; MEM_BOOTSCR: the bar's row at the start, the copper list at BOOT_COP) stays
  * on while the program loads until intro 2 (v2: no intro 1): the blocking loads keep it (no black copper list) and fill
  * the bar from BOOT_BAR_PX to its end, BAR_STEP per track read (BAR_TRACKS: the high score list, the music's and intro
- * 2's packed files) */
+ * 2's packed files; v2: the hall of fame's two copies) */
 #define BAR_W 160
 #define TRK(o, l) (((o) + (l) - 1) / 5632 - (o) / 5632 + 1)   /* tracks of a read of l bytes at offset o */
 #define TRK_PK(o, n) (TRK(o, 512) + TRK((o) + 512, ((12 + (n) + 511) & ~511) - 512))   /* a packed file: header, rest */
-#define BAR_TRACKS (TRK(HILIST_DISK, HILIST_BYTES) + TRK_PK(MUSIC_DISK, MUSIC_PK) + TRK_PK(INTRO2_DISK, INTRO2_PK))
+#define BAR_TRACKS (TRK(HL_DISK1, 2048) + TRK(HL_DISK2, 2048) + TRK_PK(MUSIC_DISK, MUSIC_PK) + TRK_PK(INTRO2_DISK, INTRO2_PK))
 #define BAR_STEP (((BAR_W - BOOT_BAR_PX) << 8) / BAR_TRACKS)
 static cg_u8 bar_on;
 static cg_u16 bar_fix;        /* the bar's end, 1/256 pixels */
@@ -295,6 +295,7 @@ static cg_u32 lzhead[128];   /* the first disk block of a packed file: unpacked 
  * The head stays where the loader left it (raw_cyl, -1 = not known: the first read, or after an error, calibrates it).
  * A blocking load or bg_abort stops a running background load (raw_abort). */
 cg_u16 raw_ok, raw_fail, raw_err, raw_retries;   /* statistics (read by the emulator tests from the map) */
+cg_u16 wr_ok, wr_fail, wr_err;      /* v2: the same of the writes (disk_write) */
 static int raw_cyl = -1;            /* the cylinder the loader left the head at (-1: not known; the bootblock's trackdisk read left it anywhere) */
 static cg_u8 bg_state;              /* BG_IDLE .. BG_FAIL */
 static cg_u8 *bg_buf;
@@ -502,9 +503,11 @@ int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n)
     return err ? err : block_table(dst, tbl, n);
 }
 
-/* v2: a load failed after all its retries: the bootblock's loading screen (MEM_BOOTSCR, every phase) with READ ERROR
- * TRACK n instead of its text (the track when the drive saw one: no sync, a sector missing or wrong; else READ ERROR
- * only), the bar red; the music and the sound stop, the motor off; the machine stays there (a reset starts again). */
+/* v2: the messages in the loading screen's line (the bootblock's screen, MEM_BOOTSCR, every phase): a load failed
+ * after all its retries (READ ERROR TRACK n: the track when the drive saw one: no sync, a sector missing or wrong;
+ * else READ ERROR TRACK only), a write failed (WRITE ERROR AT n), the bar red, the machine stops there (a reset starts
+ * again); the hall of fame's save (SAVING HALL OF FAME) and a write protected disk (DISK WRITE PROTECTED, a click goes
+ * on), the bar empty. */
 #include "err_font.h"
 
 static void put_glyph(cg_u8 *p, const cg_u8 *g)   /* rows 1..7 of a glyph into the text (20 bytes per row) */
@@ -513,41 +516,98 @@ static void put_glyph(cg_u8 *p, const cg_u8 *g)   /* rows 1..7 of a glyph into t
     for (r = 0; r < 7; r++) { *p = *g++; p += 20; }
 }
 
-void disk_fail(int err)
+/* the text, then the number n (0..999; -1: none) after a space, centred; at most 20 characters */
+static void msg_text(const char *s, int n)
 {
     cg_u8 *txt = MEM_BOOTSCR + 40, *p;   /* boot.s s_txt: 20 bytes x 7 rows, after the bar's two rows */
+    char line[21];
+    int len = 0, k;
+    while (s[len] && len < 20) { line[len] = s[len]; len++; }
+    if (n >= 0 && n < 1000 && len < 20 - 3) {   /* in decimal, no division */
+        int h = 0, z = 0;
+        while (n >= 100) { n -= 100; h++; }
+        while (n >= 10) { n -= 10; z++; }
+        line[len++] = ' ';
+        if (h) line[len++] = (char)('0' + h);
+        if (h || z) line[len++] = (char)('0' + z);
+        line[len++] = (char)('0' + n);
+    }
+    p = txt;
+    for (k = 0; k < 140; k++) *p++ = 0;
+    p = txt + ((20 - len) >> 1);
+    for (k = 0; k < len; k++) put_glyph(p++, msg_glyph[((cg_u8)line[k] - 32) & 63]);
+}
+
+static void msg_show(void)   /* the loading screen's copper list, no sprites */
+{
+    cg_u32 a = (cg_u32)(MEM_BOOTSCR + BOOT_COP);
+    int k;
+    bwait();
+    REG(DMACON) = 0x0020;                /* sprite DMA off */
+    for (k = 0; k < 8; k++) { REG(SPR0PTH + 0x22 + 8 * k) = 0; REG(SPR0PTH + 0x24 + 8 * k) = 0; REG(SPR0PTH + 0x26 + 8 * k) = 0; }   /* SPRxCTL, DATA, DATB: no sprite left armed */
+    REG(COP1LCH) = (cg_u16)(a >> 16); REG(COP1LCH + 2) = (cg_u16)a;
+    REG(DMACON) = 0x8380;                /* copper, bitplanes */
+    REG(COPJMP1) = 0;                    /* the copper in the list at once */
+}
+
+static void bar_fill(cg_u8 v) { cg_u8 *p = MEM_BOOTSCR; int k; for (k = 0; k < 20; k++) *p++ = v; }
+
+static void fail_screen(const char *s, int n)   /* never returns */
+{
     cg_u16 *c = (cg_u16 *)(MEM_BOOTSCR + BOOT_COP);
-    cg_u8 d[3];
-    int n = ERR_LEN, nd = 0, k;
-    cg_u32 a = (cg_u32)c;
+    int k;
     REG(INTENA) = 0x7fff;                /* no interrupts: the music's player stops */
     for (k = 0; k < 4; k++) REG(AUD0LCH + 8 + 16 * k) = 0;   /* volumes 0 */
     bwait();
     REG(DMACON) = 0x7fff;                /* all DMA off: audio, sprites, blitter, disk, the picture */
-    for (k = 0; k < 8; k++) { REG(SPR0PTH + 0x22 + 8 * k) = 0; REG(SPR0PTH + 0x24 + 8 * k) = 0; REG(SPR0PTH + 0x26 + 8 * k) = 0; }   /* SPRxCTL, DATA, DATB: no sprite left armed */
     rd_off();
-    if (err == RD_E_SYNC || err == RD_E_DATA) {   /* the track, in decimal (0..159; no division) */
-        int t = (int)(rd_info() >> 8), h = 0, z = 0;
-        while (t >= 100) { t -= 100; h++; }
-        while (t >= 10) { t -= 10; z++; }
-        if (h) d[nd++] = (cg_u8)h;
-        if (h || z) d[nd++] = (cg_u8)z;
-        d[nd++] = (cg_u8)t;
-        n += 1 + nd;
-    }
-    p = txt;
-    for (k = 0; k < 140; k++) *p++ = 0;
-    p = txt + ((20 - n) >> 1);
-    for (k = 0; k < ERR_LEN; k++) put_glyph(p++, err_text[k]);
-    p++;                                 /* the space before the number */
-    for (k = 0; k < nd; k++) put_glyph(p++, err_digit[d[k]]);
-    p = MEM_BOOTSCR;
-    for (k = 0; k < 20; k++) *p++ = 0xff;   /* the whole bar */
+    msg_text(s, n);
+    bar_fill(0xff);                      /* the whole bar */
     for (; c[0] != 0xffff; c += 2) if (c[0] == 0x184 || c[0] == 0x186) c[1] = 0xe00;   /* in red (its colours 2, 3) */
-    REG(COP1LCH) = (cg_u16)(a >> 16); REG(COP1LCH + 2) = (cg_u16)a;
-    REG(DMACON) = 0x8380;                /* copper, bitplanes */
-    REG(COPJMP1) = 0;                    /* the copper in the list at once */
+    msg_show();
     for (;;) ;
 }
 
+void disk_fail(int err)
+{
+    fail_screen("READ ERROR TRACK", err == RD_E_SYNC || err == RD_E_DATA ? (int)(rd_info() >> 8) : -1);
+}
+
 void disk_check(int err) { if (err) disk_fail(err); }
+
+void disk_fail_track(int write, int track) { fail_screen(write ? "WRITE ERROR AT" : "READ ERROR TRACK", track); }
+
+void disk_msg(const char *s)
+{
+    msg_text(s, -1);
+    bar_fill(0);
+    msg_show();
+}
+
+void disk_wprot_notice(void)
+{
+    int f = 0, down = 1;
+    disk_msg("DISK WRITE PROTECTED");
+    for (;;) {   /* a click (pressed after the start, then released) goes on; the line changes every 1.5 s */
+        wait_line(250);
+        if (++f == 75) msg_text("CLICK TO CONTINUE", -1);
+        if (f == 150) { msg_text("DISK WRITE PROTECTED", -1); f = 0; }
+        if (!mouse_left()) { if (down == 2) break; down = 0; }
+        else if (!down) down = 2;
+    }
+    screen_black();
+}
+
+/* v2: a whole track from src (MFM_TRACK_BYTES; DISK_WBUF) with the own writer, blocking; the motor stays on (disk_idle) */
+int disk_write(const void *src, int track)
+{
+    int err;
+#ifdef PROFILE   /* the emulator tests have no disk */
+    return 0;
+#endif
+    raw_begin();
+    err = rd_write(src, track);
+    raw_cyl = rd_cyl();
+    if (err) { wr_fail++; wr_err = (cg_u16)err; } else wr_ok++;
+    return err;
+}

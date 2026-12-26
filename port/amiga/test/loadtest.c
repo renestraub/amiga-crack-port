@@ -6,7 +6,14 @@
  * COLOR00 ends green (all passed) or red. vload (port/tools/amiga/bench/vload.cpp) reads the block.
  * v2: tests 8.. fake read errors (rawdisk.c, built with RD_FAULT): their error field is 0 when the read ended with the
  * expected code, else $100 + the code; their mismatch field adds 1000000 + the retries when the number of retries is
- * wrong, 2000000 when rd_info (track, tries) is wrong. */
+ * wrong, 2000000 when rd_info (track, tries) is wrong.
+ * v2: tests 15.. write tracks (rd_write) and read them back: the error field is 0 when the write ended with the
+ * expected code, else $100 + the code; the mismatch field counts the wrong longs of the read back, plus 3000000 + the
+ * code when the read back ended with another code than expected. Faked write errors (RD_F_W*), then real ones with the
+ * help of vload at checkpoints (CHECK): 5 vload write-protects the disk (the program waits for /WPRO low), 6 removes
+ * the protection (waits for /WPRO high), 7 vload exports the disk (VLOAD_EXPORT: make_loadtest_adf.py --check reads the
+ * written tracks back from it) and ejects it while the program writes, 8 the program writes without a disk, 9 vload
+ * inserts the disk again (the program waits for /RDY). */
 #include "rawdisk.h"
 
 #define CUSTOM    ((volatile unsigned short *)0xdff000)
@@ -70,6 +77,7 @@ static long verify(const u32 *p, long offset, long length)   /* mismatching long
 static void record(long id, int err, long bad, u16 f)
 {
     volatile u32 *r = RES + 3 + 4 * nres;
+    if (nres >= 47) return;                  /* the block ends at $400 (vload) */
     r[0] = (u32)id; r[1] = (u32)err; r[2] = (u32)bad; r[3] = f;
     nres++;
     RES[2] = (u32)nres;
@@ -139,9 +147,66 @@ static void test_fault(long id, long offset, long length, int slow, int expect, 
 
 #define TRK(t) ((long)(t) * 5632)
 
+/* ---------------------------------------------------------------- v2: writes */
+#define PRA_A (*(volatile unsigned char *)0xbfe001)   /* bit 5 /RDY, 3 /WPRO, 2 /CHNG */
+#define WSRC ((u32 *)((char *)TRACKBUF + RD_BUF_SIZE))   /* the data to write: in the second track buffer, as the game */
+
+static u32 wseed(int track, u32 salt) { return ((u32)track << 20) ^ (salt * 0x01000193UL) ^ 0x5bd1e995UL; }
+
+static void wfill(u32 *p, int track, u32 salt)   /* the pattern of a written track (make_loadtest_adf.py --check) */
+{
+    u32 x = wseed(track, salt);
+    int k;
+    for (k = 0; k < 1408; k++) { x = pat_next(x); *p++ = x; }
+}
+
+static long wverify(const u32 *p, int track, u32 salt)
+{
+    u32 x = wseed(track, salt);
+    long bad = 0;
+    int k;
+    for (k = 0; k < 1408; k++) { x = pat_next(x); if (*p++ != x) bad++; }
+    return bad;
+}
+
+static int read_track(int track)   /* the whole track into BUF */
+{
+    int err;
+    clear_buf(5632);
+    err = rd_start(BUF, TRK(track), 5632);
+    if (!err) while ((err = rd_poll()) == RD_BUSY) tick();
+    return err;
+}
+
+/* a write of pattern (track, salt), expected to end with `expect`; then (rexpect >= 0) the track read back, expected to
+ * end with rexpect and (RD_OK) to hold pattern (track, rsalt). (The frames count only the read back: rd_write blocks,
+ * tick() does not run meanwhile.) */
+static void test_write(long id, int track, u32 salt, int expect, int rexpect, u32 rsalt)
+{
+    u16 f0 = frames;
+    long bad = 0;
+    int err, r;
+    wfill(WSRC, track, salt);
+    err = rd_write(WSRC, track);
+    tick();
+    if (rexpect >= 0) {
+        r = read_track(track);
+        if (r != rexpect) bad = 3000000L + r;
+        else if (!r) bad = wverify(BUF, track, rsalt);
+    }
+    record(id, err == expect ? 0 : 0x100 + err, bad, (u16)(frames - f0));
+}
+
+static int wait_pra(unsigned char mask, unsigned char want)   /* until the drive line is so (5 s at most); 0 = timeout */
+{
+    u16 f0 = frames;
+    while ((PRA_A & mask) != want) { tick(); if ((u16)(frames - f0) > 250) return 0; }
+    return 1;
+}
+
 int main(void)
 {
-    long i, fails = 0;
+    long i, fails = 0;   /* i: also the result of the waits for vload */
     INTENA = 0x7fff; INTREQ = 0x7fff; DMACON = 0x7fff;   /* the machine is ours */
     RES[0] = 0; RES[1] = 0; RES[2] = 0;
     lastline = cur_line();
@@ -171,6 +236,48 @@ int main(void)
     rd_fault(0, 46, 1, RD_F_SYNC);                         /* a failure in the middle of a long read */
     test_fault(13, TRK(45) + 5 * 512, 30 * 512, 0, RD_OK, 0, 1);
     test_read(14, BASE + 0x800, 11 * 512);                 /* and a read without faults after them */
+
+    /* v2: writes */
+    test_write(15, 150, 1, RD_OK, RD_OK, 1);               /* cylinder 75, lower head */
+    test_write(16, 151, 2, RD_OK, RD_OK, 2);               /* the upper head */
+    test_write(17, 150, 11, RD_OK, RD_OK, 11);             /* over the own write; then the other head's track kept: */
+    {   int r = read_track(151); record(34, r, r ? 0 : wverify(BUF, 151, 2), 0); }
+    test_read(18, TRK(149), 5632);                         /* the neighbours unchanged */
+    test_read(19, TRK(152), 5632);
+    test_write(20, 20, 3, RD_OK, RD_OK, 3);                /* an outer cylinder (no precompensation), a long seek */
+    test_write(21, 151, 2, RD_OK, RD_OK, 2);               /* a seek back to the inner one */
+    rd_fault(0, 150, 1, RD_F_WPROT);                       /* faked: nothing is written */
+    test_write(22, 150, 4, RD_E_WPROT, RD_OK, 11);
+    rd_fault(0, 150, 1, RD_F_CHANGE);
+    test_write(23, 150, 4, RD_E_CHANGE, RD_OK, 11);
+    rd_fault(0, 150, 1, RD_F_WDMA);
+    test_write(24, 150, 4, RD_E_WDMA, RD_OK, 11);
+    rd_fault(0, 150, 1, RD_F_WBAD);                        /* a bad bit: the read back fails after its retries */
+    test_write(25, 150, 4, RD_OK, RD_E_DATA, 0);
+    test_write(26, 150, 5, RD_OK, RD_OK, 5);               /* written again: good */
+    rd_fault(0, 150, 1, RD_F_WSKIP);                       /* "written" but not: the old data */
+    test_write(27, 150, 6, RD_OK, RD_OK, 5);
+    rd_fault(0, 0, 0, 0);
+
+    /* real ones, with vload */
+    CHECK = 5;                                             /* vload: write protect */
+    i = wait_pra(0x08, 0x00);
+    test_write(28, 150, 7, RD_E_WPROT, RD_OK, 5);
+    if (!i) RES[3 + 4 * (nres - 1) + 2] += 4000000L;
+    CHECK = 6;                                             /* vload: unprotect */
+    i = wait_pra(0x08, 0x08);
+    test_write(29, 150, 8, RD_OK, RD_OK, 8);
+    if (!i) RES[3 + 4 * (nres - 1) + 2] += 4000000L;
+    CHECK = 7;                                             /* vload: export, then eject while this write runs */
+    test_write(30, 151, 9, RD_E_CHANGE, -1, 0);
+    CHECK = 8;                                             /* no disk: /CHNG before the first step */
+    {   u16 f; for (f = frames; (u16)(frames - f) < 10;) tick(); }
+    test_write(31, 150, 9, RD_E_CHANGE, -1, 0);
+    CHECK = 9;                                             /* vload: the disk in again (the ADF file: unwritten) */
+    i = wait_pra(0x20, 0x00);
+    test_read(32, TRK(149), 5632);                         /* steps: /CHNG high again */
+    if (!i) RES[3 + 4 * (nres - 1) + 2] += 4000000L;
+    test_write(33, 150, 10, RD_OK, RD_OK, 10);
     rd_off();
 
     for (i = 0; i < nres; i++) {

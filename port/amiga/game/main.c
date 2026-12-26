@@ -4,16 +4,72 @@
  * and runs the screens: intro 2 -> menu -> game (or demo) -> hall of fame (only when the score
  * makes the list) -> menu.
  * An idle menu shows the demo and the hall of fame in turns. Each screen loads its data block from disk when it
- * starts (the own loader, the screen is black meanwhile), as the original loaded its parts from floppy. A new name in
- * the hall of fame is NOT written back to the disk (SaveHiScore) since the OS reads and writes no more.
+ * starts (the own loader, the screen is black meanwhile), as the original loaded its parts from floppy.
+ * v2: a new name in the hall of fame is written back to the disk (SaveHiScore) with the own writer: two copies, each
+ * on a track of its own, written one after the other and each read back (hilist.h). A write protected disk: a notice,
+ * a click goes on (the list stays in memory); a write that fails (the disk taken out, ...): WRITE ERROR AT n, a read
+ * back that fails or differs: READ ERROR TRACK n; both wait for a reset. The menu settings are not saved.
  * v2: no coconut game (the original: every 3rd level change when the menu's coconut switch is on), no intro 1 (the
  * original: intro 1 -> intro 2; René 2026-12-25). */
 #include "hw.h"
+#include "rawdisk.h"   /* RD_E_WPROT */
+#include "mfm.h"       /* MFM_TRACK_BYTES */
+#include "hilist.h"
+#include "hilist_def.h"   /* hl_default: the list when no copy on the disk is good (make_gamedata.py) */
 
 enum { S_MENU, S_GAME, S_DEMO, S_HISC };
 
-static HiEntry hilist[128];    /* the Hiscore file: 100 entries used */
+HiEntry hilist[128];           /* the Hiscore file: 100 entries used (global: the emulator tests read it from the map) */
 static cg_s32 hiscores[100];   /* their scores, for the game (place, hi score) */
+static cg_u8 hl_buf[HL_READ];  /* v2: a copy as read from the disk */
+static cg_u32 hl_seq;          /* the sequence of the list in memory (the newer good copy; 0: the default list) */
+cg_u16 hl_from;                /* statistics for the tests: the copy loaded (1, 2; 0 = the default list), copies read
+                                  bad (bit 0: copy 1, bit 1: copy 2) << 8 */
+
+/* LoadHiScore (v2): both copies; the newer good one, else the default list. A copy the drive cannot read is only
+ * not good (the loader's retries first); no error screen. */
+static void list_load(void)
+{
+    cg_u32 s;
+    int k, got = 0;
+    hl_unpack(hl_default, hilist);
+    hl_seq = 0;
+    hl_from = 0;
+    for (k = 0; k < 2; k++) {
+        if (disk_read(hl_buf, k ? HL_DISK2 : HL_DISK1, HL_READ) || !hl_check(hl_buf, &s)) { hl_from |= (cg_u16)(0x100 << k); continue; }
+        if (got && !hl_newer(s, hl_seq)) continue;
+        hl_unpack(hl_buf + HL_HEAD, hilist);
+        hl_seq = s;
+        got = 1;
+        hl_from = (cg_u16)((hl_from & 0xff00) | (k + 1));
+    }
+}
+
+#ifndef BENCH
+/* SaveHiScore (v2): the sequence + 1 into copy 1, read back, then copy 2, read back. A track is written whole: the
+ * copy, the rest of the track 0. */
+static void list_save(void)
+{
+    cg_u32 seq = hl_seq + 1;
+    int k, err;
+    disk_msg("SAVING HALL OF FAME");
+    for (k = 0; k < 2; k++) {
+        int trk = k ? HL_TRACK2 : HL_TRACK1;
+        cg_u8 *p = DISK_WBUF, *e = DISK_WBUF + MFM_TRACK_BYTES;
+        while (p < e) *p++ = 0;
+        hl_pack(DISK_WBUF, hilist, seq);
+        err = disk_write(DISK_WBUF, trk);
+        if (err == RD_E_WPROT) { disk_idle(); disk_wprot_notice(); return; }   /* nothing written (copy 2: copy 1 is new) */
+        if (err) disk_fail_track(1, trk);
+        hl_seq = seq;
+        err = disk_read(hl_buf, (long)trk * MFM_TRACK_BYTES, HL_READ);
+        if (err) disk_fail(err);
+        if (!hl_equal(hl_buf, hilist, seq)) disk_fail_track(0, trk);
+    }
+    disk_idle();
+    screen_black();
+}
+#endif
 
 #ifdef PROFILE
 extern void game_profile(void);
@@ -37,7 +93,7 @@ int main(void)
     sys_init();
     sys_takeover();
     mem_clear();
-    disk_check(disk_read(hilist, HILIST_DISK, HILIST_BYTES));
+    list_load();
     for (;;) hiscore_run(HI_NEW, hilist[98].score * 10, hilist, &ch);
     return 0;
 #elif defined(BENCH)   /* the test bench (make amiga-bench): straight into the game, the paddle steered by game.c */
@@ -47,7 +103,7 @@ int main(void)
     sys_init();
     sys_takeover();
     mem_clear();
-    disk_check(disk_read(hilist, HILIST_DISK, HILIST_BYTES));
+    list_load();
     for (i = 0; i < 100; i++) hiscores[i] = hilist[i].score;
 #ifdef BENCH_DEMO
     o.seed = 0x12345678u;
@@ -78,7 +134,7 @@ int main(void)
     sys_takeover();   /* the machine is ours from here on: no OS access any more */
     boot_screen();    /* v2: the bootblock's loading screen until intro 2 (it loads the music and its block under it) */
     mem_clear();      /* v2: a defined memory (0) at each start, before the first load */
-    disk_check(disk_read(hilist, HILIST_DISK, HILIST_BYTES));   /* LoadHiScore */
+    list_load();      /* LoadHiScore */
     intro2_run();
     mo.stage = 'A'; mo.difficulty = CG_DIFF_NORMAL; mo.music = 1; mo.effects = 1; mo.idle_demo = 1;
     for (;;) {
@@ -110,7 +166,7 @@ int main(void)
         }
         case S_HISC: {
             int ch = 0;
-            hiscore_run(hmode, score, hilist, &ch);   /* SaveHiScore: not on the Amiga yet, the list stays in memory */
+            if (hiscore_run(hmode, score, hilist, &ch)) list_save();   /* SaveHiScore (a name entered; not in cheat mode) */
             if (ch) cheat = 1;   /* the name AMIGA 88 */
             next = S_MENU;
             break;

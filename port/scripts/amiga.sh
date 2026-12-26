@@ -20,7 +20,9 @@
 #            launched, the paddle sweeps (stands still now and then); AIM=2 the same on NORMAL (no trace): *_aim.adf
 #   FAULT="track:count[:data|sync],...": build/amiga/crack_fault.adf instead, the normal game with faked read errors (v2,
 #            rawdisk.c RD_FAULT): the next `count` reads (or `always`) of a track (0..159) fail, `data` (default: a sector
-#            missing) or `sync` (no sync mark); up to 8 entries; for make amiga-faulttest (port/tools/amiga/faulttest.py)
+#            missing) or `sync` (no sync mark); up to 8 entries; for make amiga-faulttest (port/tools/amiga/faulttest.py);
+#            the writes of a track: `wprot` (seems write protected), `change` (seems taken out), `wdma` (the DMA never
+#            ends), `wbad` (a bad bit written), `wskip` (nothing written, success reported): rawdisk.h RD_F_W*
 # Tools: vasm, vlink and vbcc, built from pinned sources into .buildtools/ by port/scripts/amiga_tools.sh (run here when
 # missing). Called by `make amiga-build`.
 set -euo pipefail
@@ -95,7 +97,7 @@ python3 port/tools/amiga/make_adf.py --program "$W/colours.bin" --out build/amig
 if [[ $FAULT ]]; then   # the fault table (rawdisk.c RD_FAULT_INIT)
     "$PY" - "$FAULT" > "$W/fault.h" <<'PYEOF'
 import sys
-kinds = {'data': 1, 'sync': 2}
+kinds = {'data': 1, 'sync': 2, 'wprot': 3, 'change': 4, 'wdma': 5, 'wbad': 6, 'wskip': 7}   # rawdisk.h RD_F_*
 es = []
 for e in sys.argv[1].split(','):
     p = e.split(':')
@@ -115,7 +117,7 @@ cc68 port/core/cg_music.c
 screens=(menu hiscore intro2)
 [[ $BENCH ]] && screens=()
 objs=() cobjs=()
-for f in main hw game ${screens[@]+"${screens[@]}"} rawdisk; do
+for f in main hw game ${screens[@]+"${screens[@]}"} rawdisk mfm hilist; do
     cc68 "port/amiga/game/$f.c"
     objs+=("$W/$f.o")
 done

@@ -277,10 +277,14 @@ René (intros 2026-12-04).
   of the free memory (`LOAD_TOP` $78000 minus its size) and unpacked in place downwards into the destination (`lz_unpack`,
   68000 asm; errors: 98 = does not fit, `need` not met; 99 = wrong table). The game block is 99 KB packed instead of
   137 KB. Since 2026-12-19 every transfer is the own loader's (`rawdisk.c`, no OS, retries): see "Own disk loader".
-- Hall of fame list: 128 x 12 bytes at disk offset $23400 (until 2026-12-20 $13400; format of the original `Hiscore` file: 8 name
-  characters, score / 10), read at the start (LoadHiScore, own loader). NOT written back since 2026-12-19 (SaveHiScore
-  went with the OS: new names stay in memory until a reset; an open item: a raw track writer instead of the old
-  trackdisk write). `port/scripts/amiga.sh` writes the default list into `crack.adf`.
+- Hall of fame list: 128 x 12 bytes (format of the original `Hiscore` file: 8 name characters, score / 10). Until
+  2026-12-26 one copy at disk offset $23400 (until 2026-12-20 $13400), read at the start, not written back since
+  2026-12-19 (SaveHiScore went with the OS). **v2 2026-12-26:** two copies at the end of the disk, track 159 and track
+  158 (from the end downwards, `HL_DISK1` / `HL_DISK2`), each with a header (magic `CRH1`, sequence, length, a
+  Fletcher-like checksum: `hilist.h`), written back after a name entry by the own writer (`rawdisk.c rd_write`): see
+  "Own disk writer". `make_gamedata.py` puts the default list into both copies (sequence 0) and into the program
+  (`hilist_def.h`: the list when no copy is good); it refuses a layout that reaches track 158. The menu settings are
+  not saved on the Amiga (René 2026-12-26).
 - Memory map: every fixed address is in `port/amiga/game/memmap.h` (since 2026-12-10), with per-phase annotations;
   `port/scripts/amiga.sh` checks it with `port/tools/amiga/check_memmap.py` (no overlaps within a phase, the regions a
   load keeps clear of its read area below `LOAD_TOP`, code below $24000) and writes the map with the free gaps to
@@ -306,7 +310,7 @@ René (intros 2026-12-04).
     block, the stage and the picture again afterwards): two pages $24000 / $31500 (5 x 10880 each), block
     $3EA00..$6D798.
   Disk (`disk.txt`, generated): program from $400 up to $23400 (as much as it may take in memory, $1000..$24000;
-  until 2026-12-20 up to $13400), the hall of fame list $23400, the packed blocks from
+  until 2026-12-20 up to $13400), the hall of fame list $23400 (v2 2026-12-26: tracks 159 and 158, $23400 unused), the packed blocks from
   $24000 in load order, each on a track boundary where that saves a track (since 2026-12-22: intro 1, music, intro 2,
   menu, hall of fame, game, the 7 stage files, the 8 pictures; see "Disk layout and load speed"); used up to $A4A00 of
   $DC000. A list saved on an older ADF is not taken over.
@@ -854,10 +858,47 @@ the number of loads. Read with `vplay ... "" "<peek addresses>"` (66 words from 
   screen from about frame 220 to 580, the bar full before intro 1), KS 1.2, KS 3.1, A1200 68020, 68010: same loads as before;
   `make amiga-loadtest` and `test_intros.py` pass.
 - Removed with the OS: every OS read, `sys_release`, `td_*`, `disk_keep`, `gfx_open`, `forbid`, `get_vbr`, `exec_base`, the OS
-  vertical blank server for the music, and the hall of fame save (`disk_write`: new names stay in memory until a reset; the
-  old code is in `2e5178f`; a raw writer and a common track buffer are open items).
+  vertical blank server for the music, and the hall of fame save (the OS's `disk_write`; the old code is in the parent
+  of `54cf319`). v2 2026-12-26: the save is back with the own writer (next section).
   `rd_park` in `rawdisk.c` is unused now.
 - vAmiga note: an Xcode update can remove the SDK the cached CMake configuration points to; `vamiga.sh` configures again.
+
+### Own disk writer and the hall of fame save (v2, 2026-12-26)
+- `rawdisk.c rd_write(src, track)`: a whole track, blocking (spin-up if the motor is off, seek, one revolution:
+  0.3..1.3 s), no read back of its own. `mfm.c mfm_track` encodes the 5632 bytes into the first track buffer
+  (`MEM_TRACKS`; the data may lie in the second, `DISK_WBUF`): a pre-gap of 700 bytes of $AA, the 11 sectors in
+  rawdisk.c's read format (header with track / sector / sectors to the gap, label 0, header and data checksums, clock
+  bits incl. the long borders and the first clock after a 1), a post-gap of 132 bytes: 12800 bytes, longer than a
+  revolution at 300 rpm (12500; vAmiga 12668; -2 %: 12755), so the write's end overwrites only its own pre-gap and no
+  old sector survives, whatever the rotation it starts at (no index sync). Write DMA: ADKCON MFMPREC + FAST, no
+  WORDSYNC, precompensation 140 ns from cylinder 40 (as trackdisk), DSKLEN with the WRITE bit twice; after DSKBLK 2 ms
+  before the DMA goes off (Paula still sends the last word, the erase head trails).
+- Checks, in this order: /CHNG (CIA-A PRA bit 2) before any step (a disk taken out since the last access: a step with a
+  disk in would clear the flag), then after the seek /CHNG again (an empty drive reports /WPRO low: without it a disk
+  taken out during the seek would look write protected) and /WPRO (bit 3), the DMA's end (600 ms), /CHNG after the
+  write. Errors `RD_E_CHANGE`, `RD_E_WDMA`, `RD_E_NODISK` (no track 0), `RD_E_WPROT` (nothing written).
+- The save (`main.c list_save`, after `hiscore_run` reported a new name, as the old OS save): SAVING HALL OF FAME on the
+  loading screen, then copy 1 (track 159) with the sequence + 1, read back (`disk_read`, its retries) and compared
+  (`hl_equal`), then copy 2 (track 158) the same. Write protected: DISK WRITE PROTECTED / CLICK TO CONTINUE (every 1.5 s)
+  until a click, the list stays in memory (copy 2 protected after copy 1 was written: copy 1 is the newer one). A write
+  error: WRITE ERROR AT n (red bar, everything stops until a reset; the 20-character line has no room for WRITE ERROR
+  TRACK nnn); a read back that fails or differs: READ ERROR TRACK n. A failure at any point leaves at least one good
+  copy: the other one, untouched. The load (`list_load`) reads both, takes the good one with the later sequence
+  (`hl_newer`, across a wrap), else the default list; an unreadable copy is no error screen. A good copy also needs
+  plausible entries (names in the font's characters 0 / 32..90, scores >= 0 and falling), as the screens use them
+  unchecked. Cost: the start reads two more tracks at cylinder 79 (about 0.7 s more before intro 2).
+- The messages share `hw.c msg_text` (the loading screen's line, the glyphs of all message characters from
+  `err_font.h`, generated) with the read error screen (`disk_fail`).
+- Tests: `make test` (`port/amiga/test/disksave_test.c`, host: the encoder written onto simulated circular tracks of
+  three lengths over an old track at several rotations, read back bit by bit as the DMA with WORDSYNC does and decoded
+  with rawdisk.c's scan / decode; MFM validity; the copy format: every single-byte change, a copy mixed from two saves,
+  plausibility, the choice). `make amiga-loadtest` tests 15..34: writes on both heads, outer / inner cylinders, the
+  neighbours unchanged, faked errors (`RD_F_WPROT`, `RD_F_CHANGE`, `RD_F_WDMA`, `RD_F_WBAD`, `RD_F_WSKIP`), real ones by
+  vload at checkpoints (write protect, unprotect, eject during a write, a write without a disk, the disk in again), and
+  the disk vload exports checked against the written patterns (vAmiga's own MFM decoder reads them). `make
+  amiga-faulttest` (`SAVE_CASES`): a name entry saved, the exported disk's copies, boots of it (copy 1 destroyed, a newer
+  copy 2, both destroyed), saving again, write protect (also only copy 2), eject before the save, faked change / DMA /
+  skip / bad bit; the FAULT kinds `wprot change wdma wbad wskip`.
 
 ## Amiga game screen (`port/amiga/game/game.c`, 2026-12-02)
 Runs at 50 Hz on vAmiga, confirmed by René.
