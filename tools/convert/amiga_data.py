@@ -4,7 +4,7 @@ run-length code (unpacked in the game after loading) or with ByteKiller (`Decru`
 the callers get the plain planar bitmap.
 
     from amiga_data import load
-    load('Gfx/BackPic3')      # unpacked, 25284 bytes
+    load('Gfx/MenuGfx')       # unpacked, 51264 bytes
     load('Stages/Stage_A')    # stored unpacked: the file as it is
 
 Files the 1995 folder lacks or has in another version were reconstructed from the disk image (amiga/disk/Crack.adf
@@ -20,8 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DATA = f'{ROOT}/amiga/data'
 # packed files: name -> (method, size): 'rle' = the game's run-length code, unpacked size;
 # 'bytekiller' = end offset of the crunched data (the ReadC values of the sources)
-PACKED = {**{f'Gfx/BackPic{n}': ('rle', 25284) for n in range(1, 9)},
-          'Gfx/MenuGfx': ('rle', 51264), 'Gfx/Rahmen': ('rle', 40000),
+PACKED = {'Gfx/MenuGfx': ('rle', 51264), 'Gfx/Rahmen': ('rle', 40000),
           'Gfx/HiPic': ('bytekiller', 18924), 'Gfx/HiBobs': ('bytekiller', 29480),
           'Gfx/Intro2_Bobs': ('bytekiller', 29480), 'Gfx/CCNBobs': ('bytekiller', 45448)}   # v2: not intro 1's (removed)
 

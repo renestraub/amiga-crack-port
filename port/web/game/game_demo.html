@@ -17,7 +17,7 @@ const PAD=ASSET.paddle;
 const HISC_DEFAULT=ASSET.hiscore_default;   // default hall of fame (name, score/10) = amiga/data/Datas/Hiscore
 const BONUS=ASSET.bonus;   // fspr1: falling bonus sprite, 11 frames x 13 rows (sprite words A,B per row)
 const ICON=ASSET.icon, EXPL=ASSET.explosion, FLASHT=ASSET.flash;   // FLASHT: brick hit animation frames (Back sheet)
-const STAGES=ASSET.stages, PICS={pals:ASSET.backpic_palettes, png:ASSET.backpics};   // stage files A..O (raw, 32 levels x 190 bytes) and BackPic1..8 (palette + index image)
+const STAGES=ASSET.stages, PICS={pals:ASSET.backpic_palettes, png:ASSET.backpics};   // stage files A..O (raw, 32 levels x 190 bytes) and the background pictures art/game_pic1..12.png (palette + index image; the original BackPic1..8 are removed)
 const FONT=Array.from(ASSET.font);   // 'Font' of game.s: 10 bytes per character from ' '
 const PIC=ASSET.frame_index;            // gray PNG: value = colour index 0..31 (+32 = half bright shadow, EHB)
 const cv=document.getElementById('c'),ctx=cv.getContext('2d'),img=ctx.createImageData(320,200);
@@ -37,9 +37,9 @@ function cycle(){
 
 // ---- level grid (ZSpeicher: 14 header bytes + 16 rows x 11 bricks) and the brick layer (DrawBlock + Shadow)
 const Z=new Uint8Array(800); let bricksDirty=true, layer=null;
-// stage / level / background picture: ?stage=A..O (default A), ?level=1..32, ?pic=1..8 (a new game starts with level 1 and BackPic1)
+// stage / level / background picture: ?stage=A..O (default A), ?level=1..32, ?pic=1..12 (a new game starts with level 1 and picture 1)
 const _q=new URLSearchParams(location.search);
-const START_STAGE=/^[A-O]$/.test(_q.get('stage')||'')?_q.get('stage'):'A', START_LEVEL=Math.min(32,Math.max(1,+_q.get('level')||1)), START_PIC=Math.min(8,Math.max(1,+_q.get('pic')||1));
+const START_STAGE=/^[A-O]$/.test(_q.get('stage')||'')?_q.get('stage'):'A', START_LEVEL=Math.min(32,Math.max(1,+_q.get('level')||1)), NPICS=12, START_PIC=Math.min(NPICS,Math.max(1,+_q.get('pic')||1));
 if(_q.get('px')!==null&&isFinite(+_q.get('px'))){ const r0=cv.getBoundingClientRect(); gx=(+_q.get('px')-r0.left)/r0.width*320; }   // pointer position handed over from the menu (clientX)
 let stageL=START_STAGE, levelNo=START_LEVEL, picNo=START_PIC, INIT=D.init.slice(), frameBase=null, picIdx=null;
 const STAGE_BYTES=STAGES;   // stage files A..O as Uint8Array
@@ -141,7 +141,7 @@ function applyLevelChange(){
   if(lvDir>0&&nl>32){ phase='black'; skipMsg='all 32 levels completed (EndGame)'; flowSend(cheat?{game:'quit'}:{game:'over',score:score*10,finished:true}); return; }
   levelNo=Math.max(1,nl);
   if(COCONUT&&++lgameCnt===3){ lgameCnt=0; startCoconut(); return; }   // CCNut instead of the next picture (the picture counter stays)
-  picNo=picNo%8+1;
+  picNo=picNo%NPICS+1;
   finishLevelChange();
 }
 function finishLevelChange(){
@@ -491,7 +491,7 @@ function render(){
     for(let x=0;x<320;x++){const v=idx[y*320+x], c=(v&32)?ph[v&31]:p[v&31], o=(y*320+x)*4; d[o]=c[0];d[o+1]=c[1];d[o+2]=c[2];d[o+3]=255;}
   }
   ctx.putImageData(img,0,0);
-  document.getElementById('info').textContent='stage '+stageL+'  level '+levelNo+'  BackPic'+picNo+'\nframe '+frame+'  c1cnt='+c1cnt+'  c2cnt='+c2cnt+'  drops '+(level?'FROZEN (bonus 15)':'active')+' d0='+lcnt+'\nsize '+size+'  MousX='+mousX+'  lives='+lives+(DEMO?' DEMO':'')+'  power='+power+'/'+powerSoll+'  '+phase+'  '+out+(cheat?'  CHEAT':'')+(skipMsg?'  -> '+skipMsg:'')+'\nball x='+bx+' y='+by+' dx='+bdx+' dy='+bdy+(kept?'  (on the paddle: click or Enter to launch)':'')+'  score='+score+'  dist='+dist+(cleared?'  LEVEL CLEARED':'')+'\nhole '+lochCnt+(lochDir?(lochDir>0?' opening':' closing'):'')+'  enemy '+(en?EN.types[en.t].name+' x='+en.h+' y='+en.v+' frame '+en.ps:(away?'(away)':'none'))+'\n'+hits+(bonusMsg?'  '+bonusMsg:'');
+  document.getElementById('info').textContent='stage '+stageL+'  level '+levelNo+'  picture '+picNo+'\nframe '+frame+'  c1cnt='+c1cnt+'  c2cnt='+c2cnt+'  drops '+(level?'FROZEN (bonus 15)':'active')+' d0='+lcnt+'\nsize '+size+'  MousX='+mousX+'  lives='+lives+(DEMO?' DEMO':'')+'  power='+power+'/'+powerSoll+'  '+phase+'  '+out+(cheat?'  CHEAT':'')+(skipMsg?'  -> '+skipMsg:'')+'\nball x='+bx+' y='+by+' dx='+bdx+' dy='+bdy+(kept?'  (on the paddle: click or Enter to launch)':'')+'  score='+score+'  dist='+dist+(cleared?'  LEVEL CLEARED':'')+'\nhole '+lochCnt+(lochDir?(lochDir>0?' opening':' closing'):'')+'  enemy '+(en?EN.types[en.t].name+' x='+en.h+' y='+en.v+' frame '+en.ps:(away?'(away)':'none'))+'\n'+hits+(bonusMsg?'  '+bonusMsg:'');
   document.getElementById('keys').textContent=['[Space] pause game','[P] freeze all (incl. colour cycle)','[Right] single step','[E] enlarge paddle','[N] normal size','[0-5] paddle size','[L] bonus 15 (drops frozen)','[D] lose a life','[K] open the enemy hole','[S] sound effects: '+(soundOn?'ON':'off'),'[R] restart (new game)','[Enter]/click = launch the ball','[C] cheat mode: '+(cheat?'ON (no game over, Y = previous, X = next level)':'off'),'[M] mouse: '+(mode==='abs'?'absolute':'relative (click = capture)')].join('\n');
 }
 // HandleSchlaeger: every 2nd frame 'extend' steps the paddle size: >0 grows (size 4 -> 0), <0 shrinks back (-> 4)
@@ -556,8 +556,8 @@ document.addEventListener('keydown',e=>{
 const im=new Image();
 im.onload=()=>{const t=document.createElement('canvas');t.width=320;t.height=200;const c=t.getContext('2d');c.drawImage(im,0,0);
   const dd=c.getImageData(0,0,320,200).data; idx=new Uint8Array(64000); for(let i=0;i<64000;i++)idx[i]=dd[i*4]; frameBase=idx.slice(); base=idx.slice();
-  const pim=new Image(); pim.onload=()=>{ const t2=document.createElement('canvas'); t2.width=208; t2.height=194*8; const c2=t2.getContext('2d'); c2.drawImage(pim,0,0);
-    const pd=c2.getImageData(0,0,208,194*8).data; picIdx=new Uint8Array(208*194*8); for(let i=0;i<picIdx.length;i++)picIdx[i]=pd[i*4];
+  const pim=new Image(); pim.onload=()=>{ const t2=document.createElement('canvas'); t2.width=208; t2.height=194*NPICS; const c2=t2.getContext('2d'); c2.drawImage(pim,0,0);
+    const pd=c2.getImageData(0,0,208,194*NPICS).data; picIdx=new Uint8Array(208*194*NPICS); for(let i=0;i<picIdx.length;i++)picIdx[i]=pd[i*4];
     loadLevel(); startReady(); compose(); render(); setInterval(()=>{if(!paused)step();},20); };
   pim.src=PICS.png; };
 im.src=PIC;

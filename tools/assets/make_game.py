@@ -87,33 +87,31 @@ for L in 'ABCDEFGHIJKLMNO':
     P.bin('stages.'+L,bytes(sb),f'Stage_{L}.raw','stages')
 # v2: the demo level (art/demo_level.json, René 2026-12-23) -> stages/Demo.raw, 190 bytes as one level of a stage file
 P.bin('stages.Demo',levels.one_level_bytes(os.path.join(HERE,'../../art/demo_level.json')),'Demo.raw','stages')
-# --- background pictures BackPic1..8 (CopyPic of game.s): one gray PNG 208 x (8*194), value = colour index, + 32-colour palette each
-pals=[]; rows=[]; rows_v2=[]
-def index_rows(bp):
-    planes=[np.unpackbits(np.frombuffer(bytes(bp[p_*5044:(p_+1)*5044]),np.uint8)).reshape(194,208) for p_ in range(5)]
-    return sum(planes[p_].astype(np.uint8)<<p_ for p_ in range(5))
-# v2: the C core and the Amiga draw the pictures and the frame of art/ (art/README.md: game_pic1..8.png, game_frame.png;
-# made once on 2026-12-11 from these originals: left bamboo 1 pixel left, picture from x 32 and up to the top bamboo,
-# bamboo openings of the drops closed). The PNG's palette is for viewing only: the colours come from the originals.
+# --- background pictures (CopyPic of game.s): one gray PNG 208 x (12*194), value = colour index, + 32-colour palette each.
+# v2: art/game_pic1..12.png (art/README.md), also on the HTML page; the original BackPic1..8 are removed from the repository.
+# The pictures' own colours (PIC_COLS) come from the PNG's palette, the other colour registers from frame_data.json.
+PICS=12                                     # cg_game.h CG_PICS, game_demo.html NPICS
+PIC_COLS=[16,19,20,*range(23,31)]
+def art_palette(name,base):
+    p=Image.open(os.path.join(HERE,'../../art',name)).getpalette(); out=list(base)
+    for i in PIC_COLS:
+        r,g,b=p[3*i:3*i+3]; assert r%17==g%17==b%17==0, f'art/{name}: colour {i} is no 12 bit colour'
+        out[i]=(r//17)<<8|(g//17)<<4|b//17
+    return out
 def art_png(name,w,h):
     im=Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../art',name))
     assert im.mode=='P' and im.size==(w,h), f'art/{name}: must be an indexed PNG of {w} x {h} (is {im.mode} {im.size})'
     a=np.array(im,np.uint8); assert a.max()<32, f'art/{name}: colour numbers 0..31 only (has {a.max()})'
     return a
-for n in range(1,9):
-    bp=bytearray(gfx_bytes(f'BackPic{n}'))
-    rows_v2.append(art_png(f'game_pic{n}.png',208,194))
-    for p_ in range(5):
-        for r in (1,2):
-            o=p_*5044+r*26+2; bp[o:o+22]=bytes(22)          # CopyPic: clear 11 words in rows 1 and 2
-    for p_ in range(5):
-        for r in range(194): bp[p_*5044+r*26+2]&=0b10011111  # and.b #%10011111 on byte 2 of every row
-    pals.append([int.from_bytes(bp[25220+2*i:25222+2*i],'big') for i in range(32)])
-    rows.append(index_rows(bp))
-bio=io.BytesIO(); Image.fromarray(np.vstack(rows),'L').save(bio,'PNG',optimize=True)
-P.json('backpic_palettes',pals); P.png('backpics',bio.getvalue(),'BackPic1-8_index.png')
-bio=io.BytesIO(); Image.fromarray(np.vstack(rows_v2),'L').save(bio,'PNG',optimize=True)
-P.png('backpics_v2',bio.getvalue(),'BackPic1-8_index_v2.png')   # C core and Amiga (the HTML page: the one above)
+pics=[]
+for n in range(1,PICS+1):
+    a=art_png(f'game_pic{n}.png',208,194); used=set(np.unique(a).tolist())
+    assert used<={0,1,2,3,4,6,7,17,18,*PIC_COLS}, f'art/game_pic{n}.png: colours {sorted(used)}: 5, 8..15, 21, 22 and 31 change during the game'
+    pics.append(a)
+_init=json.load(open(src('data/frame_data.json')))['init'][:32]
+pals=[art_palette(f'game_pic{n}.png',_init) for n in range(1,PICS+1)]
+bio=io.BytesIO(); Image.fromarray(np.vstack(pics),'L').save(bio,'PNG',optimize=True)
+P.json('backpic_palettes',pals); P.png('backpics',bio.getvalue(),'BackPics_index.png')
 # falling bonus sprite (fspr1 of game.s): 11 animation frames, 13 rows each, two words per row (sprite plane A, B: colour = A+2*B -> register 28+colour); frame k starts 60 bytes after frame k-1, frame 0 right after the 4 byte header
 brows=GT['fspr1_rows']
 bframes=[brows[1+15*k:1+15*k+13] for k in range(11)]; assert len(bframes[10])==13
@@ -174,7 +172,7 @@ P.json('frame_data',None,'frame_data.json',raw=open(src('data/frame_data.json'))
 P.png('frame_index',open(src('data/frame_index.png'),'rb').read(),'frame_index.png')
 # --- the game screen's graphics for the C renderer (port/core/cg_render.c), one file: "CGFX", version, section count
 # (16-bit), then the 32-bit offsets of the sections; words big-endian, pixels as colour indices (one byte each):
-#  0 frame picture 320x200 | 1 background pictures 8 x 208x194 | 2 their palettes 8 x 32 words | 3 initial colours
+#  0 frame picture 320x200 | 1 background pictures 12 x 208x194 | 2 their palettes 12 x 32 words | 3 initial colours
 #  32 words | 4 copper events: count, then line (word), register, tag (0, 1 = c1, 2 = c2), tag index, 0, value (word)
 #  | 5 colour cycling: n1, end1, n2, end2, list1, list2 (words) | 6 brick tiles 50 x 16x8 (10 + 3 crack tiles of the grey brick + 9 bonus symbols + 4 x 7 crack stages) | 7 flash frames 7 + 7 x 16x8
 #  (6, 7: v2 widened, bricks.json)
@@ -340,13 +338,13 @@ evb=struct.pack('>H',len(events))
 for e in events:
     t,ti=(0,0) if e['tag'] is None else ({'c1':1,'c2':2,'arm':4,'las':5,'lfl':6}[e['tag'][0]],e['tag'][1])
     evb+=struct.pack('>HBBBBH',e['line'],e['reg'],t,ti,0,e['val']&0xffff)
-secs=[fi.tobytes(), np.vstack(rows_v2).astype(np.uint8).tobytes(), w16(v for p_ in pals for v in p_), w16(fd['init'][:32]), evb,
+secs=[fi.tobytes(), np.vstack(pics).astype(np.uint8).tobytes(), w16(v for p_ in pals for v in p_), w16(fd['init'][:32]), evb,
       struct.pack('>4H',len(fd['list1']),fd['end1'],len(fd['list2']),fd['end2'])+w16(fd['list1'])+w16(fd['list2']),
       bytes(v for t in bricks['tiles'] for v in t), bytes(v for fr in bricks['flash'] for v in fr),
       w16(drop['mR'])+w16(drop['mL'])+w16(v for p_ in drop['tR'] for v in p_)+w16(v for p_ in drop['tL'] for v in p_),
       bytes(v for k in ('col','mask','shadow') for sz in pad[k] for v in sz), bytes(lives['col']+lives['mask']+lives['shadow']),
       bytes(v for e in expl for v in e['col']+e['mask']), w16(v for t in bcoin for v in t),
       bytes(v for fr in hole for v in fr), FONT, bytes(v for sz in padmag for v in sz)]
-assert len(secs[1])==8*194*208 and len(secs[6])==50*128 and len(secs[13])==11*336
+assert len(secs[1])==PICS*194*208 and len(secs[6])==50*128 and len(secs[13])==11*336
 P._w('bin','gfx.bin',cgfx(secs))   # not in the manifest: the HTML page draws itself
 print(P.write())

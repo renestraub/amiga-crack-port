@@ -305,7 +305,7 @@ static int bg_pic;   /* the picture number loading in the background (bg_start) 
 static void bg_begin(int n)
 {
     static const long pic_disk[] = PIC_DISK;
-    bg_start(MEM_G_NEXT, pic_disk[(n - 1) & 7]);
+    bg_start(MEM_G_NEXT, pic_disk[n - 1]);
     bg_pic = n;
 }
 
@@ -318,7 +318,7 @@ static void load_pic(void)
     if (bg_pic != g.pic_no) bg_begin(g.pic_no);
     bg_pic = 0;
     if (bg_finish(PICBUF)) {
-        disk_check(load_packed(PICBUF, pic_disk[(g.pic_no - 1) & 7]));   /* the blocking load, with retries */
+        disk_check(load_packed(PICBUF, pic_disk[g.pic_no - 1]));   /* the blocking load, with retries */
         set_copper(cop[cop_front]);   /* it showed the black copper list */
     }
     disk_idle();   /* the last load of a game start or level change (the motor ran on from the block and the stage) */
@@ -1980,7 +1980,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         bench_laser();
 #endif
         snd_frame();
-        if (g.phase == CG_PDOWN && !bg_pic) bg_begin((g.pic_no & 7) + 1);   /* the next level's picture (cg_game.c apply_level_change) */
+        if (g.phase == CG_PDOWN && !bg_pic) bg_begin(CG_NEXT_PIC(g.pic_no));  /* the next level's picture (cg_game.c apply_level_change) */
         if (bg_pic) bg_poll();
         res = cg_result(&g, score, &finished, hi_level);
         if (res != CG_END_NONE) break;

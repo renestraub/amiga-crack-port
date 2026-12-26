@@ -66,22 +66,34 @@ original build (`ORIGINAL=1`), but only by v2 code.
 - Read by `tools/assets/make_menu.py` (section 4 of `menu.bin`, `menufont.bin` for the Amiga menu block); drawn by
   `port/core/cg_menu_render.c` and `port/amiga/game/menu.c` (layout and texts: `port/core/cg_menu.c`).
 
-### `game_pic1.png` … `game_pic8.png` — the game's background pictures (v2)
-- 208 × 194 pixels each, placed at x 16, y 6 of the game screen (CopyPic); pixel = colour number 0..31.
-- The v2 rework of the original `BackPic1..8` (made once on 2026-12-11; the original stays in `converted/` and in the
-  HTML reference): the left bamboo 1 pixel left (its black gap at x 31 like the right one's at x 208, the picture from
-  x 32, without CopyPic's blanked columns), the picture up to the top bamboo (CopyPic's cleared rows y 7, 8 kept, y 6
-  = the 1-pixel gap), the bamboo openings of the drops (y 175..190) closed. Details: `docs/GAMEPLAY_IMPROVEMENTS.md`
-  item 45.
-- The PNG palette is the picture's palette, for viewing only: the game takes the colours from the original picture
-  (`backpic_palettes.json`). Colours 0..7 are the same in every picture; 8..15 are changed by the copper (brick rows,
-  power tower), 21 / 22 by the enemies, 31 cycles (keep these out of the picture).
-- Read by `tools/assets/make_game.py` (`BackPic1-8_index_v2.png`, `gfx.bin` section 1 for the desktop / iOS / web
-  renderer; the Amiga game block via `port/tools/amiga/make_gamedata.py`).
+### `game_pic1.png` … `game_pic12.png` — the game's background pictures (v2)
+- 208 × 194 pixels each, placed at x 16, y 6 of the game screen (CopyPic); pixel = colour number 0..31. Shown in turn,
+  one per level (`CG_PICS`).
+- Source (2026-12-26, René: licence-free pictures in sepia): plates by **Joseph Smit (1836–1929)** in H. N. Hutchinson,
+  *Extinct Monsters*, 5th edition, London 1897 = Project Gutenberg eBook 42584
+  (https://www.gutenberg.org/ebooks/42584), in the public domain (author's life + 70 years, and in the US). Plates: 1 XII
+  pterodactyls, 2 XXIII moa, 3 XX mammoth, 4 X stegosaurus, 5 XVIII ground sloth, 6 IX scelidosaurus, 7 III
+  plesiosaur, 8 IV brontosaurus, 9 XI triceratops, 10 VIII iguanodon, 11 XXV Irish deer, 12 VII iguanodon.
+- Made by `tools/convert/make_backgrounds.py <folder with the plates>` (by hand, not in the build): the part of the
+  plate (`CROPS`), the bare paper at a plate's edge filled, 11 sepia colours + black, light ordered dither. To move or
+  zoom a picture change its `CROPS` line and run it again; it overwrites all 12 files, so do hand edits afterwards.
+- The original pictures `BackPic1..8` were removed from the repository on 2026-12-26 (`amiga/data/Gfx`, `converted/gfx`,
+  the copy of picture 1 in the frame pictures, screenshots); the HTML reference page shows these pictures too.
+- Colours: the game takes the pictures' own colours **16, 19, 20, 23..30** from the PNG's palette (12 bit colours; 30
+  must stay the darkest: outline and symbol of the bonus coins). Colours 0..4, 6, 7, 17, 18 are the same in every
+  picture. Keep 5 (power tower), 8..15 (brick rows), 21 / 22 (enemies) and 31 (cycles) out; the build checks it.
+- Read by `tools/assets/make_game.py` (`BackPics_index.png`, `backpic_palettes.json`, `gfx.bin` sections 1 and 2
+  for the desktop / iOS / web renderer; Amiga: one packed file per picture, `port/tools/amiga/make_gamedata.py`, at most
+  24 KB packed).
+
+### `game_pic_border.png` — the frame part of the background pictures
+- 208 × 194: the stone edge, the two bamboo poles and the top edge (the same in every picture), colour 32 (magenta) =
+  the picture area, x 16..191, y 1..193. The v2 rework of the original (item 45: the left bamboo 1 pixel left, the bamboo
+  openings of the drops closed). Only `make_backgrounds.py` reads it.
 
 ### `game_frame.png` — the game frame (v2)
 - 320 × 200 pixels, pixel = colour number 0..31 (palette: picture 1's, for viewing only). The picture covers x 16..223,
-  y 6..199 of it; what shows is the top bar (y 0..5), the power tower and the HUD.
+  y 6..199 of it (there the file has only the plain frame); what shows is the top bar (y 0..5), the power tower and the HUD.
 - The original `frame_index.png` with the left bamboo's top end (y 0..5) 1 pixel left, to match the pictures.
 - HUD (René 2026-12-24): the SCORE and POINTS label blocks swapped (rows 12..57 ↔ 104..149, x 216..319; SCORE on top),
   the two rows at each seam set to the nearest stone colour of their 3 × 3 mean; the value fields' corner pixels

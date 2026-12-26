@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 OUT = f'{ROOT}/converted/gfx'
 TRANSPARENT = 32   # palette slot of the bobs' masked-out pixels
 # pictures whose file holds the palette after the planes ($0RGB words): byte offset (= the PNG's PLTE)
-PALETTE_AT = {**{f'BackPic{n}': 25220 for n in range(1, 9)}, 'MenuGfx': 51200, 'Intro2_Gfx': 46000, 'HiPic': 43520}
+PALETTE_AT = {'MenuGfx': 51200, 'Intro2_Gfx': 46000, 'HiPic': 43520}
 
 
 # ---- palettes ($0RGB words)
@@ -68,7 +68,7 @@ def to_planar(idx, planes):
 def pictures():
     hipic, intro2, menu = load('Gfx/HiPic'), load('Gfx/Intro2_Gfx'), load('Gfx/MenuGfx')
     game, ccn = game_palette(), coconut_palette()
-    p = {
+    return {
         'Back': ('Gfx/Back', 320, 200, 5, None, game, 'game.s: bricks, paddles, explosion, drops, hole, ...; palette: the game screen (frame_data.json)'),
         'Rahmen': ('Gfx/Rahmen', 320, 200, 5, None, game, 'the released game frame; palette: the game screen (frame_data.json)'),
         'MenuGfx': ('Gfx/MenuGfx', 320, 256, 5, None, words(menu, 51200), 'main menu; palette: appended to the file'),
@@ -80,25 +80,16 @@ def pictures():
         'CCNBobs': ('Gfx/CCNBobs', 112, 57, 5, [(i * 4788, 112, 57) for i in range(26)] + [(26 * 4788 + i * 1680, 80, 28) for i in range(7)] + [(26 * 4788 + 7 * 1680, 32, 16)], ccn, "Herby's 26 frames 112 x 57, the snake's 7 frames 80 x 28, the coconut 32 x 16; palette: game.s ColorMap2"),
         'CCNDigits': ('Gfx/CCNDigits', 16, 256, 1, None, [0x000, 0xfff], 'coconut game digit strip, 1 bitplane (a hardware sprite: the colour comes from the copper list)'),
     }
-    for n in range(1, 9):
-        bp = load(f'Gfx/BackPic{n}')
-        p[f'BackPic{n}'] = (f'Gfx/BackPic{n}', 208, 194, 5, None, words(bp, 25220), 'background picture; palette: appended to the file')
-    return p
 
 
 def editable_slots():
-    """per picture: the palette slots whose colour an edited copy (custom/gfx) may change. Only BackPic1-8 and
-    Intro2_Gfx bring their colours to the screen (the generators read the palette at palette_offset); the others get
+    """per picture: the palette slots whose colour an edited copy (custom/gfx) may change. Only Intro2_Gfx
+    brings its colours to the screen (the generators read the palette at palette_offset); the others get
     theirs from the tables (frame_data.json, menu_copper.json, ColorMap2, ...), so their PNG palette is only
     for viewing and stays as it is. Not editable either: the slots the game changes at run time.
-      game screen (BackPic1-8): the level's picture sets colours 0-7 and 16-30 (load_level); the copper list writes
-      colour 5 (power tower) and the level colours 8-15 / 31 per line (frame_data.json events), the enemies set 21 / 22
       intro 2 (Intro2_Gfx): COLOR00 = $222, colour 29 = the sky gradient, colour 31 = the scroller letters
       (cg_intro2_render.c); 25-27 are the vine's colours (taken from the palette, so editable)"""
-    frame = json.load(open(f'{ROOT}/converted/data/frame_data.json'))
-    game_dynamic = {e['reg'] for e in frame['events']} | {21, 22}
-    back = sorted((set(range(8)) | set(range(16, 31))) - game_dynamic)
-    return {**{f'BackPic{n}': back for n in range(1, 9)}, 'Intro2_Gfx': [i for i in range(32) if i not in (0, 29, 31)]}
+    return {'Intro2_Gfx': [i for i in range(32) if i not in (0, 29, 31)]}
 
 
 # pictures that no generator reads: the ports take them from another converted file, which is the one to edit

@@ -22,7 +22,6 @@ the apps from it. Commit the copy.
 - **Pictures** (`gfx/*.png`, `data/frame_index.png`, `data/hi_index.png`): the same size and image mode
   (`gfx/`: an indexed / 8-bit PNG). Pixel values are colour numbers: 0-31, and 32 (transparent) in the bob sheets.
 - **Palette:** a copy may change only the slots listed in `palette_editable` of `converted/gfx/gfx.json`:
-  - `BackPic1-8`: 0-4, 6, 7, 16-20 and 23-30. Colour 5 is the power tower and colours 21/22 are the enemies; the copper changes those while the game runs.
   - `Intro2_Gfx`: every slot except 0, 29 (the sky gradient) and 31 (the scroller letters).
   - All other pictures: none. They get their colours from the tables, not from the picture, so their PNG palette only shows the colours. To change the colours, edit the table copy (e.g. `data/menu_copper.json` for the menu).
 

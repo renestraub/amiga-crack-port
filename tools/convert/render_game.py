@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Compose the in-game screen of Crack like game.s does (Screen1 = 6 bitplanes 320x200, EHB) and apply the copper list.
-usage: render_game.py [stage_file] [level 1..32] [backpic 1..8] [out.png]
-Input: amiga/data (amiga_data.py; the frame = Gfx/Rahmen, the released game's version), amiga/source/game.s."""
+usage: render_game.py [stage_file] [level 1..32] [out.png]
+Input: amiga/data (amiga_data.py; the frame = Gfx/Rahmen, the released game's version), amiga/source/game.s.
+v2 (2026-12-26): without the original background pictures (removed from the repository, art/README.md): the picture area
+stays as the frame has it (the players draw art/game_pic1..12.png there)."""
 import sys, re, os, tempfile, numpy as np
 from PIL import Image
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -9,8 +11,7 @@ from amiga_data import load, path
 root=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 stage_file=sys.argv[1] if len(sys.argv)>1 else path('Stages/Stage_A')
 level=int(sys.argv[2]) if len(sys.argv)>2 else 1
-pic=int(sys.argv[3]) if len(sys.argv)>3 else 1
-out=sys.argv[4] if len(sys.argv)>4 else f'{tempfile.gettempdir()}/game_{os.path.basename(stage_file)[:7]}_L{level:02d}.png'
+out=sys.argv[3] if len(sys.argv)>3 else f'{tempfile.gettempdir()}/game_{os.path.basename(stage_file)[:7]}_L{level:02d}.png'
 def planes_from(buf,n,stride_bytes,rows,off=0,psize=None):
     psize=psize or stride_bytes*rows
     return [np.frombuffer(buf[off+i*psize:off+(i+1)*psize],np.uint8).reshape(rows,stride_bytes) for i in range(n)]
@@ -20,18 +21,8 @@ ra=load('Gfx/Rahmen')
 for i in range(5): S1[i][:8000]=ra[i*8000:(i+1)*8000]
 # --- Back (bricks, paddles, ...)
 bk=load('Gfx/Back'); BK=[bk[i*8000:(i+1)*8000] for i in range(5)]
-# --- background picture (Screen3): 5 planes of 26x194 bytes + palette
-bp=bytearray(load(f'Gfx/BackPic{pic}'))
-for p in range(5):                                   # CopyPic: clear 11 words in rows 1 and 2
-    for r in (1,2):
-        o=p*5044+r*26+2
-        bp[o:o+22]=bytes(22)
-for p in range(5):                                   # and.b #%10011111 on byte 2 of every row
-    for r in range(194): bp[p*5044+r*26+2]&=0b10011111
-picpal=[int.from_bytes(bp[25220+2*i:25222+2*i],'big') for i in range(32)]
-for p in range(5):                                   # copy to Screen1+242
-    for r in range(194):
-        o=242+r*40; S1[p][o:o+26]=bp[p*5044+r*26:p*5044+r*26+26]
+# --- the colours of the original's first picture (its file ended with them): 0-7 are the same in every picture, 16-30 the picture's
+picpal=[0x000,0xFFF,0xDDD,0xCCC,0xFCA,0x0F0,0xC97,0x777]+[0x0F0]*8+[0x8AC,0xBBC,0x99A,0x9BD,0xACE,0x0F0,0x0F0,0xBDF,0xEA9,0xD98,0xC87,0xB76,0xA65,0x954,0x655,0x827C]
 # --- level
 st=open(stage_file,'rb').read(); lv=st[(level-1)*190:level*190]
 cols=[int.from_bytes(lv[2+2*i:4+2*i],'big') for i in range(6)]

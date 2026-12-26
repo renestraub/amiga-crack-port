@@ -165,14 +165,19 @@ The coconut game (`amiga/source/coconut_game/`) is by Christian Haller, with gra
 "Bob Master Routine" in it is by Christian Haller as well. The 2026 port (C core, desktop,
 iOS, web and the new Amiga version) is by René Straub.
 
+The background pictures of v2 are made from plates by Joseph Smit (1836–1929) in H. N. Hutchinson, *Extinct Monsters*
+(London 1897), from [Project Gutenberg eBook 42584](https://www.gutenberg.org/ebooks/42584) (public domain); see
+[art/README.md](art/README.md). The original game's eight background pictures are not part of this version.
+
 ## License
 
 - **The port** (everything outside `amiga/`, `converted/` and `custom/`: the C core, the apps, the tools, the
   scripts, the docs; in `art/` the new v2 pieces `clock_tick.wav`, `menu_font.json`, `hiscore_sky.json`,
   `hiscore_water.json`): [MIT License](LICENSE).
 - **The original game** (`amiga/`: the 68000 sources, graphics, sounds, music, stages; and the
-  data derived from it in `converted/`, `custom/` and the v2 pictures in `art/`, which are reworks of or cut from
+  data derived from it in `converted/`, `custom/` and the other v2 pictures in `art/`, which are reworks of or cut from
   the original pictures): © 1988 René Straub and the contributors above. The
   original publisher no longer exists; the game is treated as abandonware and published here for preservation and non-commercial use.
   The MIT License does not apply to it.
+- **The background pictures** (`art/game_pic1..12.png`): public domain plates (see Credits).
 - Kickstart ROMs are not part of this repository.

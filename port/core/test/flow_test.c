@@ -936,7 +936,9 @@ static void falling_bonus_shows_its_type(void)
         }
     }
     /* the turn: always moving, 16 px (the face) -> 2 px (the edge, frame 20) -> 16 px, at most one picture (2 px) per frame,
-     * no picture for more than 9 frames (the face: 5 before and 4 after the start of a half turn) */
+     * no picture for more than 9 frames (the face: 5 before and 4 after the start of a half turn). The background picture
+     * may have the outline's colour 30 there: black in the measured row */
+    for (x = 0; x < 16; x++) r.base[(140 + 8) * CG_W + CG_FALL_X(5 * 8 + 81) + x] = r.layer[(140 + 8) * CG_W + CG_FALL_X(5 * 8 + 81) + x] = 0;
     for (t = 9; t <= 17; t++) {
         int last = -1, same = 0, w0 = 16;
         put_fall(0, t, 5 * 8 + 81, 44 + 140);
@@ -1390,18 +1392,19 @@ static void no_ball_while_the_paddle_leaves(void)
     CHECK(f > 10 && f < 100 && !seen, "slide of %d frames, a ball in %d", f, seen);
 }
 
-/* v2: no coconut game: every level change goes straight to the next level with the next picture */
+/* v2: no coconut game: every level change goes straight to the next level with the next picture (after the last the first) */
 static void level_changes_without_coconut_game(void)
 {
     CgOptions o = opts();
     int change, i;
     o.cheat = 1;
     game_new(&o);
-    for (change = 1; change <= 4; change++) {
-        cg_s32 level = g.level_no, pic = g.pic_no;
+    CHECK(g.pic_no == 1, "a new game: pic %d", (int)g.pic_no);
+    for (change = 1; change <= CG_PICS + 1; change++) {
+        cg_s32 level = g.level_no;
         cg_key(&g, CG_KEY_NEXTLEVEL);
         for (i = 0; g.level_no == level && i < 2000; i++) cg_step(&g);
-        CHECK(g.level_no == level + 1 && g.pic_no == (pic & 7) + 1, "change %d: level %d pic %d", change,
+        CHECK(g.level_no == level + 1 && g.pic_no == change % CG_PICS + 1, "change %d: level %d pic %d", change,
               (int)g.level_no, (int)g.pic_no);
         for (i = 0; g.phase != CG_PLAY && i < 2000; i++) cg_step(&g);
         CHECK(g.phase == CG_PLAY, "change %d: phase %d", change, g.phase);

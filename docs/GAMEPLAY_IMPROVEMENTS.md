@@ -348,6 +348,13 @@ open). The full text until then (problems, ideas, earlier tries, measurements):
   `cg_aim_mark`; Amiga `mark_update` / `mark_paint` / `mark_clear`). Test `easy_aim_marks_the_brick_hit`; bench
   `AIM=1`. René tested it (vAmiga: a magnet hold with two other balls on EASY, no stutter).
 
+### 72. Licence-free background pictures
+- In work (v2, `feature/backgrounds`, 2026-12-26): the 8 original pictures replaced by 12 public-domain plates of
+  Joseph Smit (*Extinct Monsters*, London 1897) in sepia, one per level in turn (`CG_PICS`); source, colours and how to
+  move or zoom one: `art/README.md`. The originals are removed from the repository, the HTML
+  reference shows the new ones too. Test
+  `level_changes_without_coconut_game` (the pictures 1..12, then 1).
+
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,
   later on v2.)

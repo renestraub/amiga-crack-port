@@ -118,7 +118,8 @@ Everything the sources include or load is now in `amiga/`:
 | `data/Stages/Stage_N`, `_O` | `game.s` | `Crack.adf` |
 | `data/Gfx/Rahmen` | the asset pipeline (`render_game.py`) | `Crack.adf`, packed as on the disk (2026-12-06, named `Rahmen.shipped` until 2026-12-12): the game frame of the released game. The folder's 1995 version is now `data/Gfx/Rahmen.1995` (unpacked, own palette with other colour numbers, drops drawn in), kept as part of the original tree, read by no tool |
 
-- `BackPic0` in `game.s` is only a name pattern: `LoadBackPic` replaces the digit by 1 to 8.
+- `BackPic0` in `game.s` is only a name pattern: `LoadBackPic` replaces the digit by 1 to 8. The
+  eight files `data/Gfx/BackPic1..8` were removed on v2 (2026-12-26, licence; `art/README.md`).
 - `boot_block.S` is identical to `_backup/disk1/boot.S`. It starts the parts from fixed disk blocks, the same ones as on
   `Crack.adf`. The boot block on that disk was changed by the crackers.
 - The 1995 sources load their data as **files** (DOS version), so they need an AmigaDOS disk, not this boot block.
@@ -170,7 +171,7 @@ in the high scores and was removed.
 | `converted/tables/*.json`, `converted/bin/maske.bin` | `amiga/source` (`game.s`, `Sprites.i`, `intro2.S`, `maske`) | `extract_tables.py` | **yes** (since 2026-12-08: the generators read no source any more). One JSON per screen (`game`, `hiscore`, `coconut`, `intro1`, `intro2`) with the tables as in the sources: explosion offsets, falling bonus and enemy sprite words, enemy paths / lists / headers, Herby's animations, colour fades, stars, scroller text and font |
 | `converted/stages/Stage_A-O.json` | `amiga/data/Stages` as level JSON (v2, 2026-12-24: `tools/assets/levels.py`, one grid row per line; they give back the same bytes) | `copy_data.py` (`--check`) | **yes** |
 | `converted/bin/Bahn.bin`, `Music.bin` | `amiga/data` (`Datas/Bahn`, `Sound/Music`), unchanged | `copy_data.py` (`--check`) | **yes** (since 2026-12-08) |
-| `converted/data/frame_index.png`, `frame_data.json` | `amiga/data` (`Gfx/Rahmen`, `Back`, `BackPic1`, `Stages/Stage_A`), `amiga/source/game.s` | `render_game.py` | **yes** |
+| `converted/data/frame_index.png`, `frame_data.json` | `amiga/data` (`Gfx/Rahmen`, `Back`, `Stages/Stage_A`), `amiga/source/game.s` | `render_game.py` | **yes** |
 | `converted/data/font.bin`, `menu_copper.json` | `amiga/data/Gfx/MenuGfx`, `amiga/source/game.s` | `render_menu.py` | **yes** |
 | `converted/data/hi_index.png`, `hiscore_data.jsonc` | `amiga/data` (`Gfx/HiPic`, `Datas/Hiscore`), `amiga/source/game.s` | `render_hiscore.py` | **yes** |
 | `build/previews/` (not in git) | the same | `render_menu.py`, `render_hiscore.py`, `ccn_preview.py`, `slice_back.py` | no, for viewing |

@@ -568,7 +568,7 @@ static void apply_level_change(CgGame *g)
     cg_s32 nl = g->level_no + g->lv_dir;
     if (g->lv_dir > 0 && nl > 32) { g->phase = CG_BLACK; g->finished = 1; return; }   /* EndGame */
     g->level_no = maxi(1, nl);   /* v2: no coconut game (the original: every 3rd change, LGameCnt, the picture stays) */
-    g->pic_no = (g->pic_no & 7) + 1;   /* pic_no % 8 + 1 for 1..8 */
+    g->pic_no = CG_NEXT_PIC(g->pic_no);
     finish_level_change(g);
 }
 static void score_sound(CgGame *g, cg_s32 period)
@@ -588,7 +588,7 @@ static void restart(CgGame *g)
     int k;
     g->quitting = 0; g->hole_frame = -1; g->finished = 0; g->by_lives = 0; g->stc = 0;
     g->level_no = mini(32, maxi(1, g->opt.level));
-    g->pic_no = mini(8, maxi(1, g->opt.pic));
+    g->pic_no = mini(CG_PICS, maxi(1, g->opt.pic));
     score_sound(g, 0);
     g->pending_next = 0;
     g->lives = start_lives(g);
@@ -2163,7 +2163,7 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     i = (unsigned char)(o->stage - 'A');
     g->stage = i >= CG_STAGES ? CG_STAGES - 1 : (cg_s32)i;
     g->level_no = mini(32, maxi(1, o->level));
-    g->pic_no = mini(8, maxi(1, o->pic));
+    g->pic_no = mini(CG_PICS, maxi(1, o->pic));
     g->shot_n = 0; g->shot_t = 255;
     g->size = g->pad_base; g->mous_x = 60; g->hand_x = 60; g->raw_x = 60 * CG_FIX; g->gx = 120 * CG_FIX; g->pad_x = 60;
     g->b.x = 44 * CG_FIX; g->b.y = BALL_REST * CG_FIX; ball_dir(g, &g->b.vx, &g->b.vy, LAUNCH_K, 1); g->kept = 1;

@@ -304,7 +304,7 @@ static void load_log(long offset, cg_u32 t0);
 static long bg_max;                 /* largest packed file (bytes, rounded to blocks) that fits the buffer */
 static cg_u32 bg_umax;              /* largest unpacked size the destination takes */
 enum { BG_IDLE, BG_HEAD, BG_BODY, BG_DONE, BG_FAIL };
-#define BG_MAX 21504L               /* the largest packed picture (memmap.h MEM_G_NEXT) */
+#define BG_MAX 24576L               /* the largest packed picture (memmap.h MEM_G_NEXT, make_gamedata.py PIC_MAX) */
 
 static void raw_abort(void)   /* stop a running background load */
 {

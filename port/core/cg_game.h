@@ -13,6 +13,9 @@
 /* v2: stages A..G only; the original's menu offers A..O, but H..O are copies of one template */
 #define CG_STAGES 7
 #define CG_STAGE_LAST ('A' + CG_STAGES - 1)
+/* v2: background pictures, shown in turn (the original: 8); tools/assets/make_game.py PICS */
+#define CG_PICS 12
+#define CG_NEXT_PIC(n) ((n) >= CG_PICS ? 1 : (n) + 1)
 
 typedef signed char cg_s8;
 typedef unsigned char cg_u8;
