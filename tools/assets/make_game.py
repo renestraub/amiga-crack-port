@@ -76,10 +76,11 @@ for L in 'ABCDEFGHIJKLMNO':
             n=int(tlevel)
             assert 1<=n<=32, 'CRACK_TEST_LEVEL: 1..32 or the name of a test level'
             sb[0:190]=sb[(n-1)*190:n*190]
-        else:
+        else:   # a test level (level 1) or a test set (several of Stage A's levels; one without "grid" keeps its bricks)
             tpath=os.path.join(HERE,'test_levels',tlevel+'.json')
             assert os.path.isfile(tpath), f'CRACK_TEST_LEVEL={tlevel}: no {tpath}'
-            sb[0:190]=levels.one_level_bytes(tpath)
+            for n,lb in levels.test_levels(tpath):
+                if lb is not None: sb[(n-1)*190:n*190]=lb
     if L=='A' and tbonus:   # CRACK_TEST_BONUS="col:type,..." puts bonus bricks into the lowest brick row (row 5) of Stage A level 1 ("all" = types 9..17 in columns 1..9)
         assert list(sb[14+5*11:14+6*11])==[3]*11 and all(v==0 for v in sb[14+6*11:14+176])
         cells=[(1+k,9+k) for k in range(9)] if tbonus=='all' else [tuple(map(int,x.split(':'))) for x in tbonus.split(',')]
@@ -163,6 +164,139 @@ for t in types:
     eb+=struct.pack('>9hH',t['ytest1'],t['ytest2'],t['height'],t['c1'],t['c2'],t['x'],t['y'],t['speed'],len(t['frames']),fo+len(fdat))
     fdat+=b''.join(struct.pack('>HH',a_,b_) for fr in t['frames'] for a_,b_ in fr)
 eb+=fdat
+# v2 enemies (docs/ENEMIES_V2.md, tools/assets/enemies.json): a block after the original's frames (the core finds it at
+# the end of the last type's frames). Big-endian; offsets from the block's start:
+#   'FOE1', ntypes, npaths, types offset, paths offset, casts offset, test offset, the loop breaker's type and path,
+#     the helper's type and path (0xFFFF: none) (words)
+#   type (13 words): w, h, nframes (+ cracks), anim, hp, body e, body r, speed (1/16 px per frame), flags (1 = the
+#     loop breaker, 2 = crack pictures after its frames (a roller, animated only while it moves), 4 = poses: frames 0, 1
+#     glide, 2 wind-up, 3 its flash, 4 swoop (the AIM segment picks them), 8 = the pull (the wisp: frames 0..3 flicker,
+#     4, 5 its wide halo while it pulls a ball), 16 = the helper (the shell turtle: frames 0, 1 walk, 2 bounce, 3..5 the
+#     same facing left; solid below the line, only for falling balls, no points, hit points = saves), 32 = the mason (the beetle: frames 0, 1
+#     walk, 2, 3 work, 4..7 the same facing left; BUILD)), colours 1..3 ($RGB), frames offset; a frame = per 16 px column group h rows of 2 words (A, B)
+#   paths: per path a word offset; a path = nseg, then nseg segments of 14 bytes: op, 0, 6 words (FOE_* in cg_game.c)
+#   casts: EASY, NORMAL, HARD: n, then n x (type, path) bytes
+#   frames, then (last, so a test can append its own) test: the difficulty (0xFFFF = the menu's; a game started at
+#     Stage A level 1), count, then count entries: Stage A level (1..32), n (0xFFFF = the cast), flags (1 = "loop": the
+#     loop breaker due from the launch; 2 = "lost": the helper due from the launch, again after it left), n x (type,
+#     path, always, 0) bytes: CRACK_TEST_LEVEL=<name> with the levels' "enemies" / "loop" / "lost" / "difficulty" (test levels and test sets only, tools/assets/levels.py)
+def foe_block(tlevel_obj):
+    import math
+    E=load_jsonc(os.path.join(HERE,'enemies.json'))
+    tnames=list(E['types']); pnames=list(E['paths'])
+    OPS={'MOVE':1,'ARC':2,'HOVER':3,'PATROL':4,'SHADOW':5,'JUMP':6,'LEAVE':7,'AIM':8,'WISP':9,'WALK':10,'BUILD':11}
+    FIX=16; ATURN=4096; SOLID_Y=134
+    def amiga(rgb): return ((rgb[0]+8)//17<<8)|((rgb[1]+8)//17<<4)|((rgb[2]+8)//17)
+    types=[]; frames=bytearray()
+    for n in tnames:
+        t=E['types'][n]; w,h=t['w'],t['h']; nf=t['frames']+t.get('cracks',0)
+        im=Image.open(os.path.join(HERE,'../../art',t['art']))
+        assert im.mode=='P' and im.size==(w*nf,h), f"art/{t['art']}: an indexed PNG of {w*nf} x {h} ({nf} frames of {w} x {h})"
+        a=np.array(im,np.uint8); assert a.max()<=3, f"art/{t['art']}: colours 0 (transparent) .. 3 only"
+        pal=im.getpalette(); cols=[amiga(pal[3*i:3*i+3]) for i in (1,2,3)]
+        assert w<=32 and h<=32, n
+        assert not t.get('poses') or (t['frames']==5 and not t.get('cracks')), f'{n}: "poses" needs 5 frames, no cracks'
+        assert not t.get('pull') or (t['frames']==6 and not t.get('cracks')), f'{n}: "pull" needs 6 frames, no cracks'
+        assert not t.get('helper') or (t['frames']==3 and not t.get('cracks')), f'{n}: "helper" needs 3 frames, no cracks'
+        assert not t.get('mason') or (t['frames']==4 and not t.get('cracks')), f'{n}: "mason" needs 4 frames, no cracks'
+        if t.get('helper') or t.get('mason'):   # the frames facing right, then the same mirrored (facing left)
+            k=t['frames']; m=a[:,::-1]
+            a=np.concatenate([a]+[m[:,(k-1-j)*w:(k-j)*w] for j in range(k)],axis=1); nf=2*k
+        types.append((n,t,nf,cols,len(frames)))
+        for f in range(nf):
+            for s in range(0,w,16):
+                for y in range(h):
+                    A=B=0
+                    for x in range(16):
+                        v=int(a[y,f*w+s+x]) if s+x<w else 0
+                        A|=(v&1)<<(15-x); B|=(v>>1)<<(15-x)
+                    frames+=struct.pack('>HH',A,B)
+    def seg(op,args,where):
+        if op=='ARC':
+            cx,cy,r,deg,turns=args   # the angle's rate per frame from the speed of the type flying it, at run time (foe_seg)
+            assert cy+r<SOLID_Y and cy-r>=8, f'{where}: ARC reaches y {cy+r} (solid only above y {SOLID_Y})'
+            a0=round(deg*ATURN/360)%ATURN; da=round(turns*ATURN)
+            return [cx*FIX,cy*FIX,r,a0,da,0]
+        if op=='MOVE':
+            x,y=args; assert 32<=x<=207 and y<SOLID_Y, f'{where}: MOVE to {x},{y}'
+            return [x*FIX,y*FIX,0,0,0,0]
+        if op=='HOVER': return [args[0],0,0,0,0,0]
+        if op=='PATROL':
+            x0,x1,y,stop,fr=args; assert y<SOLID_Y, where
+            return [x0*FIX,x1*FIX,y*FIX,stop,fr,0]
+        if op=='SHADOW':
+            x0,x1,y,fr=args; assert y<SOLID_Y, where
+            return [x0*FIX,x1*FIX,y*FIX,fr,0,0]
+        if op=='JUMP':
+            to,lo,hi=args; assert 0<=to and lo<=hi, where
+            return [to,lo,hi,0,0,0]
+        if op=='AIM':   # wind-up frames, then a swoop at the ball (px per frame, its y at most ymax), back to the start
+            wind,spd,ymax=args; assert ymax<SOLID_Y and wind>0 and spd>0, where
+            return [wind,round(spd*FIX),ymax*FIX,0,0,0]
+        if op=='WISP':   # the wisp: drifts from brick to brick among those left, below px under them, for frames
+            fr,below=args; assert fr>0 and 8<=below<=24, where
+            return [fr,below*FIX,0,0,0,0]
+        if op=='WALK':   # the helper's PATROL below the line (the shell turtle): x0..x1 at y, stop frames at each end, frames
+            x0,x1,y,stop,fr=args; assert 136<=y<=170, where
+            return [x0*FIX,x1*FIX,y*FIX,stop,fr,0]
+        if op=='BUILD':   # the mason beetle: to a gap next to bricks, builds a 1-hit brick there in frames
+            fr,=args; assert fr>0, where
+            return [fr,0,0,0,0,0]
+        if op=='LEAVE': return [0]*6
+        raise SystemExit(f'{where}: unknown segment {op}')
+    pdata=[]
+    for pn in pnames:
+        segs=E['paths'][pn]; b=struct.pack('>H',len(segs))
+        for i,s in enumerate(segs):
+            vals=seg(s[0],s[1:],f'{pn} {i}')
+            if s[0]=='JUMP': assert vals[0]<i, f'{pn} {i}: JUMP back only'
+            b+=struct.pack('>BB6h',OPS[s[0]],0,*vals)
+        pdata.append(b)
+    def cast(lst):
+        return struct.pack('>H',len(lst))+bytes(v for tn,pn in lst for v in (tnames.index(tn),pnames.index(pn)))
+    casts=b''.join(cast(E['casts'][d]) for d in ('EASY','NORMAL','HARD'))
+    diff=0xffff; entries=b''; count=0
+    for lv in tlevel_obj or []:   # the levels of a test level / test set
+        where=f"test level {lv['level']}"
+        d=lv.get('difficulty')
+        if d is not None:
+            assert d in ('EASY','NORMAL','HARD'), f'{where}: difficulty {d!r}'
+            diff=('EASY','NORMAL','HARD').index(d)
+        if 'enemies' not in lv and not lv.get('loop') and not lv.get('lost'): continue
+        forced=None   # None: the cast; [] (an empty "enemies"): no enemies but the loop breaker
+        if 'enemies' in lv:
+            forced=[]
+            for e in lv['enemies']:
+                assert e['type'] in tnames and e['path'] in pnames, f'{where}: enemy {e}'
+                forced.append((tnames.index(e['type']),pnames.index(e['path']),1 if e.get('always') else 0))
+            assert len(forced)<=2, f'{where}: at most 2 enemies'
+        flags=(1 if lv.get('loop') else 0)|(2 if lv.get('lost') else 0)
+        entries+=struct.pack('>HHH',lv['level'],0xffff if forced is None else len(forced),flags)+b''.join(bytes([t,p,al,0]) for t,p,al in forced or [])
+        count+=1
+    test=struct.pack('>HH',diff,count)+entries
+    lt=[n for n in tnames if E['types'][n].get('loop_breaker')]
+    assert len(lt)==1 and 'loop' in pnames, 'enemies.json: one type with "loop_breaker" and the path "loop"'
+    ht=[n for n in tnames if E['types'][n].get('helper')]
+    assert len(ht)<=1 and (not ht or 'walk' in pnames), 'enemies.json: at most one "helper" type, with the path "walk"'
+    o_types=24; o_paths=o_types+26*len(types); o_pdata=o_paths+2*len(pdata)
+    poffs=[]; o=o_pdata
+    for b in pdata: poffs.append(o); o+=len(b)
+    o_casts=o; o_frames=o_casts+len(casts); o_test=o_frames+len(frames)
+    blk=bytearray(b'FOE1'+struct.pack('>10H',len(types),len(pdata),o_types,o_paths,o_casts,o_test,tnames.index(lt[0]),pnames.index('loop'),
+                                      tnames.index(ht[0]) if ht else 0xffff,pnames.index('walk') if ht else 0xffff))
+    for n,t,nf,cols,fo in types:
+        e,r=t['body']
+        blk+=struct.pack('>13H',t['w'],t['h'],nf,t['anim'],t['hp'],e,r,round(t['speed']*FIX),
+                         (1 if t.get('loop_breaker') else 0)|(2 if t.get('cracks') else 0)|(4 if t.get('poses') else 0)|(8 if t.get('pull') else 0)|(16 if t.get('helper') else 0)|(32 if t.get('mason') else 0),
+                         *cols,o_frames+fo)
+    blk+=b''.join(struct.pack('>H',p) for p in poffs)+b''.join(pdata)+casts+frames+test
+    assert len(blk)<0x8000
+    return bytes(blk)
+tlevel_name=os.environ.get('CRACK_TEST_LEVEL')
+tlevel_obj=None
+if tlevel_name and not tlevel_name.isdigit():
+    tlevel_obj=levels.load(os.path.join(HERE,'test_levels',tlevel_name+'.json'))['levels']
+eb+=foe_block(tlevel_obj)
 P.bin('enemy_bin',bytes(eb),'enemy.bin')
 P.bin('bahn',bahn,'Bahn.raw')
 for n in ['BallStein','BallHolz','BallStock','StockZerfall','Harve','Schuss','ScoreSound','SpritePlopp']:   # SoundFX samples used by the ported events (8 bit unsigned WAV, 19705 Hz = period 180)

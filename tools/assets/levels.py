@@ -18,6 +18,14 @@ empty), cells separated by spaces:
     G<n>   grey stone with n hits, 1..8 (type 7, the hits in bits 5..7, 8 = 0; EASY halves the hits)
     B<n>   bonus brick of type n, 9..17 (11 = enlarge the paddle, the only bonus the demo catches)
     #hh    any other byte (hex; none in the original stages)
+Test levels only (v2, docs/ENEMIES_V2.md 7.1; read by make_game.py, not part of the 190 bytes): "difficulty": "EASY" |
+"NORMAL" | "HARD" (played at it whatever the menu says) and "enemies": [{"type": "bat", "path": "eight", "always": true},
+...] (the level's enemies instead of the cast; types and paths of tools/assets/enemies.json; always: one comes again 1 s
+after it left or broke); "loop": true (the loop breaker is due from the launch: the bat flies to the ball's next
+reflection, no real loop needed; again whenever no enemy is out); "lost": true (the helper, the shell turtle, due from
+the launch as after a lost ball, and again 1 s after it left). A test level is level 1; a test set
+(test_levels/enemies.json) has several of Stage A's levels ("level" 1..32, each once; "difficulty" on level 1 only, set
+at the game start), and a level without "grid" (and without "hits" / "colours") keeps Stage A's bricks.
 
     python3 tools/assets/levels.py --check FILE.json ...   read each file and write it again: the same text"""
 import json, sys
@@ -98,6 +106,9 @@ def stage_bytes(path):
     if len(obj['levels']) != LEVELS: raise SystemExit(f'{path}: {LEVELS} levels (has {len(obj["levels"])})')
     tail = bytes.fromhex(obj.get('tail', ''))
     if len(tail) != TAIL: raise SystemExit(f'{path}: tail of {TAIL} bytes')
+    for n, lv in enumerate(obj['levels']):   # v2: the enemies of a level and its difficulty are for test levels only
+        if 'enemies' in lv or 'difficulty' in lv or 'loop' in lv or 'lost' in lv:
+            raise SystemExit(f'{path}: level {n + 1}: "enemies" / "difficulty" / "loop" / "lost" only in test levels')
     return b''.join(level_bytes(lv, f'{path}: level {n + 1}') for n, lv in enumerate(obj['levels'])) + tail
 
 
@@ -108,14 +119,38 @@ def one_level_bytes(path):
     return level_bytes(obj['levels'][0], f'{path}: level 1')
 
 
+def test_levels(path):
+    """a test level (one level, number 1) or a test set (several of Stage A's levels 1..32, CRACK_TEST_LEVEL=<name>)
+    -> [(level number, its 190 bytes, or None: no "grid", Stage A's own bricks and colours stay)]"""
+    obj = load(path)
+    out, seen = [], set()
+    for k, lv in enumerate(obj['levels']):
+        n = lv.get('level')
+        if not (isinstance(n, int) and 1 <= n <= LEVELS) or n in seen:
+            raise SystemExit(f'{path}: entry {k + 1}: "level" 1..{LEVELS}, each once')
+        if 'difficulty' in lv and n != 1:   # set when the game starts (at Stage A level 1)
+            raise SystemExit(f'{path}: level {n}: "difficulty" only on level 1')
+        seen.add(n)
+        out.append((n, level_bytes(lv, f'{path}: level {n}') if 'grid' in lv else None))
+    return out
+
+
 def dumps(obj):
     """the file text: one key per line, one grid row per line"""
     out = ['{', f'  "version": {obj["version"]},', f'  "stage": {json.dumps(obj["stage"])},', '  "levels": [']
     for i, lv in enumerate(obj['levels']):
-        out += ['    {', f'      "level": {lv["level"]},', f'      "hits": {lv["hits"]},',
-                f'      "colours": {json.dumps(lv["colours"])},', '      "grid": [']
-        out += [f'        {json.dumps(r)}' + (',' if k < len(lv['grid']) - 1 else '') for k, r in enumerate(lv['grid'])]
-        out += ['      ]', '    }' + (',' if i < len(obj['levels']) - 1 else '')]
+        keys = [f'      "level": {lv["level"]}']   # a test set's level without "grid": Stage A's bricks (no hits / colours)
+        if 'hits' in lv: keys.append(f'      "hits": {lv["hits"]}')
+        if 'colours' in lv: keys.append(f'      "colours": {json.dumps(lv["colours"])}')
+        if 'difficulty' in lv: keys.append(f'      "difficulty": {json.dumps(lv["difficulty"])}')
+        if 'enemies' in lv: keys.append(f'      "enemies": {json.dumps(lv["enemies"])}')
+        if 'loop' in lv: keys.append(f'      "loop": {json.dumps(lv["loop"])}')
+        if 'lost' in lv: keys.append(f'      "lost": {json.dumps(lv["lost"])}')
+        if 'grid' in lv:
+            keys.append('\n'.join(['      "grid": [']
+                                  + [f'        {json.dumps(r)}' + (',' if k < len(lv['grid']) - 1 else '') for k, r in enumerate(lv['grid'])]
+                                  + ['      ]']))
+        out += ['    {', ',\n'.join(keys), '    }' + (',' if i < len(obj['levels']) - 1 else '')]
     out.append('  ]' + (',' if 'tail' in obj else ''))
     if 'tail' in obj: out.append(f'  "tail": {json.dumps(obj["tail"])}')
     return '\n'.join(out + ['}']) + '\n'

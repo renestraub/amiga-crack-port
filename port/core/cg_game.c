@@ -129,6 +129,29 @@ static void restart(CgGame *g);
 static void level_change(CgGame *g, cg_s32 dir, int after_slide);
 static void clear_bonus(CgGame *g);
 static void no_fall(CgGame *g);
+#if CG_ENEMY2
+enum { FOE_MOVE = 1, FOE_ARC, FOE_HOVER, FOE_PATROL, FOE_SHADOW, FOE_JUMP, FOE_LEAVE, FOE_AIM, FOE_WISP, FOE_WALK, FOE_BUILD };
+enum {
+    FOE_GATE_X = 120 * 16, FOE_GATE_Y = -6 * 16,   /* where an enemy comes in and leaves (the hole in the top border) */
+    FOE_PEEK = 25,                                  /* frames it peeks (a ghost) before it flies */
+    FOE_IGNORE = 8,                                 /* frames a ball ignores an enemy it hit */
+    FOE_FIRST = 400, FOE_AGAIN = 50,                /* the first one 8 s after the launch; a test level's again after 1 s */
+    FOE_NEXT = 300, FOE_NEXT_R = 255,               /* the next one 6 .. 11 s after the last one left */
+    FOE_LOOP_WAIT = 200,                            /* the loop breaker: frames the nudge waits for the bat (4 s) */
+    FOE_FLASH = 4, FOE_BREAK_F = 12,                /* the white flash after a hit, the break */
+    FOE_SHADOW_T = 8, FOE_SHADOW_STOP = 25, FOE_SHADOW_NEAR = 24 * 16,   /* the boulder's guard (5.1) */
+    FOE_BALL_R = 48,                                /* the ball's radius, 3 px */
+    FOE_HELP_WAIT = 25, FOE_BOUNCE = 12,            /* the helper: after the launch; its bounce pose */
+    FOE_BUILD_MAX = 3, FOE_BUILD_MIN = 10           /* the mason beetle: bricks per level, only while more are left */
+};
+static void foe_ball(CgGame *g, CgXBall *b);
+static int foe_loop(CgGame *g, const CgXBall *b);
+static int foe_shot(CgGame *g, cg_s32 h, cg_s32 v);
+static void foe_step(CgGame *g);
+static void foe_clear(CgGame *g);
+static void foe_level(CgGame *g);
+static int foe_test_diff(const CgGame *g, const CgOptions *o);
+#endif
 
 /* ---------------------------------------------------------------- display model: changed brick cells */
 static void dirty(CgGame *g, int cell)
@@ -251,6 +274,9 @@ static void load_level(CgGame *g)
     }
     for (i = 14; i < 190; i++) if ((g->z[i] & 31) == 7) g->z[i + 352] = 7;   /* v2: the grey bricks' tiles: intact */
     g->en_col_on = 0;   /* the picture palette again (also colours 21/22) */
+#if CG_ENEMY2
+    foe_level(g);
+#endif
     for (i = 0; i < 176; i++) { g->fl[i] = 0; g->fkeep[i] = 0; }
     g->fl_any = 0;
     g->bfade_n = 0;
@@ -1486,6 +1512,9 @@ static void loop_reset(CgGame *g)
     int i;
     g->loop_t = 0; g->loop_w = 0; g->loop_n = 0; g->loop_i = 0;
     for (i = 0; i < CG_LOOP_RING; i++) g->loop_h[i] = 0;
+#if CG_ENEMY2
+    g->foe_lw = 0; g->foe_lt = 0;   /* a new loop may call the bat again */
+#endif
 }
 /* the ball's state as one number (shifts and xor: no multiplication on the 68000); a rare false match only turns the
  * ball once */
@@ -1509,10 +1538,24 @@ static void loop_turn(CgGame *g, CgXBall *b)
     int i, turn = loop_seen(g, h);
     if (!turn && g->loop_t >= LOOP_T && g->loop_w == 0) { turn = 1; g->loop_w = LOOP_GAP; }
     if (!turn) {
+#if CG_ENEMY2
+        {   /* v2 enemies: where the ball was, for the bat (foe_loop) */
+            cg_s32 x = BX(b);
+            g->loop_x[g->loop_i] = (cg_s16)(x + 3); g->loop_y[g->loop_i] = (cg_s16)(BY(b) + 3);
+            g->loop_vx[g->loop_i] = b->vx; g->loop_vy[g->loop_i] = b->vy;
+            g->loop_wall[g->loop_i] = (cg_u8)(x <= FIELD_L || x + 6 >= FIELD_R || BY(b) <= FIELD_T);
+        }
+#endif
         g->loop_h[g->loop_i] = h;
         g->loop_i = (cg_u8)((g->loop_i + 1) & (CG_LOOP_RING - 1));
         return;
     }
+#if CG_ENEMY2
+    /* v2 enemies (5.1): a bat flies into the loop; the nudge waits for it (FOE_LOOP_WAIT), and acts when the loop
+     * still runs after that, when the bat cannot come (no enemies, the whole loop low) or was tried for this loop */
+    if (g->foe_lw) return;
+    if (!g->foe_lt && foe_loop(g, b)) { g->foe_lt = 1; g->foe_lw = FOE_LOOP_WAIT; return; }
+#endif
     for (i = 0; i < CG_LOOP_RING; i++) g->loop_h[i] = 0;   /* a new path: watch it anew */
     a = 1 + (g->loop_n >> 2);   /* the largest step: 1, growing by 1 every 4 turns, NUDGE_MAX */
     if (a > NUDGE_MAX) a = NUDGE_MAX;
@@ -1592,6 +1635,9 @@ static int check_pad(CgGame *g, CgXBall *b)
     k = ball_k(g, b->vx);
     k = min_angle(k - d, d ? -d : k);   /* d > 0 = paddle moving right: turns left */
     ball_dir(g, &b->vx, &b->vy, k, 1);
+#if CG_ENEMY2
+    g->foe_tx = (cg_s16)(BX(b) + 3); g->foe_tnew = 1;   /* v2 enemies: the boulder's guard looks there (5.1) */
+#endif
     /* the loop breaker (loop_turn), never turned here. René 2026-12-21: a paddle hit that sends the ball off at another
      * angle (size, the sign is only the direction) than the last paddle hit is progress: the player aimed. A paddle
      * standing still under a looping ball gives the same angle again: the loop stays watched. */
@@ -1650,8 +1696,13 @@ static int move_ball(CgGame *g, CgXBall *b)
     b->acc = (cg_u8)(steps & 7);
     steps >>= 3;
     for (s = 0; s < steps; s++)
+    {
         BALL_SUB_STEP(g, b, x, y, sfx_at(g, CG_SND_WALL, 2, 1, 180, BX(b) + 3); loop_turn(g, b), side_hit, bounced(g, b),
                       if (check_pad(g, b) == 2) break)
+#if CG_ENEMY2
+        if (g->foes) foe_ball(g, b);   /* v2 enemies */
+#endif
+    }
     g->mb = 0;
     return BY(b) >= BALL_LOST;
 }
@@ -1835,6 +1886,9 @@ static void laser_step(CgGame *g)
         if (v < 50) continue;
         /* the original's units (sprite x, y), its two bolts; a brick destroyed under smash (2): on to the other one */
         if (row <= low && (brick_hit(g, (s->h - 73) >> 3, row) == 1 || brick_hit(g, (s->h - 81) >> 3, row) == 1)) continue;
+#if CG_ENEMY2
+        if (g->foes && foe_shot(g, s->h, v)) continue;   /* v2 enemies: a hit point */
+#endif
         d->v = v; d->h = s->h; d++;
     }
     g->shot_n = (cg_u8)(d - g->shot);
@@ -1847,7 +1901,7 @@ static void do_loch(CgGame *g)
 {
     /* v2: enemies only on HARD (g->enemies); the rnd() calls stay the same (the test key CG_KEY_ENEMY still opens the hole) */
     if (!g->away && g->loch_dir == 0 && (rnd(g) & 0x7f) == 4 && (rnd(g) & 3) == 0 && g->enemies) g->loch_dir = 1;
-    if (g->loch_cnt == 10) {
+    if (g->loch_cnt == 10 && !CG_ENEMY2) {   /* v2 enemies (CG_ENEMY2): the gate only opens for them */
         cg_s32 k = rnd(g) & 15, ti = ekind(g, k, rnd(g) & 7);
         const cg_u8 *t = etype(g, ti);
         g->en_c1 = ET_C1(t); g->en_c2 = ET_C2(t); g->en_col_on = 1;   /* fsprcol: also picture colours 21/22 */
@@ -1937,6 +1991,715 @@ static void check_coll(CgGame *g)
     g->away = 0;
 }
 
+#if CG_ENEMY2
+/* ---------------------------------------------------------------- v2 enemies (docs/ENEMIES_V2.md, René 2026-12-26)
+ * A cast per difficulty (tools/assets/enemies.json): EASY none but the loop breaker, NORMAL friendly ones, HARD the
+ * challengers. An enemy comes through the gate (the hole of the original, a peek of FOE_PEEK frames), flies its path
+ * of segments and leaves through the gate. It collides only while its centre is above CG_FOE_SOLID_Y (rule 4); a ball
+ * that hits it is reflected on the contact normal and snapped to the velocity table, and never sent down (rule 3:
+ * a ball flying up into its underside glances off sideways, foe_bounce). Each hit costs a hit point (+50, shown 500);
+ * the last one breaks it (+250). The laser hits them too. Positions in 1/16 px; the enemies draw their own random
+ * numbers (foe_rnd), so the game's rnd() sequence is the same as without them. */
+/* the v2 block: at the end of the original types' frames (make_game.py foe_block); 0 = none (an old enemy.bin) */
+static const cg_u8 *foe_blk(const CgGame *g)
+{
+    const cg_u8 *e = g->a->enemy, *t;
+    cg_s32 n;
+    if (!e) return 0;
+    n = rdu16(e);
+    if (n <= 0) return 0;
+    t = etype(g, n - 1);
+    e += ET_FRAMES(t) + ET_NFRAMES(t) * ET_HEIGHT(t) * 4;
+    return e[0] == 'F' && e[1] == 'O' && e[2] == 'E' && e[3] == '1' ? e : 0;
+}
+const cg_u8 *cg_foe_type(const CgGame *g, int type)
+{
+    const cg_u8 *b = foe_blk(g);
+    if (!b || type < 0 || type >= rdu16(b + 4)) return 0;
+    return b + rdu16(b + 8) + 26 * type;
+}
+#define FT_W(t) rdu16((t) + 0)
+#define FT_H(t) rdu16((t) + 2)
+#define FT_NF(t) rdu16((t) + 4)
+#define FT_ANIM(t) rdu16((t) + 6)
+#define FT_HP(t) rdu16((t) + 8)
+#define FT_E(t) rdu16((t) + 10)
+#define FT_R(t) rdu16((t) + 12)
+#define FT_SPEED(t) rdu16((t) + 14)
+#define FT_LOOP(t) (rdu16((t) + 16) & 1)
+#define FT_CRACKS(t) (rdu16((t) + 16) & 2)   /* crack pictures after the 4 frames (the boulder; a roller) */
+#define FT_POSES(t) (rdu16((t) + 16) & 4)    /* 5 poses: glide 1, 2, wind-up, its flash, swoop (the hawk) */
+#define FT_PULL(t) (rdu16((t) + 16) & 8)     /* the pull: 4 flicker frames, 2 of the wide halo (the wisp) */
+#define FT_HELP(t) (rdu16((t) + 16) & 16)    /* the helper: walk 1, 2, bounce, the same facing left (the shell turtle) */
+#define FT_MASON(t) (rdu16((t) + 16) & 32)   /* the mason: walk 1, 2, work 1, 2, the same facing left (the beetle) */
+const cg_u8 *cg_foe_pic(const CgGame *g, int type, int pic)
+{
+    const cg_u8 *b = foe_blk(g), *t = cg_foe_type(g, type);
+    if (!t || pic < 0 || pic >= FT_NF(t)) return 0;
+    return b + rdu16(t + 24) + pic * ((FT_W(t) + 15) >> 4) * FT_H(t) * 4;
+}
+/* segment i of path p (14 bytes: op, 0, 6 words), 0 = past its end */
+static const cg_u8 *foe_segp(const CgGame *g, int p, int i)
+{
+    const cg_u8 *b = foe_blk(g), *pp;
+    if (!b || p < 0 || p >= rdu16(b + 6)) return 0;
+    pp = b + rdu16(b + rdu16(b + 10) + 2 * p);
+    return i >= 0 && i < rdu16(pp) ? pp + 2 + 14 * i : 0;
+}
+#define FS_OP(s) ((s)[0])
+#define FS_A(s, k) rd16((s) + 2 + 2 * (k))
+static cg_s32 foe_rnd(CgGame *g)
+{
+    g->foe_seed = g->foe_seed * 1664525u + 1013904223u;
+    return (cg_s32)(g->foe_seed >> 24);
+}
+static cg_s32 absi(cg_s32 v) { return v < 0 ? -v : v; }
+/* the octagon distance (no multiplication, no root: within 8 % of the true one) */
+static cg_s32 oct_dist(cg_s32 dx, cg_s32 dy)
+{
+    dx = absi(dx); dy = absi(dy);
+    return dx > dy ? dx + (dy >> 1) : dy + (dx >> 1);
+}
+/* sin(k * 2.5 deg) * 256, k = 0..36 (cos = SIN25[36 - k]); made by
+ *   python3 -c "import math; print([round(256*math.sin(math.radians(k*2.5))) for k in range(37)])" */
+static const cg_s16 SIN25[37] = {0, 11, 22, 33, 44, 55, 66, 77, 88, 98, 108, 118, 128, 138, 147, 156, 165, 173, 181,
+                                 189, 196, 203, 210, 216, 222, 228, 232, 237, 241, 244, 247, 250, 252, 254, 255, 256, 256};
+/* sin of a quarter turn in 64 steps * 16384 (the ARC's 4096 per turn: 256 steps a turn, 16 sub-steps between); made by
+ *   python3 -c "import math; print([round(16384*math.sin(math.radians(i*90/64))) for i in range(65)])" */
+static const cg_s16 SINQ[65] = {0, 402, 804, 1205, 1606, 2006, 2404, 2801, 3196, 3590, 3981, 4370, 4756, 5139, 5520, 5897,
+                                6270, 6639, 7005, 7366, 7723, 8076, 8423, 8765, 9102, 9434, 9760, 10080, 10394, 10702,
+                                11003, 11297, 11585, 11866, 12140, 12406, 12665, 12916, 13160, 13395, 13623, 13842, 14053,
+                                14256, 14449, 14635, 14811, 14978, 15137, 15286, 15426, 15557, 15679, 15791, 15893, 15986,
+                                16069, 16143, 16207, 16261, 16305, 16340, 16364, 16379, 16384};
+static cg_s32 sin4096(cg_s32 a)   /* a: 4096 per turn -> sin * 16384 */
+{
+    cg_s32 i = (a >> 4) & 255, f = a & 15, q = i >> 6, j = i & 63, s0, s1;
+    if (q & 1) { s0 = SINQ[64 - j]; s1 = SINQ[63 - j < 0 ? 0 : 63 - j]; }
+    else { s0 = SINQ[j]; s1 = SINQ[j + 1]; }
+    s0 += ((s1 - s0) * f) >> 4;
+    return q & 2 ? -s0 : s0;
+}
+/* the angle of vector (x, y) in steps of 2.5 deg, 0 = up (-y), clockwise on the screen, 0..143 */
+static cg_s32 vec_ang(cg_s32 x, cg_s32 y)
+{
+    cg_s32 ax = absi(x), ay = absi(y), k = 0;
+    while (k < 36 && SIN25[k] * ay < SIN25[36 - k] * ax) k++;   /* the first angle from vertical at or past the vector */
+    if (k > 0 && absi(SIN25[k - 1] * ay - SIN25[37 - k] * ax) < absi(SIN25[k] * ay - SIN25[36 - k] * ax)) k--;
+    if (y <= 0) return x >= 0 ? k : (144 - k) % 144;
+    return x >= 0 ? 72 - k : 72 + k;
+}
+/* solid: flying above the line (rule 4); the helper (the shell turtle) also below it */
+static int foe_solid(const CgFoe *f) { return f->on == CG_FOE_FLY && (f->y < CG_FOE_SOLID_Y * 16 || f->helper); }
+/* ball b hit an enemy: (dx, dy) from the contact point on the body to the ball's centre. The reflection on that
+ * normal, in angles (out = 2 normal - in + half a turn), snapped to the table (at most 60 deg from vertical, not
+ * steeper than K_MIN). Rule 3, never down: a result pointing down (a ball flying up into the underside, or falling
+ * past the side) glances off up, away from the centre, at the angle between the normal and straight down (30..60
+ * deg): near the middle steep, at the edge flat. */
+static void foe_bounce(CgGame *g, CgXBall *b, cg_s32 dx, cg_s32 dy)
+{
+    cg_s32 an = vec_ang(dx, dy), ai = vec_ang(b->vx, b->vy), ao = (2 * an - ai + 72 + 288) % 144, k;
+    if (ao > 36 && ao < 108) {   /* down: glance off up */
+        k = absi(72 - an);
+        if (k < 12) k = 12;
+        if (k > 24) k = 24;
+        if (an > 72 || (an == 72 && b->vx < 0)) k = -k;   /* the ball left of the centre: to the left */
+    } else {
+        k = ao <= 36 ? ao : -(144 - ao);
+        if (k > 24) k = 24;
+        if (k < -24) k = -24;
+        k = min_angle(k, dx >= 0 ? 1 : -1);
+    }
+    ball_dir(g, &b->vx, &b->vy, k, 1);
+}
+static void foe_gone(CgGame *g, CgFoe *f)
+{
+    f->on = CG_FOE_OFF;
+    if (f->helper) { g->foe_hwait = FOE_AGAIN; return; }
+    g->foe_wait = (cg_s16)(f->always ? FOE_AGAIN : FOE_NEXT + (foe_rnd(g) & FOE_NEXT_R));
+}
+/* a hit by a ball or a laser shot: a hit point, +50 (shown 500); the last one breaks it, +250 */
+static void foe_hit(CgGame *g, CgFoe *f)
+{
+    f->flash = FOE_FLASH;
+    if (f->hp > 1) {
+        f->hp--;
+        add_score(g, 50);
+        sfx_at(g, CG_SND_PLOPP, 15, 2, 180, f->x >> 4);
+    } else {
+        f->hp = 0;
+        add_score(g, 250);
+        f->on = CG_FOE_BREAK; f->t = 0;
+        sfx_at(g, CG_SND_BRICK, 8, 2, 230, f->x >> 4);
+    }
+}
+/* the helper saved a falling ball: the bounce pose, a plopp, no points; its hit points count the saves, then it goes */
+static void foe_save(CgGame *g, CgFoe *f)
+{
+    f->bounce = FOE_BOUNCE;
+    sfx_at(g, CG_SND_PLOPP, 15, 2, 180, f->x >> 4);
+    if (f->hp > 1) f->hp--;
+    else { f->hp = 0; f->on = CG_FOE_LEAVE; }
+}
+/* one ball sub-step (move_ball): ball b against every solid enemy (the helper: only a falling ball) */
+static void foe_ball(CgGame *g, CgXBall *b)
+{
+    int i, bi = b == &g->b ? 0 : 1 + (int)(b - g->xb);
+    cg_s32 bx = (b->x >> 4) + 40, by = (b->y >> 4) + 40;   /* the ball's centre (2.5 px into it), 1/16 px */
+    for (i = 0; i < CG_FOE_N; i++) {
+        CgFoe *f = &g->foe[i];
+        const cg_u8 *t;
+        cg_s32 e, px, dx, dy;
+        if (!foe_solid(f) || f->ign[bi] || (f->helper && b->vy <= 0) || !(t = cg_foe_type(g, f->type))) continue;
+        e = FT_E(t) << 4;
+        px = bx < f->x - e ? f->x - e : bx > f->x + e ? f->x + e : bx;   /* the nearest point of the body's axis */
+        dx = bx - px; dy = by - f->y;
+        if (oct_dist(dx, dy) > (FT_R(t) << 4) + FOE_BALL_R) continue;
+        if (b->vx * dx + b->vy * dy >= 0) continue;   /* moving away from it already */
+        foe_bounce(g, b, dx, dy);
+        f->ign[bi] = FOE_IGNORE;
+        if (f->helper) foe_save(g, f); else foe_hit(g, f);
+        loop_reset(g);   /* a new path: progress for the loop breaker */
+    }
+}
+/* a laser shot (sprite h, top v) against the solid enemies: 1 = it hit one (the shot is gone) */
+static int foe_shot(CgGame *g, cg_s32 h, cg_s32 v)
+{
+    int i;
+    cg_s32 sx = (2 * h - 129) << 4, sy = (v - 44 + 2) << 4;   /* the bolts at x + 1..3 and + 13..15, 5 rows */
+    for (i = 0; i < CG_FOE_N; i++) {
+        CgFoe *f = &g->foe[i];
+        const cg_u8 *t;
+        cg_s32 w;
+        if (!foe_solid(f) || f->helper || !(t = cg_foe_type(g, f->type))) continue;   /* the helper: no target */
+        w = (FT_E(t) + FT_R(t)) << 4;
+        if (absi(sy - f->y) > (FT_R(t) + 3) << 4) continue;
+        if (absi(sx + 32 - f->x) > w + 16 && absi(sx + 224 - f->x) > w + 16) continue;
+        foe_hit(g, f);
+        return 1;
+    }
+    return 0;
+}
+/* towards (tx, ty) at sp (1/16 px per frame), slower in the last 8 px; 1 = there */
+static int foe_toward(CgFoe *f, cg_s32 tx, cg_s32 ty, cg_s32 sp)
+{
+    cg_s32 dx = tx - f->x, dy = ty - f->y, d = oct_dist(dx, dy);
+    if (d <= sp) { f->x = (cg_s16)tx; f->y = (cg_s16)ty; return 1; }
+    if (d < 8 * 16 && sp > 8) sp = (sp + 8) >> 1;
+    f->x = (cg_s16)(f->x + dx * sp / d);
+    f->y = (cg_s16)(f->y + dy * sp / d);
+    return 0;
+}
+/* a roller (PATROL, SHADOW: the boulder) along x to tx, at most vmax (1/16 px per frame), its speed (signed, in rate)
+ * changing by 1 per frame: it speeds up, brakes so that it stops at tx, and brakes to a stop first when tx is behind it
+ * (René 2026-12-26). halt: brake to a stop where it is. 1 = at tx, standing */
+static int foe_roll(CgFoe *f, cg_s32 tx, cg_s32 vmax, int halt)
+{
+    cg_s32 d = tx - f->x, ad = absi(d), v = f->rate, av = absi(v), s;
+    if (halt || (v > 0 && d < 0) || (v < 0 && d > 0)) s = av - 1;   /* brake to a stop (it rolls the wrong way) */
+    else if (av < vmax && ad >= (((av + 1) * (av + 2)) >> 1)) s = av + 1;   /* room to stop from one faster: speed up */
+    else if (av <= vmax && ad >= ((av * (av + 1)) >> 1)) s = av;   /* room to stop from this speed (s + .. + 1) */
+    else s = av - 1;
+    if (s < 0) s = 0;
+    if (!halt && s == 0 && ad) s = 1;   /* creeping the last 1/16 px */
+    v = v != 0 && s ? (v > 0 ? s : -s) : (d > 0 ? s : -s);
+    if (halt && f->rate != 0) v = f->rate > 0 ? s : -s;
+    if (!halt && ad <= s) { f->x = (cg_s16)tx; f->rate = 0; return 1; }
+    f->x = (cg_s16)(f->x + v);
+    f->rate = (cg_s16)v;
+    return 0;
+}
+/* a brick the wisp drifts to or pulls towards: any but the indestructible one (type 8) */
+static int foe_brick(const CgGame *g, int i) { int t = g->z[14 + i] & 31; return t != 0 && t != 8; }
+/* the wisp's next spot: below a brick picked at random of those left (clamped to y 24..120); 0 = none left */
+static int foe_wisp_to(CgGame *g, CgFoe *f, cg_s32 below)
+{
+    int i, n = 0, k;
+    cg_s32 y;
+    for (i = 0; i < 176; i++) n += foe_brick(g, i);
+    if (!n) return 0;
+    k = (int)(foe_rnd(g) % n);
+    for (i = 0; i < 176; i++) if (foe_brick(g, i) && k-- == 0) break;
+    y = (14 + 8 * (i / 11)) * 16 + below;   /* the brick's bottom edge + below */
+    f->tx = (cg_s16)((40 + 16 * (i % 11)) * 16);
+    f->ty = (cg_s16)(y < 24 * 16 ? 24 * 16 : y > 120 * 16 ? 120 * 16 : y);
+    return 1;
+}
+/* the wisp's pull (section 4): every 4 frames each rising ball within 32 px (above the line, rule 4) turns one step
+ * (2.5 deg) towards the brick nearest to it, at most 60 deg from vertical (rule 3: it stays rising); the wide halo
+ * shows for 16 frames after a pull (ang) */
+static void foe_pull(CgGame *g, CgFoe *f)
+{
+    int n, i;
+    if (f->ang) f->ang--;
+    if ((f->left & 3) || !foe_solid(f)) return;
+    for (n = 0; n <= g->xballs; n++) {
+        CgXBall *b = n ? &g->xb[n - 1] : &g->b;
+        cg_s32 bx = (b->x >> 4) + 40, by = (b->y >> 4) + 40, best = 0x7fffffff, tx = 0, ty = 0, k, kd, a;
+        if (b->vy >= 0 || by >= CG_FOE_SOLID_Y * 16 || oct_dist(bx - f->x, by - f->y) > 32 * 16) continue;
+        for (i = 0; i < 176; i++) {
+            cg_s32 cx, cy, d;
+            if (!foe_brick(g, i)) continue;
+            cx = (40 + 16 * (i % 11)) * 16; cy = (10 + 8 * (i / 11)) * 16;
+            d = oct_dist(cx - bx, cy - by);
+            if (d < best) { best = d; tx = cx; ty = cy; }
+        }
+        if (best == 0x7fffffff) continue;
+        a = vec_ang(tx - bx, ty - by);   /* 0 = up, clockwise */
+        kd = a <= 72 ? (a > 24 ? 24 : a) : (a < 120 ? -24 : a - 144);
+        k = ball_k(g, b->vx);
+        if (kd == k) continue;
+        k = min_angle(k + (kd > k ? 1 : -1), kd > k ? 1 : -1);
+        ball_dir(g, &b->vx, &b->vy, k, 1);
+        f->ang = 16;
+    }
+}
+/* a gap the mason beetle may fill: empty, not fading out, next to a brick (any, the indestructible too), no ball in it */
+static int foe_ball_in(const CgGame *g, int i)
+{
+    int n;
+    cg_s32 x0 = (32 + 16 * (i % 11) - 3) * 16, y0 = (6 + 8 * (i / 11) - 3) * 16;
+    for (n = 0; n <= g->xballs; n++) {
+        const CgXBall *b = n ? &g->xb[n - 1] : &g->b;
+        cg_s32 bx = (b->x >> 4) + 40, by = (b->y >> 4) + 40;
+        if (bx >= x0 && bx < x0 + 22 * 16 && by >= y0 && by < y0 + 14 * 16) return 1;
+    }
+    return 0;
+}
+static int foe_gap(const CgGame *g, int i)
+{
+    int c = i % 11, r = i / 11, k;
+    if (g->z[14 + i]) return 0;
+    for (k = 0; k < g->bfade_n; k++) if (g->fade_c[k] == i) return 0;
+    if (g->rub.on && r == g->rub.row) return 0;
+    return ((c > 0 && g->z[13 + i]) || (c < 10 && g->z[15 + i]) || (r > 0 && g->z[3 + i]) || (r < 15 && g->z[25 + i])) &&
+           !foe_ball_in(g, i);
+}
+/* the mason beetle's next gap (a random one; at most FOE_BUILD_MAX per level, only while more than FOE_BUILD_MIN bricks
+ * are left): rate = its cell, (tx, ty) where it stands (the free side, else on top of it), bounce = its facing there */
+static int foe_build_ok(const CgGame *g)   /* the number of gaps it may fill now (0: under its limits, none) */
+{
+    int i, n = 0;
+    if (g->foe_built >= FOE_BUILD_MAX) return 0;
+    for (i = 0; i < 176; i++) n += foe_brick(g, i);
+    if (n <= FOE_BUILD_MIN) return 0;
+    for (i = 0, n = 0; i < 176; i++) n += foe_gap(g, i);
+    return n;
+}
+static int foe_build_to(CgGame *g, CgFoe *f)
+{
+    int i, n = foe_build_ok(g), k, c, r;
+    if (!n) return 0;
+    k = (int)(foe_rnd(g) % n);
+    for (i = 0; i < 176; i++) if (foe_gap(g, i) && k-- == 0) break;
+    c = i % 11; r = i / 11;
+    f->rate = (cg_s16)i;
+    f->ty = (cg_s16)((10 + 8 * r - 1) * 16);   /* its feet on the cell's bottom */
+    if (c > 0 && !g->z[13 + i]) { f->tx = (cg_s16)((24 + 16 * c) * 16); f->bounce = 0; }   /* left of it, facing right */
+    else if (c < 10 && !g->z[15 + i]) { f->tx = (cg_s16)((56 + 16 * c) * 16); f->bounce = 1; }
+    else { f->tx = (cg_s16)((40 + 16 * c) * 16); f->ty = (cg_s16)(f->ty - 8 * 16); f->bounce = 0; }   /* on top */
+    return 1;
+}
+/* the beetle's brick: the colour of a coloured neighbour (else colour 1), 1 hit; the brick box from the whole field */
+static void foe_build(CgGame *g, int i)
+{
+    static const int NB[4] = {-1, 1, -11, 11};
+    int k, col = 1;
+    for (k = 0; k < 4; k++) {
+        int j = i + NB[k], t;
+        if (j < 0 || j >= 176 || (k < 2 && j / 11 != i / 11)) continue;
+        t = g->z[14 + j] & 31;
+        if (t >= 1 && t <= 6) { col = t; break; }
+    }
+    g->z[14 + i] = (cg_u8)col;
+    g->fl[i] = 0; g->fkeep[i] = 0;
+    dirty(g, i);
+    g->bb_state = 0; g->bricks_dirty = 1;
+    g->foe_built++;
+    sfx_at(g, CG_SND_PLOPP, 10, 2, 240, 40 + 16 * (i % 11));
+}
+/* the next segment (seg already moved on) */
+static void foe_begin(CgGame *g, CgFoe *f)
+{
+    const cg_u8 *s = foe_segp(g, f->path, f->seg), *t = cg_foe_type(g, f->type);
+    f->st = 0; f->t = 0;
+    if (!s || !t || FS_OP(s) == FOE_LEAVE) { f->on = CG_FOE_LEAVE; return; }
+    switch (FS_OP(s)) {
+    case FOE_MOVE: f->tx = (cg_s16)FS_A(s, 0); f->ty = (cg_s16)FS_A(s, 1); break;
+    case FOE_ARC: {
+        cg_s32 r = FS_A(s, 2), da = FS_A(s, 4), rate = r > 0 ? (FT_SPEED(t) * 163) / (r << 2) : 64;   /* 4096 / (2 pi r) */
+        if (rate < 1) rate = 1;
+        f->ang = (cg_s16)FS_A(s, 3);
+        f->rate = (cg_s16)(da < 0 ? -rate : rate);
+        f->left = (cg_s16)absi(da);
+        f->tx = (cg_s16)(FS_A(s, 0) + ((r * sin4096(f->ang + 1024)) >> 10));   /* the start point (cos = sin + 90 deg) */
+        f->ty = (cg_s16)(FS_A(s, 1) + ((r * sin4096(f->ang)) >> 10));
+        break;
+    }
+    case FOE_HOVER: f->left = (cg_s16)FS_A(s, 0); f->tx = f->x; f->ty = f->y; break;
+    case FOE_PATROL: case FOE_WALK: f->left = (cg_s16)FS_A(s, 4); f->tx = (cg_s16)FS_A(s, 0); f->ty = (cg_s16)FS_A(s, 2); f->rate = 0; break;
+    case FOE_SHADOW: {
+        cg_s32 x = f->x < FS_A(s, 0) ? FS_A(s, 0) : f->x > FS_A(s, 1) ? FS_A(s, 1) : f->x;
+        f->left = (cg_s16)FS_A(s, 3); f->tx = (cg_s16)x; f->ty = (cg_s16)FS_A(s, 2); f->rate = 0;
+        break;
+    }
+    case FOE_WISP:
+        f->left = (cg_s16)FS_A(s, 0); f->ang = 0;
+        if (!foe_wisp_to(g, f, FS_A(s, 1))) { f->tx = f->x; f->ty = f->y; }
+        break;
+    case FOE_BUILD: f->tx = f->x; f->ty = f->y; break;   /* it picks its gap in its first frame (foe_seg) */
+    case FOE_AIM: f->tx = f->x; f->ty = f->y; f->ang = f->x; f->left = f->y; break;   /* ang, left: where it starts */
+    case FOE_JUMP:
+        if (!f->rep) f->rep = (cg_u8)(1 + FS_A(s, 1) + (FS_A(s, 2) > FS_A(s, 1) ? foe_rnd(g) % (FS_A(s, 2) - FS_A(s, 1) + 1) : 0));
+        if (--f->rep) f->seg = (cg_u8)FS_A(s, 0); else f->seg++;
+        foe_begin(g, f);
+        break;
+    default: f->on = CG_FOE_LEAVE; break;
+    }
+}
+/* any ball within d (1/16 px) of the enemy's centre */
+static int foe_near(const CgGame *g, const CgFoe *f, cg_s32 d)
+{
+    int n;
+    for (n = 0; n <= g->xballs; n++) {
+        const CgXBall *b = n ? &g->xb[n - 1] : &g->b;
+        if (oct_dist((b->x >> 4) + 40 - f->x, (b->y >> 4) + 40 - f->y) <= d) return 1;
+    }
+    return 0;
+}
+/* one frame of the segment flown */
+static void foe_seg(CgGame *g, CgFoe *f)
+{
+    const cg_u8 *s = foe_segp(g, f->path, f->seg), *t = cg_foe_type(g, f->type);
+    cg_s32 sp;
+    if (!s || !t) { f->on = CG_FOE_LEAVE; return; }
+    sp = FT_SPEED(t);
+    if (g->opt.difficulty == CG_DIFF_HARD && g->level_no > 16) sp += sp >> 2;   /* the second half of a stage: + 25 % */
+    switch (FS_OP(s)) {
+    case FOE_MOVE:
+        if (foe_toward(f, f->tx, f->ty, sp)) { f->seg++; foe_begin(g, f); }
+        break;
+    case FOE_ARC:
+        if (f->st == 0) { if (foe_toward(f, f->tx, f->ty, sp)) f->st = 1; break; }
+        f->ang = (cg_s16)((f->ang + f->rate) & 4095);
+        f->left = (cg_s16)(f->left - absi(f->rate));
+        f->x = (cg_s16)(FS_A(s, 0) + ((FS_A(s, 2) * sin4096(f->ang + 1024)) >> 10));
+        f->y = (cg_s16)(FS_A(s, 1) + ((FS_A(s, 2) * sin4096(f->ang)) >> 10));
+        if (f->left <= 0) { f->seg++; foe_begin(g, f); }
+        break;
+    case FOE_HOVER:
+        f->t++;
+        f->y = (cg_s16)(f->ty + ((2 * sin4096(f->t << 6)) >> 10));   /* a bob of 2 px, once in 64 frames */
+        if (--f->left <= 0) { f->y = f->ty; f->seg++; foe_begin(g, f); }
+        break;
+    case FOE_PATROL: case FOE_WALK:
+        if (--f->left <= 0) { f->seg++; foe_begin(g, f); break; }
+        if (f->st == 0) { if (foe_toward(f, f->tx, f->ty, sp)) f->st = 1; break; }   /* to the line */
+        if (f->st == 2) { if (--f->t <= 0) f->st = 1; break; }   /* the stop at an end */
+        if (foe_roll(f, f->tx, sp, 0)) {
+            f->tx = (cg_s16)(f->tx == FS_A(s, 0) ? FS_A(s, 1) : FS_A(s, 0));
+            f->st = 2; f->t = (cg_s16)FS_A(s, 3);
+        }
+        break;
+    case FOE_SHADOW:   /* the boulder's guard (5.1): to the x of the last paddle hit, slower than the ball */
+        if (--f->left <= 0) { f->seg++; foe_begin(g, f); break; }
+        if (f->st == 0) { if (foe_toward(f, f->tx, f->ty, sp)) f->st = 2; break; }
+        if (g->foe_tnew) {
+            cg_s32 x = g->foe_tx << 4;
+            f->tx = (cg_s16)(x < FS_A(s, 0) ? FS_A(s, 0) : x > FS_A(s, 1) ? FS_A(s, 1) : x);
+            f->st = 1; f->t = FOE_SHADOW_T;   /* it looks, then rolls */
+        }
+        if (foe_near(g, f, FOE_SHADOW_NEAR) || f->t > 0 || f->st != 1) {   /* a ball close by, looking, stopped: it brakes */
+            if (f->t > 0 && !foe_near(g, f, FOE_SHADOW_NEAR)) f->t--;
+            foe_roll(f, f->x, sp, 1);
+            break;
+        }
+        if (foe_roll(f, f->tx, sp, 0)) { f->st = 2; f->t = FOE_SHADOW_STOP; }
+        break;
+    case FOE_WISP:   /* the will-o'-wisp: to a spot below a brick, a rest of 0.8 s, the next; the pull meanwhile */
+        if (--f->left <= 0) { f->seg++; foe_begin(g, f); break; }
+        foe_pull(g, f);
+        if (f->st == 0) { if (foe_toward(f, f->tx, f->ty, sp)) { f->st = 1; f->t = 40; } break; }
+        if (--f->t <= 0) {
+            if (!foe_wisp_to(g, f, FS_A(s, 1))) { f->seg++; foe_begin(g, f); break; }
+            f->st = 0;
+        }
+        break;
+    case FOE_BUILD:   /* the mason beetle: a gap, down to its row, along it, the scaffold, the brick */
+        if (f->st == 0) {
+            if (!foe_build_to(g, f)) { f->seg++; foe_begin(g, f); break; }
+            f->st = 1;
+        }
+        if (f->st == 1) { if (foe_toward(f, f->x, f->ty, sp)) f->st = 2; break; }
+        if (f->st == 2) { if (foe_toward(f, f->tx, f->ty, sp)) { f->st = 3; f->t = 0; } break; }
+        if (g->z[14 + f->rate]) { f->seg++; foe_begin(g, f); break; }
+        if (++f->t < FS_A(s, 0)) break;
+        if (foe_ball_in(g, f->rate)) { f->t--; break; }   /* a ball in the cell: it waits */
+        foe_build(g, f->rate);
+        f->seg++; foe_begin(g, f);
+        break;
+    case FOE_AIM:   /* the hawk: the wind-up (it hangs still), the swoop at the ball's position then, back up */
+        if (f->st == 0) {
+            if (++f->t < FS_A(s, 0)) break;
+            {
+                cg_s32 x = (g->b.x >> 4) + 40, y = (g->b.y >> 4) + 40;   /* ball 1's centre */
+                if (y > FS_A(s, 2)) y = FS_A(s, 2);   /* never below the line (rule 4) */
+                if (x < 40 * 16) x = 40 * 16;
+                if (x > 199 * 16) x = 199 * 16;
+                f->tx = (cg_s16)x; f->ty = (cg_s16)y; f->st = 1;
+            }
+            break;
+        }
+        if (f->st == 1) { if (foe_toward(f, f->tx, f->ty, FS_A(s, 1))) f->st = 2; break; }
+        if (foe_toward(f, f->ang, f->left, sp)) { f->seg++; foe_begin(g, f); }
+        break;
+    default: f->on = CG_FOE_LEAVE; break;
+    }
+}
+static void foe_start(CgGame *g, CgFoe *f, int type, int path, int always)
+{
+    const cg_u8 *t = cg_foe_type(g, type);
+    int i;
+    if (!t) return;
+    f->on = CG_FOE_PEEK; f->type = (cg_u8)type; f->path = (cg_u8)path; f->seg = 0;
+    f->hp = (cg_u8)FT_HP(t); f->pic = 0; f->anim = 0; f->flash = 0;
+    for (i = 0; i <= CG_XBALLS; i++) f->ign[i] = 0;
+    f->rep = 0; f->loop = 0; f->always = (cg_u8)always; f->st = 0;
+    f->x = FOE_GATE_X; f->y = FOE_GATE_Y; f->tx = f->x; f->ty = f->y;
+    f->t = 0; f->ang = 0; f->rate = 0; f->left = 0;
+    f->helper = (cg_u8)(FT_HELP(t) != 0); f->bounce = 0;
+    if (f->helper) {   /* the helper walks in at a side of its line (first segment's y), no gate */
+        const cg_u8 *s = foe_segp(g, path, 0);
+        f->x = (cg_s16)((foe_rnd(g) & 1 ? 196 : 44) * 16); f->y = (cg_s16)(s ? FS_A(s, 2) : 160 * 16);
+        f->tx = f->x; f->ty = f->y; f->ang = f->x > 120 * 16;   /* facing into the field */
+        return;
+    }
+    if (g->loch_dir == 0 && g->loch_cnt == 0) g->loch_dir = 1;   /* the gate opens (DrawLoch) */
+}
+/* the helper (the shell turtle, ENEMIES_V2.md 4): due after a lost ball on EASY (or a test level's "lost"), it comes
+ * FOE_HELP_WAIT frames after the launch, once (a test level: again after it left) */
+static CgFoe *foe_free(CgGame *g);
+static void foe_helper(CgGame *g)
+{
+    const cg_u8 *b = foe_blk(g);
+    CgFoe *f;
+    int i;
+    if (!b || rdu16(b + 20) == 0xffff) { g->foe_help = 0; return; }
+    for (i = 0; i < CG_FOE_N; i++) if (g->foe[i].on && g->foe[i].helper) return;   /* out already */
+    if (g->foe_hwait > 0) { g->foe_hwait--; return; }
+    if (!(f = foe_free(g))) return;
+    foe_start(g, f, rdu16(b + 20), rdu16(b + 22), 0);
+    if (g->foe_help == 1) g->foe_help = 0;
+}
+static CgFoe *foe_free(CgGame *g)
+{
+    int i, n = 0;
+    for (i = 0; i < CG_FOE_N; i++) if (g->foe[i].on) n++;
+    if (n >= CG_FOE_N) return 0;
+    for (i = 0; i < CG_FOE_N; i++) if (!g->foe[i].on) return &g->foe[i];
+    return 0;
+}
+/* an enemy of this type may come now: the mason beetle only when it can build (René 2026-12-26: past its limit it
+ * flashed at the gate and left at once) */
+static int foe_can(const CgGame *g, int type)
+{
+    const cg_u8 *t = cg_foe_type(g, type);
+    return t && (!FT_MASON(t) || foe_build_ok(g));
+}
+/* the next enemy: a test level's list (the first one not out that can come), or one of the cast (of those that can) */
+static void foe_spawn(CgGame *g)
+{
+    const cg_u8 *b = foe_blk(g), *c;
+    CgFoe *f;
+    int i, j, n, k;
+    if (!b || !(f = foe_free(g))) return;
+    if (g->foe_force >= 0) {
+        const cg_u8 *l = b + g->foe_tofs;
+        for (i = 0; i < g->foe_force; i++) {
+            int out = 0;
+            for (j = 0; j < CG_FOE_N; j++)
+                if (g->foe[j].on && g->foe[j].type == l[4 * i] && g->foe[j].path == l[4 * i + 1]) out = 1;
+            if (!out && foe_can(g, l[4 * i])) { foe_start(g, f, l[4 * i], l[4 * i + 1], l[4 * i + 2]); return; }
+        }
+        return;
+    }
+    c = b + rdu16(b + 12);
+    for (i = 0; i < g->opt.difficulty && i < CG_DIFF_HARD; i++) c += 2 + 2 * rdu16(c);
+    for (i = 0, n = 0; i < rdu16(c); i++) n += foe_can(g, c[2 + 2 * i]);
+    if (n <= 0) return;
+    k = (int)(foe_rnd(g) % n);
+    for (i = 0; i < rdu16(c); i++) if (foe_can(g, c[2 + 2 * i]) && k-- == 0) break;
+    foe_start(g, f, c[2 + 2 * i], c[3 + 2 * i], 0);
+}
+/* the loop breaker (5.1): the ball repeats its path (loop_turn). A bat flies to the highest reflection of the loop
+ * above the enemies' line (a brick's before a wall's; none kept yet: where ball b is now), 12 px out on the ball's
+ * way, and hovers there for up to FOE_LOOP_WAIT frames; if none is out, one comes (path "loop": hover, leave). 1 = a
+ * bat is on its way. */
+static int foe_loop(CgGame *g, const CgXBall *bl)
+{
+    const cg_u8 *b = foe_blk(g);
+    CgFoe *f = 0;
+    int i, best = -1, bw = 1, lt;
+    cg_s32 tx, ty;
+    if (!b || !g->foes || g->phase != CG_PLAY) return 0;
+    lt = rdu16(b + 16);
+    for (i = 0; i < CG_LOOP_RING; i++) {
+        int w = g->loop_wall[i];
+        if (!g->loop_h[i] || g->loop_y[i] >= CG_FOE_SOLID_Y - 10) continue;
+        if (best < 0 || w < bw || (w == bw && g->loop_y[i] < g->loop_y[best])) { best = i; bw = w; }
+    }
+    if (best >= 0) {
+        tx = g->loop_x[best] + ((g->loop_vx[best] * 12) >> 8);
+        ty = g->loop_y[best] + ((g->loop_vy[best] * 12) >> 8);
+    } else if (BY(bl) + 3 < CG_FOE_SOLID_Y - 10) {
+        tx = BX(bl) + 3 + ((bl->vx * 12) >> 8);
+        ty = BY(bl) + 3 + ((bl->vy * 12) >> 8);
+    } else return 0;
+    tx = tx < 40 ? 40 : tx > 200 ? 200 : tx;
+    ty = ty < 16 ? 16 : ty > CG_FOE_SOLID_Y - 10 ? CG_FOE_SOLID_Y - 10 : ty;
+    for (i = 0; i < CG_FOE_N && !f; i++)
+        if ((g->foe[i].on == CG_FOE_FLY || g->foe[i].on == CG_FOE_PEEK) && g->foe[i].type == lt) f = &g->foe[i];
+    if (!f) {
+        if (!(f = foe_free(g))) return 0;
+        foe_start(g, f, lt, rdu16(b + 18), 0);
+    }
+    f->loop = 1; f->tx = (cg_s16)(tx << 4); f->ty = (cg_s16)(ty << 4); f->left = FOE_LOOP_WAIT;
+    return 1;
+}
+/* one frame of the enemies (cg_step, in play) */
+static void foe_step(CgGame *g)
+{
+    int i, n = 0;
+    if (g->foe_lw) g->foe_lw--;
+    for (i = 0; i < CG_FOE_N; i++) {
+        CgFoe *f = &g->foe[i];
+        const cg_u8 *t = cg_foe_type(g, f->type), *s;
+        int k, moved;
+        cg_s32 ox = f->x, oy = f->y;
+        if (!f->on) continue;
+        if (!t) { f->on = CG_FOE_OFF; continue; }
+        n++;
+        for (k = 0; k <= CG_XBALLS; k++) if (f->ign[k]) f->ign[k]--;
+        if (f->flash) f->flash--;
+        switch (f->on) {
+        case CG_FOE_PEEK:
+            if (!f->helper) f->y = (cg_s16)(f->y + 9);   /* the helper appears where it is (a ghost) */
+            if (++f->t >= FOE_PEEK) {
+                f->on = CG_FOE_FLY;
+                if (!f->loop) foe_begin(g, f);   /* the loop breaker flies to the loop first (its path after it) */
+            }
+            break;
+        case CG_FOE_FLY:
+            if (f->loop == 1) { if (foe_toward(f, f->tx, f->ty, FT_SPEED(t) + (FT_SPEED(t) >> 1))) { f->loop = 2; f->t = 0; } }
+            else if (f->loop == 2) {
+                f->t++;
+                f->y = (cg_s16)(f->ty + ((sin4096(f->t << 6)) >> 10));
+                if (--f->left <= 0) {
+                    const cg_u8 *b = foe_blk(g);
+                    f->loop = 0;
+                    if (b && f->path == rdu16(b + 18)) f->on = CG_FOE_LEAVE; else foe_begin(g, f);
+                }
+            } else foe_seg(g, f);
+            break;
+        case CG_FOE_LEAVE:   /* the helper walks out at the nearer side (a ghost), the others fly to the gate */
+            if (f->helper ? foe_toward(f, f->x < 120 * 16 ? 36 * 16 : 204 * 16, f->y, FT_SPEED(t) << 1)
+                          : foe_toward(f, FOE_GATE_X, FOE_GATE_Y, FT_SPEED(t) << 1)) { foe_gone(g, f); n--; }
+            break;
+        case CG_FOE_BREAK:
+            if (++f->t >= FOE_BREAK_F) { foe_gone(g, f); n--; }
+            break;
+        }
+        /* the picture: the cracks of a hurt boulder (the pictures after its frames), the hawk's poses in its AIM
+         * (the wind-up: wings up, the second half flashing every 4 frames; the swoop), else the animation (a roller
+         * only while it moves; the hawk's glide: frames 0, 1) */
+        moved = f->x != ox || f->y != oy;
+        if (FT_CRACKS(t) && f->hp < FT_HP(t)) {
+            k = 4 + FT_HP(t) - f->hp - 1 + (f->on == CG_FOE_BREAK);
+            f->pic = (cg_u8)(k < FT_NF(t) ? k : FT_NF(t) - 1);
+        } else if (FT_POSES(t) && f->on == CG_FOE_FLY && !f->loop && f->st < 2 &&
+                   (s = foe_segp(g, f->path, f->seg)) != 0 && FS_OP(s) == FOE_AIM) {
+            f->pic = (cg_u8)(f->st == 1 ? 4 : 2 + (2 * f->t >= FS_A(s, 0) && (f->t & 4)));
+            f->anim = 0;
+        } else if (FT_HELP(t)) {   /* the turtle: walk 1, 2 while it moves, the bounce pose, facing its way */
+            if (f->bounce) f->bounce--;
+            if (f->x != ox) f->ang = f->x < ox;
+            k = f->pic >= 3 ? f->pic - 3 : f->pic;
+            if (k == 2) k = 0;
+            if (moved && ++f->anim >= FT_ANIM(t)) { f->anim = 0; k ^= 1; }
+            f->pic = (cg_u8)((f->bounce ? 2 : k) + (f->ang ? 3 : 0));
+        } else if (FT_MASON(t)) {   /* the beetle: walk 1, 2 while it moves, work 1, 2 at the scaffold, facing its way */
+            int work = f->on == CG_FOE_FLY && f->st == 3 && (s = foe_segp(g, f->path, f->seg)) != 0 && FS_OP(s) == FOE_BUILD;
+            if (f->x != ox) f->ang = f->x < ox;
+            if (work) f->pic = (cg_u8)(2 + ((f->t >> 3) & 1) + (f->bounce ? 4 : 0));
+            else {
+                k = f->pic & 3;
+                if (k > 1) k = 0;
+                if (moved && ++f->anim >= FT_ANIM(t)) { f->anim = 0; k ^= 1; }
+                f->pic = (cg_u8)(k + (f->ang ? 4 : 0));
+            }
+        } else if (FT_PULL(t)) {   /* the wisp: flicker 0..3 every 8 frames, the wide halo 4, 5 after a pull */
+            f->rate = (cg_s16)((f->rate + 1) & 0x3fff);
+            f->pic = (cg_u8)(f->ang && f->on == CG_FOE_FLY ? 4 + ((f->rate >> 2) & 1) : (f->rate >> 3) & 3);
+        } else if ((!FT_CRACKS(t) || moved) && ++f->anim >= FT_ANIM(t)) {
+            f->anim = 0;
+            f->pic = (cg_u8)(FT_POSES(t) ? f->pic == 0 : (f->pic + 1) & 3);
+            if (f->pic >= FT_NF(t)) f->pic = 0;
+        } else if (FT_POSES(t) && f->pic > 1) f->pic = 0;
+    }
+    g->foe_tnew = 0;
+    /* a test level's "loop": the loop breaker due again whenever no enemy is out (its next reflection calls the bat) */
+    if (g->foe_tloop && !n && !g->kept && !g->foe_lw) { g->loop_t = LOOP_T; g->loop_w = 0; g->foe_lt = 0; }
+    /* the next one: in play while a ball flies, not at the level's end */
+    if (!g->foes || g->kept || g->cleared || g->pending_next) return;
+    if (g->foe_help) foe_helper(g);
+    if (g->foe_wait > 0) { g->foe_wait--; return; }
+    if (n < (g->foe_force >= 0 ? g->foe_force : g->foe_max)) {
+        foe_spawn(g);
+        g->foe_wait = (cg_s16)(g->foe_force >= 0 ? FOE_AGAIN : FOE_NEXT + (foe_rnd(g) & FOE_NEXT_R));
+    }
+}
+static void foe_clear(CgGame *g)
+{
+    int i;
+    for (i = 0; i < CG_FOE_N; i++) g->foe[i].on = CG_FOE_OFF;
+    g->foe_wait = (cg_s16)(g->foe_force >= 0 ? FOE_AGAIN : FOE_FIRST);
+    g->foe_lw = 0; g->foe_lt = 0; g->foe_tnew = 0;
+}
+/* a new level (load_level): its enemies (a test level's list on Stage A level 1), how many at once, the random numbers */
+static void foe_level(CgGame *g)
+{
+    const cg_u8 *b = foe_blk(g);
+    g->foes = (cg_u8)(b && !g->demo);
+    g->foe_force = -1; g->foe_tloop = 0; g->foe_tofs = 0; g->foe_help = 0; g->foe_hwait = 0; g->foe_built = 0;
+    if (b && g->stage == 0 && !g->demo) {   /* a test level / test set (CRACK_TEST_LEVEL): this Stage A level's entry */
+        cg_u16 o = (cg_u16)(rdu16(b + 14) + 4);
+        int k, ne, cnt = rdu16(b + rdu16(b + 14) + 2);
+        for (k = 0; k < cnt; k++) {
+            ne = rdu16(b + o + 2);
+            if (rdu16(b + o) == g->level_no) {
+                if (ne != 0xffff) g->foe_force = (cg_s8)(ne > CG_FOE_N ? CG_FOE_N : ne);
+                g->foe_tloop = (cg_u8)(rdu16(b + o + 4) & 1);
+                if (rdu16(b + o + 4) & 2) { g->foe_help = 2; g->foe_hwait = FOE_HELP_WAIT; }
+                g->foe_tofs = (cg_u16)(o + 6);
+                break;
+            }
+            o = (cg_u16)(o + 6 + (ne == 0xffff ? 0 : 4 * ne));
+        }
+    }
+    g->foe_max = (cg_u8)(g->opt.difficulty == CG_DIFF_HARD && g->level_no >= 5 ? 2 : 1);
+    g->foe_seed = g->seed ^ ((cg_u32)g->level_no << 16) ^ 0x5eed;
+    foe_clear(g);
+}
+/* a test level's difficulty (Stage A level 1, not the demo): 0xffff = the menu's */
+static int foe_test_diff(const CgGame *g, const CgOptions *o)
+{
+    const cg_u8 *b = foe_blk(g);
+    cg_s32 d;
+    if (!b || o->demo || o->stage != 'A' || o->level != 1) return -1;
+    d = rdu16(b + rdu16(b + 14));
+    return d <= CG_DIFF_HARD ? (int)d : -1;
+}
+#endif
+
 /* ---------------------------------------------------------------- lives, quit */
 static void die(CgGame *g)
 {
@@ -1945,6 +2708,10 @@ static void die(CgGame *g)
     sfx_at(g, CG_SND_EXPLOSION, 16, 1, 180, PAD_MID(g));
     no_fall(g); g->shot_n = 0;   /* v2: a falling bonus ends here (the original: only its sprite) */
     g->en_on = 0;   /* Explosion: clr.l fspr2 (Away stays set until WaitStart) */
+#if CG_ENEMY2
+    foe_clear(g);
+    if (g->opt.difficulty == CG_DIFF_EASY && g->foes && !g->foe_help) { g->foe_help = 1; g->foe_hwait = FOE_HELP_WAIT; }
+#endif
     clear_bonus(g);
     g->door = 0; g->door_n = 0;   /* a lost life closes the gate */
     g->ext = 0; g->power = 0; g->phase = CG_EXPLODE; g->exp_k = 0; g->exp_x = g->mous_x; g->size = g->pad_base;
@@ -2042,6 +2809,9 @@ void cg_step(CgGame *g)
             if (held) compose(g);
             move_fspr(g);
             move_f2spr(g);
+#if CG_ENEMY2
+            foe_step(g);
+#endif
             do_loch(g);
             drops(g);
             big_step(g);
@@ -2149,7 +2919,7 @@ static void set_difficulty(CgGame *g, int d)
     g->ball_sub = d == CG_DIFF_HARD ? 4 : CG_BALL_SUB;
     g->vel = d == CG_DIFF_HARD ? VEL85 : VEL;
     g->wait_auto = WAIT_AUTO;
-    g->enemies = d == CG_DIFF_HARD;
+    g->enemies = d == CG_DIFF_HARD && !CG_ENEMY2;   /* v2 enemies (CG_ENEMY2): foe_*, on every difficulty */
 }
 void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
 {
@@ -2159,6 +2929,9 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     g->a = a;
     g->opt = *o;
     set_difficulty(g, o->demo ? CG_DIFF_NORMAL : o->difficulty);   /* v2 (René 2026-12-23): the demo always NORMAL */
+#if CG_ENEMY2
+    if (foe_test_diff(g, o) >= 0) set_difficulty(g, foe_test_diff(g, o));   /* a test level's (tools/assets/levels.py) */
+#endif
     for (i = 0; i < 100; i++) g->hi[i] = a->hiscore[i];
     i = (unsigned char)(o->stage - 'A');
     g->stage = i >= CG_STAGES ? CG_STAGES - 1 : (cg_s32)i;
@@ -2264,7 +3037,13 @@ void cg_key(CgGame *g, int k)
         if (g->demo || g->phase == CG_CONTINUE || (g->phase == CG_PLAY && g->game_paused)) quit_game(g);
         else if (g->phase == CG_PLAY) g->game_paused = 1;
         break;
-    case CG_KEY_ENEMY: if (!g->away && g->loch_dir == 0) g->loch_dir = 1; break;
+    case CG_KEY_ENEMY:
+#if CG_ENEMY2
+        if (g->foes && g->phase == CG_PLAY) foe_spawn(g);   /* v2: one of the cast now (none on EASY) */
+#else
+        if (!g->away && g->loch_dir == 0) g->loch_dir = 1;
+#endif
+        break;
     case CG_KEY_PAUSE:   /* P (v2; was Space); not at the continue prompt */
         if (g->phase != CG_CONTINUE) g->game_paused = !g->game_paused;
         break;
@@ -2338,6 +3117,26 @@ void cg_view(const CgGame *g, CgView *v)
         if ((v->z[i] & 31) == 7) v->z[i] = (cg_u8)(7 | (g->z[190 + i] << 5));   /* the grey brick: the hits taken (its tile: fade_t), not the hits left */
     }
     v->rub = g->rub;
+    for (i = 0; i < CG_FOE_N; i++) {   /* v2 enemies: solid, a ghost (the peek, leaving, below the line) or white */
+        v->foe[i].look = CG_LOOK_NONE; v->foe[i].bcell = -1; v->foe[i].bstage = 0;
+#if CG_ENEMY2
+        {
+            const CgFoe *f = &g->foe[i];
+            if (!f->on) continue;
+            v->foe[i].x = (cg_s16)(f->x >> 4); v->foe[i].y = (cg_s16)(f->y >> 4);
+            v->foe[i].type = f->type; v->foe[i].pic = f->pic;
+            v->foe[i].look = (cg_u8)(f->on == CG_FOE_BREAK ? ((f->t & 2) ? CG_LOOK_WHITE : CG_LOOK_SOLID) :
+                                     f->flash ? CG_LOOK_WHITE : foe_solid(f) ? CG_LOOK_SOLID : CG_LOOK_GHOST);
+            if (f->on == CG_FOE_FLY && f->st == 3) {   /* the beetle at work: its scaffold */
+                const cg_u8 *s = foe_segp(g, f->path, f->seg);
+                if (s && FS_OP(s) == FOE_BUILD && FS_A(s, 0) > 0) {
+                    v->foe[i].bcell = f->rate;
+                    v->foe[i].bstage = (cg_u8)(f->t * 3 / FS_A(s, 0) > 2 ? 2 : f->t * 3 / FS_A(s, 0));
+                }
+            }
+        }
+#endif
+    }
 }
 #endif
 cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max)

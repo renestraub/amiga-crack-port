@@ -59,7 +59,9 @@ typedef struct {
 /* v2 difficulties (René 2026-12-13), set up in cg_init (cg_game.c set_difficulty):
  *   EASY   paddle size 2 (32 px; enlarged 36), ball 3.0 px per frame, auto launch after 10 s, no enemies
  *   NORMAL paddle size 3 (30 px), ball 3.0 px per frame, auto launch after 5 s, no enemies
- *   HARD   paddle size 4 (28 px), ball 3.4 px per frame, auto launch after 5 s, enemies */
+ *   HARD   paddle size 4 (28 px), ball 3.4 px per frame, auto launch after 5 s, enemies
+ * v2 enemies (CG_ENEMY2, docs/ENEMIES_V2.md): a cast per difficulty instead: EASY only the loop breaker, NORMAL the
+ * friendly ones, HARD the challengers */
 enum { CG_DIFF_EASY, CG_DIFF_NORMAL, CG_DIFF_HARD };
 
 /* v2: the grey brick (type 7) shows cracks by the damage it has taken (René 2026-12-22: a new crack step on every hit, and
@@ -244,6 +246,33 @@ typedef struct {
 #define CG_MAXSND 16
 #define CG_MAXDIRTY 24
 
+/* v2 enemies (docs/ENEMIES_V2.md, René 2026-12-26): CG_ENEMY2 1 = the new enemies (a cast per difficulty, paths of
+ * segments, a bounce that never sends a ball down, hit points and points; tools/assets/enemies.json, the v2 block of
+ * enemy.bin); 0 = the original's enemies (the Amiga until its sprites are made, step 3 of the concept). Default: 0 for
+ * vbcc on the 68000, else 1; -DCG_ENEMY2=0/1 overrides it (the same for all files of a program: it changes CgGame). */
+#ifndef CG_ENEMY2
+#if defined(__VBCC__) && defined(__M68K__)
+#define CG_ENEMY2 0
+#else
+#define CG_ENEMY2 1
+#endif
+#endif
+#define CG_FOE_N 2                 /* enemies at once (CgGame.foe) */
+#define CG_FOE_SOLID_Y 134         /* an enemy collides only while its centre is above this row (rule 4) */
+enum { CG_FOE_OFF, CG_FOE_PEEK, CG_FOE_FLY, CG_FOE_LEAVE, CG_FOE_BREAK };   /* CgFoe.on */
+enum { CG_LOOK_NONE, CG_LOOK_SOLID, CG_LOOK_GHOST, CG_LOOK_WHITE };       /* CgView.foe[].look */
+typedef struct {
+    cg_u8 on, type, path, seg;     /* CG_FOE_*, the type and path (indices of the v2 block), the segment flown */
+    cg_u8 hp, pic, anim, flash;    /* hit points left, the picture, its timer, frames of the white flash after a hit */
+    cg_u8 ign[1 + CG_XBALLS];      /* frames ball 1 / xb[0] / xb[1] ignores it after a hit */
+    cg_u8 rep, loop, always, st;   /* JUMP repeats left (0 = not started); the loop breaker (1 on its way, 2 hovering);
+                                    * a test level's enemy that comes again at once; the segment's sub-state */
+    cg_u8 helper, bounce;          /* the helper (the shell turtle: solid below the line, saves); its bounce pose */
+    cg_s16 x, y, tx, ty;           /* the centre and the target, 1/16 screen px */
+    cg_s16 t, ang, rate, left;     /* frames; ARC: the angle (4096 per turn) and its step per frame; what is left of
+                                    * the segment (frames, or ARC: angle) */
+} CgFoe;
+
 /* CG_VIEW 1: the core keeps a snapshot of what is drawn (CgView) at the points where the Rust core composed its
  * picture, for the software renderer (cg_render.c: desktop, iOS, web); 0: none (the Amiga draws from the state, game.c;
  * the copy would cost cycles). Default: 0 for vbcc on the 68000, else 1; -DCG_VIEW=0/1 overrides it (the same for all
@@ -288,6 +317,8 @@ typedef struct {
     cg_u8 frozen;                  /* v2: the score is frozen (a continued game): its HUD digits in colour 7 */
     cg_u8 z[176], fkeep[176], fade[176], fade_t[176];   /* the brick cells (z[14..189] of CgGame), their kept flash frames, fade counters (z[542..]) and tiles (z[366..]) */
     CgRubble rub;                  /* v2 item 39 */
+    struct { cg_s16 x, y; cg_u8 type, pic, look; cg_s16 bcell; cg_u8 bstage; } foe[CG_FOE_N];   /* v2 enemies: the centre
+                                    * (screen px), CG_LOOK_*; the mason beetle's scaffold: its cell 0..175 (-1 none), stage 0..2 */
 } CgView;
 
 typedef struct {
@@ -295,6 +326,7 @@ typedef struct {
     cg_s32 scnt;                   /* & 0xffff compared with Speed: keep the full range */
     cg_u8 shapi;
 } CgEnemy;
+
 
 typedef struct {
     const CgAssets *a;
@@ -394,6 +426,25 @@ typedef struct {
     cg_u8 away, en_on, en_data_on, en_col_on;
     cg_s16 loch_cnt, loch_dir, hole_frame, f2cnt, old_shap, en_data_t, en_data_f, en_c1, en_c2;
     CgEnemy en;
+#if CG_ENEMY2
+    /* v2 enemies (cg_game.c foe_*): the enemies; on (not the demo); how many may be out at once; frames until the next
+     * one comes (counted in play while the ball flies); the x of the last paddle hit for the boulder's guard and its
+     * flag (new this frame); the loop breaker's wait for a bat on its way and its flag (tried for this loop); the
+     * enemies' own random numbers (the game's rnd() sequence stays as it was); a test level's enemies (-1 = the cast,
+     * else how many of its list; tools/assets/levels.py); the loop ring's positions (screen px of the ball's centre)
+     * and velocities at each reflection, and whether it was a wall's (the bat flies into the loop there) */
+    CgFoe foe[CG_FOE_N];
+    cg_u8 foes, foe_max, foe_tnew, foe_lt, foe_tloop;   /* foe_tloop: a test level's "loop" (the breaker always due) */
+    cg_s16 foe_wait, foe_tx, foe_lw;
+    cg_u16 foe_tofs;   /* the level's test entry: offset of its enemy list in the FOE1 block (foe_force >= 0) */
+    cg_u8 foe_help;    /* the helper due (EASY, after a lost ball): 1 once, 2 a test level's "lost" (again after it left) */
+    cg_s16 foe_hwait;  /* frames until it comes (once the ball flies) */
+    cg_u8 foe_built;   /* bricks the mason beetle built in this level */
+    cg_s8 foe_force;
+    cg_u32 foe_seed;
+    cg_s16 loop_x[CG_LOOP_RING], loop_y[CG_LOOP_RING], loop_vx[CG_LOOP_RING], loop_vy[CG_LOOP_RING];
+    cg_u8 loop_wall[CG_LOOP_RING];
+#endif
     /* state */
     cg_s16 phase;
     cg_u8 game_paused, cheat, quitting, finished, by_lives, sound_on, score_cheat;   /* score_cheat: CG_KEY_HISCORE used */
@@ -478,6 +529,13 @@ cg_s32 cg_aim_mark(const CgGame *g, int i);
 cg_s32 cg_magnet_glow(const CgGame *g);   /* v2 (item 50): the armed magnet's pulse, 0 = plain ends .. 8 = brightest */
 cg_s32 cg_laser_flash(const CgGame *g);   /* v2: the laser paddle's muzzle flash, 0 = the steady laser ends .. 8 = brightest */
 cg_s32 cg_mix_col(cg_s32 a, cg_s32 b, cg_s32 t);   /* $RGB colour a .. b by t / 8 (t 0..8) */
+#if CG_ENEMY2
+/* the type record of the v2 block (13 words: w, h, frames, anim, hp, body e, body r, speed, flags, colours 1..3,
+ * frames offset; make_game.py foe_block) and the sprite words of picture pic (per 16 px column group h rows of 2
+ * words); 0 = none. For the renderers. */
+const cg_u8 *cg_foe_type(const CgGame *g, int type);
+const cg_u8 *cg_foe_pic(const CgGame *g, int type, int pic);
+#endif
 #if CG_VIEW
 void cg_view(const CgGame *g, CgView *v);         /* the drawn state now (also used for g->view at compose) */
 #endif
