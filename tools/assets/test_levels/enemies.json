@@ -55,6 +55,11 @@
     {
       "level": 8,
       "enemies": [{"type": "wisp", "path": "drift", "always": true}]
+    },
+    {
+      "level": 9,
+      "enemies": [],
+      "lost": true
     }
   ]
 }

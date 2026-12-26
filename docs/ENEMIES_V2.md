@@ -280,7 +280,7 @@ New, optional fields in a level of the level JSON (`tools/assets/levels.py`; the
 | `enemy_bench` | HARD | boulder + bat, always | as the bench's other levels (bricks everywhere, the bonus test row): the `ENEMY=1` bench, the Amiga's cost with both sprites busy |
 
 **Test set `enemies`** (René 2026-12-26: all in Stage A, walked in cheat mode). `CRACK_TEST_LEVEL=enemies` makes
-Stage A's first eight levels test levels, one enemy each, HARD (the set's level 1 sets it at the game start); **X** /
+Stage A's first nine levels test levels, one enemy each, HARD (the set's level 1 sets it at the game start); **X** /
 **Y** in cheat mode go to the next / previous level. A level of the set without `grid` keeps Stage A's bricks and
 colours (`tools/assets/levels.py`, `test_levels(path)`); the entries sit last in the `FOE1` block (`make_game.py`), so a
 flow test appends its own (`foe_test_set_per_level`).
@@ -295,7 +295,8 @@ flow test appends its own (`foe_test_set_per_level`).
 | A6 | loop breaker only (`"enemies": []`, `"loop": true`) | the `enemy_loop` grid (the steel row forces a loop) |
 | A7 | hawk, swoop, always | Stage A level 7 |
 | A8 | will-o'-wisp, drift, always (on HARD here; its own test level `enemy_wisp` is NORMAL) | Stage A level 8 |
-| A9.. | the HARD cast, as in a normal game | Stage A |
+| A9 | shell turtle (`"enemies": []`, `"lost": true`: due from the launch, again 1 s after it left) | Stage A level 9 |
+| A10.. | the HARD cast, as in a normal game | Stage A |
 
 Flow tests (`port/core/test/flow_test.c`) play the same levels with a fixed seed and scripted input and check the
 rules: never downwards (every enemy bounce leaves the ball with an upward velocity), no hit below y 134 (but the
@@ -327,7 +328,10 @@ Decided (René 2026-12-26):
 7. The bat as loop breaker on EASY / NORMAL too.
 
 Open:
-1. The EASY helper: the shell turtle as in section 4 (after a lost ball, 20 s or 3 saves), or another idea?
+1. The EASY helper: the shell turtle as in section 4 (after a lost ball, 20 s or 3 saves), or another idea? Built
+   (René 2026-12-26, after a test run: "ok, not sure how helpful it is in the end but it's a nice effect"); to judge
+   in real EASY play. Knobs if it helps too little: more saves or a longer stay, a wider line (x 44..196 now), or a
+   faster walk; it should not walk under the ball on purpose (that would take the paddle's job).
 2. The NORMAL wisp's pull towards the bricks: help enough, or too strong / too weak (tuning by playing)?
 
 ## 10. Implementation (steps 1 and 2, `feature/enemies`)
@@ -345,10 +349,17 @@ Open:
 - Renderer (`cg_render.c draw_foes`): the enemies in colour indices of their own (not 21..23), so the old colour defect
   does not occur on desktop, web and iOS.
 - Built so far: bat (paths `eight`, `zigzag`, `swirl`), boulder (`shadow`, `guard`), the loop breaker (path `loop`),
-  the hawk (path `swoop`), the will-o'-wisp (path `drift`, for a test run: in no cast yet); casts: EASY none, NORMAL the bat, HARD bat + boulder + hawk (René 2026-12-26). Test
-  levels `enemy_bat`, `enemy_boulder`, `enemy_loop`, `enemy_hawk`, `enemy_wisp`, the test set `enemies`. Flow tests
+  the hawk (path `swoop`), the will-o'-wisp (path `drift`), the shell turtle (path `walk`, for a test run); casts: EASY none, NORMAL bat + wisp (René 2026-12-26), HARD bat + boulder + hawk (René 2026-12-26). Test
+  levels `enemy_bat`, `enemy_boulder`, `enemy_loop`, `enemy_hawk`, `enemy_wisp`, `enemy_turtle`, the test set `enemies`. Flow tests
   `foe_bounce_never_down`, `foe_hits_and_points`, `foe_loop_breaker`, `enemy_on_paddle_does_nothing`,
-  `foe_test_set_per_level`, `foe_hawk_swoops_at_the_ball`, `foe_wisp_pulls_towards_the_brick`.
+  `foe_test_set_per_level`, `foe_hawk_swoops_at_the_ball`, `foe_wisp_pulls_towards_the_brick`, `foe_turtle_saves_falling_balls`.
+- The shell turtle (type flag 16, the helper; header words 20, 22: its type and path): due after a lost ball on EASY
+  (`die`), it appears 0.5 s after the launch at a side of its line (a ghost, no gate), walks `WALK x0, x1, y, stop,
+  frames` (PATROL below the line, y 136..170) at 0.5 px per frame, faces its way (the left-facing frames mirrored by
+  `make_game.py`). Solid below the line, only for falling balls (a rising one passes), no laser target; a save: the
+  bounce (never down), the bounce pose 12 frames, a plopp, no points; its hit points (3) count the saves, then it
+  walks out at the nearer side. Once per lost ball; a test level's `"lost": true` (test flag 2): from the launch and
+  again 1 s after it left.
 - The wisp's segment `WISP frames, below`: it flies to a spot `below` px under a brick picked at random of those left
   (not the indestructible ones; y 24..120), rests 0.8 s, picks the next; when none is left it goes on with its path.
   The pull every 4 frames: a rising ball within 32 px (above y 134) turns one step towards the brick nearest to it
@@ -359,4 +370,4 @@ Open:
   Type flags in `enemy.bin`: 1 the loop breaker, 2 crack pictures (a roller), 4 poses (5 frames: glide 1, 2, wind-up,
   flash, swoop).
 - Not yet: the break's stone chips (a white flash instead), the boulder's eyes as its telegraph, mason beetle,
-  shell turtle, the Amiga (sprites 2 + 3), `enemy_bench`.
+  the Amiga (sprites 2 + 3), `enemy_bench`.
