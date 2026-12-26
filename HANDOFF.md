@@ -1,4 +1,4 @@
-# Handoff (2026-12-26 night: #74-#76 merged; before: #62-#67, #58-#61, #52-#57, #30-#51)
+# Handoff (2026-12-26 late: Amiga enemies on `feature/amiga-enemies`; #74-#76 merged; before: #62-#67, #58-#61, #52-#57, #30-#51)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPLAY_IMPROVEMENTS.md`, the done log in
 `TODO.md` (top folder, git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (`d507cfd`..: #62-#67,
@@ -9,7 +9,7 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
 - **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `d3e1776` (#76). New work:
   `feature/<name>` from `origin/v2`, one PR each, base `v2`; handoff updates through a PR too. **No commit / push / PR
-  without René's OK.** This file: branch `feature/handoff-dec26`. Local also `feature/code-review` (report
+  without René's OK.** This file: on `feature/amiga-enemies` (pushed, no PR yet). Local also `feature/code-review` (report
   `docs/CODE_REVIEW_2026-12-26.md`, not pushed: René reviews it online with Claude, fixes then). Remote leftovers of
   merged work: `origin/feature/{amiga-disk-write,enemies,backgrounds,crt-colours,prerelease-tags}` (René deletes).
 - **Merged** (each with the full CI sequence from a clean build; last: 83,405 + 972 checks, assets ok, `converted/` clean):
@@ -20,6 +20,10 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
     `tools/assets/enemies.json` → `FOE1` block appended to `enemy.bin`; core `cg_game.c` behind `CG_ENEMY2` (0 under
     vbcc: the Amiga keeps the original enemies). Casts: EASY the shell turtle after a lost ball (+ the bat as loop
     breaker), NORMAL bat + will-o'-wisp, HARD bat + boulder + hawk + mason beetle. René played each on its test level.
+- **Pushed, no PR yet:** `feature/amiga-enemies` (`docs/ENEMIES_V2.md` section 11): the enemies on the Amiga (sprites
+  2 + 3, colours 21..23, the beetle's scaffold), `CG_ENEMY2` 1 everywhere; two at once only as a pair of one narrow type
+  on every target (René); v2 pictures with 10 sepia shades (23 free); logic time 151 -> ~110 lines (v2 94), frames over
+  313 0.5 % in the bench: René "ok for now" (TODO item); `make amiga-bench ENEMY=1`. Full CI sequence passed.
 
 ## Key technical findings (verified, do not re-investigate)
 - **Enemies:** path segments MOVE ARC HOVER PATROL SHADOW JUMP LEAVE AIM (hawk) WISP (wisp) WALK (turtle) BUILD
@@ -38,7 +42,10 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
 - **vAmiga's drive display shows the cylinder;** our track numbers (error screen, `FAULT=`) are AmigaDOS 0-159.
 - **Bootblock is full** (1024 bytes incl. `$VER`); `MEM_BOOTSCR` 496 bytes at $410.
 - **Headless vAmiga:** `.buildtools/vamiga-6691bdd/build/vplay Kickstarts/kick13.rom <adf> <frames> <outdir> "" f1,f2`.
-- **vbcc:** no multiplications, no indexed loops, many pointers -> own function; `%` not linked.
+- **vbcc:** no multiplications, no indexed loops, many pointers -> own function; `%` not linked. Divisions go to
+  runtime.s `__divs` (fast path `divu.w` since `feature/amiga-enemies`, else a ~1000-cycle loop): none in per-cell scans.
+- **Amiga profiling:** `port/amiga/test/profile_game.py --frames 3000 --hard --balls [--slow N]` = 68000 cycles per
+  function (no DMA); the bench's logic line = real lines. Logic code that is cheap on the host can cost lines here.
 - **Pre-PR checks:** `make clean && make build && make test && make check-assets && make converted`, `git status
   converted/` clean; Amiga loader changes also `make amiga-loadtest amiga-faulttest`. **Push only to an open PR**;
   René merges without saying so. **Squash merges:** delete a branch once its tree equals the merge commit's.
@@ -50,10 +57,9 @@ Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/GAMEPL
   ("nice effect, not sure how helpful"). The hall of fame save and the OS-free boot on a real Amiga.
 
 ## Exact next step
-1. Merge this handoff PR (branch `feature/handoff-dec26`), then `git branch -D` it.
-2. René picks the next item (`TODO.md` Open). Main candidate: **enemies on the Amiga** (step 3 of
-   `docs/ENEMIES_V2.md`): `port/amiga/game/game.c` draws the new enemies with sprites 2 + 3 (data from the `FOE1`
-   block, converted in `port/tools/amiga/make_gamedata.py`), `CG_ENEMY2` → 1 on vbcc (check BSS: 4456 bytes free,
-   `CgFoe` state), colours 21..23 kept out of the v2 pictures; `make amiga-bench BASE=origin/v2` + an `ENEMY=1` bench.
-   Others: the code review fixes (`feature/code-review`), stone chips on an enemy's break, the About screen.
+1. René: play a HARD game in vAmiga (`make amiga-run`) with the new enemies; then the PR of `feature/amiga-enemies`
+   (base `v2`, only with René's OK).
+2. René picks the next item (`TODO.md` Open): the gentle launch (as after a pause), the About screen (version, authors,
+   how to play, licence), the code review fixes (`feature/code-review`), stone chips on an enemy's break, the Amiga
+   enemies' remaining logic cost.
 3. `git switch -c feature/<name> origin/v2`; proposal first, code after OK; before a PR the full checks.

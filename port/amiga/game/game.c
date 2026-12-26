@@ -84,7 +84,10 @@ static cg_u16 *magslot[4], magcol[9 * 4], lascol[9 * 4];   /* v2 item 50: the ma
  * (CG_SHOTS x (control words + 5 rows) + the end words) */
 #define SHOT_SLOT 12
 #define SHOT_WORDS (CG_SHOTS * SHOT_SLOT + 2 > 4 + 2 * 16 ? CG_SHOTS * SHOT_SLOT + 2 : 4 + 2 * 16)
-static cg_u16 spr_enemy[2][4 + 2 * 64], spr_bonus[2][CG_FALLS][2][4 + 2 * CG_FALL_H], spr_shot[2][SHOT_WORDS];   /* per copper list */
+static cg_u16 spr_bonus[2][CG_FALLS][2][4 + 2 * CG_FALL_H], spr_shot[2][SHOT_WORDS];   /* per copper list */
+#if !CG_ENEMY2
+static cg_u16 spr_enemy[2][4 + 2 * 64];   /* the original's enemy (sprite 2) */
+#endif
 static int spr_bonus_k[2][CG_FALLS], spr_enemy_h[2];   /* the picture in spr_bonus (cg_fall_pic), the enemy's height and */
 static cg_s32 spr_enemy_k[2] = {-1, -1};                /* picture key, per buffer */
 static cg_s32 spr_shot_k[2];   /* v2: what spr_shot holds: CG_AIM_OFF = the laser shot, else the start aim pointer's k */
@@ -95,6 +98,19 @@ static cg_s32 spr_shot_k[2];   /* v2: what spr_shot holds: CG_AIM_OFF = the lase
         (s)[0] = (cg_u16)((v_ << 8) | ((h) & 255)); \
         (s)[1] = (cg_u16)((e_ << 8) | ((v_ >> 6) & 4) | ((e_ >> 7) & 2)); } while (0)   /* as spr_pos, rows > 0 */
 static cg_u8 spr_fall_off[2][CG_FALLS], spr_enemy_off[2];
+#if CG_ENEMY2
+/* v2 enemies (docs/ENEMIES_V2.md 6, 7): sprites 2 + 3 per copper list (control words, FOE_HMAX rows, the end words),
+ * what each holds (foe_sprite's key, -1 = to be made) and whether it is off */
+#define FOE_HMAX 16
+static cg_u16 spr_foe[2][2][4 + 2 * FOE_HMAX];
+static cg_s32 spr_foe_k[2][2];
+static cg_u8 spr_foe_off[2][2];
+static cg_u16 foe_col[3];          /* colours 21..23 for update_colours: the enemy's (register 23 white while one flashes) */
+static cg_s16 sc_want = -1;        /* the mason beetle's scaffold of the last step: cell (-1 none), stage (scaffold_update) */
+static cg_u8 sc_wstage;
+static cg_s16 sc_cell = -1;        /* the scaffold on the screen: cell (-1 none), stage (scaffold_update) */
+static cg_u8 sc_stage;
+#endif
 static void shot_image(cg_u16 *s);
 static const cg_u16 BALLROWS[7][2] = {{0, 0}, {0x38, 0x04}, {0x7C, 0x02}, {0x78, 0x06}, {0x78, 0x06}, {0x70, 0x0E}, {0x00, 0x3C}};
 /* v2: the ball's colours (as cg_render.c BALLCOL): rows 1..6, columns 9..14 of BALLROWS, 0xff = not the ball */
@@ -108,8 +124,13 @@ static void build_copper(void)
     const cg_u16 *e = GDW(GD_EVENTS);
     int b, i, n = e[0], nm = 0;
     for (b = 0; b < 2; b++) {   /* 0/1 (the balls before v2) the second bonus; 3 and 7 unused */
+#if CG_ENEMY2
+        cg_u16 *const spr[8] = {spr_bonus[b][1][0], spr_bonus[b][1][1], spr_foe[b][0], spr_foe[b][1],
+                                spr_bonus[b][0][0], spr_bonus[b][0][1], spr_shot[b], spr_null};
+#else
         cg_u16 *const spr[8] = {spr_bonus[b][1][0], spr_bonus[b][1][1], spr_enemy[b], spr_null,
                                 spr_bonus[b][0][0], spr_bonus[b][0][1], spr_shot[b], spr_null};
+#endif
         cg_u16 *p = cop[b];
         int last = -1;
         p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
@@ -161,6 +182,9 @@ static void build_copper(void)
         shot_image(spr_shot[b]); spr_shot_k[b] = CG_AIM_OFF;
         spr_bonus_k[b][0] = -1; spr_bonus_k[b][1] = -1; spr_enemy_k[b] = -1;
         spr_fall_off[b][0] = 0; spr_fall_off[b][1] = 0; spr_enemy_off[b] = 0;
+#if CG_ENEMY2
+        for (i = 0; i < 2; i++) { spr_foe[b][i][0] = 0; spr_foe[b][i][1] = 0; spr_foe_k[b][i] = -1; spr_foe_off[b][i] = 1; }
+#endif
     }
     {   /* the cycle lists with the wrap written out (once per game) */
         const cg_u16 *c = GDW(GD_CYCLE), *mem1 = c + 4, *list2 = c + 4 + c[0];
@@ -256,8 +280,13 @@ static void update_colours(void)
     int i, fading = black || g.phase == CG_FADE || g.phase == CG_LFADE || g.phase == CG_HELL;
     int f = fading ? (black ? 16 : g.fade_n) : 0;
     cg_s32 *pal_key = pal_keys[cop_d != 0];   /* of the list being written */
-    if (g.pic_no != pal_key[0] || g.level_no != pal_key[1] || g.stage != pal_key[2] || g.en_col_on != pal_key[3] ||
-        g.en_c1 != pal_key[4] || g.en_c2 != pal_key[5] || fading != pal_key[6] || f != pal_key[7]) {
+#if CG_ENEMY2
+    cg_s32 e3 = foe_col[0], e4 = foe_col[1], e5 = foe_col[2];   /* v2 enemies: colours 21..23 */
+#else
+    cg_s32 e3 = g.en_col_on, e4 = g.en_c1, e5 = g.en_c2;
+#endif
+    if (g.pic_no != pal_key[0] || g.level_no != pal_key[1] || g.stage != pal_key[2] || e3 != pal_key[3] ||
+        e4 != pal_key[4] || e5 != pal_key[5] || fading != pal_key[6] || f != pal_key[7]) {
         /* palette changed: base colours, level colours 8..13, picture colours, enemy colours, fade */
         /* pointers, no indices (vbcc: 32-bit index arithmetic at every access; this ran up to ~90 raster lines) */
         const cg_u16 *init = GDW(GD_INIT), *pal = GDW(GD_PIC_PAL) + ((g.pic_no - 1) << 5), *x;
@@ -266,15 +295,19 @@ static void update_colours(void)
 #ifdef BENCH
         ++*(volatile cg_u32 *)0x1bc;   /* the bench: palette rebuilds */
 #endif
-        pal_key[0] = g.pic_no; pal_key[1] = g.level_no; pal_key[2] = g.stage; pal_key[3] = g.en_col_on;
-        pal_key[4] = g.en_c1; pal_key[5] = g.en_c2; pal_key[6] = fading; pal_key[7] = f;
+        pal_key[0] = g.pic_no; pal_key[1] = g.level_no; pal_key[2] = g.stage; pal_key[3] = e3;
+        pal_key[4] = e4; pal_key[5] = e5; pal_key[6] = fading; pal_key[7] = f;
         /* 0..7 picture, 8..13 level colours, 14..15 base, 16..30 picture, 31 base */
         for (i = 8, s = st, x = pal; i; i--) *s++ = *x++;
         for (i = 6; i; i--, lv += 2) *s++ = (cg_u16)((lv[0] << 8) | lv[1]);
         *s++ = init[14]; *s++ = init[15];
         for (i = 15, x = pal + 16; i; i--) *s++ = *x++;
         *s = init[31];
+#if CG_ENEMY2
+        st[21] = foe_col[0]; st[22] = foe_col[1]; st[23] = foe_col[2];   /* (the v2 pictures leave 21..23 free) */
+#else
         if (g.en_col_on) { st[21] = (cg_u16)g.en_c1; st[22] = (cg_u16)g.en_c2; }
+#endif
         if (fading)
             for (i = 32, s = st; i; i--, s++) {
                 int c = *s, r = ((c >> 8) & 15) - f, gg = ((c >> 4) & 15) - f, b = (c & 15) - f;
@@ -650,6 +683,9 @@ static void draw_bricks(int all)
     g.dirty_n = 0;
     g.dirty_all = 0;
     if (all) { mk_cell[0] = -1; mk_cell[1] = -1; }   /* v2 item 71: the whole field anew, no mark on it */
+#if CG_ENEMY2
+    if (all) sc_cell = -1;   /* (nor a scaffold) */
+#endif
 }
 
 /* v2 item 71 (EASY, René 2026-12-25): the brick the waiting ball would hit, drawn into the bitplanes (as cg_render.c):
@@ -700,6 +736,52 @@ static void mark_update(void)
         mk_k[s] = drawn_k[c];
     }
 }
+
+#if CG_ENEMY2
+/* v2 enemies: the mason beetle's scaffold on the empty cell c, stage 0..2 (as cg_render.c draw_scaffold): a dotted
+ * outline (every other pixel; top / left colour 2, bottom / right colour 7: the bricks' bevel), filled from the bottom,
+ * 2 rows per stage, in the colour the brick gets (a coloured neighbour's: level colours 8..13); its pixels without the
+ * shadow bit. CPU writes into the cell's aligned word (as mark_paint), at most once per stage. Gone = mark_clear. */
+static void scaffold_paint(int c, int stage)
+{
+    static const cg_s8 NB[4] = {-1, 1, -11, 11};
+    cg_u16 *d = (cg_u16 *)(SCREEN + Y40(7 + (cell_r[c] << 3))) + 2 + cell_c[c];
+    int y, k, p, col = 1, fc, y0 = 7 - stage - stage;
+    for (k = 0; k < 4; k++) {
+        int j = c + NB[k], t;
+        if (j < 0 || j >= 176 || (k < 2 && cell_r[j] != cell_r[c])) continue;
+        t = g.z[14 + j] & 31;
+        if (t >= 1 && t <= 6) { col = t; break; }
+    }
+    fc = 7 + col;
+#ifdef BENCH_ENEMY
+    ++*(volatile cg_u32 *)0x1b4;
+#endif
+    BWAIT();
+    for (y = 0; y < 8; y++, d += 20) {
+        cg_u16 m2 = (cg_u16)(y == 0 ? 0xaaaa : (y & 1) ? 0 : 0x8000), m7 = (cg_u16)(y == 7 ? 0x5555 : (y & 1) ? 1 : 0);
+        cg_u16 mf = (cg_u16)(y && y < 7 && y >= y0 ? 0x7ffe : 0), all = (cg_u16)~(m2 | m7 | mf), *q = d;
+        for (p = 0; p < 6; p++, q += PLANE / 2) {
+            cg_u16 v = (cg_u16)(*q & all);
+            if (p == 1) v |= m2;
+            if (p < 3) v |= m7;
+            if (p < 5 && ((fc >> p) & 1)) v |= mf;
+            *q = v;
+        }
+    }
+}
+/* the scaffold of the last step (sc_want, foe_sprites): taken away when it went or its stage fell (a new build),
+ * drawn when its stage grew; only on an empty cell that is on the screen (not queued, not in the rubble's row) */
+static void scaffold_update(void)
+{
+    if (sc_cell >= 0 && (sc_cell != sc_want || sc_wstage < sc_stage)) { mark_clear(sc_cell); sc_cell = -1; }
+    if (sc_want < 0 || (sc_cell == sc_want && sc_stage == sc_wstage)) return;
+    if (drawn_t[sc_want] != 0 || pend_m[sc_want] || (g.rub.on && cell_r[sc_want] == g.rub.row)) return;
+    scaffold_paint(sc_want, sc_wstage);
+    sc_cell = sc_want;
+    sc_stage = sc_wstage;
+}
+#endif
 
 #include "rubble.h"   /* v2 item 39: the falling rubble of a cleared row */
 
@@ -1350,6 +1432,9 @@ static void update_display(cg_s32 lines)
         if (rub_pend) rub_draw();
     }
     if (g.mark[0] >= 0 || mk_cell[0] >= 0 || mk_cell[1] >= 0) mark_update();   /* v2 item 71 (EASY only sets g.mark) */
+#if CG_ENEMY2
+    if (sc_want >= 0 || sc_cell >= 0) scaffold_update();   /* v2 enemies: the mason beetle's scaffold */
+#endif
     if ((g.door_k >> 1) != gate_n || (g.door_k == CG_DOOR_OPEN) != gate_arrow) draw_gate();
     SECTION(0x00f, 2);
     /* restore the old places of paddles and explosion, then the things on the picture, then draw them anew */
@@ -1490,6 +1575,85 @@ static void fall_sprite(int b, int i, int on)
     sc[0] = sb[0]; sc[1] = (cg_u16)(sb[1] | 0x80);   /* attached: the pair has 15 colours, 17..31 */
 }
 
+#if CG_ENEMY2
+/* v2 enemies: a sprite off (its control words 0: no DMA); sp its buffer, off its flag */
+static void foe_off(cg_u16 *sp, cg_u8 *off)
+{
+    if (!*off) { sp[0] = 0; sp[1] = 0; *off = 1; }
+}
+/* a sprite (buffer sp, what it holds *kp, its off flag *off): 16 px column group gx (0, or 1 the right part of a wide
+ * one) of enemy f of type t with look `look`. The rows from the type's picture (cg_foe_pic: per column group h rows of
+ * 2 words, at an even address: make_game.py checks it), only when the picture, its look or its clip change
+ * (logic phase): rows above the screen cut off (the gate's peek starts above it), a ghost every other screen row empty
+ * (as cg_render.c), white every pixel colour 3 (register 23 white, foe_col). Its place 1-pixel exact (H0 in word 1). */
+static void foe_sprite(cg_u16 *sp, cg_s32 *kp, cg_u8 *off, const CgFoe *f, const cg_u8 *t, int gx, int look)
+{
+    const cg_u16 *q;
+    int w = (t[0] << 8) | t[1], h = (t[2] << 8) | t[3], r0, sx, sy, odd, n;
+    cg_s32 key, hx;
+    sx = (f->x >> 4) - (w >> 1) + (gx ? 16 : 0); sy = (f->y >> 4) - (h >> 1);
+    r0 = sy < 0 ? -sy : 0;
+    if (r0 >= h || h > FOE_HMAX) { foe_off(sp, off); return; }
+    odd = (sy + r0) & 1;
+    key = ((cg_s32)f->type << 24) | ((cg_s32)f->pic << 16) | ((cg_s32)look << 12) | (gx << 11) | (r0 << 6) |
+          (look == CG_LOOK_GHOST ? odd : 0);
+    if (key != *kp) {
+        cg_u16 *d = sp + 2;
+        if (!(q = (const cg_u16 *)cg_foe_pic(&g, f->type, f->pic))) { foe_off(sp, off); return; }
+        if (gx) q += h << 1;
+        q += r0 << 1;
+        n = h - r0;
+        if (look == CG_LOOK_SOLID) for (; n; n--) { *d++ = *q++; *d++ = *q++; }
+        else if (look == CG_LOOK_WHITE) for (; n; n--, q += 2) { cg_u16 a = (cg_u16)(q[0] | q[1]); *d++ = a; *d++ = a; }
+        else for (; n; n--, q += 2, odd ^= 1) {
+            if (odd) { *d++ = 0; *d++ = 0; } else { *d++ = q[0]; *d++ = q[1]; }
+        }
+        d[0] = 0; d[1] = 0;   /* the end words */
+        *kp = key;
+    }
+    hx = sx + 129;
+    SPR_SET(sp, sy + r0 + 44, hx >> 1, h - r0);
+    sp[1] |= (cg_u16)(hx & 1);
+    *off = 0;
+}
+/* the enemies of the step into copper list b: slot 0 on sprite 2, slot 1 on sprite 3, a wide one (more than 16 px; then
+ * it is alone, cg_game.c foe_pair_ok) on both. Their colours (the first one's type; two at once are of one type) into
+ * foe_col for update_colours, kept while none is out (no palette rebuild); the beetle's scaffold for the next drawing.
+ * Pointers, no indices (vbcc: an index into spr_foe is a 32-bit multiplication). */
+static void foe_sprites(int b)
+{
+    const CgFoe *f0 = &g.foe[0], *f1 = &g.foe[1];
+    const cg_u8 *t0 = 0, *t1 = 0, *tc;
+    cg_u16 *s0 = b ? spr_foe[1][0] : spr_foe[0][0], *s1 = b ? spr_foe[1][1] : spr_foe[0][1];
+    cg_s32 *k0 = b ? &spr_foe_k[1][0] : &spr_foe_k[0][0];
+    cg_u8 *o0 = b ? &spr_foe_off[1][0] : &spr_foe_off[0][0];
+    int l0 = CG_LOOK_NONE, l1 = CG_LOOK_NONE, bc, bs;
+    sc_want = -1;
+    if (f0->on && (t0 = cg_foe_type(&g, f0->type)) != 0) {
+        l0 = cg_foe_look(&g, 0, &bc, &bs);
+        if (bc >= 0) { sc_want = (cg_s16)bc; sc_wstage = (cg_u8)bs; }
+    }
+    if (f1->on && (t1 = cg_foe_type(&g, f1->type)) != 0) {
+        l1 = cg_foe_look(&g, 1, &bc, &bs);
+        if (bc >= 0) { sc_want = (cg_s16)bc; sc_wstage = (cg_u8)bs; }
+    }
+    if (l0 != CG_LOOK_NONE && ((t0[0] << 8) | t0[1]) > 16) {
+        foe_sprite(s0, k0, o0, f0, t0, 0, l0); foe_sprite(s1, k0 + 1, o0 + 1, f0, t0, 1, l0);
+    } else if (l1 != CG_LOOK_NONE && ((t1[0] << 8) | t1[1]) > 16) {
+        foe_sprite(s0, k0, o0, f1, t1, 0, l1); foe_sprite(s1, k0 + 1, o0 + 1, f1, t1, 1, l1);
+    } else {
+        if (l0 != CG_LOOK_NONE) foe_sprite(s0, k0, o0, f0, t0, 0, l0); else foe_off(s0, o0);
+        if (l1 != CG_LOOK_NONE) foe_sprite(s1, k0 + 1, o0 + 1, f1, t1, 0, l1); else foe_off(s1, o0 + 1);
+    }
+    tc = l0 != CG_LOOK_NONE ? t0 : l1 != CG_LOOK_NONE ? t1 : 0;
+    if (tc) {
+        foe_col[0] = (cg_u16)((tc[18] << 8) | tc[19]);
+        foe_col[1] = (cg_u16)((tc[20] << 8) | tc[21]);
+        foe_col[2] = l0 == CG_LOOK_WHITE || l1 == CG_LOOK_WHITE ? 0xfff : (cg_u16)((tc[22] << 8) | tc[23]);
+    }
+}
+#endif
+
 /* v2: sprites and colours of the step just made into the back copper list (see "copper list and sprites"), then
  * COP1LC to it: the copper starts it at the next vertical blank (not now: no COPJMP1). Called in the logic phase after
  * cg_step. */
@@ -1497,7 +1661,10 @@ static void update_copper(void)
 {
     int b = cop_front ^ 1;
     int sprites = (g.phase == CG_PLAY || g.phase == CG_SLIDE);   /* as update_display: shown, not in LFADE */
-    cg_u16 *ss = spr_shot[b], *se = spr_enemy[b];
+    cg_u16 *ss = spr_shot[b];
+#if !CG_ENEMY2
+    cg_u16 *se = spr_enemy[b];
+#endif
     cg_s32 aim;
     cop_d = b ? COP_WORDS * 2 : 0;
     if (sprites) {
@@ -1512,6 +1679,9 @@ static void update_copper(void)
             if (spr_shot_k[b] != CG_AIM_OFF) { shot_image(ss); spr_shot_k[b] = CG_AIM_OFF; }
             shot_list(ss);
         }
+#if CG_ENEMY2
+        foe_sprites(b);
+#else
         if (g.en_on && g.en_data_on && g.en.v) {   /* the picture only when frame / type / height change */
             cg_s32 key = ((cg_s32)g.en_data_t << 16) | ((cg_s32)(g.en.t & 0xff) << 8) | (g.en_data_f & 0xff);
             if (key != spr_enemy_k[b]) {
@@ -1530,10 +1700,17 @@ static void update_copper(void)
             else { se[0] = 0; se[1] = 0; }
             spr_enemy_off[b] = 0;
         } else if (!spr_enemy_off[b]) { se[0] = 0; se[1] = 0; spr_enemy_off[b] = 1; }
+#endif
     } else {
         if (!spr_fall_off[b][0]) fall_sprite(b, 0, 0);
         if (!spr_fall_off[b][1]) fall_sprite(b, 1, 0);
-        ss[0] = 0; ss[1] = 0; se[0] = 0; se[1] = 0; spr_enemy_off[b] = 1;
+        ss[0] = 0; ss[1] = 0;
+#if CG_ENEMY2
+        foe_off(spr_foe[b][0], &spr_foe_off[b][0]); foe_off(spr_foe[b][1], &spr_foe_off[b][1]);
+        sc_want = -1;
+#else
+        se[0] = 0; se[1] = 0; spr_enemy_off[b] = 1;
+#endif
     }
     update_colours();
     cop_front = b;
@@ -1812,6 +1989,25 @@ static void force_balls(void)
 }
 #endif
 
+#ifdef BENCH_ENEMY
+/* the enemy bench: counters for vbench: $1A8 marker, $1AC frames with two enemies out, $1B0 frames with a wide one,
+ * $1B4 the scaffold's drawings (scaffold_paint). After cg_step. */
+static void bench_enemy(void)
+{
+    volatile cg_u32 *c = (volatile cg_u32 *)0x1a8;
+    int i, n = 0, wide = 0;
+    c[0] = 0xBE4C0007u;
+    for (i = 0; i < CG_FOE_N; i++)
+        if (g.foe[i].on) {
+            const cg_u8 *t = cg_foe_type(&g, g.foe[i].type);
+            n++;
+            if (t && ((t[0] << 8) | t[1]) > 16) wide = 1;
+        }
+    if (n == 2) c[1]++;
+    if (wide) c[2]++;
+}
+#endif
+
 #ifdef BENCH_LASER
 /* the laser bench: the laser always on in play (another bonus caught ends it), counters for vbench: $1A8 marker, $1AC
  * shots fired, $1B0 / $1B4 frames with 2 / 3 shots in flight. After cg_step. */
@@ -1978,6 +2174,9 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
 #endif
 #ifdef BENCH_LASER
         bench_laser();
+#endif
+#ifdef BENCH_ENEMY
+        bench_enemy();
 #endif
         snd_frame();
         if (g.phase == CG_PDOWN && !bg_pic) bg_begin(CG_NEXT_PIC(g.pic_no));  /* the next level's picture (cg_game.c apply_level_change) */

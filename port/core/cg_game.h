@@ -248,14 +248,10 @@ typedef struct {
 
 /* v2 enemies (docs/ENEMIES_V2.md, René 2026-12-26): CG_ENEMY2 1 = the new enemies (a cast per difficulty, paths of
  * segments, a bounce that never sends a ball down, hit points and points; tools/assets/enemies.json, the v2 block of
- * enemy.bin); 0 = the original's enemies (the Amiga until its sprites are made, step 3 of the concept). Default: 0 for
- * vbcc on the 68000, else 1; -DCG_ENEMY2=0/1 overrides it (the same for all files of a program: it changes CgGame). */
+ * enemy.bin); 0 = the original's enemies. Default 1 on every target (the Amiga since 2026-12-26: sprites 2 + 3, game.c
+ * foe_sprites); -DCG_ENEMY2=0 overrides it (the same for all files of a program: it changes CgGame). */
 #ifndef CG_ENEMY2
-#if defined(__VBCC__) && defined(__M68K__)
-#define CG_ENEMY2 0
-#else
 #define CG_ENEMY2 1
-#endif
 #endif
 #define CG_FOE_N 2                 /* enemies at once (CgGame.foe) */
 #define CG_FOE_SOLID_Y 134         /* an enemy collides only while its centre is above this row (rule 4) */
@@ -271,6 +267,7 @@ typedef struct {
     cg_s16 x, y, tx, ty;           /* the centre and the target, 1/16 screen px */
     cg_s16 t, ang, rate, left;     /* frames; ARC: the angle (4096 per turn) and its step per frame; what is left of
                                     * the segment (frames, or ARC: angle) */
+    cg_s16 bx0, bx1, by0, by1;     /* where a ball's centre can touch it (1/16 px; foe_step: a cheap test per sub-step) */
 } CgFoe;
 
 /* CG_VIEW 1: the core keeps a snapshot of what is drawn (CgView) at the points where the Rust core composed its
@@ -442,6 +439,8 @@ typedef struct {
     cg_u8 foe_built;   /* bricks the mason beetle built in this level */
     cg_s8 foe_force;
     cg_u32 foe_seed;
+    cg_u32 foe_bo;     /* the v2 block's offset in the enemy asset (cg_game.c foe_find; 0 = none) */
+    cg_s16 foe_ux0, foe_ux1, foe_uy0, foe_uy1;   /* the union of the flying enemies' boxes (cg_game.c foe_union) */
     cg_s16 loop_x[CG_LOOP_RING], loop_y[CG_LOOP_RING], loop_vx[CG_LOOP_RING], loop_vy[CG_LOOP_RING];
     cg_u8 loop_wall[CG_LOOP_RING];
 #endif
@@ -535,6 +534,8 @@ cg_s32 cg_mix_col(cg_s32 a, cg_s32 b, cg_s32 t);   /* $RGB colour a .. b by t / 
  * words); 0 = none. For the renderers. */
 const cg_u8 *cg_foe_type(const CgGame *g, int type);
 const cg_u8 *cg_foe_pic(const CgGame *g, int type, int pic);
+/* enemy i's look now (CG_LOOK_*) and the mason beetle's scaffold: cell (-1 = none), stage 0..2 */
+int cg_foe_look(const CgGame *g, int i, int *bcell, int *bstage);
 #endif
 #if CG_VIEW
 void cg_view(const CgGame *g, CgView *v);         /* the drawn state now (also used for g->view at compose) */

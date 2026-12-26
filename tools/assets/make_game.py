@@ -291,11 +291,15 @@ def foe_block(tlevel_obj):
                          *cols,o_frames+fo)
     blk+=b''.join(struct.pack('>H',p) for p in poffs)+b''.join(pdata)+casts+frames+test
     assert len(blk)<0x8000
+    assert o_frames%2==0, 'enemy.bin: the v2 frames at an even offset (the Amiga copies them as words, game.c foe_sprite)'
+    for n,t,nf,cols,fo in types:   # the Amiga: sprites 2 + 3 (game.c foe_sprites, FOE_HMAX)
+        assert t['w']<=32 and t['h']<=16, f'enemies.json {n}: at most 32 x 16 px (the Amiga: two sprites, 16 rows)'
     return bytes(blk)
 tlevel_name=os.environ.get('CRACK_TEST_LEVEL')
 tlevel_obj=None
 if tlevel_name and not tlevel_name.isdigit():
     tlevel_obj=levels.load(os.path.join(HERE,'test_levels',tlevel_name+'.json'))['levels']
+assert len(eb)%2==0, 'enemy.bin: the v2 block at an even offset (the Amiga reads it as words)'
 eb+=foe_block(tlevel_obj)
 P.bin('enemy_bin',bytes(eb),'enemy.bin')
 P.bin('bahn',bahn,'Bahn.raw')

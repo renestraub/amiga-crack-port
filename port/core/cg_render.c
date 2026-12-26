@@ -288,7 +288,7 @@ static void draw_enemy(CgRender *r, const CgGame *g, const CgView *v)
 static void draw_scaffold(CgRender *r, const CgGame *g, int c, int stage)
 {
     static const int NB[4] = {-1, 1, -11, 11};
-    int k, col = 1, x, y, x0 = 32 + 16 * (c % 11), y0 = 6 + 8 * (c / 11);
+    int k, col = 1, x, y, x0 = 32 + 16 * (c % 11), y0 = 7 + 8 * (c / 11);   /* the cell as draw_cell (until 2026-12-26 y 6: 1 px high) */
     for (k = 0; k < 4; k++) {
         int j = c + NB[k], t;
         if (j < 0 || j >= 176 || (k < 2 && j / 11 != c / 11)) continue;

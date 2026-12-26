@@ -145,7 +145,7 @@ amiga-faulttest:
 	.buildtools/venv/bin/python port/tools/amiga/faulttest.py $(KICK) $(CASES)
 
 amiga-bench:
-	FRAMES="$(FRAMES)" RUBBLE="$(RUBBLE)" LASER="$(LASER)" DEMO="$(DEMO)" AIM="$(AIM)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
+	FRAMES="$(FRAMES)" RUBBLE="$(RUBBLE)" LASER="$(LASER)" ENEMY="$(ENEMY)" DEMO="$(DEMO)" AIM="$(AIM)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
 
 ios-build:
 ifneq ($(DEVICE),)

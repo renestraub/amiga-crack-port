@@ -15,7 +15,21 @@ __divs: movem.l d2-d5,-(sp)
 .a:     tst.l   d1
         bpl.s   .b
         neg.l   d1
-.b:     moveq   #0,d2                   ; remainder; unsigned long division, one quotient bit per step
+.b:     cmp.l   #$ffff,d1               ; v2: a divisor of 1..65535 and a quotient that fits 16 bits (the
+        bhi.s   .long                   ; dividend's high word below the divisor): one divu.w (at most ~140
+        tst.w   d1                      ; cycles instead of ~1000 for the loop; the same result)
+        beq.s   .long                   ; (0: the loop, as before, no trap)
+        move.l  d0,d2
+        swap    d2
+        cmp.w   d1,d2
+        bhs.s   .long
+        divu.w  d1,d0                   ; d0 = remainder : quotient
+        move.l  d0,d1
+        clr.w   d1
+        swap    d1                      ; the remainder
+        and.l   #$ffff,d0               ; the quotient
+        bra.s   .sign
+.long:  moveq   #0,d2                   ; remainder; unsigned long division, one quotient bit per step
         moveq   #31,d5
 .loop:  add.l   d0,d0                   ; dividend << 1, top bit into X
         addx.l  d2,d2                   ; remainder = remainder << 1 | that bit
@@ -25,7 +39,7 @@ __divs: movem.l d2-d5,-(sp)
         addq.l  #1,d0                   ; quotient bit (bit 0 is free after the shift)
 .next:  dbf     d5,.loop
         move.l  d2,d1
-        tst.l   d4
+.sign:  tst.l   d4
         bpl.s   .c
         neg.l   d0
 .c:     tst.l   d3
