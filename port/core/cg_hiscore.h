@@ -1,11 +1,12 @@
 /* The hall of fame (ListScore, DoHiScore, GetName of game.s): state and rules, port of the former
  * port/rust/crack-core/src/hiscore.rs (from port/web/hiscore/index.html), shared by all platforms; drawn by
  * cg_hiscore_render.c (desktop, iOS, web) or the custom chips (port/amiga/game/hiscore.c).
- * Modes: browse (Esc or v2 the left button closes, up / down scroll; v2: closes after 60 s without input), attract (idle menu: any key or button ends it; v2 item 13: the list
+ * Modes: browse (Esc or v2 the left button closes, up / down scroll; v2: closes after CG_HI_IDLE without input), attract (idle menu: any key or button ends it; v2 item 13: the list
  * waits at the top, scrolls down to the last entry by itself, waits there, then closes), new score (the original:
  * Herby walks in, the name is typed into the sign while he chisels, he jumps away; v2, René 2026-12-25: the name is
  * typed into the sign first (no Herby; iOS shows its own keyboard), Enter, then Herby walks in, hammers the name into
- * the new list row, one letter per stroke (`row_n`), and jumps away; the list stays at the new row).
+ * the new list row, one letter per stroke (`row_n`), and jumps away; the list stays at the new row; v2: CG_HI_IDLE
+ * without input while the name is typed drops the entry and goes back to the menu, the list after it closes the same way).
  * v2: closing fades the screen to black (CG_HI_FADE_OUT frames, `wipe`; the original / the menu's DelScrLine wipe
  * until 2026-12-18), the rest stands still meanwhile; opening fades it in from black (CG_HI_FADE_IN frames, `appear`),
  * the logic runs from the start. cg_fade_comp (cg_game.h) gives the colour components every platform shows (+1 / -1 per frame).
@@ -33,7 +34,9 @@ enum { CG_HK_CHAR, CG_HK_BACKSPACE, CG_HK_ENTER, CG_HK_ESC, CG_HK_UP, CG_HK_DOWN
 #define CG_HI_AUTO_END 1164      /* the scroll rows at the end: as far as browse goes (End key, $6408 / 22) */
 #define CG_HI_AUTO_BOTTOM 200    /* frames at the end (4 s) */
 #define CG_HI_ATTRACT_FRAMES (CG_HI_AUTO_TOP + CG_HI_AUTO_END / CG_HI_AUTO_SPEED + CG_HI_AUTO_BOTTOM)
-#define CG_HI_BROWSE_IDLE 3000   /* v2: browse closes after 60 s without input (key, scroll, button) */
+/* v2: after this many frames without input (key, scroll, button) back to the menu (96 s, as the menu's MenuCnt and the
+ * pages): browse, the name entry (the entry is dropped, René 2026-12-27) and the list after it */
+#define CG_HI_IDLE 4800
 #define CG_HI_FADE_IN 16         /* v2: frames of the fade in (the opening; one brightness step per frame) */
 #define CG_HI_FADE_OUT 16        /* v2: frames of the fade out (the closing; 1 per frame until the brightest component is 0) */
 #define CG_HI_FADE_MAX 16        /* full brightness */
@@ -76,7 +79,7 @@ typedef struct {
     cg_s16 blank_pos;          /* the list row whose name is blank (1..99), 0 = none */
     cg_s16 wipe;               /* v2: the fade out's frame, -1 = none */
     cg_s16 appear;             /* v2: the fade in's frame, 0..CG_HI_FADE_IN (= full) */
-    cg_s16 idle;               /* v2: browse: frames without input (CG_HI_BROWSE_IDLE) */
+    cg_s16 idle;               /* v2: frames without input (CG_HI_IDLE; not in attract, not while Herby works) */
     cg_s16 row_n, name_len;    /* v2: the letters hammered into the new row so far, the name's length (no trailing spaces) */
     cg_s16 hit_frame;          /* v2: Herby's picture at the last step (a stroke = the change to CG_HI_HAMMER_HIT) */
     cg_u8 wipe_done;
