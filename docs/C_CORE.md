@@ -676,11 +676,13 @@ The tightest phase is intro 2 (music 110 KB + block 98 KB + pages 81 KB), then t
   draw the same items. Pictures: menu.bin section 8 (true colours for the hosts, the Amiga's colour numbers).
 - Flow: `S_INFO` between the menu and the menu, no loading pause, no fade; the menu comes back with
   `cg_menu_init_back` (no fade in, the item selected; the absolute pointer then picks the item under it).
-- Amiga: the page is drawn by the CPU into a page screen not shown (`MEM_M_PAGE0` / `1`, the slab's rows from
-  `MEM_M_CLEAN`), then shown with its own copper list (`MEM_M_PCOP`, built below the picture); the menu's picture stays,
+- Amiga: the page is drawn by the CPU into a page screen not shown (`MEM_M_PAGE0` / `1`, first a copy of the
+  whole empty picture `MEM_M_CLEAN`: nothing else writes the page screens), then shown with its own copper list (`MEM_M_PCOP`, built below the picture); the menu's picture stays,
   so the way back is a switch of the copper list. Colours 14..18 (used by the picture only in the ground) carry the
-  page colours: 17 = $DDD, 18 = $FFF, 14..16 per enemy row its three colours. **Open (2026-12-27):** the program is
-  5 KB over `MEM_CODE_TOP` with the pages' code (about 5.7 KB new, 0.6 KB were free); see HANDOFF / the PR.
+  page colours: 17 = $DDD, 18 = $FFF, 14..16 per enemy row its three colours. The pages' code (about 5.7 KB)
+  did not fit below the old `MEM_CODE_TOP`; it fits since the link-time memory map (#80). With the pages (#81):
+  code + data `$1000..$1EF74` (20,620 bytes free in the program's room on the disk); free per screen: intro 2 48,192,
+  menu 56,664, hall of fame 61,304, game 103,392 bytes.
 
 ### Hall of fame (`hiscore.c`, logic since 2026-12-05 in `port/core/cg_hiscore.c`)
 - Music (2026-12-04, confirmed on vAmiga) as on the shipped disk (René commented it out in the source later, tired
