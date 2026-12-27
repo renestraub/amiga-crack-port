@@ -1,8 +1,8 @@
 /* New Amiga version: the menu's pages ABOUT and HOW TO PLAY (v2, René 2026-12-27; state, rules and layout: the C
  * core, port/core/cg_info.c; the software renderer port/core/cg_info_render.c draws the same items). menu.c runs them
  * in its loop (the pointer, the input) and calls here when a page is to be shown:
- *   info_draw: the page into a page screen not shown (MEM_M_PAGE0 / 1): the slab's rows from the empty picture
- *     (MEM_M_CLEAN), then the items: texts in the menu font (colour 26 = label, 29 = value, 17 = bright) or the small
+ *   info_draw: the page into a page screen not shown (MEM_M_PAGE0 / 1): the empty picture (MEM_M_CLEAN, all 200
+ *     rows), then the items: texts in the menu font (colour 26 = label, 29 = value, 17 = bright) or the small
  *     font (MD_SFONT), the pictures (MD_PICS) in their Amiga colours with a black shadow 2 px right / down, the ball's
  *     paths and the arrows with a black shadow 1 px right / down, the buttons' squares carved (cg_menu_carve) with
  *     their triangles in colour 29. By the CPU, once per page (several frames; the page shown stays meanwhile).
@@ -47,13 +47,13 @@ void info_draw(const CgInfo *in, cg_u8 *pic)
 {
     static CgInfoItem it[CG_INFO_MAXITEMS];
     static cg_s16 xs[160], ys[160];
-    int n, k, px = 0, pw = 0, pl;
-    cg_u32 o;
+    int n, k, px = 0, pw = 0;
     if (!sft.nchars && !cg_menu_font_init(&sft, md[MD_SFONT], 0x10000)) halt(0xf0f);
-    for (pl = 0, o = (cg_u32)menu_row40(30); pl < 5; pl++, o += MPLANE) {   /* the slab's rows (the title's lower edge to the ground) */
-        cg_u32 *d = (cg_u32 *)(pic + o), *s = (cg_u32 *)(MEM_M_CLEAN + o);   /* from the empty picture */
+    {   /* the whole empty picture: nothing else writes the page screens (rows 0..29 and 180..199 showed what an earlier
+         * screen had left in that memory while only the slab's rows were copied) */
+        cg_u32 *d = (cg_u32 *)pic, *s = (cg_u32 *)MEM_M_CLEAN;
         int w;
-        for (w = (150 * 40) >> 2; w; w--) *d++ = *s++;
+        for (w = (5 * MPLANE) >> 2; w; w--) *d++ = *s++;
     }
     n = cg_info_items(in, md[MD_LAYOUT], it);
     for (k = 0; k < n; k++) {
