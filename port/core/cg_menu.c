@@ -122,9 +122,10 @@ void cg_menu_init(CgMenu *m, const CgMenuOpt *o)
 {
     unsigned char *p = (unsigned char *)m;
     unsigned int i;
-    char st = o->stage;
+    CgMenuOpt opt = *o;   /* first: o may lie inside m (the Amiga passes &m->res) */
+    char st = opt.stage;
     for (i = 0; i < sizeof(*m); i++) p[i] = 0;
-    m->opt = *o;
+    m->opt = opt;
     if (st >= 'a' && st <= 'z') st = (char)(st - 32);
     m->opt.stage = st >= 'A' && st <= CG_STAGE_LAST ? st : 'A';
     if (m->opt.difficulty > CG_DIFF_HARD) m->opt.difficulty = CG_DIFF_NORMAL;

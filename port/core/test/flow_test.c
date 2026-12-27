@@ -3181,6 +3181,25 @@ static void info_layout_fits(void)
             }
         }
 }
+/* back from a page with the menu's own result as the options (the Amiga's menu.c: &m.res, inside m): the settings stay */
+static void menu_back_keeps_settings_from_inside(void)
+{
+    static CgMenu m;
+    CgMenuOpt o;
+    memset(&o, 0, sizeof o);
+    o.stage = 'C';
+    o.difficulty = CG_DIFF_HARD;
+    o.music = 1;
+    o.effects = 0;
+    cg_menu_init(&m, &o);
+    m.res = m.opt;
+    m.res.effects = 1;
+    cg_menu_init_back(&m, &m.res, CG_MI_ABOUT);
+    CHECK(m.opt.stage == 'C' && m.opt.difficulty == CG_DIFF_HARD && m.opt.music == 1 && m.opt.effects == 1,
+          "settings kept: stage %c difficulty %d music %d effects %d", m.opt.stage ? m.opt.stage : '0', m.opt.difficulty,
+          m.opt.music, m.opt.effects);
+    CHECK(m.sel_pos == CG_MI_ABOUT && m.appear == CG_MENU_FADE_IN, "ABOUT selected (sel %d appear %d)", m.sel_pos, m.appear);
+}
 /* the menu's HOW TO PLAY / ABOUT through the flow: at once, the music plays on, back at once to the item */
 static void menu_pages_and_back(void)
 {
@@ -3249,6 +3268,7 @@ int main(void)
     T(info_pages_turn_and_leave);
     T(info_layout_fits);
     T(menu_pages_and_back);
+    T(menu_back_keeps_settings_from_inside);
     T(menu_fades_in_and_out);
     T(game_starts_with_a_fade_in);
     T(intro2_fades_in_and_out);
