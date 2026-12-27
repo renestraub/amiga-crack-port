@@ -16,7 +16,8 @@ VBCC_OPT = ['-O=1']
 NAMES = ['frame', 'phase', 'bx', 'by', 'bvx', 'bvy', 'mous_x', 'size', 'score', 'lives', 'power', 'las_heat', 'seed',
          'kept', 'fall', 'fh', 'fv', 'shot_v', 'en_on', 'en.v', 'en.h', 'loch_cnt', 'hole_frame', 'grid+flash', 'pw_col',
          'xballs', 'xb0.x', 'xb0.y', 'place', 'points', 'nsnd', 'lcnt']
-PARAMS, LOAD, STAGES, BAHN, ENEMY, HISC, OUT, STACK, RET = 0x70000, 0x1000, 0x80000, 0x97000, 0x98400, 0x99400, 0x100000, 0x6F000, 0x6FF00
+PARAMS, LOAD, STAGES, BAHN, ENEMY, HISC, OUT, STACK, RET = 0x70000, 0x1000, 0x80000, 0x97000, 0x98400, 0x9C000, 0x100000, 0x6F000, 0x6FF00
+# (v2: enemy.bin 6,824 bytes; until 2026-12-27 HISC was $99400 and overwrote its end: load_all checks the room now)
 DEMO, MARK = 0x96000, 0x6FF10   # the demo level; emu_trace.c MARK: 2 f + 1 while frame f's cg_step runs
 
 
@@ -131,13 +132,18 @@ def report_steps(o, step, got):
 
 def load_all(mem, o, hi, binary):
     """Program, game data and parameter words into the emulator's memory; the return address stops the run."""
-    mem.w_block(LOAD, open(binary, 'rb').read())
+    def put(addr, data, end):   # a block must end before the next one starts
+        if addr + len(data) > end:
+            sys.exit(f'emu_compare: {len(data)} bytes at ${addr:x} overrun ${end:x}: move the addresses')
+        mem.w_block(addr, data)
+    put(LOAD, open(binary, 'rb').read(), STACK)
     for i, L in enumerate('ABCDEFG'):
-        mem.w_block(STAGES + i * 6144, open(f'{ROOT}/build/assets/game/stages/Stage_{L}.raw', 'rb').read())
-    mem.w_block(BAHN, open(f'{ROOT}/build/assets/game/bin/Bahn.raw', 'rb').read())
-    mem.w_block(ENEMY, open(f'{ROOT}/build/assets/game/bin/enemy.bin', 'rb').read())
-    mem.w_block(HISC, b''.join(struct.pack('>i', v) for v in hi))
-    mem.w_block(DEMO, open(f'{ROOT}/build/assets/game/stages/Demo.raw', 'rb').read())
+        put(STAGES + i * 6144, open(f'{ROOT}/build/assets/game/stages/Stage_{L}.raw', 'rb').read(), STAGES + (i + 1) * 6144)
+    put(STAGES + 7 * 6144, b'', DEMO)
+    put(DEMO, open(f'{ROOT}/build/assets/game/stages/Demo.raw', 'rb').read(), BAHN)
+    put(BAHN, open(f'{ROOT}/build/assets/game/bin/Bahn.raw', 'rb').read(), ENEMY)
+    put(ENEMY, open(f'{ROOT}/build/assets/game/bin/enemy.bin', 'rb').read(), HISC)
+    put(HISC, b''.join(struct.pack('>i', v) for v in hi), OUT)
     words = [STAGES + i * 6144 for i in range(7)] + [BAHN, ENEMY, HISC, o.seed & 0xffffffff, ord(o.stage), o.level,
                                                       o.frames, o.script, OUT, int(o.demo), DEMO, o.difficulty + 1]
     mem.w_block(PARAMS, b''.join(struct.pack('>I', w) for w in words))
