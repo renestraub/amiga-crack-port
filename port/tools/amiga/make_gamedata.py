@@ -288,14 +288,13 @@ def intro2_block():
     return e
 
 
-MUSIC_ADDR = 0x24000   # where intro 2, the menu and the hall of fame keep the music file (disk.h, hw.h MUSIC)
-MUSIC_BASE = 0x20000   # the address the file's pointers are for: the original loaded it there (cm_init corrects them)
+MUSIC_BASE = 0x20000   # the address the file's pointers are for: the original loaded it there (cm_init reads them as offsets)
 
 
 def music_file(out_dir):
     """the music file of the original game unchanged (player code + songs, build/assets/intro2/sound/music.bin =
     amiga/data/Sound/Music): the C player (port/core/cg_music.c) reads its songs, the 68000 code in it is not run.
-    Loaded at MUSIC_ADDR, its pointers are for MUSIC_BASE. Also written as music.bin for the emulator tests."""
+    Loaded at MUSIC (memmap.h, any address), its pointers are for MUSIC_BASE. Also written as music.bin for the emulator tests."""
     d = open(f'{ASSETS}/intro2/sound/music.bin', 'rb').read()
     open(f'{out_dir}/music.bin', 'wb').write(d)
     return d
@@ -400,7 +399,7 @@ def main():
         files.append((f'pic{k}', d))
         open(f'{o.out_dir}/pic{k}.bin', 'wb').write(d)   # unpacked, for the emulator tests
     files = disk_order(files)
-    # the program from $400 up to $23400: as much as it may take in memory ($1000..$24000, amiga.sh checks it)
+    # the program from $400 up to $23400: code + data $1000..$24000 in memory (make_adf.py PROGMAX, check_memmap.py)
     # v2: the hall of fame list in two copies at the end of the disk, a track each (hilist.h; the program up to $23A00
     # as before: the old place of the list at $23400 stays unused)
     hl_tracks = (159, 158)
@@ -409,7 +408,6 @@ def main():
     off, lay, hdr = 0x24000, [f'{o.out_dir}/hilist{k + 1}.bin@{t * TRACK:#x}' for k, t in enumerate(hl_tracks)], [
                                                                    f'#define HL_DISK1 {hl_tracks[0] * TRACK:#x}   /* hilist.h: copy 1, track {hl_tracks[0]} */',
                                                                    f'#define HL_DISK2 {hl_tracks[1] * TRACK:#x}   /* copy 2, track {hl_tracks[1]} */',
-                                                                   f'#define MUSIC_ADDR {MUSIC_ADDR:#x}   /* the music file */',
                                                                    f'#define MUSIC_BASE {MUSIC_BASE:#x}   /* its pointers are for this address */',
                                                                    f'#define MUSIC_LEN {len(dict(files)["music"])}   /* its length */']
     stage_disk, pic_disk, at, pks = [], [], {}, {}

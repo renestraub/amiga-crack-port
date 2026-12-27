@@ -152,10 +152,10 @@ void sys_takeover(void)
 
 /* v2: the memory the program has not set yet to 0 (once, after sys_takeover, before the first load): a defined state at
  * every start instead of what the OS left there, so bugs reading memory nothing wrote show the same way each time.
- * Cleared: the end of code + data (link.ld __edata) .. LOAD_TOP and the end of the BSS (__end) .. MEM_TOP; kept: $0..$FFF
- * (vectors, the bench's counters, the loading screen, the stack), code + data, the BSS (start.s cleared it). The blitter,
- * in blits of 64 KB (1024 rows of 32 words; BLTSIZE 0 = 1024 rows), ~0.1 s. */
-extern char _edata[], _end[];   /* link.ld __edata, __end */
+ * Cleared: the end of the BSS (link.ld __end) .. MEM_TOP (the track buffers, every screen's memory, TIMING, LOADLOG); kept:
+ * $0..$FFF (vectors, the bench's counters, the loading screen, the stack), code + data, the BSS (start.s cleared it).
+ * The blitter, in blits of 64 KB (1024 rows of 32 words; BLTSIZE 0 = 1024 rows), ~0.1 s. */
+extern char _end[];   /* link.ld __end */
 
 static void clear_range(cg_u8 *d, cg_u8 *e)
 {
@@ -169,7 +169,6 @@ static void clear_range(cg_u8 *d, cg_u8 *e)
 
 void mem_clear(void)
 {
-    clear_range((cg_u8 *)_edata, (cg_u8 *)LOAD_TOP);
     clear_range((cg_u8 *)_end, (cg_u8 *)MEM_TOP);
     bwait();
 }
@@ -214,7 +213,7 @@ static void bar_poll(void)    /* the tracks read since the last call into the ba
 
 /* ---------------------------------------------------------------- the music player (intro 2, menu, hall of fame) */
 CmPlayer music_player;        /* the C player (runtime.s music_level4 hands it the audio interrupts) */
-static int music_res;        /* the music file lies at MUSIC */
+static int music_res;        /* the music file lies at MUSIC (memmap.h: the same address in intro 2, menu, hall of fame) */
 cg_u8 sound_music = 1, sound_effects = 1;
 
 
@@ -222,7 +221,7 @@ void music_load(void)   /* the file from disk unless it is there */
 {
     if (music_res) return;
     disk_check(load_packed(MUSIC, MUSIC_DISK));
-    cm_init(&music_player, MUSIC, MUSIC_LEN, MUSIC_BASE, 0, 0);   /* the original file: its pointers are for $20000 */
+    cm_init(&music_player, MUSIC, MUSIC_LEN, MUSIC_BASE, 0, 0);   /* the original file: its pointers are for $20000, read as offsets */
     music_res = 1;
 }
 
@@ -417,7 +416,7 @@ void disk_idle(void)   /* the loads of a screen are done: the motor off, unless 
 
 /* One try of a packed file with the own loader: the header, then the file to the top of the memory (LOAD_TOP minus its
  * size) and unpacked in place (the packer checked that the output never overtakes the input when the packed data lies at
- * least `need` above dst). The track buffers (MEM_TRACKS) lie below the screens' memory: never in the way. */
+ * least `need` above dst). The track buffers (MEM_TRACKS) lie below the screens' memory, the BSS too: never in the way. */
 static int raw_try_packed(cg_u8 *dst, long offset, cg_u32 *usize)
 {
     cg_u32 total, i;

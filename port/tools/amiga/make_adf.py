@@ -15,7 +15,7 @@ DISK_SIZE = 80 * 2 * 11 * 512            # DD floppy: 80 cylinders, 2 heads, 11 
 TRACK = 11 * 512
 LOADADR = 0x1000                         # link.ld, MEM_CODE in memmap.h; over the memory of the OS (until 2026-12-20 $11000)
 STACKTOP = 0x1000                        # the stack's top (MEM_STACK .. here)
-PROGMAX = 0x23000                        # $1000 .. $24000 on the disk (make_gamedata.py); the code limit is MEM_CODE_TOP (memmap.h)
+PROGMAX = 0x23000                        # the program's room on the disk ($400..$23400, make_gamedata.py): code + data $1000..$24000 (check_memmap.py)
 OFFSET = 2 * 512                         # program from block 2, right after the bootblock
 TEXT_BYTES = 20 * 7                      # the loading screen's text: 20 bytes x 7 rows (boot.s s_txt: the glyph rows 1..7)
 

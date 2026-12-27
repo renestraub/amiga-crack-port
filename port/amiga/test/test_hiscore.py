@@ -10,7 +10,8 @@ import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 W, T = f'{ROOT}/build/work/amiga/hitest', f'{ROOT}/.buildtools/amiga'
-LOAD, DATA, LIST, STACK, RET = 0x1000, 0x3FC00, 0x7E800, 0xF00, 0xF80   # DATA = HDATA (hiscore.c)
+LOAD, LIST, STACK, RET = 0x1000, 0x7E800, 0xF00, 0xF80   # LIST: main.c HITEST
+LD = f'{ROOT}/build/work/amiga/link.ld'   # the build's link script: the regions of memmap.h (make_memmap.py)
 PHASES = ['walk', 'name', 'wait', 'jump', 'list', 'hammer']
 
 
@@ -25,7 +26,7 @@ def build(frames):
         o = f'{W}/{os.path.basename(src)[:-2]}.o'
         run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
         objs.append(o)
-    for src in ['main', 'hw', 'game', 'menu', 'hiscore', 'intro2', 'rawdisk']:
+    for src in ['main', 'hw', 'game', 'menu', 'hiscore', 'intro2', 'rawdisk', 'mfm', 'hilist']:
         base = f'{W}/{src}'
         run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-DPROFILE=1', f'-DHITEST={frames}',
              '-Iport/core', '-Iport/amiga/game', '-Ibuild/work/amiga', f'port/amiga/game/{src}.c', f'-o={base}.s'])
@@ -35,7 +36,9 @@ def build(frames):
         run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-Iport/core', f'port/core/{core}.c', f'-o={W}/{core}.s'])
         run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{W}/{core}.o', f'{W}/{core}.s'])
         objs.insert(1, f'{W}/{core}.o')
-    run([f'{T}/vlink', '-brawbin1', '-T', 'port/amiga/link.ld', '-o', f'{W}/hitest.bin'] + objs)
+    mp = subprocess.run([f'{T}/vlink', '-brawbin1', '-T', LD, '-M', '-o', f'{W}/hitest.bin'] + objs,
+                        check=True, cwd=ROOT, capture_output=True, text=True).stdout
+    return {n: int(a, 16) for a, n in re.findall(r'^\s+0x([0-9a-f]+) (_[A-Za-z_0-9]+): global', mp, re.M)}
 
 
 def main():
@@ -44,7 +47,7 @@ def main():
     a.add_argument('--every', type=int, default=20)
     a.add_argument('--keys', default='', help='frame:rawcode,... key presses (raw Amiga key codes, hex)')
     o = a.parse_args()
-    build(o.frames)
+    DATA = build(o.frames)['_mem_h_data']   # memmap.h MEM_H_DATA (hiscore.c HDATA)
     keys = {}
     for k in filter(None, o.keys.split(',')):
         f, c = k.split(':')

@@ -22,7 +22,7 @@
  * Music as on the shipped disk (the 1995 source has it commented out): LoadSound, song B, the player ticked every
  * frame (also during the fade out), cleanup at the end; v2: MUSIC switches it at once, and it fades out with the
  * picture into the game or the demo (cg_menu_music_volume).
- * Memory: the player $24000..$3F800, the menu block MEM_M_DATA, its copper list MEM_M_COP and the copy of it
+ * Memory (memmap.h): the music file (MUSIC), the menu block MEM_M_DATA, its copper list MEM_M_COP and the copy of it
  * MEM_M_COPB, the picture copy MEM_M_CLEAN. */
 #include "hw.h"
 #include "gamedata.h"

@@ -4,7 +4,7 @@
         xref    _main
 
         section CODE,code
-start:  lea     __bss,a0                ; port/amiga/link.ld: the BSS at $78000
+start:  lea     __bss,a0                ; port/amiga/link.ld: the BSS after code + data
         move.l  #__bsslen,d0            ; and has this length
         beq.s   .run
 .clr:   clr.b   (a0)+
