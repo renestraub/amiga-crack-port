@@ -4,7 +4,8 @@
 #   version.sh           0.1.0                  on the tag v0.1.0
 #                        0.1.0+5.gabc1234       5 commits after it (SemVer build metadata: still "0.1.0 plus changes")
 #                        0.1.0+5.gabc1234.dirty with uncommitted changes
-#                        0.1.0+custom           with edited copies in custom/ that differ from converted/
+#                        0.1.0+custom           with edited copies in custom/ that differ from converted/ and are
+#                                               not committed (new or changed files)
 #                                               (not for the original version, CRACK_ORIGINAL=1 / make ... ORIGINAL=1)
 #                        0.0.0+84.gabc1234      before the first tag
 #                        2.0.0-beta.1           on a pre-release tag v2.0.0-beta.1 (also -rc.N; René 2026-12-26),
@@ -53,14 +54,17 @@ esac
 if [[ $tag ]]; then ahead=$(git rev-list --count "$tag..HEAD"); else ahead=$(git rev-list --count HEAD); fi
 v=$short
 [[ $ahead -gt 0 || -z $tag ]] && v="$v+$ahead.g$(git rev-parse --short=7 HEAD)"
-# "custom": edited copies in custom/ change the build (not for the original version, CRACK_ORIGINAL=1)
+# "custom": local edited copies in custom/ change the build (not for the original version, CRACK_ORIGINAL=1). Only
+# files not committed as they are (new or changed): the committed ones belong to the version (v2 has some), else
+# every v2 build, a release tag's too, would be "+custom"
 if [[ ${CRACK_ORIGINAL:-0} == 0 ]]; then
     while IFS= read -r f; do
+        [[ -f $f && $f != custom/README.md && ${f##*/} != .* ]] || continue
         if ! cmp -s "$f" "converted/${f#custom/}"; then
             [[ $v == *+* ]] && v="$v.custom" || v="$v+custom"
             break
         fi
-    done < <(find custom -type f ! -name '.*' ! -path custom/README.md 2>/dev/null)
+    done < <(git ls-files --others --modified --exclude-standard -- custom 2>/dev/null)
 fi
 if ! git diff --quiet HEAD -- 2>/dev/null; then
     [[ $v == *+* ]] && v="$v.dirty" || v="$v+dirty"

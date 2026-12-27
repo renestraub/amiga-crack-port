@@ -18,6 +18,9 @@
 ##                 (edited copies go to custom/, same paths; they replace the converted files)
 ##   clean         remove all build output (build/ with the assets, the Xcode project); keeps the tools in
 ##                 .buildtools/ and port/ios/Local.xcconfig
+##   release       VERSION=2.0.0-beta.1: tag, build + check everything, publish the macOS DMG (signed, notarized)
+##                 and the iOS app (TestFlight); the GitHub workflow adds Linux (port/scripts/release.sh, macOS,
+##                 v2 only)   DRY=1   all but publishing
 ##
 ## Every app build first makes the assets whose sources changed (build/assets, shared by all apps).
 ##   ORIGINAL=1    the original version, from converted/ only (custom/ ignored; assets in build/original/assets,
@@ -31,8 +34,8 @@
 ##   desktop-run   desktop-build, then start it (a running desktop app is closed first)
 ##                   START=intro2|menu|game|demo|hiscore|hiscore-demo   skip the intros
 ##                   TIMER=10         test: the timed bonuses (large paddle, door) last 10 s instead of 60 (1..59)
-##   macos-app     macOS: build/macos/Crack.app and build/macos/crack.dmg (universal, unsigned; the release signs and
-##                 notarizes in the GitHub workflow, port/scripts/macos_app.sh)
+##   macos-app     macOS: build/macos/Crack.app and build/macos/crack.dmg (universal, unsigned; make release signs
+##                 and notarizes, port/scripts/macos_app.sh)
 ##
 ## Web (the C core in WebAssembly, plus the HTML reference pages)
 ##   web-build     build the web version -> build/web (a static site)
@@ -73,9 +76,11 @@
 ##                                                         (needs port/ios/Local.xcconfig) -> build/ios/device;
 ##                                                         ios-run installs and launches it (1 = first paired one)
 ##   ios-project   generate port/ios/Crack.xcodeproj (then: open port/ios/Crack.xcodeproj)
+##   ios-release   App Store build, signed (Apple Distribution, CRACK_IOS_PROFILE; Xcode 26+) -> build/ios/release/Crack.ipa
+##                   UPLOAD=1   and upload it to App Store Connect / TestFlight (docs/BUILD.md "Signed iOS app")
 .DEFAULT_GOAL := build
 .PHONY: help setup check-tools build test check-assets converted clean desktop-build desktop-run macos-app web-build web-pages web-run \
-	amiga-build amiga-run amiga-bench amiga-loadtest amiga-faulttest ios-build ios-run ios-project
+	amiga-build amiga-run amiga-bench amiga-loadtest amiga-faulttest ios-build ios-run ios-project ios-release release
 
 # ORIGINAL=1: the scripts see CRACK_ORIGINAL=1. The assets are made by the scripts themselves (web.sh --assets in the
 # desktop, iOS, Amiga and test builds), so no target needs another one first.
@@ -117,6 +122,9 @@ converted:
 
 clean: # only git-ignored files that the other targets build again
 	rm -rf build port/ios/Crack.xcodeproj tools/*/__pycache__ port/tools/*/__pycache__
+
+release:
+	port/scripts/release.sh $(VERSION) $(if $(DRY),--dry-run)
 
 desktop-build:
 	port/scripts/desktop.sh
@@ -165,6 +173,9 @@ ifneq ($(DEVICE),)
 else
 	SIM="$(SIM)" port/scripts/ios_run.sh $(START_ARG)
 endif
+
+ios-release:
+	port/scripts/ios_release.sh $(if $(UPLOAD),--upload)
 
 ios-project:
 	port/scripts/web.sh --assets
