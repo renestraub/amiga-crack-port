@@ -555,7 +555,9 @@ final class GameView: UIView {
     // While the core waits for a new-high-score name (crack_name_entry: Herby stands in front of the list; after a
     // game or from the menu's test area) a hidden text field takes the keyboard (v2: the game's own name keyboard,
     // NameKeyboard.swift, instead of the system one); its characters go to the core as ordinary key presses (the same path as a hardware keyboard). Return = Enter ends the name and the keyboard goes.
-    // A tap on the picture brings it back if it was dismissed.
+    // A tap on the picture brings it back if it was dismissed. v2 (René 2026-12-27): the first key from a hardware
+    // keyboard hides it for this name entry (a tap brings it back); a connected keyboard alone does not, since it may
+    // be folded back behind the iPad, unused, and iOS cannot tell.
     private func updateNameEntry() {
         if crack_name_entry(flow) {
             if !nameEntry {
@@ -724,7 +726,7 @@ final class GameView: UIView {
                 showStagePicker()
                 return
             }
-            if nameEntry && !nameField.isFirstResponder { nameField.becomeFirstResponder() } // bring the keyboard back
+            if nameEntry { nameField.showKeyboard() } // bring the keyboard back (dismissed, or hidden by a hardware key)
             if stoppedFling { // hall of fame: the tap only stopped the scrolling list (a click would close it)
                 touch = nil
                 touchStart = nil
@@ -829,6 +831,7 @@ final class GameView: UIView {
             if let k = p.key, !k.modifierFlags.contains(.command), let code = Self.code(k) { // Cmd+key: left to the system
                 crack_key(flow, code, down, false)
                 used = true
+                if nameEntry && down { nameField.hardwareKey() } // typed on a hardware keyboard: no own keyboard
             }
         }
         return used
@@ -1016,18 +1019,34 @@ private final class StagePicker: UIView {
 private final class NameField: UITextField, UITextFieldDelegate {
     var onText: ((UInt32) -> Void)?
     let keyboard = NameKeyboard()
+    private var hardware = false // a hardware key was typed in this name entry: the own keyboard stays hidden
 
     @discardableResult override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
-        keyboard.show(isFirstResponder)
+        updateKeyboard()
         return ok
     }
 
     @discardableResult override func resignFirstResponder() -> Bool {
         let ok = super.resignFirstResponder()
-        keyboard.show(isFirstResponder)
+        hardware = false // the next name entry starts with the own keyboard
+        updateKeyboard()
         return ok
     }
+
+    /// A key from a hardware keyboard: the own keyboard goes (the field keeps the focus and takes the keys).
+    func hardwareKey() {
+        hardware = true
+        updateKeyboard()
+    }
+
+    /// A tap on the picture: the own keyboard again (focus back if it was dismissed).
+    func showKeyboard() {
+        hardware = false
+        if isFirstResponder { updateKeyboard() } else { becomeFirstResponder() }
+    }
+
+    private func updateKeyboard() { keyboard.show(isFirstResponder && !hardware) }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1058,8 +1077,15 @@ private final class NameField: UITextField, UITextFieldDelegate {
         }
     }
 
-    @objc private func hardBackspace() { onText?(UInt32(CRACK_KEY_BACKSPACE)) }
-    @objc private func hardReturn() { onText?(UInt32(CRACK_KEY_ENTER)) }
+    @objc private func hardBackspace() {
+        hardwareKey()
+        onText?(UInt32(CRACK_KEY_BACKSPACE))
+    }
+
+    @objc private func hardReturn() {
+        hardwareKey()
+        onText?(UInt32(CRACK_KEY_ENTER))
+    }
 
     override func insertText(_ text: String) { send(text) }
 
