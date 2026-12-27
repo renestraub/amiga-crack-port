@@ -28,10 +28,15 @@ original build (`ORIGINAL=1`), but only by v2 code.
 - The menu's picture (v2): `make_menu.py` (section 0 of `menu.bin`, `pic.bin` for the Amiga). The menu draws all its
   texts (labels and values) on it at run time with `menu_font.png`, so texts and positions live in the menu code
   (`port/core/cg_menu.c`).
-- v2 (René 2026-12-23): `make_menu.py` carves the previous / next buttons of STAGE and DIFFICULTY into the picture
-  (not into this file): four 12 × 14 squares, the slab's greys two steps darker, a black edge top / left and the
-  lightest grey bottom / right; the menu draws the triangles in them. Their places (`BUTTONS`) follow
-  `port/core/cg_menu.h` (`CG_MENU_BTN_*`); the slab must be plain grey there.
+- v2 (René 2026-12-23): the previous / next buttons of STAGE and DIFFICULTY are carved into the picture (not into
+  this file): 12 × 14 squares, the slab's greys two steps darker, a black edge top / left and the lightest grey
+  bottom / right; the menu draws the triangles in them. Since 2026-12-27 the menu code carves them at run time
+  (`cg_menu_carve`, places `CG_MENU_BTN_*` in `port/core/cg_menu.h`), so the menu's pages can have theirs elsewhere
+  (`CG_INFO_BTN_*`); the slab must be plain grey there.
+- v2 (René 2026-12-27): the menu's pages ABOUT and HOW TO PLAY reuse this picture (no other picture to load), each
+  with a gradient of its own (`make_menu.py PAGE_GRADIENTS`: ABOUT a night blue, HOW TO PLAY an earth brown), texts
+  in `menu_font.png` and `menu_small_font.png` and pictures (the bonus bricks, the enemies at frame 0, the paddle, the
+  ball). Texts and places: `make_menu.py` (the layout, menu.bin section 9; `port/core/cg_info.h`).
 
 ### `menu_font.png` — the main menu's font (v2 menu)
 - 858 × 13 pixels: 39 cells of 22 × 13, in the order `ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-.`.
@@ -65,6 +70,22 @@ original build (`ORIGINAL=1`), but only by v2 code.
   triangles (`port/core/cg_menu.c` ARROW) are upright too.
 - Read by `tools/assets/make_menu.py` (section 4 of `menu.bin`, `menufont.bin` for the Amiga menu block); drawn by
   `port/core/cg_menu_render.c` and `port/amiga/game/menu.c` (layout and texts: `port/core/cg_menu.c`).
+- v2 (René 2026-12-27, the pages): 34 more kerning pairs for HOW TO PLAY, ABOUT, MID, VERSION, BACK, PADDLE AND
+  BALL, BONUSES, ENEMIES (72 in all, at most 96), by the rule of 2026-12-24 (the narrowest gap on the letters' own
+  rows and the mean with the rows above / below as contact, brought to 2.75, a tie to the wider gap: it gives 36 of
+  the 38 earlier pairs); digits and '.' (version numbers, any digits) by `adjust` instead of pairs: 2 after a digit,
+  3 after '.', 1 before '.'. The font block now carries its chars (`make_menu.py font_block`).
+
+### `menu_small_font.png` — the small font of the menu's pages (v2)
+- 400 × 10 pixels: 50 cells of 8 × 10, in the order `ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-.,/()!'+*=%?`. Capitals only,
+  7 rows high (the menu font: 10), 1-px stems, at most 5 px wide (M, W too).
+- Same form as `menu_font.png`: the letter starts at cell pixel (1, 1), rows 1..7; colour **26** the letter, **0** its
+  1-px outline (8 neighbours), **32** transparent; the code adds the shadow (letter + outline, 1 px right and 1 px
+  down), so the last row and column of each cell stay free.
+- Spacing (`menu_small_font.json`): `adjust_default` 2 (one free column between two letters, their outlines share
+  it), '.' 3 (René 2026-12-27: 1 px more after a full stop), a space 4 px; lines 11 rows apart (`CG_INFO_LINE`).
+- Drawn by Claude on 2026-12-27 (René: "small font is great"). Read by `make_menu.py` (section 5 of `menu.bin`,
+  `smallfont.bin` for the Amiga menu block); drawn by `port/core/cg_info_render.c` and `port/amiga/game/info.c`.
 
 ### `game_pic1.png` … `game_pic12.png` — the game's background pictures (v2)
 - 208 × 194 pixels each, placed at x 16, y 6 of the game screen (CopyPic); pixel = colour number 0..31. Shown in turn,

@@ -112,8 +112,10 @@ bool crack_magnet_on(CrackFlow *f);
 /* v2 (René 2026-12-24): the laser bonus is on in the game: the same zone ("Fire Laser"); a finger resting there holds
  * the button, the laser fires on (a shot every few frames, until it overheats) */
 bool crack_laser_on(CrackFlow *f);
-/* Esc has an effect now (game; hall of fame only when Esc closes it): enable / dim a close button */
+/* Esc has an effect now (game; hall of fame only when Esc closes it; v2: the menu's pages): enable / dim a close button */
 bool crack_esc_enabled(CrackFlow *f);
+/* v2: a page of the menu is shown (ABOUT, HOW TO PLAY; crack_screen says CRACK_SCREEN_MENU): show the close button */
+bool crack_page(CrackFlow *f);
 /* new high score: Herby stands in front of the list and the name can be typed (show a soft keyboard) */
 bool crack_name_entry(CrackFlow *f);
 void crack_set_stage(CrackFlow *f, uint32_t letter);

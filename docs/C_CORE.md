@@ -661,6 +661,26 @@ The tightest phase is intro 2 (music 110 KB + block 98 KB + pages 81 KB), then t
   again (`music_load`) when a game, the hall of fame or the coconut game has used its memory (`music_gone`).
   Shared with intro 2: `music_start` / `music_stop` in hw.c (volumes, the OS's level 4 vector).
 - The hall of fame plays song B as well (see there).
+- v2 (René 2026-12-27, `feature/about-screen`): eight items (HOW TO PLAY and ABOUT after HISCORE, three groups 16 rows
+  apart), NORMAL shown as MID, all texts 10 px further in; the buttons' squares carved at run time (`cg_menu_carve`,
+  `menu_carve` from `MEM_M_CLEAN`). HOW TO PLAY / ABOUT open the pages below.
+
+### The menu's pages ABOUT and HOW TO PLAY (v2, `info.c`, logic in `port/core/cg_info.c`, 2026-12-27)
+- `cg_info`: the page (ABOUT; HOW TO PLAY 1..3, turned with the previous / next buttons beside BACK or the keys left /
+  right, going round), the hit areas (BACK, the buttons), leaving with BACK or Esc (not the right button) or after
+  `CG_INFO_IDLE` frames; the version text cut into "VERSION X.Y.Z" and "BETA N" / "RC N" (`cg_info_version`; the hosts
+  pass `crack_version`: desktop `cbuild.sh`, web `-DCRACK_VERSION` from `build_web.py`, iOS `Version.xcconfig`
+  `CRACK_VERSION`, the Amiga `amiga.sh` `version.c`).
+- The layout is data (menu.bin section 9, `make_menu.py layout_block`): per page draw items (big / small text,
+  picture, the ball's path, arrow, button; colour, alignment, hit area). `cg_info_render.c` and the Amiga's `info.c`
+  draw the same items. Pictures: menu.bin section 8 (true colours for the hosts, the Amiga's colour numbers).
+- Flow: `S_INFO` between the menu and the menu, no loading pause, no fade; the menu comes back with
+  `cg_menu_init_back` (no fade in, the item selected; the absolute pointer then picks the item under it).
+- Amiga: the page is drawn by the CPU into a page screen not shown (`MEM_M_PAGE0` / `1`, the slab's rows from
+  `MEM_M_CLEAN`), then shown with its own copper list (`MEM_M_PCOP`, built below the picture); the menu's picture stays,
+  so the way back is a switch of the copper list. Colours 14..18 (used by the picture only in the ground) carry the
+  page colours: 17 = $DDD, 18 = $FFF, 14..16 per enemy row its three colours. **Open (2026-12-27):** the program is
+  5 KB over `MEM_CODE_TOP` with the pages' code (about 5.7 KB new, 0.6 KB were free); see HANDOFF / the PR.
 
 ### Hall of fame (`hiscore.c`, logic since 2026-12-05 in `port/core/cg_hiscore.c`)
 - Music (2026-12-04, confirmed on vAmiga) as on the shipped disk (René commented it out in the source later, tired

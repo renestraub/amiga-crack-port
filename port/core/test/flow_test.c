@@ -2145,7 +2145,7 @@ static void menu_items_values_and_keys(void)
     cg_menu_key(&m, CG_MK_UP);
     CHECK(m.sel_pos == CG_MI_EFFECTS, "up from START: %d", m.sel_pos);
     /* values */
-    CHECK(!strcmp(cg_menu_value(&m, CG_MI_DIFFICULTY), "NORMAL") && !strcmp(cg_menu_value(&m, CG_MI_MUSIC), "ON") &&
+    CHECK(!strcmp(cg_menu_value(&m, CG_MI_DIFFICULTY), "MID") && !strcmp(cg_menu_value(&m, CG_MI_MUSIC), "ON") &&
           !cg_menu_value(&m, CG_MI_START), "start values");
     click_item(&m, CG_MI_DIFFICULTY, CG_MB_LEFT);
     CHECK(m.opt.difficulty == CG_DIFF_HARD, "difficulty %d", m.opt.difficulty);
@@ -2298,11 +2298,13 @@ static void menu_values_react_only_on_their_letters(void)
             CHECK(cg_menu_value_at(&m, CG_MENU_VALUE_X - 3, y) < 0 && cg_menu_value_at(&m, CG_MENU_VALUE_X + hi + 2, y) < 0,
                   "%s: beside the letters no hit", t);
         }
-    /* the value's rows: as the buttons' squares, one row around */
+    /* the value's rows: as the buttons' squares, one row around (v2 2026-12-27: lines 16 rows apart, so the rows of
+     * the lines above and below follow without a gap) */
     cg_menu_init(&m, &o);
     y = cg_menu_item_y(CG_MI_MUSIC) - CG_MENU_BTN_UP;
     CHECK(cg_menu_value_at(&m, VALUE_HIT, y - 1) == CG_MI_MUSIC && cg_menu_value_at(&m, VALUE_HIT, y + CG_MENU_BTN_H) == CG_MI_MUSIC &&
-          cg_menu_value_at(&m, VALUE_HIT, y - 2) < 0 && cg_menu_value_at(&m, VALUE_HIT, y + CG_MENU_BTN_H + 1) < 0, "the rows");
+          cg_menu_value_at(&m, VALUE_HIT, y - 2) == CG_MI_DIFFICULTY &&
+          cg_menu_value_at(&m, VALUE_HIT, y + CG_MENU_BTN_H + 1) == CG_MI_EFFECTS, "the rows");
     CHECK(cg_menu_value_at(&m, VALUE_HIT, cg_menu_item_y(CG_MI_START) + 4) < 0, "START has no value");
     /* a click on a label or a gap: nothing changes, the line lights up */
     for (item = CG_MI_STAGE; item <= CG_MI_EFFECTS; item++) {
@@ -2506,8 +2508,8 @@ static void menu_h_hall_of_fame_and_back(void)
     run_until(CG_FS_HISCORE, 200);   /* wipe 50 + loading 40 */
     n = take_music();
     CHECK(n == 0, "v2: the music plays on into the hall of fame (%d events)", n);
-    CHECK(!cg_flow_cursor_visible(&f), "no cursor");
-    CHECK(cg_flow_hiscore_scrolls(&f), "browse: scrolls by hand (desktop: mouse captured)");
+    CHECK(cg_flow_cursor_visible(&f), "v2: the pointer shows in the hall of fame (René 2026-12-27)");
+    CHECK(cg_flow_hiscore_scrolls(&f), "browse: scrolls by hand (the raw mouse movement)");
     key(CG_FK_CHAR, 'h');            /* inside the hall of fame: hidden credits, stays */
     steps(5);
     CHECK(cg_flow_screen(&f) == CG_FS_HISCORE, "screen %d", cg_flow_screen(&f));
@@ -2972,11 +2974,197 @@ static void crt_colours(void)
 
 #define T(fn) do { int f0 = fails; cur = #fn; fn(); printf("%s %s\n", fails == f0 ? "ok  " : "FAIL", #fn); } while (0)
 
+
+/* ---------------------------------------------------------------- v2 (René 2026-12-27): the pages ABOUT / HOW TO PLAY */
+static void info_version_text(void)
+{
+    static const char *const V[][3] = {
+        {"2.0.0", "VERSION 2.0.0", ""}, {"2.0.0-beta.1", "VERSION 2.0.0", "BETA 1"},
+        {"2.0.0-beta.1+5.gabc1234", "VERSION 2.0.0", "BETA 1"}, {"2.1.0-rc.2", "VERSION 2.1.0", "RC 2"},
+        {"1.0.0+181.g8d44c4e.custom.dirty", "VERSION 1.0.0", ""}, {"0.0.0+unknown", "VERSION 0.0.0", ""},
+        {"", "VERSION 0.0.0", ""}};
+    char t[24], b[16];
+    int k;
+    for (k = 0; k < (int)(sizeof V / sizeof V[0]); k++) {
+        cg_info_version(V[k][0], t, (int)sizeof t, b, (int)sizeof b);
+        CHECK(!strcmp(t, V[k][1]) && !strcmp(b, V[k][2]), "%s -> \"%s\" \"%s\"", V[k][0], t, b);
+    }
+}
+static void info_pages_turn_and_leave(void)
+{
+    static CgInfo in;
+    int k, by = CG_INFO_BACK_Y + 4, py = CG_INFO_BTN_Y + 4;
+    cg_info_init(&in, CG_PAGE_HOWTO1, "2.0.0");
+    /* the next button goes round 1 -> 2 -> 3 -> 1, the previous one back */
+    for (k = 0; k < 3; k++) { cg_info_down(&in, 1, CG_INFO_BTN_NEXT_X + 4, py); cg_info_up(&in, 1); }
+    CHECK(in.page == CG_PAGE_HOWTO1 && cg_info_result(&in) < 0, "next x 3: page %d", in.page);
+    cg_info_down(&in, 1, CG_INFO_BTN_PREV_X + 4, py); cg_info_up(&in, 1);
+    CHECK(in.page == CG_PAGE_HOWTO3 && !in.drawn, "previous from 1: page %d", in.page);
+    cg_info_key(&in, CG_IK_RIGHT);
+    CHECK(in.page == CG_PAGE_HOWTO1, "key right from 3: page %d", in.page);
+    cg_info_key(&in, CG_IK_LEFT);
+    CHECK(in.page == CG_PAGE_HOWTO3, "key left from 1: page %d", in.page);
+    /* held: one press, one turn */
+    cg_info_down(&in, 1, CG_INFO_BTN_NEXT_X + 4, py); cg_info_down(&in, 1, CG_INFO_BTN_NEXT_X + 4, py); cg_info_up(&in, 1);
+    CHECK(in.page == CG_PAGE_HOWTO1, "held: page %d", in.page);
+    /* the right button and a click beside the areas do nothing */
+    cg_info_down(&in, 0, CG_INFO_CX, by); cg_info_up(&in, 0);
+    cg_info_down(&in, 1, CG_INFO_CX, 100); cg_info_up(&in, 1);
+    CHECK(cg_info_result(&in) < 0 && in.page == CG_PAGE_HOWTO1, "the right button, a click on the text: nothing");
+    /* the pointer lights the areas */
+    cg_info_pointer(&in, CG_INFO_CX, by);
+    CHECK(in.hover == CG_IH_BACK, "hover BACK: %d", in.hover);
+    cg_info_pointer(&in, CG_INFO_BTN_PREV_X - 2, py);
+    CHECK(in.hover == CG_IH_NONE, "beside the button: %d", in.hover);
+    cg_info_pointer(&in, CG_INFO_BTN_PREV_X - 1, py);
+    CHECK(in.hover == CG_IH_PREV, "the button's edge: %d", in.hover);
+    /* BACK with the left button */
+    cg_info_down(&in, 1, CG_INFO_CX, by);
+    CHECK(cg_info_result(&in) == CG_MI_HOWTO, "BACK: %d", cg_info_result(&in));
+    /* Esc; ABOUT has no page buttons */
+    cg_info_init(&in, CG_PAGE_ABOUT, "2.0.0");
+    CHECK(cg_info_hit_at(&in, CG_INFO_BTN_NEXT_X + 4, py) == CG_IH_NONE, "ABOUT: no next button");
+    cg_info_key(&in, CG_IK_RIGHT);
+    CHECK(in.page == CG_PAGE_ABOUT, "ABOUT: the keys do not turn");
+    cg_info_key(&in, CG_IK_ESC);
+    CHECK(cg_info_result(&in) == CG_MI_ABOUT, "Esc: %d", cg_info_result(&in));
+    /* idle: back after CG_INFO_IDLE frames, input starts it again */
+    cg_info_init(&in, CG_PAGE_HOWTO2, "2.0.0");
+    for (k = 0; k < CG_INFO_IDLE - 2; k++) cg_info_step(&in);
+    cg_info_pointer(&in, 10, 10);
+    for (k = 0; k < CG_INFO_IDLE - 1; k++) cg_info_step(&in);
+    CHECK(cg_info_result(&in) < 0, "idle: not yet");
+    cg_info_step(&in);
+    CHECK(cg_info_result(&in) == CG_MI_HOWTO, "idle: back");
+}
+/* every text and picture of every page on the slab's text area, BACK as wide as the core assumes */
+static void info_layout_fits(void)
+{
+    static CgInfo in;
+    const cg_u8 *bin = asset_data[A_MENU];
+    CgMenuFont big, small;
+    CgInfoItem it[CG_INFO_MAXITEMS];
+    int page, k, n, beta;
+    cg_u32 o4 = (cg_u32)bin[24] << 24 | (cg_u32)bin[25] << 16 | (cg_u32)bin[26] << 8 | bin[27];
+    cg_u32 o5 = (cg_u32)bin[28] << 24 | (cg_u32)bin[29] << 16 | (cg_u32)bin[30] << 8 | bin[31];
+    cg_u32 o8 = (cg_u32)bin[40] << 24 | (cg_u32)bin[41] << 16 | (cg_u32)bin[42] << 8 | bin[43];
+    cg_u32 o9 = (cg_u32)bin[44] << 24 | (cg_u32)bin[45] << 16 | (cg_u32)bin[46] << 8 | bin[47];
+    CHECK(cg_menu_font_init(&big, bin + o4, asset_len[A_MENU] - o4) && cg_menu_font_init(&small, bin + o5, asset_len[A_MENU] - o5),
+          "the fonts");
+    CHECK(cg_menu_font_width(&big, "BACK") == CG_INFO_BACK_W, "BACK: %d px, CG_INFO_BACK_W %d", cg_menu_font_width(&big, "BACK"),
+          CG_INFO_BACK_W);
+    for (k = 0; k < CG_PP_COUNT; k++) {
+        CgInfoPic p;
+        CHECK(cg_info_pic(bin + o8, k, &p) && p.ncol >= 1 && p.ncol <= 8, "picture %d", k);
+    }
+    for (beta = 0; beta < 2; beta++)
+        for (page = 0; page < CG_PAGES; page++) {
+            int px = 0, pw = 0;
+            if (beta && page != CG_PAGE_ABOUT) continue;
+            cg_info_init(&in, page, beta ? "2.0.0-beta.12" : "12.10.10");
+            n = cg_info_items(&in, bin + o9, it);
+            CHECK(n > 0, "page %d: items", page);
+            for (k = 0; k < n; k++) {   /* the hit areas where the core looks for them (cg_info_hit_at) */
+                const CgInfoItem *t = &it[k];
+                if (t->hit == CG_IH_BACK)
+                    CHECK(t->kind == CG_II_BIG && t->align == CG_IA_CENTRE && t->x == CG_INFO_CX && t->y == CG_INFO_BACK_Y &&
+                          !strcmp(t->text, "BACK"), "page %d: BACK at %d, %d", page, t->x, t->y);
+                if (t->hit == CG_IH_PREV || t->hit == CG_IH_NEXT)
+                    CHECK(page != CG_PAGE_ABOUT && t->kind == CG_II_BUTTON && t->y == CG_INFO_BTN_Y &&
+                          t->x == (t->hit == CG_IH_PREV ? CG_INFO_BTN_PREV_X : CG_INFO_BTN_NEXT_X), "page %d: button at %d, %d",
+                          page, t->x, t->y);
+            }
+            for (k = 0; k < n; k++) {
+                const CgInfoItem *t = &it[k];
+                int x0 = t->x, x1, y0 = t->y, y1;
+                if (t->kind == CG_II_BIG || t->kind == CG_II_SMALL) {
+                    const CgMenuFont *ft = t->kind == CG_II_BIG ? &big : &small;
+                    int w = cg_menu_font_width(ft, t->text);
+                    if (t->align == CG_IA_CENTRE) x0 -= w / 2;
+                    else if (t->align == CG_IA_RIGHT) x0 -= w;
+                    else if (t->align == CG_IA_AFTER) x0 = px + pw + t->x;
+                    px = x0; pw = w;
+                    x1 = x0 + w + 1; y1 = y0 + (t->kind == CG_II_BIG ? 11 : 8);   /* outline and shadow */
+                } else if (t->kind == CG_II_PIC) {
+                    CgInfoPic p;
+                    cg_info_pic(bin + o8, t->arg, &p);
+                    if (t->align == CG_IA_CENTRE) { x0 -= p.w / 2; y0 -= p.h / 2; }
+                    x1 = x0 + p.w + 1; y1 = y0 + p.h + 1;   /* the shadow */
+                } else if (t->kind == CG_II_BUTTON) { x1 = x0 + CG_MENU_BTN_W - 1; y1 = y0 + CG_MENU_BTN_H - 1; }
+                else { x1 = t->x1 > x0 ? t->x1 + 2 : x0 + 14; y1 = t->y1 > y0 ? t->y1 + 1 : y0 + 6; if (t->y1 && t->y1 < y0) y0 = t->y1; }
+                CHECK(x0 >= 62 && x1 <= 272 && y0 >= 33 && y1 <= 174, "page %d item %d (%s): %d..%d x %d..%d", page, k,
+                      t->text ? t->text : "-", x0, x1, y0, y1);
+            }
+        }
+}
+/* the menu's HOW TO PLAY / ABOUT through the flow: at once, the music plays on, back at once to the item */
+static void menu_pages_and_back(void)
+{
+    CgOptions o = opts();
+    double x, y;
+    int n;
+    flow_new(&o, CG_START_MENU, 0);
+    take_music();
+    while (f.menu.appear < CG_MENU_FADE_IN) cg_flow_step(&f);
+    at(CG_MENU_LABEL_X + 10, cg_menu_item_y(CG_MI_ABOUT) + 4, &x, &y);
+    cg_flow_pointer(&f, x, y);
+    click(CG_PB_LEFT);
+    steps(1);
+    CHECK(cg_flow_screen(&f) == CG_FS_MENU && f.screen == 4 && f.info.page == CG_PAGE_ABOUT, "ABOUT at once: screen %d page %d",
+          f.screen, f.info.page);
+    n = take_music();
+    CHECK(n == 0, "the music plays on (%d events)", n);
+    CHECK(cg_flow_page(&f) && cg_flow_esc_enabled(&f), "a page: Esc closes it (iOS: the X)");
+    click(CG_PB_RIGHT);
+    steps(2);
+    CHECK(f.screen == 4, "the right button stays");
+    key(CG_FK_ESCAPE, 0);
+    steps(1);
+    CHECK(f.screen == 1 && f.menu.sel_pos == CG_MI_ABOUT && f.menu.appear == CG_MENU_FADE_IN && !f.menu.ended,
+          "Esc: the menu at once, ABOUT selected (screen %d sel %d appear %d)", f.screen, f.menu.sel_pos, f.menu.appear);
+    CHECK(!cg_flow_page(&f) && !cg_flow_esc_enabled(&f), "the menu: no page, Esc off");
+    /* HOW TO PLAY by keys: the next page with the right key, BACK by its click */
+    cg_menu_select(&f.menu, CG_MI_HOWTO);
+    key(CG_FK_ENTER, 0);
+    steps(1);
+    CHECK(f.screen == 4 && f.info.page == CG_PAGE_HOWTO1, "HOW TO PLAY: page %d", f.info.page);
+    key(CG_FK_RIGHT, 0);
+    CHECK(f.info.page == CG_PAGE_HOWTO2, "right: page %d", f.info.page);
+    CHECK(cg_flow_cursor_visible(&f), "the pages show the system pointer");
+    at(CG_INFO_BTN_NEXT_X + 5, CG_INFO_BTN_Y + 6, &x, &y);   /* the page buttons by pointer and click, as the desktop */
+    cg_flow_pointer(&f, x, y);
+    click(CG_PB_LEFT);
+    steps(1);
+    CHECK(f.info.page == CG_PAGE_HOWTO3 && f.info.hover == CG_IH_NEXT, "next button: page %d hover %d", f.info.page, f.info.hover);
+    click(CG_PB_LEFT);
+    steps(1);
+    CHECK(f.info.page == CG_PAGE_HOWTO1, "next again, round: page %d", f.info.page);
+    at(CG_INFO_BTN_PREV_X + 5, CG_INFO_BTN_Y + 6, &x, &y);
+    cg_flow_pointer(&f, x, y);
+    click(CG_PB_LEFT);
+    steps(1);
+    CHECK(f.info.page == CG_PAGE_HOWTO3, "previous button: page %d", f.info.page);
+    key(CG_FK_RIGHT, 0);   /* (back to page 2 as before) */
+    key(CG_FK_RIGHT, 0);
+    at(CG_INFO_CX, CG_INFO_BACK_Y + 4, &x, &y);
+    cg_flow_pointer(&f, x, y);
+    click(CG_PB_LEFT);
+    steps(1);
+    /* the menu takes the item under the pointer at once (absolute pointer), here EFFECTS where BACK was */
+    CHECK(f.screen == 1 && f.menu.sel_pos == cg_menu_item_at(CG_INFO_CX, CG_INFO_BACK_Y + 4) && !f.menu.ended,
+          "BACK: screen %d sel %d", f.screen, f.menu.sel_pos);
+    CHECK(take_music() == 0, "no music event on the way");
+}
+
 int main(void)
 {
     setup();
     T(game_end_results);
     T(menu_h_opens_hall_of_fame);
+    T(info_version_text);
+    T(info_pages_turn_and_leave);
+    T(info_layout_fits);
+    T(menu_pages_and_back);
     T(menu_fades_in_and_out);
     T(game_starts_with_a_fade_in);
     T(intro2_fades_in_and_out);

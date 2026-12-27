@@ -5,6 +5,7 @@ import os, sys, json, re, io, struct
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from assetlib import Assets, load_jsonc, cgfx, gfx_bytes, src
 import levels
+from bonus_sym import BONUS_SYM, bonus_tile
 import numpy as np
 from PIL import Image
 P=Assets('game')
@@ -346,21 +347,7 @@ for k in range(3):
 # v2 (René 2026-12-20, items 37 / 38): the bonus bricks (types 9..17) show their bonus: tiles 13..21 = type + 4, a symbol of
 # 12 x 6 pixels in colour 7 on the light face (colour 3); both are the same in every level palette. The glint that runs over
 # them is drawn by the core / the Amiga (cg_glint_mask). Tile 9 (the original's brick with the cycling bar) is for the HTML page.
-BONUS_SYM=[
-    ['..#......#..','.###....###.','..#......#..','..#......#..','............','..#......#..'],   # 9 laser: two shots
-    ['...##..##...','..########..','..########..','...######...','....####....','.....##.....'],   # 10 extra life: heart
-    ['..#......#..','.##......##.','############','############','.##......##.','..#......#..'],   # 11 enlarge: double arrow
-    ['...######...','..########..','..##....##..','..##....##..','............','..##....##..'],   # 12 magnet: horseshoe
-    ['....####....','...##..##...','...##..##...','...######...','...##..##...','...##..##...'],   # 13 auto paddle: A
-    ['.#...##...#.','..#..##..#..','....####....','###.####.###','..#..##..#..','.#...##...#.'],   # 14 row clear: burst
-    ['......#####.','..#.......#.','..##......#.','######....#.','..##......#.','..#...#####.'],   # 15 door: arrow into a doorway
-    ['.....##.....','....####....','.##.####.##.','####.##.####','####....####','.##......##.'],   # 16 three balls (v2, René 2026-12-23: the same 4 x 4 balls as 17)
-    ['............','..##....##..','.####..####.','.####..####.','..##....##..','............'],   # 17 one more ball: two balls (was the second paddle)
-]
-for sy in BONUS_SYM:
-    assert len(sy)==6 and all(len(r)==12 for r in sy)
-    bricks['tiles'].append([7 if r==7 or c==15 else 2 if r==0 or c==0 else 7 if 2<=c<14 and sy[r-1][c-2]=='#' else 3
-                            for r in range(8) for c in range(16)])
+for sy in BONUS_SYM: bricks['tiles'].append(bonus_tile(sy))   # tools/assets/bonus_sym.py
 # v2 (René 2026-12-22): a crack step per hit, and not the same crack on every grey brick: tiles 22..49 = CRACK_PATS
 # patterns x CRACK_STAGES stages (cg_game.h CG_CRACK_TILE), each = tile 7 with a crack of colour 7 that grows from its
 # point of impact: 3..4 rays walking out to the face's edge, two short branches late (no 2 x 2 blob). The pixels in the

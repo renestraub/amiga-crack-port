@@ -3,8 +3,10 @@
  * v2 menu (René 2026-12-12; the original MainMenu of game.s: EDITOR, ONE PLAYER, TWO PLAYER, BATTLE MODE, the
  * controls, STAGE): the empty stone picture with all texts drawn by the menu in the menu font (art/menu_stone.png,
  * art/menu_font.png + .json, packed by tools/assets/make_menu.py). Items, top to bottom:
- *   START (the game), HISCORE (the hall of fame), an empty line, STAGE: A..G, DIFFICULTY: EASY / NORMAL / HARD (the
- *   game's paddle size, ball speed, auto launch and enemies: cg_game.h CG_DIFF_*), MUSIC: ON / OFF, EFFECTS: ON / OFF.
+ *   START (the game), HISCORE (the hall of fame), a gap, HOW TO PLAY and ABOUT (v2, René 2026-12-27: the pages of
+ *   cg_info.h, on the same picture), a gap, STAGE: A..G, DIFFICULTY: EASY / MID / HARD (the game's paddle size, ball
+ *   speed, auto launch and enemies: cg_game.h CG_DIFF_*; René 2026-12-27: MID for NORMAL, a shorter word: all texts
+ *   10 px further in), MUSIC: ON / OFF, EFFECTS: ON / OFF.
  * The labels in CG_MENU_LABEL_COL, the values in a column of their own in CG_MENU_VALUE_COL; the item under the
  * pointer in white (the copper, per line, as the original highlight). Choosing: by pointer position (cg_menu_pointer)
  * or directly (cg_menu_select: the Amiga's mouse counter zones); the left button / Enter chooses: START and HISCORE end
@@ -16,7 +18,9 @@
  * After 4800 frames without input: demo or hall of fame (MenuCnt). Leaving: the original's DelScrLine wipe (50 frames),
  * then the result. v2 (René 2026-12-18): no wipe, no opening of rows: the whole picture fades in from black (16 frames)
  * and out to black when leaving (16 frames, the music's fade; cg_fade_comp with cg_menu_fade_up / _down, which every target
- * applies to the colours, so no second screen buffer is needed); the menu works meanwhile. */
+ * applies to the colours, so no second screen buffer is needed); the menu works meanwhile. HOW TO PLAY and ABOUT end the
+ * menu at once, without the fade (the page appears on the same picture; v2, René 2026-12-27), and the menu comes back
+ * from them without its fade in (cg_menu_init_back). */
 #ifndef CG_MENU_H_INCLUDED
 #define CG_MENU_H_INCLUDED
 #include "cg_game.h"
@@ -32,14 +36,17 @@
 #define CG_MENU_HITEST_Y1 74
 
 /* the items and where they are drawn (art/README.md: the slab x 60..271) */
-enum { CG_MI_START, CG_MI_HISCORE, CG_MI_STAGE, CG_MI_DIFFICULTY, CG_MI_MUSIC, CG_MI_EFFECTS, CG_MENU_ITEMS };
-#define CG_MENU_LABEL_X 69       /* the labels' left edge (pen position; v2 2026-12-23: 74 -> 65, room for the buttons;
-                                  * 2026-12-24 upright font: 69, DIFFICULTY's shadow ends 6 px before its left button) */
-#define CG_MENU_VALUE_X 183      /* the values' column (186 -> 183) */
-#define CG_MENU_TEXT_Y 44        /* the letters' top row of line 0 */
-#define CG_MENU_LINE_H 20        /* rows per line (René 2026-12-21: 16 -> 20, a larger band to hit; the slab has the room) */
-#define CG_MENU_GAP 10           /* rows between HISCORE's line and STAGE's (René 2026-12-21: half a line, was a whole one) */
-#define CG_MENU_BAND_UP 5        /* a line's band starts this many rows above its letters (10 rows high): centred */
+enum { CG_MI_START, CG_MI_HISCORE, CG_MI_HOWTO, CG_MI_ABOUT, CG_MI_STAGE, CG_MI_DIFFICULTY, CG_MI_MUSIC, CG_MI_EFFECTS,
+       CG_MENU_ITEMS };
+#define CG_MENU_LABEL_X 79       /* the labels' left edge (pen position; v2 2026-12-23: 74 -> 65, room for the buttons;
+                                  * 2026-12-24 upright font: 69, DIFFICULTY's shadow ends 6 px before its left button;
+                                  * 2026-12-27: 79, MID instead of NORMAL, the widest value is HARD: all 10 px in) */
+#define CG_MENU_VALUE_X 193      /* the values' column (186 -> 183 -> 193) */
+#define CG_MENU_TEXT_Y 38        /* the letters' top row of line 0 (2026-12-27: 44 -> 38, eight items) */
+#define CG_MENU_LINE_H 16        /* rows per line (René 2026-12-21: 16 -> 20, a larger band to hit; 2026-12-27: 16, eight items) */
+#define CG_MENU_GAP1 6           /* rows between HISCORE's line and HOW TO PLAY's (v2, René 2026-12-27) */
+#define CG_MENU_GAP 10           /* rows between ABOUT's line and STAGE's (René 2026-12-21: half a line, was a whole one) */
+#define CG_MENU_BAND_UP 3        /* a line's band starts this many rows above its letters (10 rows high): centred */
 #define CG_MENU_SLAB_X0 60       /* the pointer selects an item between these columns */
 #define CG_MENU_SLAB_X1 272
 #define CG_MENU_LABEL_COL 26     /* colour slots only the texts use (the copper sets them per line) */
@@ -47,14 +54,15 @@ enum { CG_MI_START, CG_MI_HISCORE, CG_MI_STAGE, CG_MI_DIFFICULTY, CG_MI_MUSIC, C
 /* v2 (René 2026-12-23): STAGE and DIFFICULTY have a previous / next button left and right of the value: a square
  * carved into the slab (tools/assets/make_menu.py bakes it into the picture: keep its BUTTONS in step with these) with
  * an upright triangle (cg_menu_arrow_row) drawn in the value colour, so it turns white with its line as the texts. The
- * right button sits after the item's widest value (STAGE: G, DIFFICULTY: NORMAL); 4 pixels between a text's shadow and
- * a square. The slab is x 58..274 (black at 57 / 275). */
+ * right button sits after the item's widest value (STAGE: G, DIFFICULTY: HARD); 4 pixels between a text's shadow and
+ * a square. The slab is x 58..274 (black at 57 / 275). v2 (2026-12-27): the squares are carved by the code
+ * (cg_menu_carve), not into the picture, so the pages (cg_info.h) can have theirs in other places. */
 #define CG_MENU_BTN_W 12
 #define CG_MENU_BTN_H 14
 #define CG_MENU_BTN_UP 2         /* the square starts this many rows above the letters (2 rows above, 2 below them) */
-#define CG_MENU_BTN_PREV_X 167   /* the left buttons' left edge (both items) */
-#define CG_MENU_BTN_STAGE_X 201  /* the right button of STAGE */
-#define CG_MENU_BTN_DIFF_X 257   /* the right button of DIFFICULTY */
+#define CG_MENU_BTN_PREV_X 177   /* the left buttons' left edge (both items; 2026-12-27: all 10 px in) */
+#define CG_MENU_BTN_STAGE_X 211  /* the right button of STAGE */
+#define CG_MENU_BTN_DIFF_X 246   /* the right button of DIFFICULTY (after HARD, the widest value since MID) */
 #define CG_MENU_ARROW_Y 3        /* the triangle's first row in the square */
 #define CG_MENU_ARROW_H 7
 struct CgMenu;
@@ -69,10 +77,14 @@ int cg_menu_value_ink(const struct CgMenu *m, int item);
 int cg_menu_value_at(const struct CgMenu *m, int x, int y);
 /* row r (0..CG_MENU_ARROW_H-1) of the triangle of button dir: bit 15 = the square's column 0 (shadow: one right, one down) */
 unsigned cg_menu_arrow_row(int dir, int r);
+/* v2 (2026-12-27): the colour of a carved square's pixel (x, y from its top left corner, 0..CG_MENU_BTN_W-1 /
+ * _H-1) on picture colour c: the slab's greys two steps darker, a black edge top / left, the lightest grey (19) bottom /
+ * right; another colour stays (the square belongs on plain slab) */
+int cg_menu_carve(int c, int x, int y);
 const char *cg_menu_label(int item);
 const char *cg_menu_value(const struct CgMenu *m, int item);   /* the value text ("A", "NORMAL", "ON"), 0 = none */
 
-enum { CG_M_START, CG_M_HISC, CG_M_DEMO, CG_M_HITEST };                     /* choices */
+enum { CG_M_START, CG_M_HISC, CG_M_DEMO, CG_M_HITEST, CG_M_HOWTO, CG_M_ABOUT };   /* choices (v2: the pages) */
 enum { CG_MB_LEFT, CG_MB_MIDDLE, CG_MB_RIGHT };                              /* buttons */
 enum { CG_MK_UP, CG_MK_DOWN, CG_MK_HISC, CG_MK_ENTER, CG_MK_HITEST, CG_MK_LEFT, CG_MK_RIGHT };   /* keys */
 
@@ -99,6 +111,8 @@ typedef struct CgMenu {
 } CgMenu;
 
 void cg_menu_init(CgMenu *m, const CgMenuOpt *o);
+/* v2 (2026-12-27): the menu back from a page: shown at once (no fade in), item selected */
+void cg_menu_init_back(CgMenu *m, const CgMenuOpt *o, int item);
 void cg_menu_step(CgMenu *m);                          /* one 50 Hz frame */
 void cg_menu_pointer(CgMenu *m, int x, int y);         /* pointer moved (menu pixels) */
 void cg_menu_select(CgMenu *m, int item);              /* choose an item directly (Amiga mouse zones) */
@@ -115,9 +129,11 @@ int cg_menu_music_volume(const CgMenu *m);
 int cg_menu_fade_up(const CgMenu *m);     /* the fade in's frame */
 int cg_menu_fade_down(const CgMenu *m);   /* the fade out's frame, 0 before it */
 
-/* ---------------------------------------------------------------- the menu font (art/menu_font.png, make_menu.py) */
-#define CG_MENU_FONT_MAXPAIRS 64
+/* ---------------------------------------------------------------- the menu font (art/menu_font.png, make_menu.py)
+ * v2 (2026-12-27): also the pages' small font (art/menu_small_font.png): each block carries its chars */
+#define CG_MENU_FONT_MAXPAIRS 96
 typedef struct {
+    const char *chars;           /* the chars, in the order of the cells */
     const cg_u8 *rows;           /* per char cell_h rows of (letter, outline) big-endian longs, bit 31 = cell column 0 */
     const cg_s8 *adv, *before;   /* per char: pen step after it; extra step before it */
     const cg_u8 *pairs; int npairs;   /* (a, b, delta, pad) bytes: kerning */
@@ -128,6 +144,8 @@ int cg_menu_font_init(CgMenuFont *ft, const cg_u8 *data, cg_u32 len);   /* 0 = n
 /* a text laid out from pen position x: per glyph its char index and the x of its cell's left edge (the origin is
  * drawn at the pen); returns the number of glyphs (spaces only move the pen) */
 int cg_menu_font_layout(const CgMenuFont *ft, const char *text, int x, int *chr, int *cx, int max);
+/* v2: the width of a text's letters (the first letter column to the last; outline and shadow not counted) */
+int cg_menu_font_width(const CgMenuFont *ft, const char *text);
 /* the glyph rows of row r of char c (bit 31 = cell column 0): the letter, its 1-px outline, and the shadow to draw in
  * black before the letters (letter + outline, 1 px right and 1 px down: covers the outline; v2 2026-12-24) */
 cg_u32 cg_menu_font_letter(const CgMenuFont *ft, int c, int r);

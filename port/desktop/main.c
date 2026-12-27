@@ -39,9 +39,10 @@ static SDL_Window *window;
 static SDL_Renderer *ren;
 static SDL_Texture *tex;
 static int tex_w, tex_h, cursor_shown = -1;
-/* v2: the mouse is captured (SDL relative mode) while a game is played (not in the demo, not paused): the paddle
- * follows the mouse movement, as the Amiga's mouse counters, and the pointer cannot leave the window; also while the
- * hall of fame list scrolls by hand (cg_flow_hiscore_scrolls): up / down without running into the window's edge */
+/* v2: the mouse is captured (SDL relative mode) only while a game is played (not in the demo, not paused): the paddle
+ * follows the mouse movement, as the Amiga's mouse counters, and the pointer cannot leave the window. Nowhere else
+ * (René 2026-12-27: only where it is needed; the hall of fame list scrolls with the raw movement without it, as on the
+ * web, and with the wheel / keys; was captured too while it scrolled by hand) */
 static int captured;
 static double pixel_ratio = 1.0;   /* drawable pixels per window point (Retina: 2) */
 
@@ -317,7 +318,7 @@ static int handle(const SDL_Event *e)   /* 0: quit */
         if (e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) cg_flow_release_keys(&flow);   /* no paddle key stays held */
         break;
     case SDL_MOUSEMOTION:
-        if (captured) {   /* the paddle (game) or the hall of fame list: each ignores the other screen */
+        if (captured) {   /* the paddle (game) */
             cg_flow_pointer_move(&flow, e->motion.xrel * pixel_ratio);
             cg_flow_mouse_motion(&flow, e->motion.xrel * pixel_ratio, e->motion.yrel * pixel_ratio);
             break;
@@ -405,7 +406,7 @@ static void step(void)
         SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE);   /* the system pointer is only used in the menu */
         cursor_shown = show;
     }
-    show = (cg_flow_screen(&flow) == CG_FS_GAME && !cg_flow_game_paused(&flow)) || cg_flow_hiscore_scrolls(&flow);
+    show = cg_flow_screen(&flow) == CG_FS_GAME && !cg_flow_game_paused(&flow);
     if (show != captured && SDL_SetRelativeMouseMode(show ? SDL_TRUE : SDL_FALSE) == 0) captured = show;
 }
 
@@ -463,6 +464,7 @@ int main(int argc, char **argv)
     d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
     d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
     d.hiscore = asset_data[A_HISCORE];
+    d.version = crack_version;   /* v2: for ABOUT */
     has_set = load_settings(&set);   /* v2: --stage and --difficulty win over the stored ones */
     if (has_set && set_stage) set.stage = 0;
     if (has_set && set_diff) set.difficulty = 0xFF;

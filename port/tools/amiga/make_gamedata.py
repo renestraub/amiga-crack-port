@@ -26,7 +26,7 @@ A =f'{ASSETS}/game'
 GAME = ['frame', 'pic_pal', 'init', 'events', 'cycle', 'tiles', 'flash', 'paddle', 'font', 'sound', 'bahn',
         'enemy', 'hiscore', 'bonus', 'icon', 'expl', 'hole', 'padmag', 'demo']   # v2: no drops; magnet paddles; demo level
 INTRO2 = ['bg', 'stone', 'bobs', 'pal', 'mask', 'font', 'scroll', 'anim', 'sky', 'hammer']
-MENU = ['pic', 'pal', 'copper', 'font']
+MENU = ['pic', 'pal', 'copper', 'font', 'sfont', 'cop_about', 'cop_howto', 'pics', 'layout']   # v2 2026-12-27: the pages
 HISC = ['pic', 'init', 'events', 'mask', 'font', 'bobs', 'anim']
 
 
@@ -174,6 +174,13 @@ def menu_block():
          'pal': words(json.load(open(f'{M}/data/palette.json')))}
     e['copper'] = open(f'{M}/bin/copper.bin', 'rb').read()   # v2: with the softened gradient (make_menu.py)
     e['font'] = open(f'{M}/bin/menufont.bin', 'rb').read()   # v2: the menu font (make_menu.py, cg_menu_font_init)
+    # v2 (René 2026-12-27): the pages ABOUT / HOW TO PLAY (port/core/cg_info.h, port/amiga/game/info.c): the small font,
+    # their copper events (the gradients), the pictures (as the C form: drawn by the CPU once per page)
+    e['sfont'] = open(f'{M}/bin/smallfont.bin', 'rb').read()
+    e['cop_about'] = open(f'{M}/bin/copper_about.bin', 'rb').read()
+    e['cop_howto'] = open(f'{M}/bin/copper_howto.bin', 'rb').read()
+    e['pics'] = open(f'{M}/bin/pagepics.bin', 'rb').read()
+    e['layout'] = open(f'{M}/bin/pagelayout.bin', 'rb').read()   # the texts and places (cg_info_items)
     return e
 
 

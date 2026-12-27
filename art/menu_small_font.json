@@ -1,0 +1,14 @@
+{
+  "comment": "Spacing and colours of art/menu_small_font.png, the small font of the menu's pages (ABOUT, HOW TO PLAY; v2, René 2026-12-27; art/README.md). Same form as menu_font.json: the cell's pixel `origin` is drawn at the pen position; after a glyph the pen moves by its last letter column (from the origin) + adjust[char] + adjust_before[next char] + kerning[pair]; a space moves it by `space`. `adjust_default` 2 for every char (one free column between two letters: their outlines share it), `adjust` '.' 3 (René 2026-12-27: 1 px more after a full stop). The picture holds the letter (colour 26) and its 1-px outline (colour 0, 8 neighbours); the code adds the shadow (letter + outline, 1 px right and 1 px down). Colours as the menu font's.",
+  "chars": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-.,/()!'+*=%?",
+  "cell": [8, 10],
+  "origin": [1, 1],
+  "letter_rows": [1, 7],
+  "space": 4,
+  "line": 11,
+  "adjust_default": 2,
+  "adjust": {".": 3},
+  "adjust_before": {},
+  "kerning": {},
+  "colours": {"label": {"slot": 26, "rgb": "C98"}, "value": {"slot": 29, "rgb": "ECA"}, "hover": {"rgb": "FFF"}}
+}

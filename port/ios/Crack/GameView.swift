@@ -504,7 +504,7 @@ final class GameView: UIView {
         crack_key(flow, code, false, false)
     }
 
-    /// The X: Esc (end the game, close the hall of fame); in the demo a click, which ends it (the core keeps Esc off in
+    /// The X: Esc (end the game, close the hall of fame or a menu page); in the demo a click, which ends it (the core keeps Esc off in
     /// the demo: any button ends it, back to the menu; v2, René 2026-12-25).
     private func endTapped() {
         if crack_screen(flow) == UInt32(CRACK_SCREEN_DEMO) {
@@ -528,13 +528,13 @@ final class GameView: UIView {
         updateButtons()
     }
 
-    /// Esc in the game, the demo (v2: ends it) and the hall of fame, pause in the game only (the menu has no use for
-    /// them: Esc does nothing there).
+    /// Esc in the game, the demo (v2: ends it), the hall of fame and the menu's pages ABOUT / HOW TO PLAY (v2, René
+    /// 2026-12-27: closes them), pause in the game only (the menu has no use for them: Esc does nothing there).
     private func updateButtons() {
         let screen = crack_screen(flow)
         let game = inGame
         let demo = screen == UInt32(CRACK_SCREEN_DEMO)
-        escButton.isHidden = !(game || demo || screen == UInt32(CRACK_SCREEN_HISCORE))
+        escButton.isHidden = !(game || demo || screen == UInt32(CRACK_SCREEN_HISCORE) || crack_page(flow))
         let escOn = demo || crack_esc_enabled(flow) // hall of fame: not while Herby walks in, the name is typed or he jumps away
         if escButton.isEnabled != escOn {
             escButton.isEnabled = escOn

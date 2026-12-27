@@ -19,6 +19,7 @@
 #include "cg_render.h"
 #include "cg_intro2_render.h"
 #include "cg_menu_render.h"
+#include "cg_info_render.h"
 #include "cg_hiscore_render.h"
 
 #define CG_LOAD_FRAMES 40     /* the black pause between the screens (web/index.html: LOADMS = 800 ms) */
@@ -51,6 +52,7 @@ typedef struct {
     const cg_u8 *demo;                                /* v2: game/stages/Demo.raw, the demo's level (0: none) */
     const cg_u8 *gfx; cg_u32 gfx_len;          /* game/bin/gfx.bin */
     const cg_u8 *intro2, *menu, *hiscore;   /* <screen>/bin/<screen>.bin */
+    const char *version;                    /* v2: the build's version text (port/scripts/version.sh) for ABOUT; 0 = none */
 } CgFlowData;
 
 typedef struct {
@@ -64,6 +66,7 @@ typedef struct {
     cg_s32 next_score;
     CgIntro2 i2; CgIntro2Render i2r;
     CgMenu menu;
+    CgInfo info;                    /* v2: the menu's pages ABOUT / HOW TO PLAY (cg_info.h) */
     CgGame game; CgRender gr;
     CgHiscore hi; CgHiscoreRender hir; double hi_acc;
     /* the flow */
@@ -147,6 +150,8 @@ int cg_flow_screen(const CgFlow *f);                /* CG_FS_* */
 int cg_flow_quit_requested(const CgFlow *f);
 int cg_flow_cursor_visible(const CgFlow *f);
 int cg_flow_esc_enabled(const CgFlow *f);
+/* v2 (2026-12-27): a page of the menu is shown (ABOUT, HOW TO PLAY; cg_flow_screen says CG_FS_MENU): iOS shows its X */
+int cg_flow_page(const CgFlow *f);
 int cg_flow_name_entry(const CgFlow *f);
 int cg_flow_game_paused(const CgFlow *f);
 int cg_flow_play_field(const CgFlow *f);
@@ -156,8 +161,8 @@ int cg_flow_magnet_on(const CgFlow *f);   /* v2: the hold bonus is on in the gam
 int cg_flow_laser_on(const CgFlow *f);    /* v2: the laser bonus is on in the game (iOS: the same zone, "Fire Laser") */
 int cg_flow_hi_level(const CgFlow *f);
 int cg_flow_hiscore_list_pos(const CgFlow *f);      /* -1 on other screens */
-/* v2: the hall of fame list scrolls by hand now (browse, or the list after a name entry; not idle, not closing):
- * the desktop captures the mouse for it */
+/* v2: the hall of fame list scrolls by hand now (browse, or the list after a name entry; not idle, not closing; the
+ * desktop captured the mouse for it until 2026-12-27) */
 int cg_flow_hiscore_scrolls(const CgFlow *f);
 /* v2 item 24 (CgFlowSnap): a game runs that can be saved now */
 int cg_flow_can_snapshot(const CgFlow *f);

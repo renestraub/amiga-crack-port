@@ -80,6 +80,12 @@ extern cg_u16 mem_m_copb[];
 #define MEM_M_COPB mem_m_copb           /* map menu 2*520: v2, the copper list at full brightness (menu.c: the fade in / out scales its colours from it) */
 extern cg_u8 mem_m_clean[];
 #define MEM_M_CLEAN mem_m_clean         /* map menu 5*8000: the empty picture (menu.c: values drawn again from it) */
+extern cg_u8 mem_m_page0[];
+#define MEM_M_PAGE0 mem_m_page0         /* map menu 5*8000: v2 (2026-12-27), the pages' screens (ABOUT / HOW TO PLAY, info.c): a page */
+extern cg_u8 mem_m_page1[];
+#define MEM_M_PAGE1 mem_m_page1         /* map menu 5*8000: is drawn into the one not shown, then shown (the menu's picture stays) */
+extern cg_u16 mem_m_pcop[];
+#define MEM_M_PCOP mem_m_pcop           /* map menu 2*520: v2, the pages' copper list (info.c, rebuilt below the picture) */
 /* load menu music.pk -> MUSIC keep */
 /* load menu menu.pk -> MEM_M_DATA keep MUSIC */
 
