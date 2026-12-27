@@ -47,6 +47,11 @@ enum {           /* menu block */
     MD_COPPER,   /* count, then (line, register, colour) words, by line: the v2 gradient + colour 13 at the ground
                   * (make_menu.py) */
     MD_FONT,     /* v2: the menu font (art/menu_font.png, make_menu.py; port/core/cg_menu.c cg_menu_font_init) */
+    MD_SFONT,    /* v2 (2026-12-27): the pages' small font (art/menu_small_font.png) */
+    MD_COP_ABOUT,   /* the pages' copper events (as MD_COPPER): ABOUT, HOW TO PLAY */
+    MD_COP_HOWTO,
+    MD_PICS,     /* the pages' pictures (cg_info.h cg_info_pic) */
+    MD_LAYOUT,   /* the pages' layout (cg_info.h cg_info_items) */
     MD_COUNT
 };
 

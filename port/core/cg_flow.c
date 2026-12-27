@@ -4,7 +4,7 @@
  * no intro 1 (René 2026-12-25: the flow starts with intro 2). */
 #include "cg_flow.h"
 
-enum { S_INTRO2, S_MENU, S_GAME, S_HISCORE, S_LOAD };
+enum { S_INTRO2, S_MENU, S_GAME, S_HISCORE, S_INFO, S_LOAD };   /* v2: S_INFO = the menu's pages (cg_info.h) */
 enum { N_INTRO2, N_MENU, N_GAME, N_DEMO, N_HISCORE };
 
 /* ---------------------------------------------------------------- numbers (no math.h: also for WebAssembly) */
@@ -143,12 +143,14 @@ static void track_settings(CgFlow *f, const CgMenuOpt *o, int now)
     }
 }
 int cg_flow_quit_requested(const CgFlow *f) { return f->quit; }
-int cg_flow_cursor_visible(const CgFlow *f) { return f->screen == S_MENU; }
+/* the system pointer (desktop, web): everywhere but in the game (René 2026-12-27: also the intro, the hall of fame, the
+ * menu's pages and the black pauses; was the menu only); the game hides it (the paddle, locked while played) */
+int cg_flow_cursor_visible(const CgFlow *f) { return f->screen != S_GAME; }
 int cg_flow_screen(const CgFlow *f)
 {
     switch (f->screen) {
     case S_INTRO2: return CG_FS_INTRO2;
-    case S_MENU: return CG_FS_MENU;
+    case S_MENU: case S_INFO: return CG_FS_MENU;   /* v2: the pages count as the menu */
     case S_GAME: return f->game.demo ? CG_FS_DEMO : CG_FS_GAME;
     case S_HISCORE: return CG_FS_HISCORE;
     default: return CG_FS_LOADING;
@@ -156,8 +158,10 @@ int cg_flow_screen(const CgFlow *f)
 }
 int cg_flow_esc_enabled(const CgFlow *f)
 {
-    return (f->screen == S_GAME && !f->game.demo) || (f->screen == S_HISCORE && cg_hiscore_can_close(&f->hi));
+    return (f->screen == S_GAME && !f->game.demo) || (f->screen == S_HISCORE && cg_hiscore_can_close(&f->hi)) ||
+           f->screen == S_INFO;   /* v2: Esc closes the menu's pages */
 }
+int cg_flow_page(const CgFlow *f) { return f->screen == S_INFO; }
 int cg_flow_name_entry(const CgFlow *f) { return f->screen == S_HISCORE && cg_hiscore_entering_name(&f->hi); }
 void cg_flow_set_menu_stage(CgFlow *f, int letter)
 {
@@ -212,6 +216,7 @@ const cg_u32 *cg_flow_frame_at(CgFlow *f, int a, int *w, int *h, int *xdiv)
     switch (f->screen) {
     case S_INTRO2: cg_intro2_render(&f->i2, f->d.intro2, &f->i2r, f->fb); break;
     case S_MENU: cg_menu_render(&f->menu, f->d.menu, f->fb); break;
+    case S_INFO: cg_info_render(&f->info, f->d.menu, f->fb); break;
     case S_GAME: cg_render_at(&f->gr, &f->game, a, f->fb); break;   /* item 40: blended (the other screens: not yet) */
     case S_HISCORE: cg_hiscore_render(&f->hi, f->d.hiscore, &f->hir, f->fb); break;
     default: for (i = 0; i < f->fb_w * f->fb_h; i++) f->fb[i] = 0; break;
@@ -223,7 +228,8 @@ const cg_u32 *cg_flow_frame_at(CgFlow *f, int a, int *w, int *h, int *xdiv)
 /* ---------------------------------------------------------------- screens */
 static void show_screen(CgFlow *f, int s)   /* the screen and its picture size (no input) */
 {
-    static const int DIMS[4][3] = {{CG_I2_FB_W, CG_I2_H, 2}, {CG_MENU_W, CG_MENU_H, 1}, {320, 200, 1}, {320, 200, 1}};
+    static const int DIMS[5][3] = {{CG_I2_FB_W, CG_I2_H, 2}, {CG_MENU_W, CG_MENU_H, 1}, {320, 200, 1}, {320, 200, 1},
+                                   {CG_MENU_W, CG_MENU_H, 1}};
     f->screen = s;
     if (s != S_LOAD && (DIMS[s][0] != f->fb_w || DIMS[s][1] != f->fb_h || DIMS[s][2] != f->fb_xdiv)) {
         int i;
@@ -240,6 +246,7 @@ static void set_screen(CgFlow *f, int s)
         to_screen(f, f->cx, f->cy, &x, &y);
         if (s == S_GAME) game_pointer(f, x);   /* the paddle starts under the pointer (flow: ?px=) */
         else if (s == S_MENU) menu_pointer(f, x, y);
+        else if (s == S_INFO) cg_info_pointer(&f->info, to_int(floor_(x), 1e6), to_int(floor_(y), 1e6));
     }
 }
 
@@ -383,7 +390,8 @@ void cg_flow_step(CgFlow *f)
         if (cg_menu_result(&f->menu, &choice, &r, &idle)) {
             track_settings(f, &r, 1);   /* v2: stored now */
             /* the menu ends: its music stops (v2: faded out by now); v2: not into the hall of fame */
-            if (f->music_on && choice != CG_M_HISC && choice != CG_M_HITEST) music(f, CG_FM_STOP, 0, 0.0f);
+            if (f->music_on && choice != CG_M_HISC && choice != CG_M_HITEST && choice != CG_M_HOWTO && choice != CG_M_ABOUT)
+                music(f, CG_FM_STOP, 0, 0.0f);
             f->menu_opt.stage = r.stage; f->menu_opt.difficulty = r.difficulty;
             f->menu_opt.music = r.music; f->menu_opt.effects = r.effects;
             if (idle) f->menu_opt.idle_next = (cg_u8)(choice == CG_M_DEMO ? CG_M_HISC : CG_M_DEMO);   /* FromMenu toggles */
@@ -394,8 +402,22 @@ void cg_flow_step(CgFlow *f)
             case CG_M_HITEST:   /* test area: the score of entry 99, the lowest that makes the list -> name entry */
                 load(f, N_HISCORE, CG_HI_NEW, (f->has_stored ? f->stored : f->default_list)[98].score * 10);
                 break;
+            case CG_M_HOWTO: case CG_M_ABOUT:   /* v2: the page at once on the same picture, the music plays on */
+                cg_info_init(&f->info, choice == CG_M_ABOUT ? CG_PAGE_ABOUT : CG_PAGE_HOWTO1, f->d.version);
+                set_screen(f, S_INFO);
+                break;
             default: load(f, N_MENU, 0, 0); break;
             }
+        }
+        break;
+    }
+    case S_INFO: {   /* v2: back to the menu at once, the item that opened the page selected */
+        int item;
+        cg_info_step(&f->info);
+        item = cg_info_result(&f->info);
+        if (item >= 0) {
+            cg_menu_init_back(&f->menu, &f->menu_opt, item);
+            set_screen(f, S_MENU);
         }
         break;
     }
@@ -447,6 +469,7 @@ void cg_flow_pointer(CgFlow *f, double x, double y)
     to_screen(f, x, y, &sx, &sy);
     if (f->screen == S_GAME) game_pointer(f, sx);
     else if (f->screen == S_MENU) menu_pointer(f, sx, sy);
+    else if (f->screen == S_INFO) cg_info_pointer(&f->info, to_int(floor_(sx), 1e6), to_int(floor_(sy), 1e6));
 }
 
 void cg_flow_pointer_move(CgFlow *f, double dx)
@@ -468,6 +491,10 @@ void cg_flow_button(CgFlow *f, int b, int down)
         else cg_menu_up(&f->menu, mb);
         break;
     }
+    case S_INFO:   /* v2: the left button (René 2026-12-27: the right one does not go back) */
+        if (down) cg_info_down(&f->info, b == CG_PB_LEFT, to_int(floor_(x), 1e6), to_int(floor_(y), 1e6));
+        else cg_info_up(&f->info, b == CG_PB_LEFT);
+        break;
     }
 }
 
@@ -608,6 +635,13 @@ void cg_flow_key(CgFlow *f, int k, int ch, int down, int repeat)
         else if (k == CG_FK_RIGHT) cg_menu_key(&f->menu, CG_MK_RIGHT);
         /* Esc: nothing (v2, René 2026-12-23: a player does not expect it to end the program; the original's FastExit,
          * Esc / F10, left to the OS; v1 quit). The window's close button quits. */
+        break;
+    case S_INFO:   /* v2: Esc back to the menu, left / right turn the HOW TO PLAY pages, Enter / Space: the area under the pointer */
+        if (!down) break;
+        if (k == CG_FK_ESCAPE) cg_info_key(&f->info, CG_IK_ESC);
+        else if (k == CG_FK_LEFT) cg_info_key(&f->info, CG_IK_LEFT);
+        else if (k == CG_FK_RIGHT) cg_info_key(&f->info, CG_IK_RIGHT);
+        else if (k == CG_FK_ENTER || k == CG_FK_SPACE) cg_info_key(&f->info, CG_IK_ENTER);
         break;
     case S_INTRO2:   /* v2 (René 2026-12-23): Esc, Space or Enter act like the left button (the original: the button only) */
         if (down && (k == CG_FK_ESCAPE || k == CG_FK_SPACE || k == CG_FK_ENTER)) cg_intro2_click(&f->i2);

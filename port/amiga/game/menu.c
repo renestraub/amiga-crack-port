@@ -22,19 +22,21 @@
  * Music as on the shipped disk (the 1995 source has it commented out): LoadSound, song B, the player ticked every
  * frame (also during the fade out), cleanup at the end; v2: MUSIC switches it at once, and it fades out with the
  * picture into the game or the demo (cg_menu_music_volume).
+ * v2 (René 2026-12-27): HOW TO PLAY and ABOUT open the pages of port/core/cg_info.h (drawn by info.c) at once: each is
+ * drawn into a page screen not shown (MEM_M_PAGE0 / 1, a copy of the empty picture), then shown with its own copper
+ * list (MEM_M_PCOP); the menu's picture stays as it is, so the way back is a switch of the copper list. The pointer and
+ * this loop serve both. The buttons' squares are carved by the code (cg_menu_carve, from the empty picture's copy).
  * Memory (memmap.h): the music file (MUSIC), the menu block MEM_M_DATA, its copper list MEM_M_COP and the copy of it
- * MEM_M_COPB, the picture copy MEM_M_CLEAN. */
-#include "hw.h"
-#include "gamedata.h"
+ * MEM_M_COPB, the picture copy MEM_M_CLEAN, the pages' screens and copper list. */
+#include "menu.h"
 
-#define MPLANE 8000              /* the picture's plane: 320 x 200 (v2; the original's 256 rows were cut, 2026-12-16) */
 #define MWORK 245                /* first line after the display window ($2c + CG_MENU_H 200; the original 256) */
 #define IDLE_FRAMES 4800
-#define MAXG 16                  /* glyphs per text */
+#define MAXG 40                  /* glyphs per text (v2 2026-12-27: the pages' lines) */
 
-static const cg_u8 *md[MD_COUNT];
-static CgMenuFont ft;
-#define MCOP_N 520
+const cg_u8 *md[MD_COUNT];
+CgMenuFont menu_ft;
+#define ft menu_ft
 #define MDATA MEM_M_DATA
 #define mcop MEM_M_COP
 #define clean MEM_M_CLEAN
@@ -114,15 +116,16 @@ static void ptr_place(int x, int y, int rows)
     t[1] = rows ? (cg_u16)(s[1] | 0x80) : 0;
 }
 
-static int row40(int y) { return (y << 5) + (y << 3); }   /* y * 40 without a multiplication */
+int menu_row40(int y) { return (y << 5) + (y << 3); }   /* y * 40 without a multiplication */
+#define row40 menu_row40
 
-static cg_u16 *cwait(cg_u16 *p, int ln) { p[0] = (cg_u16)(((0x2c + ln) << 8) | 0x07); p[1] = 0xfffe; return p + 2; }
+cg_u16 *menu_cwait(cg_u16 *p, int ln) { p[0] = (cg_u16)(((0x2c + ln) << 8) | 0x07); p[1] = 0xfffe; return p + 2; }
+#define cwait menu_cwait
 
-static void menu_copper(cg_u8 *pic)
+cg_u16 *menu_cop_head(cg_u16 *p, const cg_u8 *pic)
 {
-    const cg_u16 *pal = (const cg_u16 *)md[MD_PAL], *c = (const cg_u16 *)md[MD_COPPER], *e = c + 1;
-    cg_u16 *p = mcop;
-    int i, n = c[0], k = 0, ln, item = 0;
+    const cg_u16 *pal = (const cg_u16 *)md[MD_PAL];
+    int i;
     p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
     p = cmove(p, BPLCON0, 0x5200); p = cmove(p, BPLCON1, 0); p = cmove(p, BPLCON2, 0x24);
     p = cmove(p, BPL1MOD, 0); p = cmove(p, BPL2MOD, 0);
@@ -137,6 +140,14 @@ static void menu_copper(cg_u8 *pic)
     for (i = 0; i < 32; i++)
         p = cmove(p, COLOR00 + 2 * i, i == CG_MENU_LABEL_COL ? ft.col_label : i == CG_MENU_VALUE_COL ? ft.col_value
                                       : i == 20 ? PTR_WOOD : i == 30 ? PTR_OUT : i == 31 ? PTR_LIGHT : pal[i]);
+    return p;
+}
+
+static void menu_copper(cg_u8 *pic)
+{
+    const cg_u16 *c = (const cg_u16 *)md[MD_COPPER], *e = c + 1;
+    cg_u16 *p = menu_cop_head(mcop, pic);
+    int n = c[0], k = 0, ln, item = 0;
     for (ln = 0; ln < CG_MENU_H; ln++) {   /* per line: the item's text colours, the copper events (make_menu.py) */
         int waited = 0, ty = item < CG_MENU_ITEMS ? cg_menu_item_y(item) - ft.oy : -1;
         if (ln == ty) {
@@ -156,17 +167,17 @@ static void menu_copper(cg_u8 *pic)
     COP_END(p, mcop, MCOP_N);
 }
 
-/* the text t from pen position x, letters' top row y, in colour col: all shadows (colour 0), then all letters */
-static void draw_text(cg_u8 *pic, int x, int y, const char *t, int col)
+/* the text t in font f from pen position x, letters' top row y, in colour col: all shadows (colour 0), then letters */
+void menu_text(cg_u8 *pic, const CgMenuFont *f, int x, int y, const char *t, int col)
 {
-    int chr[MAXG], cx[MAXG], n = cg_menu_font_layout(&ft, t, x, chr, cx, MAXG), pass, i, r, pl;
+    int chr[MAXG], cx[MAXG], n = cg_menu_font_layout(f, t, x, chr, cx, MAXG), pass, i, r, pl;
     for (pass = 0; pass < 2; pass++)
         for (i = 0; i < n; i++) {
             int sh = cx[i] & 15;
             cg_u8 *base = pic + ((cx[i] >> 4) << 1);
-            for (r = 0; r < ft.cell_h; r++) {
-                int row = y - ft.oy + r;
-                cg_u32 bits = pass ? cg_menu_font_letter(&ft, chr[i], r) : cg_menu_font_shadow(&ft, chr[i], r);
+            for (r = 0; r < f->cell_h; r++) {
+                int row = y - f->oy + r;
+                cg_u32 bits = pass ? cg_menu_font_letter(f, chr[i], r) : cg_menu_font_shadow(f, chr[i], r);
                 cg_u16 w0, w1, w2;
                 cg_u8 *d;
                 if (!bits || row < 0 || row >= CG_MENU_H) continue;
@@ -181,29 +192,68 @@ static void draw_text(cg_u8 *pic, int x, int y, const char *t, int col)
         }
 }
 
-/* v2 (René 2026-12-23): the triangles of an item's previous / next buttons (the squares are in the picture, make_menu.py):
- * the shadow (colour 0) one right and one down, then the triangle in the value colour (the copper's per line: white
- * with its line). Drawn again after the value, as clear_value takes them away. */
-static void draw_arrows(cg_u8 *pic, int item)
+static void draw_text(cg_u8 *pic, int x, int y, const char *t, int col) { menu_text(pic, &ft, x, y, t, col); }
+
+/* v2 (René 2026-12-23): the triangle of a previous / next button in its square: the shadow (colour 0) one right and one
+ * down, then the triangle in colour col (the menu: the value colour, the copper's per line: white with its line) */
+void menu_triangle(cg_u8 *pic, int x0, int y0, int dir, int col)
 {
-    int d, pass, r, pl;
-    for (d = -1; d <= 1; d += 2) {
-        int x0 = cg_menu_button_x(item, d), y0 = cg_menu_item_y(item) - CG_MENU_BTN_UP + CG_MENU_ARROW_Y;
-        if (x0 < 0) continue;
-        for (pass = 0; pass < 2; pass++) {
-            int x = pass ? x0 : x0 + 1, sh = x & 15;
-            cg_u8 *base = pic + ((x >> 4) << 1);
-            for (r = 0; r < CG_MENU_ARROW_H; r++) {
-                cg_u32 bits = (cg_u32)cg_menu_arrow_row(d, r) << 16;
-                cg_u16 w0 = (cg_u16)(bits >> (16 + sh)), w1 = (cg_u16)(bits >> sh), w2 = sh ? (cg_u16)(bits << (16 - sh)) : 0;
-                cg_u8 *q8 = base + row40(pass ? y0 + r : y0 + r + 1);
-                for (pl = 0; pl < 5; pl++, q8 += MPLANE) {
-                    cg_u16 *q = (cg_u16 *)q8;
-                    if (pass && ((CG_MENU_VALUE_COL >> pl) & 1)) { q[0] |= w0; q[1] |= w1; q[2] |= w2; }
-                    else { q[0] &= (cg_u16)~w0; q[1] &= (cg_u16)~w1; q[2] &= (cg_u16)~w2; }
-                }
+    int pass, r, pl;
+    y0 += CG_MENU_ARROW_Y;
+    for (pass = 0; pass < 2; pass++) {
+        int x = pass ? x0 : x0 + 1, sh = x & 15;
+        cg_u8 *base = pic + ((x >> 4) << 1);
+        for (r = 0; r < CG_MENU_ARROW_H; r++) {
+            cg_u32 bits = (cg_u32)cg_menu_arrow_row(dir, r) << 16;
+            cg_u16 w0 = (cg_u16)(bits >> (16 + sh)), w1 = (cg_u16)(bits >> sh), w2 = sh ? (cg_u16)(bits << (16 - sh)) : 0;
+            cg_u8 *q8 = base + row40(pass ? y0 + r : y0 + r + 1);
+            for (pl = 0; pl < 5; pl++, q8 += MPLANE) {
+                cg_u16 *q = (cg_u16 *)q8;
+                if (pass && ((col >> pl) & 1)) { q[0] |= w0; q[1] |= w1; q[2] |= w2; }
+                else { q[0] &= (cg_u16)~w0; q[1] &= (cg_u16)~w1; q[2] &= (cg_u16)~w2; }
             }
         }
+    }
+}
+
+/* one pixel (the pages' pictures, paths, arrows; the squares): colour c into the 5 planes, and the colour at x, y */
+void menu_plot(cg_u8 *pic, int x, int y, int c)
+{
+    cg_u8 *q, bit;
+    int pl;
+    if (x < 0 || x >= CG_MENU_W || y < 0 || y >= CG_MENU_H) return;
+    q = pic + row40(y) + (x >> 3); bit = (cg_u8)(0x80 >> (x & 7));
+    for (pl = 0; pl < 5; pl++, q += MPLANE, c >>= 1)
+        if (c & 1) *q |= bit; else *q &= (cg_u8)~bit;
+}
+int menu_pixel(const cg_u8 *pic, int x, int y)
+{
+    const cg_u8 *q = pic + row40(y) + (x >> 3) + 4 * MPLANE;   /* plane 4 first (no multiplication at run time) */
+    cg_u8 bit = (cg_u8)(0x80 >> (x & 7));
+    int pl, c = 0;
+    for (pl = 0; pl < 5; pl++, q -= MPLANE) c = (c << 1) | ((*q & bit) ? 1 : 0);
+    return c;
+}
+
+/* v2 (2026-12-27; was make_menu.py): a button's square carved into the slab, from the empty picture's colours */
+void menu_carve(cg_u8 *pic, int x0, int y0)
+{
+    int x, y;
+    for (y = 0; y < CG_MENU_BTN_H; y++)
+        for (x = 0; x < CG_MENU_BTN_W; x++)
+            menu_plot(pic, x0 + x, y0 + y, cg_menu_carve(menu_pixel(clean, x0 + x, y0 + y), x, y));
+}
+
+/* the previous / next buttons of an item: the squares, then the triangles (drawn again after a value: clear_value
+ * takes them away) */
+static void draw_arrows(cg_u8 *pic, int item)
+{
+    int d;
+    for (d = -1; d <= 1; d += 2) {
+        int x0 = cg_menu_button_x(item, d), y0 = cg_menu_item_y(item) - CG_MENU_BTN_UP;
+        if (x0 < 0) continue;
+        menu_carve(pic, x0, y0);
+        menu_triangle(pic, x0, y0, d, CG_MENU_VALUE_COL);
     }
 }
 
@@ -241,12 +291,14 @@ static void fade_set(int up, int down)
 static void set_col(cg_u16 *slot, cg_u16 c) { *slot = fadec(c); mcopb[slot - mcop] = c; }
 
 static CgMenu m;
+static CgInfo pg;   /* v2 (2026-12-27): the page shown (ABOUT / HOW TO PLAY) */
+extern const char crack_version[];   /* port/scripts/amiga.sh: version.c */
 
 int menu_run(MenuOpt *o, int *idle)
 {
-    cg_u8 *pic;
-    cg_u16 oldm;
-    int lmb, rmb, i, choice, lvl, flvl, px, py, fx, fy, q;
+    cg_u8 *pic, *pbuf = MEM_M_PAGE0;
+    cg_u16 oldm, *plab = 0, *pval = 0;
+    int lmb, rmb, i, choice, lvl, flvl, px, py, fx, fy, q, page = 0;   /* page: 1 = a page is shown */
     const char *shown[CG_MENU_ITEMS];
     CgMenuOpt mo, res;
     music_load();
@@ -284,6 +336,13 @@ int menu_run(MenuOpt *o, int *idle)
         /* input */
         while ((k = read_key()) >= 0) {
             if (k & 0x80) continue;
+            if (page) {   /* v2: the pages: Esc back, cursor left / right the HOW TO PLAY pages, Return / Space: the area under the pointer */
+                if (k == 0x45) cg_info_key(&pg, CG_IK_ESC);
+                else if (k == 0x4f) cg_info_key(&pg, CG_IK_LEFT);
+                else if (k == 0x4e) cg_info_key(&pg, CG_IK_RIGHT);
+                else if (k == 0x44 || k == 0x43 || k == 0x40) cg_info_key(&pg, CG_IK_ENTER);
+                continue;
+            }
             if (k == 0x25) cg_menu_key(&m, CG_MK_HISC);                     /* H: hall of fame (v2; the original: Space) */
             else if (k == 0x4c) { cg_menu_key(&m, CG_MK_UP); cg_menu_pointer(&m, -1, -1); }     /* cursor up */
             else if (k == 0x4d) { cg_menu_key(&m, CG_MK_DOWN); cg_menu_pointer(&m, -1, -1); }   /* cursor down */
@@ -306,9 +365,36 @@ int menu_run(MenuOpt *o, int *idle)
             if (py < 0) py = 0; else if (py > CG_MENU_H - 1) py = CG_MENU_H - 1;
             oldm = j;
             /* MenuCnt from 0; the item under the pointer (not while STAGE counts with a button held) */
-            if (m.stage_active) cg_menu_pointer(&m, -1, -1); else cg_menu_pointer(&m, px, py);
+            if (page) cg_info_pointer(&pg, px, py);
+            else if (m.stage_active) cg_menu_pointer(&m, -1, -1); else cg_menu_pointer(&m, px, py);
         }
         l = mouse_left(); r = mouse_right();
+        if (page) {   /* v2: only the left button (René 2026-12-27) */
+            if (l && !lmb) cg_info_down(&pg, 1, px, py);
+            if (!l && lmb) cg_info_up(&pg, 1);
+            lmb = l; rmb = r;
+            cg_info_step(&pg);
+            if (!pg.drawn) {   /* a new page: drawn into the page screen not shown, then shown (at once, below the picture) */
+                pbuf = pbuf == MEM_M_PAGE0 ? MEM_M_PAGE1 : MEM_M_PAGE0;
+                info_draw(&pg, pbuf);
+                wait_line(MWORK);
+                info_copper(&pg, pbuf, &plab, &pval);
+                set_copper(MEM_M_PCOP);
+                pg.drawn = 1;
+            }
+            *plab = pg.hover == CG_IH_BACK ? ft.col_hover : ft.col_label;   /* the BACK line: white under the pointer */
+            *pval = pg.hover == CG_IH_PREV || pg.hover == CG_IH_NEXT ? ft.col_hover : ft.col_value;
+            ptr_place(px, py, PTR_H);
+            i = cg_info_result(&pg);
+            if (i >= 0) {   /* back: the menu's picture and copper list as they were, the item selected */
+                cg_menu_init_back(&m, &m.res, i);
+                cg_menu_pointer(&m, px, py);
+                page = 0;
+                wait_line(MWORK);
+                set_copper(mcop);
+            }
+            continue;
+        }
         if (l && !lmb) cg_menu_down(&m, CG_MB_LEFT, px, py);
         if (r && !rmb) cg_menu_down(&m, CG_MB_RIGHT, px, py);
         if (!l && lmb) cg_menu_up(&m, CG_MB_LEFT);
@@ -320,6 +406,12 @@ int menu_run(MenuOpt *o, int *idle)
         }
         lvl = (cg_menu_fade_up(&m) << 6) + cg_menu_fade_down(&m);   /* v2: the fade in / out */
         if (lvl != flvl) { fade_set(cg_menu_fade_up(&m), cg_menu_fade_down(&m)); flvl = lvl; }
+        if (m.ended && (m.choice == CG_M_HOWTO || m.choice == CG_M_ABOUT)) {   /* v2: a page, at once (the music plays on) */
+            cg_info_init(&pg, m.choice == CG_M_ABOUT ? CG_PAGE_ABOUT : CG_PAGE_HOWTO1, crack_version);
+            cg_info_pointer(&pg, px, py);
+            page = 1;
+            continue;
+        }
         ptr_place(px, py, m.wipe >= 0 ? 0 : PTR_H);   /* v2: hidden while leaving */
         if (m.wipe >= 0) {   /* leaving: the picture and the music fade out */
             int vol = cg_menu_music_volume(&m);   /* v2: the music fades out with the picture */

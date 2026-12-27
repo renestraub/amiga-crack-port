@@ -14,6 +14,9 @@
 #include "assets_embed.h"
 #include "hiscore_json.h"
 #include "settings_json.h"
+#ifndef CRACK_VERSION
+#define CRACK_VERSION "0.0.0"
+#endif
 
 struct CrackAudio {
     CgMixer mixer;
@@ -54,6 +57,7 @@ CrackFlow *crack_new(uint32_t seed, uint32_t start, const char *hiscore_json, co
     d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
     d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
     d.hiscore = asset_data[A_HISCORE];
+    d.version = CRACK_VERSION;   /* v2: for ABOUT (Version.xcconfig CRACK_VERSION, port/scripts/version.sh) */
     memset(&o, 0, sizeof o);
     o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = seed; o.difficulty = CG_DIFF_NORMAL;
     if (hiscore_json) has = hiscore_from_json(hiscore_json, stored);
@@ -148,6 +152,7 @@ bool crack_aiming(CrackFlow *f) { return f && cg_flow_aiming(&f->flow); }
 bool crack_magnet_on(CrackFlow *f) { return f && cg_flow_magnet_on(&f->flow); }
 bool crack_laser_on(CrackFlow *f) { return f && cg_flow_laser_on(&f->flow); }
 bool crack_esc_enabled(CrackFlow *f) { return f && cg_flow_esc_enabled(&f->flow); }
+bool crack_page(CrackFlow *f) { return f && cg_flow_page(&f->flow); }
 bool crack_name_entry(CrackFlow *f) { return f && cg_flow_name_entry(&f->flow); }
 void crack_set_stage(CrackFlow *f, uint32_t letter) { if (f && letter < 128) cg_flow_set_menu_stage(&f->flow, (int)letter); }
 bool crack_menu_button(double x, double y)

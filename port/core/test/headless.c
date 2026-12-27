@@ -7,6 +7,7 @@
  *   --laser F (cheat + laser bonus at frame F, the button held from F+1: the shots)
  *   --screen intro2 [--click F]           hires PNGs (640 x 200); click = mouse button at frame F (v2: no intro 1)
  *   --screen menu|hiscore [--score N] [--events "f:action:args,..."]   see screen()
+ *   --screen about|howto [--page 1..3] [--version TEXT] [--events ...]   v2: the menu's pages (cg_info.h)
  *   --attract                             hiscore: the idle mode (v2: scrolls by itself, then the closing wipe)
  * Built by port/scripts/ctool.sh headless (build/work/ctools/headless). */
 #include <stdio.h>
@@ -18,6 +19,7 @@
 #include "cg_intro2_render.h"
 #include "cg_menu_render.h"
 #include "cg_hiscore_render.h"
+#include "cg_info_render.h"
 #include "assets_embed.h"
 
 /* ---------------------------------------------------------------- PNG (RGB, stored deflate blocks) */
@@ -293,11 +295,44 @@ static void screen(const char *name, long score)
     }
 }
 
+/* v2 (2026-12-27): the menu's pages ABOUT / HOW TO PLAY; events move, down (L), up, key Escape / ArrowLeft / ArrowRight / Enter */
+static void info(const char *name, int page, const char *version)
+{
+    static CgInfo in;
+    long f;
+    int i;
+    cg_info_init(&in, !strcmp(name, "about") ? CG_PAGE_ABOUT : CG_PAGE_HOWTO1 + (page >= 1 && page <= 3 ? page - 1 : 0), version);
+    for (f = 0; f <= last; f++) {
+        if (wanted(f)) {
+            cg_info_render(&in, asset_data[A_MENU], fb);
+            dump(f, fb, CG_MENU_W, CG_MENU_H);
+            printf("frame %ld: page %d hover %d back %d\n", f, in.page, in.hover, cg_info_result(&in));
+        }
+        for (i = 0; i < nev; i++) {
+            Ev *e = &ev[i];
+            if (e->f != f) continue;
+            if (!strcmp(e->a[1], "move")) cg_info_pointer(&in, menu_px(e->a[2]), menu_px(e->a[3]));
+            else if (!strcmp(e->a[1], "down")) cg_info_down(&in, button(e->a[2]) == 0, menu_px(e->a[3]), menu_px(e->a[4]));
+            else if (!strcmp(e->a[1], "up")) cg_info_up(&in, button(e->a[2]) == 0);
+            else if (!strcmp(e->a[1], "key")) {
+                const char *k = e->a[2];
+                if (!strcmp(k, "Escape")) cg_info_key(&in, CG_IK_ESC);
+                else if (!strcmp(k, "ArrowLeft")) cg_info_key(&in, CG_IK_LEFT);
+                else if (!strcmp(k, "ArrowRight")) cg_info_key(&in, CG_IK_RIGHT);
+                else if (!strcmp(k, "Enter")) cg_info_key(&in, CG_IK_ENTER);
+            }
+        }
+        cg_info_step(&in);
+    }
+}
+
 int main(int argc, char **argv)
 {
     CgOptions o;
     const char *script = "basic", *scr = "game";
     long click = -1, next = -1, score = -1;
+    int page = 1;
+    const char *version = "2.0.0";
     int i;
     memset(&o, 0, sizeof o);
     o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = 0x12345678u; o.difficulty = CG_DIFF_NORMAL;
@@ -328,10 +363,13 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--pause")) pause_at = atol(v);
         else if (!strcmp(a, "--magnet")) magnet_at = atol(v);
         else if (!strcmp(a, "--laser")) laser_at = atol(v);
+        else if (!strcmp(a, "--page")) page = atoi(v);
+        else if (!strcmp(a, "--version")) version = v;
     }
     for (i = 0; i < nframes; i++) if (frames[i] > last) last = frames[i];
     load_default_list();
     if (!strcmp(scr, "menu") || !strcmp(scr, "hiscore")) screen(scr, score);
+    else if (!strcmp(scr, "about") || !strcmp(scr, "howto")) info(scr, page, version);
     else if (strcmp(scr, "game")) intro(scr, click);
     else game(&o, script, next);
     return 0;

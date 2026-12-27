@@ -6,6 +6,9 @@
 #include "cg_flow.h"
 #include "cg_mixer.h"
 #include "cg_crt.h"
+#ifndef CRACK_VERSION
+#define CRACK_VERSION "0.0.0"
+#endif
 
 #define EXPORT(name) __attribute__((export_name(name)))
 
@@ -49,6 +52,7 @@ EXPORT("wa_file") void wa_file(int id, const cg_u8 *p, cg_u32 len)
     else if (id >= 13 && id < 13 + CG_SND_COUNT) { wav[id - 13] = p; wav_len[id - 13] = len; }
     else if (id == 13 + CG_SND_COUNT) { music = p; music_len = len; }
     else if (id == 14 + CG_SND_COUNT) data.demo = p;
+    data.version = CRACK_VERSION;   /* v2: for ABOUT (build_web.py: port/scripts/version.sh) */
 }
 
 /* the settings as one number for JS: stage | difficulty << 8 | music << 16 | effects << 24 (a byte out of range:
