@@ -1224,7 +1224,7 @@ static void start_ready(CgGame *g)
     g->xballs = 0; g->held = 0; g->kept = 1; g->waiter = 0; g->pressed = 0;
     g->raw_x = 0; g->mous_x = 1; g->hand_x = 1; g->pull = 0; g->pull_prev = 0;
     g->glide = 0; g->glide_v = 0;
-    g->b.slow = 0; g->b.acc = 0; g->b.base = 0;
+    g->b.slow = 0; g->b.acc = 0; g->b.base = 0; g->launch_n = 0; g->launch_w = 0;
     g->b.x = rest_x(g); g->b.y = BALL_REST * CG_FIX; ball_dir(g, &g->b.vx, &g->b.vy, LAUNCH_K, 1);
     g->lost = 0;
     set_raw(g, home(g));
@@ -1273,6 +1273,17 @@ static void aim_start(CgGame *g, cg_s32 k)
     g->mark[1] = -1;
     g->mk_ok = 0;
 }
+/* v2 (René 2026-12-27): the gentle launch, as the wake but a bit quicker (the field was never hidden): ball 1 leaving the
+ * paddle goes from half its speed to the full one in LAUNCH_F frames (launch_w, ball 1 only: at a magnet release the
+ * other balls keep their speed) */
+enum { LAUNCH_F = 20 };
+static void launch_step(CgGame *g)
+{
+    if (!g->launch_n) { g->launch_w = 0; return; }
+    /* half of the eighths, falling linearly with the frames left: * launch_n / LAUNCH_F as * 205 >> 12 (no division) */
+    g->launch_w = (cg_u8)((((cg_s32)g->ball_sub * 4) * g->launch_n * 205) >> 12);
+    g->launch_n--;
+}
 static void ready_step(CgGame *g)
 {
     if (g->demo || g->autop) auto_paddle(g);
@@ -1296,6 +1307,7 @@ static void ready_step(CgGame *g)
     }
     if (g->demo && g->waiter >= g->demo_rnd) g->kept = 0;   /* demo: launch after DemoRnd frames */
     if ((g->pressed && !g->btn) || g->waiter > g->wait_auto) g->kept = 0;
+    if (!g->kept) g->launch_n = LAUNCH_F;   /* v2: the gentle launch, from the next frame (ball 1 stays in this one) */
     if (g->kept && g->opt.difficulty == CG_DIFF_EASY && aiming(g)) aim_trace(g);   /* v2 item 71: the brick it would hit */
 }
 
@@ -1700,7 +1712,9 @@ static int move_ball(CgGame *g, CgXBall *b)
     cg_s32 x = BX(b), y = BY(b);   /* the pixel position, carried from sub-step to sub-step */
     g->mb = b;
     if (b->slow > b->base && b->vy < 0) b->slow--;   /* v2: flying up: back to full speed (low_slow; a new ball: to its own) */
-    steps = (g->ball_sub << 3) - (b->slow > g->wake ? b->slow : g->wake) + b->acc;   /* v2: wake after a pause */
+    s = b->slow > g->wake ? b->slow : g->wake;   /* v2: wake after a pause */
+    if (b == &g->b && g->launch_w > s) s = g->launch_w;   /* v2: the gentle launch (ball 1) */
+    steps = (g->ball_sub << 3) - s + b->acc;
     b->acc = (cg_u8)(steps & 7);
     steps >>= 3;
     for (s = 0; s < steps; s++)
@@ -1849,6 +1863,7 @@ static void ball_step(CgGame *g, int held)
     if (!held && move_ball(g, &g->b)) {
         if (!g->xballs) { die(g); return; }
         swap_balls(g, &g->xb[g->xballs - 1]);   /* the last other ball becomes ball 1 (it moves next frame) */
+        g->launch_n = 0; g->launch_w = 0;   /* (the launch slowing was the lost ball's) */
         g->xballs--;
     }
     while (b < g->xb + g->xballs && (held || !g->kept)) {
@@ -2883,6 +2898,7 @@ void cg_step(CgGame *g)
         }
         if (g->resume_t) { g->resume_t--; compose(g); break; }   /* v2: after the pause only the paddle moves */
         wake_step(g);
+        if (!g->kept) launch_step(g);   /* (ready_step starts it at the launch) */
         flash_step(g);
         if ((g->demo || g->autop) && !g->kept) auto_paddle(g);
         else if (g->glide == 2 && !(g->kept && !g->held)) hand_glide(g);   /* ready_step does it while waiting */

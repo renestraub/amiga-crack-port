@@ -394,6 +394,9 @@ typedef struct {
     /* v2 (René 2026-12-23): after the pause box the game stands still (only the paddle moves) for resume_t frames, then
      * the balls speed up from a quarter of their speed over wake_n frames: wake = the slowing every ball has at least */
     cg_u8 was_paused, resume_t, wake_n, wake;
+    /* v2 (René 2026-12-27): the gentle launch: ball 1 leaving the paddle (start, auto launch, magnet) speeds up from half
+     * its speed over launch_n frames: launch_w = the slowing ball 1 has at least (move_ball) */
+    cg_u8 launch_n, launch_w;
     cg_s32 waiter;                 /* counts while the button is held: keep the full range */
     cg_u8 kept, demo, pressed, btn, lost, held;
     cg_u8 mag_t;                   /* v2 item 50: frames the magnet has been armed, 1..32 cycling (0 = not armed) */
