@@ -26,7 +26,8 @@ SKIP, START = '1300:key:0x40', '1800:key:0x44'   # Space: intro 2 ends; Return: 
 CASES = [
     ('start-track',  'HL1:3',                     '',               1400, ('run', 4), 0, 0, 3),    # the track's own retries
     ('start-load',   'T(MUSIC_DISK):6:sync',      '',               1400, ('run', 4), 1, 1, 6),    # the load's second try
-    ('start-copy1',  'HL1:always',                '',               1500, ('run', 3), 4, 3, 16),   # v2: copy 1 unreadable: copy 2, no error
+    ('start-copy1',  'HL1:always',                '',               1800, ('run', 3), 4, 3, 16),   # v2: copy 1 unreadable: copy 2, no error
+    # (4 failed loads of track 159, each with a recalibration: the third load ends at frame ~1550, 2026-12-27)
     ('intro2-fatal', 'T(INTRO2_DISK)+5:always:sync', '',            1800, ('error', 'T(INTRO2_DISK)+5'), 4, 3, 16),   # read ahead
     ('menu-fatal',   'T(MENU_DISK)+1:always',     SKIP,             2000, ('error', 'T(MENU_DISK)+1'), 4, 3, 16),     # music on
     ('pic-recover',  'T(PIC0)+1:6',               f'{SKIP},{START}', 2600, ('run', 8), 1, 0, 6),   # background load fails, the blocking one not
