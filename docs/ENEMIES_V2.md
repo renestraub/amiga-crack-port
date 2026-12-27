@@ -174,7 +174,7 @@ All of them read only state the core already has, so they stay deterministic (th
 - While the ball is within 24 px of it, the boulder stands still (no side swipe at a ball passing close by: every
   bounce comes from the ball moving into a resting body, easy to read).
 - `SHADOW` ends: broken (3 hits) or after its time, then `LEAVE`.
-- Picture: its eyes turn towards the target before it rolls (the telegraph, 8 frames).
+- Picture: its eyes turn towards the target before it rolls (the telegraph, 8 frames) and stay turned until it arrives (René 2026-12-27).
 
 ```
  y 120   [boulder] ----->  target = ball x at the paddle hit         rolls 0.75 px/f, stop 0.5 s
@@ -223,7 +223,7 @@ an enlarged preview sheet, René checks and asks for changes.
 | Bat | a cave bat, dark body, lighter wing skin, bright eyes | 16 × 12 | 4 wing beats |
 | Shell turtle | a turtle from the side, a domed stone shell, the head out | 16 × 12 | 2 walk, 1 bounce (head in) |
 | Will-o'-wisp | a glowing ball of light with a flickering flame tip and a dotted halo, no face (René 2026-12-26: "pure light") | 16 × 16 (the body 9 × 11) | 4 flicker; 2 with the wide halo while it pulls |
-| Boulder | a round stone with a face (as the stone heads of the intro and the menu), cracks drawn on per hit | 20 × 14 (sprites 2 + 3; René 2026-12-26: 32 × 20 and 24 × 16 too large) | 4 roll + 3 crack states |
+| Boulder | a round stone with a face (as the stone heads of the intro and the menu), cracks drawn on per hit | 20 × 14 (sprites 2 + 3; René 2026-12-26: 32 × 20 and 24 × 16 too large) | 4 roll + 3 crack states, each also looking left / right |
 | Hawk | a bird of prey from the front, wings spread (symmetric as the bat: reads in any swoop direction, no mirrored frames), wings up for the wind-up, swept up for the swoop (an arrow) | 24 × 12 (sprites 2 + 3; René 2026-12-26: the size ok) | 2 glide, wind-up, its flash, 1 swoop |
 | Mason beetle | a stag beetle with a tiny trowel; the scaffold is a brick drawn in outline that fills up | 16 × 10 | 2 walk, 2 work |
 
@@ -233,7 +233,7 @@ picture changes colour while an enemy is out. The v2 level pictures (`art/game_p
 type set when it appears, as today). The bitmap form: `art/enemies.png` (index colours as the other art), converted by
 `make_game.py`, as the coins and the paddle.
 
-Breaking: the stone chips of the falling rubble (item 39) in the enemy's colours: no new effect code.
+Breaking: a white flash (the stone chips of item 39, planned first, were dropped: René 2026-12-27).
 
 Ghost (below y 134, the peek): every other row only (a cheap dither on the Amiga: the sprite data with every second
 row 0; precomputed frames).
@@ -385,7 +385,9 @@ Open:
   straight line at `speed` (5 px per frame; the swoop pose), flies back to where it started at its own speed (glide).
   Type flags in `enemy.bin`: 1 the loop breaker, 2 crack pictures (a roller), 4 poses (5 frames: glide 1, 2, wind-up,
   flash, swoop).
-- Not yet: the break's stone chips (a white flash instead), the boulder's eyes as its telegraph.
+- The boulder's eyes: its 7 pictures (4 roll, 3 cracks) three times in the sheet: straight, looking left, looking
+  right (`"looks"`, `PATROL` and `SHADOW`). Test `foe_boulder_looks`.
+- The break is a white flash; the stone chips were dropped (René 2026-12-27).
 
 ## 11. The Amiga (step 3, `feature/amiga-enemies`)
 

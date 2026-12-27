@@ -2060,7 +2060,7 @@ const cg_u8 *cg_foe_type(const CgGame *g, int type)
 #define FT_R(t) FT_U16(t, 12)
 #define FT_SPEED(t) FT_U16(t, 14)
 #define FT_LOOP(t) ((t)[17] & 1)
-#define FT_CRACKS(t) ((t)[17] & 2)   /* crack pictures after the 4 frames (the boulder; a roller) */
+#define FT_CRACKS(t) ((t)[17] & 2)   /* a roller (the boulder): 4 frames, a crack picture per hit point; all three times: straight, looking left, right */
 #define FT_POSES(t) ((t)[17] & 4)    /* 5 poses: glide 1, 2, wind-up, its flash, swoop (the hawk) */
 #define FT_PULL(t) ((t)[17] & 8)     /* the pull: 4 flicker frames, 2 of the wide halo (the wisp) */
 #define FT_HELP(t) ((t)[17] & 16)    /* the helper: walk 1, 2, bounce, the same facing left (the shell turtle) */
@@ -2710,13 +2710,28 @@ static void foe_step(CgGame *g)
             if (++f->t >= FOE_BREAK_F) { foe_gone(g, f); n--; }
             break;
         }
-        /* the picture: the cracks of a hurt boulder (the pictures after its frames), the hawk's poses in its AIM
-         * (the wind-up: wings up, the second half flashing every 4 frames; the swoop), else the animation (a roller
-         * only while it moves; the hawk's glide: frames 0, 1) */
+        /* the picture: the boulder's cracks (the pictures after its frames) and eyes, the hawk's poses in its AIM
+         * (the wind-up: wings up, the second half flashing every 4 frames; the swoop), else the animation (the
+         * boulder only while it moves; the hawk's glide: frames 0, 1) */
         moved = f->x != ox || f->y != oy;
-        if (FT_CRACKS(t) && f->hp < FT_HP(t)) {
-            k = 4 + FT_HP(t) - f->hp - 1 + (f->on == CG_FOE_BREAK);
-            f->pic = (cg_u8)(k < FT_NF(t) ? k : FT_NF(t) - 1);
+        if (FT_CRACKS(t)) {
+            int np = 4 + (int)FT_HP(t);   /* pictures per look */
+            if (f->hp < FT_HP(t)) {
+                k = np - f->hp - 1 + (f->on == CG_FOE_BREAK);
+                if (k >= np) k = np - 1;
+            } else {
+                k = f->pic;
+                while (k >= np) k -= np;
+                if (moved && ++f->anim >= FT_ANIM(t)) { f->anim = 0; k = (k + 1) & 3; }
+            }
+            /* the telegraph (René 2026-12-27): the eyes turn to the target before it rolls and stay there until it
+             * arrives (st 1 of PATROL and SHADOW, its only segments on a line; less than 1 px: straight) */
+            if (f->on == CG_FOE_FLY && !f->loop && f->st == 1) {
+                cg_s32 d = f->tx - f->x;
+                if (d <= -16) k += np;
+                else if (d >= 16) k += np + np;
+            }
+            f->pic = (cg_u8)k;
         } else if (FT_POSES(t) && f->on == CG_FOE_FLY && !f->loop && f->st < 2 &&
                    (s = foe_segp(g, f->path, f->seg)) != 0 && FS_OP(s) == FOE_AIM) {
             f->pic = (cg_u8)(f->st == 1 ? 4 : 2 + (2 * f->t >= FS_A(s, 0) && (f->t & 4)));
@@ -2741,7 +2756,7 @@ static void foe_step(CgGame *g)
         } else if (FT_PULL(t)) {   /* the wisp: flicker 0..3 every 8 frames, the wide halo 4, 5 after a pull */
             f->rate = (cg_s16)((f->rate + 1) & 0x3fff);
             f->pic = (cg_u8)(f->ang && f->on == CG_FOE_FLY ? 4 + ((f->rate >> 2) & 1) : (f->rate >> 3) & 3);
-        } else if ((!FT_CRACKS(t) || moved) && ++f->anim >= FT_ANIM(t)) {
+        } else if (++f->anim >= FT_ANIM(t)) {
             f->anim = 0;
             f->pic = (cg_u8)(FT_POSES(t) ? f->pic == 0 : (f->pic + 1) & 3);
             if (f->pic >= FT_NF(t)) f->pic = 0;

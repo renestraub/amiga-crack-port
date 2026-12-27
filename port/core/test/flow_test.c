@@ -921,6 +921,35 @@ static void foe_boulder_accelerates(void)
     CHECK(!jump && !fast, "speed changes of more than 1/16 px: %d, faster than 0.75 px: %d", jump, fast);
     CHECK(f->x == 180 * 16 && f->rate == 0, "stopped at the shot's x (x %d / 16, speed %d)", f->x, f->rate);
 }
+/* the boulder's telegraph (René 2026-12-27): its eyes turn to the target before it rolls and stay turned until it
+ * arrives, hurt or not (7 pictures per look: straight, left, right) */
+static void foe_boulder_looks(void)
+{
+    int side, hp;
+    for (hp = 1; hp <= 3; hp++) for (side = 1; side <= 2; side++) {
+        CgFoe *f;
+        int i, wait = 0, bad = 0, lost = 0;
+        foe_game(CG_DIFF_HARD);
+        f = foe_put(FOE_BOULDER, 120, 124);
+        f->path = PATH_SHADOW; f->seg = 1; f->st = 2; f->left = 30000; f->rate = 0; f->hp = (cg_u8)hp;
+        g.b.x = 40 * CG_FIX; g.b.y = 30 * CG_FIX; g.b.vx = 0; g.b.vy = 0;
+        cg_step(&g);
+        CHECK(f->pic < 7, "hp %d: straight while it rests (picture %d)", hp, f->pic);
+        g.foe_tx = side == 1 ? 70 : 170; g.foe_tnew = 1;
+        for (i = 0; i < 300; i++) {
+            int d;
+            g.b.y = 30 * CG_FIX; g.b.vy = 0;
+            cg_step(&g);
+            d = f->tx - f->x; if (d < 0) d = -d;
+            if (f->x == 120 * 16 && f->pic / 7 == side) wait++;
+            if (d >= 16 && f->pic / 7 != side) lost++;
+            if (hp < 3 ? f->pic % 7 != 6 - hp : f->pic % 7 > 3) bad++;
+        }
+        CHECK(wait >= 6, "hp %d side %d: it looks before it rolls (%d frames)", hp, side, wait);
+        CHECK(!lost && !bad, "hp %d side %d: eyes off the target %d, wrong cracks %d", hp, side, lost, bad);
+        CHECK(f->x == g.foe_tx * 16 && f->pic < 7, "hp %d side %d: straight when it is there (picture %d)", hp, side, f->pic);
+    }
+}
 /* the loop breaker (5.1): the loop detector's turn (here: the time fallback) sends a bat to the loop's highest
  * reflection; the nudge waits for it (no turn); the bat hovers there, then leaves. On EASY too; not in the demo (the
  * nudge turns the ball at once) */
@@ -3381,6 +3410,7 @@ int main(void)
     T(foe_bounce_never_down);
     T(foe_hits_and_points);
     T(foe_boulder_accelerates);
+    T(foe_boulder_looks);
     T(foe_loop_breaker);
     T(foe_pairs_same_type);
     T(shine_runs_as_a_wave);

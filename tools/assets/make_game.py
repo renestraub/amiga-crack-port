@@ -170,7 +170,8 @@ eb+=fdat
 #   'FOE1', ntypes, npaths, types offset, paths offset, casts offset, test offset, the loop breaker's type and path,
 #     the helper's type and path (0xFFFF: none) (words)
 #   type (13 words): w, h, nframes (+ cracks), anim, hp, body e, body r, speed (1/16 px per frame), flags (1 = the
-#     loop breaker, 2 = crack pictures after its frames (a roller, animated only while it moves), 4 = poses: frames 0, 1
+#     loop breaker, 2 = crack pictures after its frames (a roller, animated only while it moves; all
+#     its pictures three times: straight, looking left, looking right), 4 = poses: frames 0, 1
 #     glide, 2 wind-up, 3 its flash, 4 swoop (the AIM segment picks them), 8 = the pull (the wisp: frames 0..3 flicker,
 #     4, 5 its wide halo while it pulls a ball), 16 = the helper (the shell turtle: frames 0, 1 walk, 2 bounce, 3..5 the
 #     same facing left; solid below the line, only for falling balls, no points, hit points = saves), 32 = the mason (the beetle: frames 0, 1
@@ -190,12 +191,13 @@ def foe_block(tlevel_obj):
     def amiga(rgb): return ((rgb[0]+8)//17<<8)|((rgb[1]+8)//17<<4)|((rgb[2]+8)//17)
     types=[]; frames=bytearray()
     for n in tnames:
-        t=E['types'][n]; w,h=t['w'],t['h']; nf=t['frames']+t.get('cracks',0)
+        t=E['types'][n]; w,h=t['w'],t['h']; nf=(t['frames']+t.get('cracks',0))*(3 if t.get('looks') else 1)
         im=Image.open(os.path.join(HERE,'../../art',t['art']))
         assert im.mode=='P' and im.size==(w*nf,h), f"art/{t['art']}: an indexed PNG of {w*nf} x {h} ({nf} frames of {w} x {h})"
         a=np.array(im,np.uint8); assert a.max()<=3, f"art/{t['art']}: colours 0 (transparent) .. 3 only"
         pal=im.getpalette(); cols=[amiga(pal[3*i:3*i+3]) for i in (1,2,3)]
         assert w<=32 and h<=32, n
+        assert bool(t.get('cracks'))==bool(t.get('looks')) and (not t.get('cracks') or (t['frames'],t['cracks'])==(4,t['hp'])), f'{n}: "cracks" (one per hit point) and "looks" go together, with 4 frames'
         assert not t.get('poses') or (t['frames']==5 and not t.get('cracks')), f'{n}: "poses" needs 5 frames, no cracks'
         assert not t.get('pull') or (t['frames']==6 and not t.get('cracks')), f'{n}: "pull" needs 6 frames, no cracks'
         assert not t.get('helper') or (t['frames']==3 and not t.get('cracks')), f'{n}: "helper" needs 3 frames, no cracks'

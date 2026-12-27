@@ -8,7 +8,7 @@ f986787469974e2923fe3341b8c989b578ebc8cbd4e1463830d57af3316a8072  ./coconut/img/
 53623200bda53dc88c72b12bbb97722970041906a17d23c5b670b79bb3bdd27d  ./coconut/manifest.json
 af04cb3c18a3d82767a4521cf867f5c7a95d8e3515fbc9cfc45f91550ede420c  ./common/bin/font.bin
 7feb0fed3297f357cb69b2f9913d2ea0e3db4b48e1deb9de7fc0f8f6d955e2e1  ./game/bin/Bahn.raw
-0355857e2643c31e1b68dde4fbd71e774ff426ff20aaa1a5427b188ea904dc6f  ./game/bin/enemy.bin
+1304550a0c419aa96c6f24babd76e3b8bae7a49a80816a37dd44bb65468142e6  ./game/bin/enemy.bin
 4bbbdfceb8c4ec9c8c34d13efee695c4f63388b5d0fbd466d7d64ddcbb00ec98  ./game/bin/gfx.bin
 a533faf7cbfcee0122a4d4cd3be10c849e835176a39f51eadb602ca42207606b  ./game/data/backpic_palettes.json
 3768a6b8e82aa5c6b09d39192401d2a84a196c5eafec0b4f431cb806d33d487b  ./game/data/bonus.json
