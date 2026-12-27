@@ -367,7 +367,10 @@ The newest `v2` is playable at **https://renestraub.github.io/amiga-crack-port/*
 URL parameters included, e.g. `?start=menu`). The workflow `.github/workflows/pages.yml` publishes it on every push
 to `v2` that changes more than documentation, and by hand (Actions -> Pages -> Run workflow). It runs on Linux:
 `port/scripts/wasi.sh`, then `make web-pages`, which builds `build/web` and copies only the app into `build/pages`
-(`app/index.html`, `app/crack.wasm`, the 25 data files it fetches, `version.txt`; not the HTML reference pages).
+(`app/index.html`, `app/crack.wasm`, the 25 data files it fetches, `version.txt`; not the HTML reference pages),
+and the apps' privacy policy `privacy.html` (source `port/web/privacy.html`; its URL
+https://renestraub.github.io/amiga-crack-port/privacy.html is the "Privacy Policy URL" in App Store Connect: keep
+it true when an app starts to store or send data).
 The app fetches its files with `?v=<version>`, so a browser does not mix a new page with an old cached
 `crack.wasm`. The hall of fame and the settings are kept in the browser's storage of `renestraub.github.io` (keys
 `crack.hiscore.v2`, `crack.settings.v1`): shared with no other site, but separate from `localhost:8000`.
