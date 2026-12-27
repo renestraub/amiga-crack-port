@@ -124,7 +124,9 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   XcodeGen, iOS simulator — all pinned into `.buildtools/`).
 - `make build` (web + desktop + Amiga + iOS sim) · `make test` · `make check-assets` · `make clean`.
 - Amiga: `make amiga-build` → `build/amiga/crack.adf` (vbcc `-c99 -cpu=68000 -O=1`, vasm, vlink `-brawbin1` with
-  `port/amiga/link.ld`: code+data $1000..$24000, BSS $78000..$7E000 (`MEM_BSS_TOP`); `amiga.sh` checks the limits). Run in vAmiga:
+  `port/amiga/link.ld`: code + data + BSS one piece from $1000 (code + data ≤ $24000: the program's room on the disk), then the track
+  buffers, then each screen's regions of `memmap.h` placed at link time from `__arena` up to `LOAD_TOP` $7FF00
+  (`make_memmap.py` → `build/work/amiga/link.ld`; `check_memmap.py` checks, prints the free bytes per screen). Run in vAmiga:
   A500, Kickstart 1.3, 512 KB chip, PAL — `make amiga-run` (`amiga_run.sh`: writes the workspace
   `build/amiga/crack.vamiga`, quits a running vAmiga, opens it; `ADF=`, `KICK=`, `THREEBALL=1`).
 - Desktop: `make desktop-run START=menu|game|demo|hiscore|hiscore-demo` (→ `build/macos/crack`).

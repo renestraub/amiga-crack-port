@@ -64,8 +64,8 @@ PL      set     PL+PLANE
 ; void rub_pieces(const CgPiece *p, RubOld *e, cg_u16 *o): the list of one frame (logic phase): for every piece whose visible
 ; rows changed, first the rows it has left (from the picture), then the piece; e = what is on the screen then.
 ; (in C this took about twice the time; the structures: cg_game.h CgPiece, game/rubble.h RubOld, 10 bytes each)
-SCREEN  equ     $24000                  ; memmap.h
-PICBUF  equ     $6e000
+        xref    _mem_g_screen           ; memmap.h SCREEN, MEM_G_PIC (PICBUF): placed by the build (make_memmap.py)
+        xref    _mem_g_pic
 NPIECE  equ     22                      ; CG_RUB_N
 
 REST    macro                           ; d0 = rows, d1 = first row: put back from the picture
@@ -86,8 +86,8 @@ REST    macro                           ; d0 = rows, d1 = first row: put back fr
 _rub_pieces:
         movem.l d2-d7/a2-a6,-(sp)
         movem.l 48(sp),a0-a2            ; 11 saved registers + the return address
-        lea     SCREEN,a3
-        lea     PICBUF-6*26-2,a4        ; the picture lies at x 16, y 6
+        lea     _mem_g_screen,a3
+        lea     _mem_g_pic-6*26-2,a4        ; the picture lies at x 16, y 6
         lea     _rub_code(pc),a5
         moveq   #NPIECE-1,d7
 .loop:  moveq   #0,d2

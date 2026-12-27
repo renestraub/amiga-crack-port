@@ -10,7 +10,8 @@ import machine68k as m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 W, T = f'{ROOT}/build/work/amiga/prof', f'{ROOT}/.buildtools/amiga'
-LOAD, DATA, STACK, RET = 0x1000, 0x30000, 0xF00, 0xF80
+LOAD, STACK, RET = 0x1000, 0xF00, 0xF80
+LD = f'{ROOT}/build/work/amiga/link.ld'   # the build's link script: the regions of memmap.h (make_memmap.py)
 
 
 def run(cmd):
@@ -42,7 +43,7 @@ def build(frames, opt, lose=0, door=0, extra=()):
              '-Iport/amiga/game', '-Ibuild/work/amiga', f'{base}.c', f'-o={base}.s'])
         run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
         objs.insert(1, f'{base}.o')
-    mp = subprocess.run([f'{T}/vlink', '-brawbin1', '-T', 'port/amiga/link.ld', '-M', '-o', f'{W}/game.bin'] + objs,
+    mp = subprocess.run([f'{T}/vlink', '-brawbin1', '-T', LD, '-M', '-o', f'{W}/game.bin'] + objs,
                         check=True, cwd=ROOT, capture_output=True, text=True).stdout
     return sorted((int(a, 16), n) for a, n in re.findall(r'^\s+0x([0-9a-f]+) (_[A-Za-z_0-9]+): global', mp, re.M))
 
@@ -67,9 +68,10 @@ def main():
     mc = m.Machine(m.CPUType.M68000, 16384)   # 16 MB: the custom chip and CIA addresses are plain memory here
     mem, cpu, R = mc.mem, mc.cpu, m.Register
     mem.w_block(LOAD, open(f'{W}/game.bin', 'rb').read())
-    mem.w_block(DATA, open(f'{ROOT}/build/work/amiga/game.bin', 'rb').read())
-    mem.w_block(0x6C400, open(o.stage, 'rb').read())   # STAGEBUF (game.c)
-    mem.w_block(0x6E000, open(f'{ROOT}/build/work/amiga/pic0.bin', 'rb').read())   # PICBUF: picture 1 (no disk)
+    at = {n: a for a, n in syms}   # the regions of memmap.h
+    mem.w_block(at['_mem_g_data'], open(f'{ROOT}/build/work/amiga/game.bin', 'rb').read())   # GDATA
+    mem.w_block(at['_mem_g_stage'], open(o.stage, 'rb').read())   # STAGEBUF (game.c)
+    mem.w_block(at['_mem_g_pic'], open(f'{ROOT}/build/work/amiga/pic0.bin', 'rb').read())   # PICBUF: picture 1 (no disk)
     mem.w8(0xBFE001, 0x40)   # CIA-A PRA: left mouse button not pressed
     mem.w16(RET, 0x60FE)
     mem.w32(STACK, RET)

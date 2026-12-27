@@ -12,7 +12,7 @@ import machine68k as m
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 W, T = f'{ROOT}/build/work/amiga/introtest', f'{ROOT}/.buildtools/amiga'
 LOAD, STACK, RET = 0x1000, 0xF00, 0xF80
-MUSIC, I2 = 0x24000, 0x3FC80
+LD = f'{ROOT}/build/work/amiga/link.ld'   # the build's link script: the regions of memmap.h (make_memmap.py)
 P2 = ['boot', 'reveal', 'main', 'fade', 'done']
 
 
@@ -28,14 +28,14 @@ def build():
         run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
         objs.append(o)
     for src in ['port/amiga/game/main.c', 'port/amiga/game/hw.c', 'port/amiga/game/game.c', 'port/amiga/game/menu.c',
-                'port/amiga/game/hiscore.c', 'port/amiga/game/intro2.c', 'port/amiga/game/rawdisk.c',
+                'port/amiga/game/hiscore.c', 'port/amiga/game/intro2.c', 'port/amiga/game/rawdisk.c', 'port/amiga/game/mfm.c', 'port/amiga/game/hilist.c',
                 'port/core/cg_game.c', 'port/core/cg_music.c', 'port/core/cg_menu.c', 'port/core/cg_intro2.c', 'port/core/cg_hiscore.c']:
         base = f'{W}/{os.path.basename(src)[:-2]}'
         run([f'{T}/vbccm68k', '-quiet', '-c99', '-cpu=68000', '-O=1', '-DPROFILE=1', '-DINTROTEST',
              '-Iport/core', '-Iport/amiga/game', '-Ibuild/work/amiga', src, f'-o={base}.s'])
         run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', f'{base}.o', f'{base}.s'])
         objs.insert(1, f'{base}.o')
-    mp = subprocess.run([f'{T}/vlink', '-brawbin1', '-T', 'port/amiga/link.ld', '-M', '-o', f'{W}/introtest.bin'] + objs,
+    mp = subprocess.run([f'{T}/vlink', '-brawbin1', '-T', LD, '-M', '-o', f'{W}/introtest.bin'] + objs,
                         check=True, cwd=ROOT, capture_output=True, text=True).stdout
     return {n: int(a, 16) for a, n in re.findall(r'^\s+0x([0-9a-f]+) (_[A-Za-z_0-9]+): global', mp, re.M)}
 
@@ -48,7 +48,8 @@ def main():
     syms = build()
     mc = m.Machine(m.CPUType.M68000, 16384)
     mem, cpu, R = mc.mem, mc.cpu, m.Register
-    mem.w_block(LOAD, open(f'{W}/introtest.bin', 'rb').read()[:0x78000 - LOAD])
+    mem.w_block(LOAD, open(f'{W}/introtest.bin', 'rb').read())
+    MUSIC, I2 = syms['_mem_music'], syms['_mem_i2_data']   # memmap.h MUSIC, MEM_I2_DATA
     mem.w8(0xBFE001, 0x40)   # left mouse button up
     mem.w16(0xDFF016, 0xFFFF)
     mem.w16(RET, 0x60FE)

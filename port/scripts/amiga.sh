@@ -83,21 +83,19 @@ asm68 port/amiga/runtime.s
 asm68 port/amiga/music_irq.s
 asm68 port/amiga/rubble.s
 cc68 port/amiga/test/colours.c
-# link with port/amiga/link.ld (code + data at MEM_CODE, BSS at $78000); rawbin1 pads up to the BSS: cut at the data end
+# link with a link script from port/amiga/link.ld (code + data + BSS from MEM_CODE; the game: with the regions of
+# memmap.h, make_memmap.py); rawbin1 writes the BSS too: cut at the data end
 CODE=$(sed -n 's/^#define MEM_CODE \(0x[0-9a-f]*\).*/\1/p' port/amiga/game/memmap.h)
-CODE_TOP=$(sed -n 's/^#define MEM_CODE_TOP \(0x[0-9a-f]*\).*/\1/p' port/amiga/game/memmap.h)
-BSS_TOP=$(sed -n 's/^#define MEM_BSS_TOP \(0x[0-9a-f]*\).*/\1/p' port/amiga/game/memmap.h)
-link() {   # link <name> <objects...>: $W/<name>.bin, $W/<name>.map; sets dend / bend (ends of data and BSS)
-    local n=$1; shift
-    "$VLINK" -brawbin1 -T port/amiga/link.ld -M -o "$W/$n.full" "$@" > "$W/$n.map"
-    local dat bss
+link() {   # link <script> <name> <objects...>: $W/<name>.bin, $W/<name>.map
+    local ld=$1 n=$2; shift 2
+    "$VLINK" -brawbin1 -T "$ld" -M -o "$W/$n.full" "$@" > "$W/$n.map"
+    local dat dend
     dat=$(sed -n 's/^ *\([0-9a-f]*\) \.data  (size \([0-9a-f]*\)[,)].*/\1 \2/p' "$W/$n.map" | head -1)
     [[ $dat ]] || dat=$(sed -n 's/^ *\([0-9a-f]*\) \.text  (size \([0-9a-f]*\)[,)].*/\1 \2/p' "$W/$n.map" | head -1)   # no .data: the code end
-    bss=$(sed -n 's/^ *\([0-9a-f]*\) \.bss  (size \([0-9a-f]*\)[,)].*/\1 \2/p' "$W/$n.map" | head -1)
-    dend=$(( 16#${dat% *} + 16#${dat#* } )); bend=$(( 16#${bss% *} + 16#${bss#* } ))
+    dend=$(( 16#${dat% *} + 16#${dat#* } ))
     head -c $(( dend - CODE )) "$W/$n.full" > "$W/$n.bin"
 }
-link colours "$W/start.o" "$W/colours.o"
+link port/amiga/link.ld colours "$W/start.o" "$W/colours.o"
 python3 port/tools/amiga/make_adf.py --program "$W/colours.bin" --out build/amiga/colours.adf
 
 if [[ $FAULT ]]; then   # the fault table (rawdisk.c RD_FAULT_INIT)
@@ -131,10 +129,11 @@ for f in ${screens[@]+"${screens[@]}"}; do
     cc68 "port/core/cg_$f.c"
     cobjs+=("$W/cg_$f.o")
 done
-link crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" ${cobjs[@]+"${cobjs[@]}"} "$W/runtime.o" "$W/music_irq.o" "$W/rubble.o"
-printf 'code + data: $%X .. $%X (limit $%X, %d bytes free), BSS: $78000 .. $%X (limit $%X, %d bytes free)\n' $((CODE)) $dend $((CODE_TOP)) $((CODE_TOP - dend)) $bend $((BSS_TOP)) $((BSS_TOP - bend))
-# every region of every screen against the built sizes (port/amiga/game/memmap.h) -> $W/memmap.txt
-"$PY" port/tools/amiga/check_memmap.py port/amiga/game/memmap.h "$W" $dend $bend
+# the regions of memmap.h placed after the BSS (sizes of the blocks just built) -> $W/link.ld
+"$PY" port/tools/amiga/make_memmap.py port/amiga/game/memmap.h "$W" port/amiga/link.ld "$W/link.ld"
+link "$W/link.ld" crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" ${cobjs[@]+"${cobjs[@]}"} "$W/runtime.o" "$W/music_irq.o" "$W/rubble.o"
+# every region of every screen against the link and the built sizes (port/amiga/game/memmap.h) -> $W/memmap.txt
+"$PY" port/tools/amiga/check_memmap.py port/amiga/game/memmap.h "$W" "$W/crack.map"
 blobs=()
 while read -r b; do blobs+=(--blob "$b"); done < "$W/disk.txt"
 python3 port/tools/amiga/make_adf.py --program "$W/crack.bin" --out "build/amiga/crack$SUFFIX.adf" --version "$(port/scripts/version.sh)" --boot-text "$W/boot_text.bin" "${blobs[@]}"

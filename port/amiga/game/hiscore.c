@@ -19,8 +19,7 @@
  * Amiga fade, which keeps the dithered colours apart; the opening fades in the same way, the whole picture is drawn
  * at once) and the music plays on into the menu (also from the menu into the hall of fame;
  * hw.c keeps it going while the next screen loads).
- * Memory (memmap.h): the player $24000..$3F800, the block $3FC00 (HDATA), the screen, the text page, the copper
- * list (up to $76620). */
+ * Memory (memmap.h): the music file (MUSIC), the block (HDATA), the screen, the text page, the copper lists. */
 #include "hw.h"
 #include "gamedata.h"
 #include "cg_hiscore.h"

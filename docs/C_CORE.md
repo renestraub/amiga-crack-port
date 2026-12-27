@@ -28,8 +28,8 @@ reference.
 - `build/assets/game/bin/enemy.bin`: the enemy data for C (big-endian words, written by `make_game.py`).
 - `port/amiga/`: Amiga side. `boot/boot.s` = bootblock (trackdisk reads the program from
   block 2 into free chip memory, then the OS is shut down and the program copied to $1000: "Boot" below); `start.s` =
-  program start (clears the BSS from `__bss`, calls `main`); `link.ld` = linker script (code + data
-  from $1000, BSS at $78000); `runtime.s` = `__divs` (vbcc's 32-bit division; there is no `__divu`, so no `/` or
+  program start (clears the BSS from `__bss`, calls `main`); `link.ld` = linker script template (code, data
+  and BSS in one piece from $1000; the build adds the regions of `memmap.h`: "Memory map" below); `runtime.s` = `__divs` (vbcc's 32-bit division; there is no `__divu`, so no `/` or
   `%` on unsigned values), `fault` (magenta screen: an exception nobody handles),
   `music_level4` (the level 4 interrupt handler of the C music player) and `lz_unpack` (the unpacker, 68000 asm); `test/colours.c` = boot test
   (colour bars, left click = green screen). `game/`: `main.c` = start and screen flow, `hw.h` / `hw.c` = registers,
@@ -48,7 +48,7 @@ reference.
   file). Each block is also written packed (`*.pk`, `port/tools/amiga/lzpack.py`), plus the music (`music.pk`, the
   original music file unchanged, from `build/assets/intro2/sound/music.bin`), the disk layout for C (`disk.h`) and for the ADF (`disk.txt`).
   `make_adf.py`: bootable ADF (bootblock + checksum + program, `--blob FILE@OFFSET` for the blocks, overlaps are refused). `port/scripts/amiga.sh` builds
-  `build/amiga/colours.adf` and `build/amiga/crack.adf` and checks that code + data end below $24000, the BSS below $7BF00, and that each block fits its memory.
+  `build/amiga/colours.adf` and `build/amiga/crack.adf` and checks the memory map (`check_memmap.py`: every screen's regions fit, code + data within the program's room on the disk, $1000..$24000).
 - `port/tools/amiga/lzpack.py`: LZ packer (LZ4-like: token = literal count << 4 | match length - 4, 15 = more
   bytes follow; 16-bit big-endian offset; the last sequence has literals only). A packed file = 12-byte header
   (unpacked size, packed size, `need` = the least distance between packed source and destination for unpacking in
@@ -274,7 +274,7 @@ René (intros 2026-12-04).
   own.
 - Loading per screen, as the original loaded its parts from floppy: each screen loads its block when it starts
   (`load_block`; the black copper list shows meanwhile). All blocks are LZ-packed on disk: the packed file is read to the top
-  of the free memory (`LOAD_TOP` $78000 minus its size) and unpacked in place downwards into the destination (`lz_unpack`,
+  of the free memory (`LOAD_TOP` $7FF00 minus its size; until 2026-12-27 $78000) and unpacked in place downwards into the destination (`lz_unpack`,
   68000 asm; errors: 98 = does not fit, `need` not met; 99 = wrong table). The game block is 99 KB packed instead of
   137 KB. Since 2026-12-19 every transfer is the own loader's (`rawdisk.c`, no OS, retries): see "Own disk loader".
 - Hall of fame list: 128 x 12 bytes (format of the original `Hiscore` file: 8 name characters, score / 10). Until
@@ -285,11 +285,28 @@ René (intros 2026-12-04).
   "Own disk writer". `make_gamedata.py` puts the default list into both copies (sequence 0) and into the program
   (`hilist_def.h`: the list when no copy is good); it refuses a layout that reaches track 158. The menu settings are
   not saved on the Amiga (René 2026-12-26).
-- Memory map: every fixed address is in `port/amiga/game/memmap.h` (since 2026-12-10), with per-phase annotations;
-  `port/scripts/amiga.sh` checks it with `port/tools/amiga/check_memmap.py` (no overlaps within a phase, the regions a
-  load keeps clear of its read area below `LOAD_TOP`, code below $24000) and writes the map with the free gaps to
-  `build/work/amiga*/memmap.txt`. The list below is the history; memmap.h is current.
-- Memory ($400..$7FFFF, the OS is gone): stack $400..$1000 (v2 2026-12-24: the boot code's end loop at $400, the loading screen
+- Memory map: every region is in `port/amiga/game/memmap.h` (since 2026-12-10), with per-phase annotations. **v2
+  2026-12-27: placed at link time** instead of fixed addresses. Fixed stay only what hardware and boot fix: the vectors,
+  the loading screen $410, the stack $600..$1000, the program at $1000, `TIMING` / `LOADLOG` at $7FF00. Code, data and
+  BSS are one link from $1000 (`port/amiga/link.ld`, the template), then the track buffers (`MEM_TRACKS`, phase `all`),
+  then from `__arena` each screen's regions one after the other in the order of memmap.h, every screen from `__arena`
+  again (they overlay each other), up to `LOAD_TOP` $7FF00. The music is the first region of intro 2, menu and hall of
+  fame, so it has one address in all three and stays from one to the next (the C player reads the file's pointers as
+  offsets from `MUSIC_BASE` $20000: the file runs at any address unchanged, no relocation). `port/scripts/amiga.sh` runs
+  `port/tools/amiga/make_memmap.py` before the link (the sizes: numbers in memmap.h or the built blocks): it writes
+  `build/work/amiga*/link.ld` with `_mem_m_cop = __arena + 0x...;` lines, so the regions are link-time constants and
+  the code addresses them as absolute addresses, exactly as fixed ones (bench 2026-12-27: no difference). After the
+  link `port/tools/amiga/check_memmap.py` checks the result against the link map (no overlaps within a phase, every
+  region inside its range, the music at one address, the regions a load keeps clear of its read area below
+  `LOAD_TOP`, code + data within the program's room on the disk) and writes the map with the free gaps to
+  `build/work/amiga*/memmap.txt`; `amiga.sh` prints the free bytes per screen. The emulator tests
+  (`port/amiga/test/*.py`) link with the build's link script and take the regions' addresses from their link map.
+  Before, every region had a fixed address and code + data had to end below `MEM_CODE_TOP` $1DC00 (the track buffers
+  behind it, the screens from $24000), the BSS at $78000..$7E000: the program ran out of room with 40-60 KB free in
+  every screen. 2026-12-27 (without the About pages): code + data $1000..$1D94C, BSS ..$228B8, track buffers
+  ..$28CB8; free: intro 2 57,200 bytes (the tightest), menu 157,144, hall of fame 70,312, game 112,400. The list below
+  is the history; memmap.h and memmap.txt are current.
+- Memory until 2026-12-27 ($400..$7FFFF, the OS is gone): stack $400..$1000 (v2 2026-12-24: the boot code's end loop at $400, the loading screen
   at $410, the stack $600..$1000), code + data $1000..$13F74 (since 2026-12-20 from $1000, was $11000 and full; 64 KB free below the limit $24000, where
   the screens' memory starts; until 2026-12-04 $20000, the fixed address of the music player); BSS $78000..$7B788 (`link.ld`, limit $7BF00: the time measurement lay above; since 2026-12-21 limit $7E000 = `MEM_BSS_TOP`, the rubble work arrays at $7E000, the time measurement at $7FF00). Screen buffers and copper
   lists lie at fixed addresses per screen:
@@ -330,7 +347,7 @@ René (intros 2026-12-04).
 - Time measurement of the intros (`timing_end`, hw.c): in the main phase, per frame the raster lines from the
   return of `wait_frame` to the end of the work (blitter idle), at $7BF00 (intro 1) and $7BF0C (intro 2; since 2026-12-21 $7FF00 / $7FF0C): word
   most lines, word overrun frames, long frames, long sum (313 lines = one PAL frame). Read them in the emulator's
-  memory view after the intros; the BSS must end below `MEM_BSS_TOP` (`check_memmap.py` checks). Measured on vAmiga 2026-12-04:
+  memory view after the intros. Measured on vAmiga 2026-12-04:
   intro 1 at most 262 lines, no overruns; intro 2 before the changes below on average 368 lines (overran about
   every second frame, worst 1903 lines). After the scroller / stone blits (vAmiga, 2026-12-04): intro 1 332 frames,
   0 overruns, average 248, at most 262 lines; intro 2 3443 frames (about 69 s, including the song B init at counter
@@ -679,7 +696,7 @@ A decode failure stops the running DMA (a step's or the settling's delay runs on
 `hw.c` builds the load functions on it (all return 0 or an error; the callers stop with the error screen, `disk_check`;
 before v2 a red screen, `halt(0xf00)`):
 - `load_packed(dst, offset)`: a packed file (LZ, `port/tools/amiga/lzpack.py`): header, then the file to the top of
-  the memory (`LOAD_TOP` $78000 minus its size), unpacked in place downwards. The black copper list shows meanwhile
+  the memory (`LOAD_TOP` $7FF00 minus its size; until 2026-12-27 $78000), unpacked in place downwards. The black copper list shows meanwhile
   (the unpacking overwrites memory the shown screen may use). `load_block(dst, offset, tbl, n)`: the same for a
   data block with its entry table. `disk_read(buf, offset, length)`: plain blocks, the screen stays.
 - A failed load is tried again up to 3 times (`RAW_RETRIES`, the head calibrated again; error 98 = the file does
@@ -691,8 +708,9 @@ before v2 a red screen, `halt(0xf00)`):
   machine stays there. The bootblock's own read (trackdisk) still ends with a red screen (no room in the bootblock).
 - `bg_start` / `bg_start_ex`, `bg_poll`, `bg_finish`: a packed file in the background, advanced once per frame (at most
   about 3 ms: one sector decode or one track scan), unpacked at the end.
-- The two track buffers are one region for every phase: `MEM_TRACKS` $1DC00..$24000 (25.6 KB, `RD_BUFS_SIZE`), between
-  the code (limit `MEM_CODE_TOP` $1DC00) and the screens' memory. Until 2026-12-22 every call passed one 12.8 KB buffer
+- The two track buffers are one region for every phase: `MEM_TRACKS` (25.6 KB, `RD_BUFS_SIZE`), since 2026-12-27
+  placed by the build right after the BSS, below the screens' memory (until then fixed at $1DC00..$24000, between the
+  code, limit `MEM_CODE_TOP` $1DC00, and the screens' memory). Until 2026-12-22 every call passed one 12.8 KB buffer
   in memory that was free at that moment (`MEM_PRE_TRACK` $54400, `MEM_I2_PAGES`, `MEM_M_CLEAN`, `MEM_H_SCREEN`,
   `MEM_G_TRACK` $54000).
 
