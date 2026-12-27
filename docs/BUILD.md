@@ -103,6 +103,7 @@ keeps the tools in `.buildtools/` and `port/ios/Local.xcconfig`.
 make desktop-build          # build -> build/macos (build/linux)
 make desktop-run            # build and start
 make desktop-run START=menu # skip the intros
+make macos-app              # macOS: build/macos/Crack.app + crack.dmg ("Signed macOS app" below)
 ```
 or with options:
 ```sh
@@ -328,7 +329,7 @@ git tag -a v0.2.0 -m "Crack 0.2.0"
 git push origin v0.2.0
 ```
 The GitHub workflow builds and tests the tag and publishes a GitHub release with `crack-0.2.0.adf`,
-`crack-0.2.0-web.zip`, `crack-0.2.0-macos.zip`, `crack-0.2.0-linux-x86_64.AppImage`,
+`crack-0.2.0-web.zip`, `crack-0.2.0-macos.dmg`, `crack-0.2.0-linux-x86_64.AppImage`,
 `crack-0.2.0-linux-arm64.AppImage`, `crack-0.2.0-linux-x86_64.flatpak` and `crack-0.2.0-linux-arm64.flatpak` (up to v1.0.0: `.tar.gz` with the bare program). Releases so far: `v0.1.0`, `v1.0.0` (baseline, 2026-12-09).
 
 A pre-release the same way (`git tag -a v2.0.0-beta.1 -m "Crack 2.0.0-beta.1"`, push it): the same build and
@@ -336,12 +337,30 @@ downloads (`crack-2.0.0-beta.1-...`), the GitHub release marked as a pre-release
 AppStream release `type="development"`. A release tag later put on the same commit as a pre-release tag wins
 (`version.sh`).
 
-The desktop app is not signed or notarized, so macOS 15 blocks its first start ("cannot be opened"); right
-click -> Open no longer helps there. Either allow it once in System Settings -> Privacy & Security -> "Open
-Anyway" (after the first blocked start), or remove the quarantine flag of the download before starting it:
-```sh
-xattr -d com.apple.quarantine crack        # in the unpacked crack-X.Y.Z-macos folder
-```
+### Signed macOS app
+`port/scripts/macos_app.sh` (`make macos-app`) builds `build/macos/Crack.app`: the desktop app, universal (arm64 +
+x86_64; SDL and the C core are built for both, `sdl.sh`, `cbuild.sh`), macOS 11 or later, bundle id
+`ing.straub.crack` (the iOS app's too), the icon from `art/icon.png` (`make_icons.py` -> `Crack.iconset`), and with
+`--dmg FILE` the disk image (the app and an alias of `/Applications`). Locally it is signed ad-hoc only (runs on this
+Mac). The GitHub workflow signs and notarizes on a version tag and on a manual run (Actions -> Build -> Run workflow,
+any branch): Developer ID Application certificate, hardened runtime, notarized with an App Store Connect API key, the
+tickets stapled to the app and the disk image, so it opens on any Mac without a warning, also offline. Pushes to
+`main` / `v2` build it unsigned. The script reads the keys from `CRACK_*` variables (see its header); by hand with the
+certificate in the login keychain: `CRACK_SIGN_IDENTITY="Developer ID Application" port/scripts/macos_app.sh`.
+
+The repository secrets (Settings -> Secrets and variables -> Actions):
+
+| Secret | What |
+|---|---|
+| `BUILD_CERTIFICATE_BASE64` | the Developer ID Application certificate with its private key, exported from Keychain Access as `.p12`, base64 (`base64 -i cert.p12 \| gh secret set BUILD_CERTIFICATE_BASE64`) |
+| `P12_PASSWORD` | the `.p12` file's password |
+| `KEYCHAIN_PASSWORD` | any random text (the workflow's temporary keychain) |
+| `TEAM_ID` | the Apple team id (the signature must carry it) |
+| `NOTARY_KEY_BASE64` | the App Store Connect API key `AuthKey_<id>.p8` (Users and Access -> Integrations -> Team Keys, role Developer), base64 |
+| `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` | that key's id and the issuer id shown above the key list |
+
+The certificate expires on 2028-01-26: then make a new one (developer.apple.com -> Certificates) and set the first
+two secrets again.
 
 ### Web app on GitHub Pages
 The newest `v2` is playable at **https://renestraub.github.io/amiga-crack-port/** (the root forwards to `app/`,

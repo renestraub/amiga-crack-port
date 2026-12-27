@@ -22,7 +22,7 @@ out=../build/$os
 mkdir -p "$out"
 cbuild_obj desktop/main.c "$COBJ/desktop_main.o" $("$sdl" --cflags)
 # new file + rename: macOS kills a signed program whose file was overwritten in place
-cc -o "$out/crack.new" "$COBJ/desktop_main.o" "$COBJ/version.o" "${CORE_OBJS[@]}" $("$sdl" --static-libs)
+cc $ARCH_FLAGS -o "$out/crack.new" "$COBJ/desktop_main.o" "$COBJ/version.o" "${CORE_OBJS[@]}" $("$sdl" --static-libs)
 mv -f "$out/crack.new" "$out/crack"
 if [[ $os == linux ]]; then # the icon for the AppImage and the Flatpak (from art/icon.png, made with the assets)
     cp ../build/work/icons/icon_256.png "$out/crack.png"
