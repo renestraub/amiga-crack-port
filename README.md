@@ -29,7 +29,7 @@ assembler source, screen by screen; hand-written HTML pages served as the refere
 |---|---|---|
 | Branch | `main` | `v2` (work on `feature/<name>`, merged by pull request) |
 | Goal | the game as it was in 1995, behaviour, timings and quirks included | a better game on today's machines, keeping its look and feel |
-| State | released as `v1.0.0`; fixes only | in progress |
+| State | released as `v1.0.0`; fixes only | in progress; first beta `v2.0.0-beta.1` (2026-12-27) |
 
 **v1** reproduces the original as closely as possible: the 50 Hz frame timing, the ball physics on hardware-sprite
 coordinates, the random numbers, the coconut bonus game, and even the original's oddities.
@@ -45,9 +45,11 @@ coordinates, the random numbers, the coconut bonus game, and even the original's
 The ideas and their state are listed in [docs/GAMEPLAY_IMPROVEMENTS.md](docs/GAMEPLAY_IMPROVEMENTS.md).
 
 Downloads (Amiga disk, web build, macOS app, Linux AppImage and Flatpak for x86_64 and arm64) are on the
-[GitHub releases page](https://github.com/renestraub/amiga-crack-port/releases). Linux AppImage: `chmod +x
-crack-*.AppImage` and start it (without FUSE: add `--appimage-extract-and-run`). Linux Flatpak: `flatpak install --user
-crack-*.flatpak` (the runtime comes from Flathub), then `flatpak run io.github.renestraub.Crack` or the menu entry.
+[GitHub releases page](https://github.com/renestraub/amiga-crack-port/releases): `v1.0.0` (v1, "Latest") and the
+v2 betas (marked "Pre-release"). The iPhone / iPad app of v2 is in beta test through Apple's TestFlight.
+Linux AppImage: `chmod +x crack-*.AppImage` and start it (without FUSE: add `--appimage-extract-and-run`). Linux
+Flatpak: `flatpak install --user crack-*.flatpak` (the runtime comes from Flathub), then
+`flatpak run io.github.renestraub.Crack` or the menu entry.
 
 ## Repository layout
 
