@@ -219,7 +219,7 @@ original build (`ORIGINAL=1`), but only by v2 code.
 
 ### `enemy_<type>.png` — the v2 enemies (`enemy_bat.png`, `enemy_boulder.png`)
 - One indexed PNG per enemy type of `tools/assets/enemies.json`: its frames side by side, each `w` × `h` (bat 16 × 12,
-  4 wing beats; boulder 20 × 14, 4 roll frames then 3 crack states). Colour 0 = transparent, 1..3 = the enemy's
+  4 wing beats; boulder 20 × 14, 4 roll frames then 3 crack states, these 7 three times: straight, looking left, looking right). Colour 0 = transparent, 1..3 = the enemy's
   colours: 1 the dark outline, 2 the mid tone, 3 the highlight; the PNG's palette entries 1..3 are its colours (rounded
   to 12 bit), so each type has its own. Up to 32 px wide (two hardware sprites on the Amiga).
 - Drawn by Claude as proposals (2026-12-26, `docs/ENEMIES_V2.md` section 6), checked by René.
