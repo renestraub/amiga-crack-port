@@ -150,7 +150,7 @@ for d, _, files in os.walk(OUT, topdown=False):   # left over from an earlier bu
 print(f'build/web: {len(made)} files')
 
 # --pages: the site for GitHub Pages (.github/workflows/pages.yml) in build/pages: only the app (app/index.html,
-# app/crack.wasm, the data files it fetches) and version.txt, no HTML reference pages; the site's root forwards to
+# app/crack.wasm, the data files it fetches), version.txt and privacy.html, no HTML reference pages; the site's root forwards to
 # app/ (keeping ?start=... and the other parameters). Relative URLs only: the site lives below
 # https://<owner>.github.io/<repo>/. .nojekyll: the files are served as they are.
 if '--pages' in sys.argv:
@@ -172,6 +172,7 @@ if '--pages' in sys.argv:
 <body style="background:#000;color:#ccc;font-family:sans-serif"><p><a href="app/" style="color:#fff">Crack {VERSION}: play</a></p></body>
 </html>
 ''')
+    shutil.copyfile(f'{SRC}/privacy.html', f'{SITE}/privacy.html') # the apps' privacy policy (App Store Connect's URL)
     open(f'{SITE}/.nojekyll', 'w').close()
     n = sum(len(fs) for _, _, fs in os.walk(SITE))
     print(f'build/pages: {n} files (the app for GitHub Pages)')
