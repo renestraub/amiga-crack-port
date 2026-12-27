@@ -15,7 +15,8 @@
 // It is not the text field's inputView: iOS puts its own light keyboard backdrop behind every input view (iOS 26), which
 // hides the picture. The hidden name field (GameView.swift NameField) gets an empty input view instead (no system
 // keyboard) and shows this view over the picture while it has the focus; its keys take the field's way to the core
-// (onText). A hardware keyboard keeps working (the field takes its keys as before).
+// (onText). A hardware keyboard keeps working (the field takes its keys as before); its first key hides this view
+// for the name entry, a tap on the picture shows it again (v2, René 2026-12-27).
 import CrackCore
 import UIKit
 
