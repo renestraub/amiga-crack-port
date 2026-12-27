@@ -6,7 +6,7 @@
  * the row and entered at the left edge of the next one (x >= 704: two rows down). Here (2026-12-16) the pages are only
  * what is shown (40 x 207 per plane) and the bobs are clipped at word borders (i2_draw_bob).
  * Double-buffered. Copper: COLOR00 $222 from line $38 (v2: $000, René 2026-12-12: black background and fade), the sky gradient in COLOR29 / 30 (v2: dithered), COLOR31 $950 from line $76
- * (scroller letters); v2: no copyright line (the original: from line 263 a hires 1-plane bitmap with it, colour 1 per line).
+ * (scroller letters; v2: yellow from line $9c, the 2 of CRACK², i2_two_plot); v2: no copyright line (the original: from line 263 a hires 1-plane bitmap with it, colour 1 per line).
  * Herbies: 64 x 72 blitter bobs (cookie cut, 4 words, the shifted-out bits dropped as in intro2.rs), clipped at
  * the last shown row (the lores picture ends at row 207). The vine is sprite 4 (3 px, colours 25-27); v2: sprite 5 shows the
  * chips of the hammer strikes (i2_chip_sprite). The scroller runs
@@ -37,7 +37,7 @@ static const cg_u8 *d2[I2_COUNT];
 #define COP2_N 300
 #define SKY_MAX 16                  /* sky events (the block's sky: count, then line, colour 29, colour 30) */
 #define cop2 MEM_I2_COP            /* after the music */
-static cg_u16 *col_slot[32], *bpl_slot[5], *c0_slot, *sky_slot[SKY_MAX], *c31_slot;
+static cg_u16 *col_slot[32], *bpl_slot[5], *c0_slot, *sky_slot[SKY_MAX], *c31_slot, *yellow_slot;
 #define spr_vine MEM_I2_VINE           /* 2 + 2 x 120 + 2 words */
 #define spr_chip MEM_I2_CHIP           /* v2: sprite 5: the chips and sparks (CHIP_WORDS words) */
 #define CHIP_WORDS 200
@@ -192,6 +192,25 @@ static void i2_tile_to_bg(int t)   /* from the stone picture (5 planes x 18 byte
 }
 
 static void i2_tile_to_page(cg_u8 *pg, int t) { i2_tile_copy(d2[I2_BG] + i2_tile_off(t), BG_W, BG_PL, pg + i2_tile_off(t), PW, PPL, t); }
+
+/* v2: CRACK², the 2's new pixels of this step (cg_intro2.h CG_I2_TWO_*, 4 or 5 a frame) by the CPU into the picture
+ * (the restores of the bobs and the scroller copy it back from there) and both pages; the pages and the picture have
+ * the same row (40 bytes) and plane strides (PPL = BG_PL). In the shown page a pixel appears a frame early, which does
+ * not matter: it stays, and no bob is near the 2 while it dissolves in (Tarzan left at ~904, Herby 5 comes at ~2452). */
+static void i2_two_plot(void)
+{
+    const cg_u16 *v = s.two_px + s.two_from, *e = s.two_px + s.two_shown;
+    cg_u8 *bg = (cg_u8 *)d2[I2_BG], *p0 = page[0], *p1 = page[1];
+    for (; v < e; v++) {
+        int r = CG_I2_TWO_Y + ((*v >> 5) & 31), x = CG_I2_TWO_X + (*v & 31), col = *v >> 10, p;
+        long o = (long)((r << 5) + (r << 3) + (x >> 3));
+        cg_u8 bit = (cg_u8)(0x80 >> (x & 7)), nbit = (cg_u8)~bit;
+        for (p = 5; p > 0; p--, col >>= 1, o += PPL) {
+            if (col & 1) { bg[o] |= bit; p0[o] |= bit; p1[o] |= bit; }
+            else { bg[o] &= nbit; p0[o] &= nbit; p1[o] &= nbit; }
+        }
+    }
+}
 
 /* CopyScroll: the scroller buffer through the mask into rows 62..81 at x 95 (A mask, B text, both shifted by 15;
  * 9 words from x 80; BLTALWM $8000 keeps mask bit 128 only, as the 129 columns of intro2.rs) */
@@ -401,6 +420,7 @@ static void i2_step(void)
     if (sound_effects) for (i = 0; i < n; i++) i2_hammer(&hs[i]);
     for (i = 0; i < s.ntile_new; i++) i2_tile_to_bg(s.tile_new[i]);   /* the new tiles into the picture (the pages: i2_draw_page) */
     if (s.ntile_new) tile_dirty[0] = tile_dirty[1] = 1;
+    if (s.two_shown != s.two_from) i2_two_plot();
     if (s.scrolled) i2_scroll();
     if (s.letter) i2_letter(s.letter);
     if (s.phase == CG_I2_FADE && !cleaned) { cleaned = 1; i2_clean(); }
@@ -412,11 +432,19 @@ static void i2_step(void)
     if (ticking) { music_tick(); i2_hammer_keep(); }
 }
 
+/* v2: CRACK²: colour 31 (the scroller's, from line $76) yellow below the scroller, for the 2 of the logo */
+static cg_u16 *i2_cop_yellow(cg_u16 *p)
+{
+    p[0] = (cg_u16)((CG_I2_YELLOW_LINE << 8) | 0x21); p[1] = 0xfffe; p += 2;
+    yellow_slot = p + 1;
+    return cmove(p, COLOR00 + 2 * 31, CG_I2_YELLOW);
+}
+
 static void i2_build_copper(void)
 {
     const cg_u16 *sky = (const cg_u16 *)d2[I2_SKY];
     cg_u16 *p = cop2;
-    int i, n = sky[0], line31 = 0;
+    int i, n = sky[0], line31 = 0, yellow = 0;
     if (n > SKY_MAX) halt(0xf0f);
     for (i = 0; i < 8; i++) {
         cg_u32 a = (cg_u32)(i == 4 ? spr_vine : i == 5 ? spr_chip : spr_null);
@@ -438,10 +466,13 @@ static void i2_build_copper(void)
             p[0] = 0x7621; p[1] = 0xfffe; p += 2;
             c31_slot = p + 1; p = cmove(p, COLOR00 + 2 * 31, 0x950);
         }
+        if (!yellow && e[0] > CG_I2_YELLOW_LINE) { p = i2_cop_yellow(p); yellow = 1; }
         p[0] = (cg_u16)((e[0] << 8) | 0x21); p[1] = 0xfffe; p += 2;
         sky_slot[i] = p + 1;
         p = cmove(p, COLOR00 + 2 * 29, e[1]); p = cmove(p, COLOR00 + 2 * 30, e[2]);
     }
+    if (!yellow) p = i2_cop_yellow(p);
+    if (!line31) halt(0xf0f);   /* the waits must stay in line order: the sky reaches below the scroller */
     COP_END(p, cop2, COP2_N);
 }
 
@@ -497,6 +528,7 @@ static void i2_show(void)
         for (i = 0; i < 32; i++) *col_slot[i] = fadec(pal[i]);
         *c0_slot = 0;   /* v2: always black (the original $222 from line $38) */
         *c31_slot = fadec(0x950);
+        *yellow_slot = fadec(CG_I2_YELLOW);
         {   const cg_u16 *sky = (const cg_u16 *)d2[I2_SKY];
             for (i = 0; i < sky[0]; i++) {   /* the two moves: value words 2 apart */
                 sky_slot[i][0] = fadec(sky[2 + 3 * i]);

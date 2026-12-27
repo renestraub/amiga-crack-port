@@ -22,6 +22,16 @@ enum { CG_I2_PLAY, CG_I2_VOLUME, CG_I2_STOP };   /* music events: play song arg 
 #define CG_I2_MAXTILE_NEW 6
 #define CG_I2_MAXCHIP 24   /* 3 Herbies, a strike every ~10 frames, 5 chips + a spark living up to 17 frames */
 #define CG_I2_MAXSND 8     /* v2: the hammer strikes of one step wait here until cg_intro2_take_sounds */
+/* v2 (René 2026-12-27): CRACK² - a superscript 2 right of the logo's K, dissolved in pixel by pixel from counter
+ * CG_I2_TWO_START (song B; Tarzan has left the picture at ~904): a 19 x 23 grid (cg_intro2.c TWO_GRID) with its top
+ * left at picture x CG_I2_TWO_X, row CG_I2_TWO_Y; colours 20 (outline and drop shadow), 28 (bevel) and 31 (the face:
+ * yellow CG_I2_YELLOW from line CG_I2_YELLOW_LINE on, below the scroller, which has colour 31 from line $76) */
+#define CG_I2_TWO_MAX 360
+#define CG_I2_TWO_X 224
+#define CG_I2_TWO_Y 119   /* René 2026-12-27: 4 rows above the K's top (first 123) */
+#define CG_I2_TWO_START 1051
+#define CG_I2_YELLOW 0xfc0
+#define CG_I2_YELLOW_LINE 0x9c   /* picture row 100 (line = 56 + row) */
 
 typedef struct { cg_s16 x, y, img; } CgI2Snap;   /* a bob as drawn */
 typedef struct { cg_s16 x, y, vx, vy, life; cg_u8 col, w, h; } CgI2Chip;   /* v2: x, y = top-left in 1/16 px */
@@ -59,6 +69,10 @@ typedef struct {
     cg_u16 rng;
     CgI2Chip chip[CG_I2_MAXCHIP];
     cg_s16 nchip;
+    /* v2: CRACK²: the 2's pixels in the order they appear (colour << 10 | grid row << 5 | grid column); two_shown of
+     * the two_n are in the picture, two_from of them were before this step (the new ones: two_from..two_shown - 1) */
+    cg_u16 two_px[CG_I2_TWO_MAX];
+    cg_s16 two_n, two_shown, two_from;
 #if CG_VIEW
     cg_u8 sbuf[160 * 20];                    /* the scroller buffer (colour indices), for the software renderer */
 #endif
