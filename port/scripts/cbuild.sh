@@ -2,7 +2,14 @@
 #   cbuild_core          -> CORE_OBJS: the objects of port/core/cg_*.c, port/host/*.c and the data (assets.c from build/assets)
 #   cbuild_obj src.c obj.o [cflags...]   compile one file when it, a header of port/core, port/host or this script is newer
 # Objects in build/work/cobj; run from port/.
-CFLAGS_HOST="-O2 -std=c99 -ffp-contract=off -Wall -Wextra -Wno-unused-parameter"
+# macOS: universal objects (clang compiles arm64 and x86_64 into one file; the desktop app links with $ARCH_FLAGS too),
+# running on macOS 11 and later (the SDL build, scripts/sdl.sh, uses the same target)
+ARCH_FLAGS=
+if [[ $(uname -s) == Darwin ]]; then
+    ARCH_FLAGS="-arch arm64 -arch x86_64"
+    export MACOSX_DEPLOYMENT_TARGET=11.0
+fi
+CFLAGS_HOST="-O2 -std=c99 -ffp-contract=off -Wall -Wextra -Wno-unused-parameter $ARCH_FLAGS"
 COBJ=../build/work/cobj
 
 cbuild_obj() {

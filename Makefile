@@ -31,6 +31,8 @@
 ##   desktop-run   desktop-build, then start it (a running desktop app is closed first)
 ##                   START=intro2|menu|game|demo|hiscore|hiscore-demo   skip the intros
 ##                   TIMER=10         test: the timed bonuses (large paddle, door) last 10 s instead of 60 (1..59)
+##   macos-app     macOS: build/macos/Crack.app and build/macos/crack.dmg (universal, unsigned; the release signs and
+##                 notarizes in the GitHub workflow, port/scripts/macos_app.sh)
 ##
 ## Web (the C core in WebAssembly, plus the HTML reference pages)
 ##   web-build     build the web version -> build/web (a static site)
@@ -72,7 +74,7 @@
 ##                                                         ios-run installs and launches it (1 = first paired one)
 ##   ios-project   generate port/ios/Crack.xcodeproj (then: open port/ios/Crack.xcodeproj)
 .DEFAULT_GOAL := build
-.PHONY: help setup check-tools build test check-assets converted clean desktop-build desktop-run web-build web-pages web-run \
+.PHONY: help setup check-tools build test check-assets converted clean desktop-build desktop-run macos-app web-build web-pages web-run \
 	amiga-build amiga-run amiga-bench amiga-loadtest amiga-faulttest ios-build ios-run ios-project
 
 # ORIGINAL=1: the scripts see CRACK_ORIGINAL=1. The assets are made by the scripts themselves (web.sh --assets in the
@@ -121,6 +123,9 @@ desktop-build:
 
 desktop-run:
 	port/scripts/desktop.sh --run $(START_ARG) $(TIMER_ARG)
+
+macos-app:
+	port/scripts/macos_app.sh --dmg build/macos/crack.dmg
 
 web-build:
 	port/scripts/web.sh --build

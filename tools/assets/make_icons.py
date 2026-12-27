@@ -7,10 +7,13 @@ when its pixels change.
     build/work/icons/apple-touch-icon.png  180 x 180 opaque on BG (iOS / iPadOS "Add to Home Screen" of the web app)
     build/work/ios/Assets.xcassets         the iOS app's asset catalog: AppIcon = one 1024 image, opaque on BG (an app
                                            icon must have no alpha); Xcode makes the other sizes. port/ios/project.yml
+    build/work/icons/Crack.iconset         the macOS app's icon (port/scripts/macos_app.sh makes Crack.icns with
+                                           iconutil): Apple's grid, a rounded square of 824 on 1024 with a soft shadow,
+                                           BG with the master on it; 16 .. 1024 px
 Not part of build/assets: the icon is no game asset, the same for the default and the original version (ORIGINAL=1),
 and the original version's asset hashes (tools/assets/original.sha256) stay as they are."""
 import json, os
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MASTER = f'{ROOT}/art/icon.png'
@@ -57,4 +60,19 @@ put_text(f'{IOS}/Contents.json', json.dumps({'info': info}, indent=2) + '\n')
 put_text(f'{IOS}/AppIcon.appiconset/Contents.json', json.dumps({'images': [
     {'filename': 'icon_1024.png', 'idiom': 'universal', 'platform': 'ios', 'size': '1024x1024'}], 'info': info}, indent=2) + '\n')
 put(f'{IOS}/AppIcon.appiconset/icon_1024.png', opaque(master, 1024))
-print('build/work/icons, build/work/ios/Assets.xcassets: the icons from art/icon.png')
+
+# macOS draws an app icon as it is (no mask): the rounded square with its margin is part of the picture
+body, corner, inset = 824, 185, 100
+mask = Image.new('L', (1024, 1024), 0)
+ImageDraw.Draw(mask).rounded_rectangle((inset, inset, inset + body - 1, inset + body - 1), corner, fill=255)
+shadow = Image.new('L', (1024, 1024), 0)
+shadow.paste(mask.point(lambda a: a * 77 // 255), (0, 12))
+mac = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
+mac.putalpha(shadow.filter(ImageFilter.GaussianBlur(14)))
+face = Image.new('RGBA', (1024, 1024), BG + (255,))
+face.alpha_composite(master.resize((body, body), Image.LANCZOS), (inset, inset))
+mac.paste(face, (0, 0), mask)
+for s in (16, 32, 128, 256, 512):
+    put(f'{ICONS}/Crack.iconset/icon_{s}x{s}.png', mac.resize((s, s), Image.LANCZOS))
+    put(f'{ICONS}/Crack.iconset/icon_{s}x{s}@2x.png', mac.resize((2 * s, 2 * s), Image.LANCZOS))
+print('build/work/icons (incl. Crack.iconset), build/work/ios/Assets.xcassets: the icons from art/icon.png')
