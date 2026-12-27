@@ -2042,6 +2042,47 @@ static void hiscore_name_entry_glyphs_and_backspace(void)
     CHECK(hs.ptr == 0 && hs.b.seq == 0, "an ignored key types nothing: ptr %d seq %d", hs.ptr, hs.b.seq);
 }
 
+/* v2 (René 2026-12-27): the name entry times out after CG_HI_IDLE without input: the entry is dropped (never saved),
+ * back to the menu; the list after an entry closes the same way; Herby's walk / hammer / jump do not count */
+static void hiscore_name_entry_times_out(void)
+{
+    cg_s32 shown;
+    char nm[8];
+    int i;
+    cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, CG_HI_NEW, 50000, 1);
+    for (i = 0; !cg_hiscore_entering_name(&hs) && i < 2000; i++) cg_hiscore_step(&hs);
+    cg_hiscore_key(&hs, CG_HK_CHAR, 'A');
+    for (i = 0; i < CG_HI_IDLE - 1; i++) cg_hiscore_step(&hs);
+    CHECK(hs.result == CG_HR_NONE && cg_hiscore_entering_name(&hs), "name: open 1 frame before 96 s (result %d)", hs.result);
+    cg_hiscore_key(&hs, CG_HK_CHAR, '?');   /* any key counts as input, also one without a glyph */
+    for (i = 0; i < CG_HI_IDLE - 1; i++) cg_hiscore_step(&hs);
+    CHECK(hs.result == CG_HR_NONE, "name: a key starts the 96 s again (result %d)", hs.result);
+    cg_hiscore_step(&hs);
+    CHECK(hs.result == CG_HR_TIMEOUT && hs.wipe == 0 && !hs.saved, "name: timed out, not saved (result %d saved %d)",
+          hs.result, hs.saved);
+    CHECK(!cg_hiscore_entering_name(&hs) && cg_hiscore_cursor(&hs) == -1 && !cg_hiscore_entry(&hs, &shown, nm),
+          "timed out: no name entry, no cursor, nothing to resume");
+    cg_hiscore_key(&hs, CG_HK_CHAR, 'B');
+    cg_hiscore_key(&hs, CG_HK_ENTER, 0);
+    CHECK(hs.ptr == 1 && !hs.saved && hs.nphase == CG_HN_NAME, "keys after the timeout do nothing (ptr %d saved %d)",
+          hs.ptr, hs.saved);
+    for (i = 0; i < 100; i++) CHECK(!memcmp(hs.defaults[i].name, default_list[i].name, 8) &&
+                                    hs.defaults[i].score == default_list[i].score, "stored list unchanged at %d", i);
+    /* the list after an entry: Enter, Herby's work (no count), then 96 s idle on the list */
+    cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, CG_HI_NEW, 50000, 1);
+    for (i = 0; !cg_hiscore_entering_name(&hs) && i < 2000; i++) cg_hiscore_step(&hs);
+    cg_hiscore_key(&hs, CG_HK_CHAR, 'Z');
+    cg_hiscore_key(&hs, CG_HK_ENTER, 0);
+    CHECK(hs.saved, "Enter saves");
+    for (i = 0; hs.nphase != CG_HN_LIST && i < 5000; i++) cg_hiscore_step(&hs);
+    CHECK(hs.nphase == CG_HN_LIST && hs.idle == 0 && hs.result == CG_HR_NONE,
+          "Herby's work does not count (phase %d idle %d after %d frames)", hs.nphase, hs.idle, i);
+    for (i = 0; i < CG_HI_IDLE - 1; i++) cg_hiscore_step(&hs);
+    CHECK(hs.result == CG_HR_NONE, "list: open 1 frame before 96 s");
+    cg_hiscore_step(&hs);
+    CHECK(hs.result == CG_HR_TIMEOUT, "list after the entry: closed after 96 s idle (result %d)", hs.result);
+}
+
 /* v2 item 13: the idle hall of fame waits at the top, scrolls down to the last entry by itself, waits, closes with
  * the wipe; mouse movement does not scroll it; browse mode never scrolls by itself */
 static void hall_of_fame_attract_scrolls_then_wipes(void)
@@ -2085,13 +2126,13 @@ static void hall_of_fame_attract_scrolls_then_wipes(void)
           cg_hiscore_scroll_rows(&hs), hs.result);
     cg_hiscore_mouse_down(&hs, 0);
     CHECK(hs.result == CG_HR_NONE, "browse: the right button does nothing");
-    for (i = 0; i < CG_HI_BROWSE_IDLE - 1; i++) cg_hiscore_step(&hs);   /* the button was input: 60 s from it */
-    CHECK(hs.result == CG_HR_NONE, "browse: open 1 frame before 60 s idle");
+    for (i = 0; i < CG_HI_IDLE - 1; i++) cg_hiscore_step(&hs);   /* the button was input: 96 s from it */
+    CHECK(hs.result == CG_HR_NONE, "browse: open 1 frame before 96 s idle");
     cg_hiscore_scroll(&hs, 1);
-    for (i = 0; i < CG_HI_BROWSE_IDLE - 1; i++) cg_hiscore_step(&hs);
-    CHECK(hs.result == CG_HR_NONE, "browse: a scroll starts the 60 s again");
+    for (i = 0; i < CG_HI_IDLE - 1; i++) cg_hiscore_step(&hs);
+    CHECK(hs.result == CG_HR_NONE, "browse: a scroll starts the 96 s again");
     cg_hiscore_step(&hs);
-    CHECK(hs.result == CG_HR_TIMEOUT && hs.wipe == 0, "browse: closed after 60 s idle (result %d)", hs.result);
+    CHECK(hs.result == CG_HR_TIMEOUT && hs.wipe == 0, "browse: closed after 96 s idle (result %d)", hs.result);
     cg_hiscore_init(&hs, cg_hiscore_section(asset_data[A_HISCORE], 0), default_list, CG_HI_BROWSE, 0, 1);
     cg_hiscore_mouse_down(&hs, 1);
     CHECK(hs.result == CG_HR_CLOSED && hs.wipe == 0, "browse: the left button closes (wipe)");
@@ -2866,6 +2907,41 @@ static void new_high_score_is_saved(void)
     CHECK(saved && !memcmp(saved[0].name, "RENE    ", 8), "saved %.8s", saved ? saved[0].name : "(none)");
 }
 
+/* v2 (René 2026-12-27): without any input every screen comes back to the menu: the hall of fame (browse), the name
+ * entry (dropped, nothing saved), How To Play, the demo */
+static void every_screen_returns_to_the_menu(void)
+{
+    static CgHiEntry low[100];
+    CgOptions o = opts();
+    double x, y;
+    int i;
+    for (i = 0; i < 100; i++) { memcpy(low[i].name, "ZERO    ", 8); low[i].score = 0; }   /* any score makes it */
+    flow_new(&o, CG_START_HISCORE, 0);   /* browse */
+    run_until(CG_FS_MENU, CG_HI_IDLE + CG_HI_FADE_OUT + 64);
+    flow_new(&o, CG_START_GAME, low);    /* game over, then the name entry, nothing typed */
+    steps(20);
+    key(CG_FK_ESCAPE, 0);
+    steps(1);
+    key(CG_FK_ESCAPE, 0);
+    run_until(CG_FS_HISCORE, 300);
+    CHECK(f.hi.mode == CG_HI_NEW, "name entry: mode %d", f.hi.mode);
+    run_until(CG_FS_MENU, CG_HI_FADE_IN + CG_HI_IDLE + CG_HI_FADE_OUT + 64);
+    CHECK(!cg_flow_take_saved(&f), "the timed-out entry is not saved");
+    flow_new(&o, CG_START_MENU, 0);      /* How To Play */
+    while (f.menu.appear < CG_MENU_FADE_IN) cg_flow_step(&f);
+    cg_flow_set_viewport(&f, 960.0, 600.0);
+    at(CG_MENU_LABEL_X + 10, cg_menu_item_y(CG_MI_HOWTO) + 4, &x, &y);
+    cg_flow_pointer(&f, x, y);
+    click(CG_PB_LEFT);
+    steps(1);
+    CHECK(cg_flow_page(&f), "How To Play open");
+    for (i = 0; i < CG_INFO_IDLE + 5 && cg_flow_page(&f); i++) cg_flow_step(&f);
+    CHECK(!cg_flow_page(&f) && cg_flow_screen(&f) == CG_FS_MENU && i >= CG_INFO_IDLE - 1,
+          "How To Play: back to the menu after 96 s (%d frames)", i);
+    flow_new(&o, CG_START_DEMO, 0);      /* the demo: 120 s (a level change may hold it a little) */
+    run_until(CG_FS_MENU, 6000 + 2000);
+}
+
 static void idle_menu_demo_and_hall_of_fame_in_turns(void)
 {
     CgOptions o = opts();
@@ -3275,6 +3351,7 @@ int main(void)
     T(menu_music_fades_with_the_wipe);
     T(hiscore_name_entry_saves_and_cheat);
     T(hiscore_name_entry_glyphs_and_backspace);
+    T(hiscore_name_entry_times_out);
     T(demo_mode_ends);
     T(waiting_ball_follows_pointer_and_tap_launches);
     T(hall_of_fame_list_follows_a_drag);
@@ -3333,6 +3410,7 @@ int main(void)
     T(start_in_the_idle_hall_of_fame);
     T(one_player_game_esc_no_entry_back_to_menu);
     T(new_high_score_is_saved);
+    T(every_screen_returns_to_the_menu);
     T(idle_menu_demo_and_hall_of_fame_in_turns);
     T(menu_test_area_opens_the_name_entry);
     T(hall_of_fame_drag_only_on_the_list);

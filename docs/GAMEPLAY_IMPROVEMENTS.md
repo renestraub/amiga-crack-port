@@ -121,7 +121,8 @@ open). The full text until then (problems, ideas, earlier tries, measurements):
 
 ### 13. Hall of fame in the demo cycle: scroll through the list
 - Done (v2, `feature/hiscore-attract`, 2026-12-13): the idle list waits 6 s at the top, scrolls 1 row per frame to the
-  end, waits 4 s (`CG_HI_AUTO_*`); browse mode closes after 60 s idle (`CG_HI_BROWSE_IDLE`); the screens fade in / out
+  end, waits 4 s (`CG_HI_AUTO_*`); browse mode closes after 60 s idle (2026-12-27: 96 s, `CG_HI_IDLE`, also
+  the name entry, which drops the entry, and the list after it; test `every_screen_returns_to_the_menu`); the screens fade in / out
   in 16 frames (`cg_fade_comp`); song B plays on between menu and hall of fame. Test
   `hall_of_fame_attract_scrolls_then_wipes`.
 

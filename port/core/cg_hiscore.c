@@ -304,7 +304,7 @@ static void close_list(CgHiscore *h, int timeout)
 
 int cg_hiscore_entry(const CgHiscore *h, cg_s32 *shown, char *name)
 {   /* v2: the name being typed (before Enter): the score as shown and the letters so far */
-    if (!h->active || h->nphase != CG_HN_NAME) return 0;
+    if (!h->active || h->nphase != CG_HN_NAME || h->closed) return 0;   /* (closed: timed out, the entry is dropped) */
     *shown = h->score * 10;
     copy8(name, h->buf);
     return 1;
@@ -359,7 +359,7 @@ int cg_hiscore_can_close(const CgHiscore *h)
 
 int cg_hiscore_entering_name(const CgHiscore *h)
 {   /* v2: from the end of the fade in (the name comes first now) */
-    return h->active && h->nphase == CG_HN_NAME && h->appear >= CG_HI_FADE_IN;
+    return h->active && h->nphase == CG_HN_NAME && h->appear >= CG_HI_FADE_IN && !h->closed;   /* (closed: timed out) */
 }
 
 int cg_hiscore_cursor(const CgHiscore *h)
@@ -370,17 +370,22 @@ int cg_hiscore_cursor(const CgHiscore *h)
 
 void cg_hiscore_step(CgHiscore *h)
 {
+    int counts;
     if (h->wipe >= 0) {   /* v2: closing: only the fade out goes on */
         if (!h->wipe_done && ++h->wipe >= CG_HI_FADE_OUT) h->wipe_done = 1;
         compose(h);
         return;
     }
+    /* v2: a frame without input counts towards CG_HI_IDLE (back to the menu): browse, the name entry (the entry is
+     * dropped: not saved, nothing was) and the list after it; not while Herby walks, hammers or jumps (decided before
+     * his step: the frame his jump ends is not yet one of the list's) */
+    counts = h->mode != CG_HI_ATTRACT && (!h->active || h->nphase == CG_HN_NAME || h->nphase == CG_HN_LIST);
     if (h->appear < CG_HI_FADE_IN) h->appear++;   /* v2: the fade in */
     h->frame++;
     if (h->active && h->appear >= CG_HI_FADE_IN) new_tick(h);   /* v2: Herby walks in once the screen is complete */
     if (h->eye2 > 0) h->eye2--;   /* Herby blinks: a new blink when Rnd = 0 */
     else if (h->blink) { h->rnd = h->rnd * 1664525u + 1013904223u; if ((h->rnd >> 24) == 0) h->eye2 = 5; }
     if (h->mode == CG_HI_ATTRACT && h->frame >= CG_HI_ATTRACT_FRAMES) close_list(h, 1);
-    if (h->mode == CG_HI_BROWSE && ++h->idle >= CG_HI_BROWSE_IDLE) close_list(h, 1);   /* v2: back to the menu */
+    if (counts && ++h->idle >= CG_HI_IDLE) close_list(h, 1);
     compose(h);
 }
