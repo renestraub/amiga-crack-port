@@ -312,7 +312,7 @@ All apps carry one version from git (`port/scripts/version.sh`, SemVer; René 20
 | on the tag `v0.1.0` | `0.1.0` |
 | 5 commits after it | `0.1.0+5.gabc1234` (SemVer build metadata) |
 | on the pre-release tag `v2.0.0-beta.1` / 5 commits after it | `2.0.0-beta.1` / `2.0.0-beta.1+5.gabc1234` |
-| with edited copies in `custom/` that differ from `converted/` | `...custom` appended (`0.1.0+custom`; not with `ORIGINAL=1`) |
+| with edited copies in `custom/` that differ from `converted/` and are not committed | `...custom` appended (`0.1.0+custom`; not with `ORIGINAL=1`) |
 | with uncommitted changes | `...dirty` appended |
 | before the first tag | `0.0.0+<commits>.g<hash>` |
 
@@ -323,30 +323,51 @@ commit, as the App Store requires; it tells the betas apart), via the generated 
 `<meta name="version">`, the browser console and `build/web/version.txt`; Amiga: a `$VER: Crack <version>` string in
 the boot block of `crack.adf`; the GitHub workflow's download names.
 
-Making a release:
+### Making a release
+Releases of `v2` are made on the Mac (René 2026-12-27: GitHub's macOS runners queue too long), with
+`port/scripts/release.sh`:
 ```sh
-git tag -a v0.2.0 -m "Crack 0.2.0"
-git push origin v0.2.0
+make release VERSION=2.0.0-beta.1 DRY=1    # everything but publishing (any branch; the tag is removed again)
+make release VERSION=2.0.0-beta.1          # the release
 ```
-The GitHub workflow builds and tests the tag and publishes a GitHub release with `crack-0.2.0.adf`,
-`crack-0.2.0-web.zip`, `crack-0.2.0-macos.dmg`, `crack-0.2.0-linux-x86_64.AppImage`,
-`crack-0.2.0-linux-arm64.AppImage`, `crack-0.2.0-linux-x86_64.flatpak` and `crack-0.2.0-linux-arm64.flatpak` (up to v1.0.0: `.tar.gz` with the bare program). Releases so far: `v0.1.0`, `v1.0.0` (baseline, 2026-12-09).
+It stops at the first error; the local tag is then removed again and nothing is published:
+1. **Checks:** on `v2`, equal to `origin/v2`, tracked files clean; the version `X.Y.Z`, `X.Y.Z-beta.N` or
+   `X.Y.Z-rc.N` and above every tag (SemVer order); the tag and its GitHub release not there yet; both certificates
+   (Developer ID Application, Apple Distribution) in the keychain, the files of the key file, `gh` logged in, Xcode 26+.
+2. **Tag** `vX.Y.Z`, annotated, local only: from here every build carries the version.
+3. **Build and check** as the workflow's macOS job: `make clean`, `build`, `test`, `check-assets`, `converted`
+   (`converted/` unchanged), the version equal to the tag; the downloads in `build/release/<version>/`:
+   `crack-<v>.adf`, `crack-<v>-web.zip`, `crack-<v>-macos.dmg` (signed and notarized, "Signed macOS app").
+4. **Publish:** the iOS app to TestFlight first (Apple may refuse it: then nothing else is out; "Signed iOS app"), a
+   **draft** GitHub release with the three downloads and generated notes (a pre-release marked as one), the tag pushed.
+5. **GitHub:** the tag runs only the Linux jobs; job `release` adds `crack-<v>-linux-{x86_64,arm64}.AppImage` and
+   `.flatpak` to the draft and publishes it (a release becomes "Latest"). If a Linux job fails, the release stays a
+   draft: fix and run the workflow again, or delete the draft (`gh release delete <tag>`) and the tag.
 
-A pre-release the same way (`git tag -a v2.0.0-beta.1 -m "Crack 2.0.0-beta.1"`, push it): the same build and
-downloads (`crack-2.0.0-beta.1-...`), the GitHub release marked as a pre-release (not "Latest"), the Flatpak's
-AppStream release `type="development"`. A release tag later put on the same commit as a pre-release tag wins
-(`version.sh`).
+The keys are read from a file outside the repository, `~/.config/crack/release.env` (or `CRACK_RELEASE_ENV`):
+```sh
+CRACK_IOS_PROFILE=$HOME/Documents/Apple/Crack_App_Store.mobileprovision
+CRACK_NOTARY_KEY=$HOME/Documents/Apple/AuthKey_XXXXXXXXXX.p8   # App Store Connect API key: notarization + upload
+CRACK_NOTARY_KEY_ID=XXXXXXXXXX
+CRACK_NOTARY_ISSUER=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+CRACK_TEAM_ID=XXXXXXXXXX                                       # optional: the signatures must carry it
+```
+A tag pushed by hand gets no release (job `release` finds no draft and fails). `main` is not released as an app.
+A release tag later put on the same commit as a pre-release tag wins (`version.sh`). The downloads: `crack-0.2.0.adf`,
+`-web.zip`, `-macos.dmg`, `-linux-x86_64.AppImage`, `-linux-arm64.AppImage`, `-linux-x86_64.flatpak`,
+`-linux-arm64.flatpak` (up to v1.0.0: `.tar.gz` with the bare program; a pre-release's Flatpak has the AppStream
+release `type="development"`). Releases so far: `v0.1.0`, `v1.0.0` (baseline, 2026-12-09).
 
 ### Signed macOS app
 `port/scripts/macos_app.sh` (`make macos-app`) builds `build/macos/Crack.app`: the desktop app, universal (arm64 +
 x86_64; SDL and the C core are built for both, `sdl.sh`, `cbuild.sh`), macOS 11 or later, bundle id
 `ing.straub.crack` (the iOS app's too), the icon from `art/icon.png` (`make_icons.py` -> `Crack.iconset`), and with
-`--dmg FILE` the disk image (the app and an alias of `/Applications`). Locally it is signed ad-hoc only (runs on this
-Mac). The GitHub workflow signs and notarizes on a version tag and on a manual run (Actions -> Build -> Run workflow,
-any branch): Developer ID Application certificate, hardened runtime, notarized with an App Store Connect API key, the
-tickets stapled to the app and the disk image, so it opens on any Mac without a warning, also offline. Pushes to
-`main` / `v2` build it unsigned. The script reads the keys from `CRACK_*` variables (see its header); by hand with the
-certificate in the login keychain: `CRACK_SIGN_IDENTITY="Developer ID Application" port/scripts/macos_app.sh`.
+`--dmg FILE` the disk image (the app and an alias of `/Applications`). Unsigned it is signed ad-hoc only (runs on this
+Mac). `make release` signs and notarizes it on the Mac, the GitHub workflow on a manual run (Actions -> Build -> Run
+workflow, any branch): Developer ID Application certificate, hardened runtime, notarized with an App Store Connect API
+key, the tickets stapled to the app and the disk image, so it opens on any Mac without a warning, also offline. Pushes
+to `main` / `v2` build it unsigned. The script reads the keys from `CRACK_*` variables (see its header); by hand with
+the certificate in the login keychain: `CRACK_SIGN_IDENTITY="Developer ID Application" port/scripts/macos_app.sh`.
 
 The repository secrets (Settings -> Secrets and variables -> Actions):
 
@@ -369,28 +390,21 @@ two secrets again.
 the build to App Store Connect, where it shows up in TestFlight after Apple's processing (minutes; the app record
 "Crack 1986" in App Store Connect). Version = `version.sh --short` (a beta tag `v2.0.0-beta.1` gives `2.0.0`), build
 number = `version.sh --build` (the commit count). App Store Connect takes each build number once: an upload needs
-clean tracked files, and the same build again (the workflow run again on a tag) counts as done. Builds must use the
-iOS 26 SDK or newer (Xcode 26+; the workflow picks the runner's newest Xcode 26 for this step only).
-
-The workflow signs it on a version tag and a manual run (after the macOS "Signing keys" step, in the same temporary
-keychain) and uploads on a tag (pre-releases too) or a manual run with **testflight** checked. The `.ipa` is no
-release download (it installs only through TestFlight / the App Store). By hand (certificate in the login keychain):
+clean tracked files, and the same build again counts as done. Builds must use the iOS 26 SDK or newer (Xcode 26+).
+`make release` uploads it; the `.ipa` is no release download (it installs only through TestFlight / the App Store).
+By hand (certificate in the login keychain, the key file of "Making a release"):
 ```sh
-CRACK_IOS_PROFILE=~/path/Crack_App_Store.mobileprovision make ios-release      # signed .ipa, no upload
-CRACK_IOS_PROFILE=... CRACK_NOTARY_KEY=AuthKey_X.p8 CRACK_NOTARY_KEY_ID=X CRACK_NOTARY_ISSUER=... make ios-release UPLOAD=1
+set -a; . ~/.config/crack/release.env; set +a
+make ios-release              # signed .ipa, no upload
+make ios-release UPLOAD=1     # and to TestFlight
 ```
-
-More repository secrets (with `KEYCHAIN_PASSWORD`, `TEAM_ID` and the `NOTARY_KEY_*` API key above, which uploads):
-
-| Secret | What |
-|---|---|
-| `IOS_DIST_CERT_BASE64` | the Apple Distribution certificate with its private key (Xcode -> Settings -> Apple Accounts -> team -> Manage Certificates -> + Apple Distribution; exported from Keychain Access as `.p12`), base64 |
-| `IOS_DIST_P12_PASSWORD` | that `.p12` file's password |
-| `IOS_PROFILE_BASE64` | the provisioning profile "Crack App Store" (developer.apple.com -> Profiles -> Distribution, App Store Connect, App ID `ing.straub.crack`, that certificate), the `.mobileprovision` file base64 |
-
-Certificate and profile expire after a year (profile: 2027-12-27): renew both (a new profile must name the new
-certificate) and set the three secrets again. Testers: App Store Connect -> the app -> TestFlight -> a group
-(internal testers need no review; external ones need Apple's beta review).
+The keys stay on the Mac: the Apple Distribution certificate (Xcode -> Settings -> Apple Accounts -> team -> Manage
+Certificates -> + Apple Distribution; a `.p12` export kept as a backup) and the provisioning profile "Crack App Store"
+(developer.apple.com -> Profiles -> Distribution, App Store Connect, App ID `ing.straub.crack`, that certificate). The
+repository secrets `IOS_DIST_CERT_BASE64`, `IOS_DIST_P12_PASSWORD`, `IOS_PROFILE_BASE64` (set 2026-12-27 for a CI
+upload) are not used. Certificate and profile expire after a year (profile: 2027-12-27): renew both (a new profile
+must name the new certificate). Testers: App Store Connect -> the app -> TestFlight -> a group (internal testers need
+no review; external ones need Apple's beta review and the privacy policy URL).
 
 ### Web app on GitHub Pages
 The newest `v2` is playable at **https://renestraub.github.io/amiga-crack-port/** (the root forwards to `app/`,

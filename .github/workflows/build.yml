@@ -10,11 +10,12 @@
 # Flatpak bundle, installed and started once (job "flatpak").
 # When it runs: see "on:" below (pull requests; a merge only when it changes a cache key; tags; by hand). macOS minutes
 # count ten times against a private repo's allowance; a run takes a few minutes.
-# Versions (port/scripts/version.sh): a release is a tag vMAJOR.MINOR.PATCH; pushing it builds as above and then
-# publishes a GitHub release with the Amiga disk, the web build, the macOS and the Linux desktop app (AppImage and
-# Flatpak; job "release"). A pre-release tag vMAJOR.MINOR.PATCH-<pre> (v2.0.0-beta.1, v2.0.0-rc.1; René 2026-12-26)
-# does the same and marks the GitHub release as a pre-release (not "Latest"). Both also upload the iOS app to
-# TestFlight (App Store Connect; step "iOS app (TestFlight)").
+# Versions (port/scripts/version.sh): a release is a tag vMAJOR.MINOR.PATCH, a pre-release a tag
+# vMAJOR.MINOR.PATCH-<pre> (v2.0.0-beta.1, v2.0.0-rc.1; René 2026-12-26). Releases are made on the Mac with
+# `make release VERSION=...` (port/scripts/release.sh, René 2026-12-27: GitHub's macOS runners queue too long): it
+# builds and checks everything, uploads the iOS app to TestFlight, makes a draft GitHub release with the Amiga disk,
+# the web build and the signed macOS app, and pushes the tag. On the tag only the Linux jobs run here; job "release"
+# adds the AppImages and Flatpaks to the draft and publishes it (a pre-release marked as one, not "Latest").
 name: Build
 
 # When it runs (to save Actions minutes, René 2026-12-21):
@@ -26,8 +27,8 @@ name: Build
 # - a version tag always (GitHub does not apply path filters to tags); by hand (Actions tab -> Build -> Run workflow).
 # The macOS job does not run for pull requests (René 2026-12-22): since the repo is public its runner waited 4..30+
 # minutes in GitHub's queue, and it repeats the checks run on the Mac before every push (CLAUDE.md: make clean, build,
-# test, check-assets, converted). PRs get the Linux jobs; the macOS job runs for tags (the release), pushes to main / v2 that
-# change a cache key (the caches for the tag builds) and by hand.
+# test, check-assets, converted). PRs get the Linux jobs; the macOS job runs for pushes to main / v2 that change a cache
+# key and by hand, not for tags (make release did its work on the Mac).
 on:
   push:
     branches: [main, v2] # main = the faithful version, v2 = the improved version (feature branches: pull requests)
@@ -41,11 +42,6 @@ on:
   pull_request:
     paths-ignore: ["**.md", "docs/**", ".claude/**"]
   workflow_dispatch:
-    inputs:
-      testflight:
-        description: "Upload the iOS app to TestFlight (a tag always does)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -56,7 +52,7 @@ concurrency: # a newer push cancels the running build of the same branch
 
 jobs:
   macos:
-    if: github.event_name != 'pull_request' # see "When it runs" above
+    if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/') # see "When it runs" above
     runs-on: macos-15
     timeout-minutes: 90 # a release waits for Apple's notarization twice (usually minutes, at times much longer)
     outputs:
@@ -116,11 +112,11 @@ jobs:
           git status --porcelain converted/
           test -z "$(git status --porcelain converted/)" || { echo "::error::make converted changed converted/"; exit 1; }
 
-      # signing, on a tag and a manual run (the repository secrets: docs/BUILD.md "Signed macOS app"): the Developer ID
-      # certificate into a keychain of its own (with Apple's intermediate certificate, G2), the notarization key
+      # signing, on a manual run (releases sign on the Mac, make release; the repository secrets: docs/BUILD.md
+      # "Signed macOS app"): the Developer ID certificate into a keychain of its own (with Apple's intermediate certificate, G2), the notarization key
       # (App Store Connect API key) into a file; port/scripts/macos_app.sh finds them through CRACK_*; removed below
       - name: Signing keys
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch'
         env:
           BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
           P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
@@ -153,28 +149,6 @@ jobs:
             echo "CRACK_NOTARY_ISSUER=$NOTARY_ISSUER_ID"
           } >>"$GITHUB_ENV"
 
-      # the iOS app's keys (docs/BUILD.md "Signed iOS app (TestFlight)"): the Apple Distribution certificate into the
-      # same keychain (with Apple's intermediate certificate WWDR G3), the App Store profile into a file
-      - name: Signing keys (iOS)
-        if: env.CRACK_SIGN_KEYCHAIN != ''
-        env:
-          IOS_DIST_CERT_BASE64: ${{ secrets.IOS_DIST_CERT_BASE64 }}
-          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
-          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: |
-          kc=$CRACK_SIGN_KEYCHAIN
-          echo "$IOS_DIST_CERT_BASE64" | base64 --decode >"$RUNNER_TEMP/ios.p12"
-          curl -sSfL -o "$RUNNER_TEMP/wwdr.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
-          security import "$RUNNER_TEMP/wwdr.cer" -k "$kc"
-          security import "$RUNNER_TEMP/ios.p12" -P "$IOS_DIST_P12_PASSWORD" -A -t cert -f pkcs12 -k "$kc"
-          rm "$RUNNER_TEMP/ios.p12"
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$kc" >/dev/null
-          security find-identity -v -p codesigning "$kc" | grep -q "Apple Distribution" \
-            || { echo "::error::no Apple Distribution identity in IOS_DIST_CERT_BASE64"; exit 1; }
-          echo "$IOS_PROFILE_BASE64" | base64 --decode >"$RUNNER_TEMP/ios.mobileprovision"
-          echo "CRACK_IOS_PROFILE=$RUNNER_TEMP/ios.mobileprovision" >>"$GITHUB_ENV"
-
       # the results with the version in their names: the Amiga disk, the web build (zip) and the macOS app (a disk
       # image with Crack.app, universal; signed and notarized after "Signing keys", else unsigned: macOS then blocks
       # the first start, docs/BUILD.md "Versions and releases")
@@ -187,27 +161,11 @@ jobs:
           port/scripts/macos_app.sh --dmg "dist/crack-$v-macos.dmg"
           ls -l dist
 
-      # the iOS app for the App Store: archived, signed and exported (port/scripts/ios_release.sh); uploaded to
-      # TestFlight on a version tag (pre-releases too) or a manual run with "testflight" checked. App Store Connect
-      # takes only builds with the iOS 26 SDK: the newest Xcode 26+ of the runner image (the default Xcode builds the
-      # rest). The .ipa is not part of the release: it installs only through TestFlight / the App Store.
-      - name: iOS app (TestFlight)
-        if: env.CRACK_IOS_PROFILE != ''
-        run: |
-          xc=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
-          [[ $xc ]] || { echo "::error::no Xcode 26 or newer on the runner"; exit 1; }
-          export DEVELOPER_DIR=$xc/Contents/Developer
-          if [[ $GITHUB_REF == refs/tags/v* || "${{ inputs.testflight }}" == true ]]; then
-            port/scripts/ios_release.sh --upload
-          else
-            port/scripts/ios_release.sh
-          fi
-
       - name: Remove the signing keys
         if: always() && env.CRACK_SIGN_KEYCHAIN != ''
         run: |
           security delete-keychain "$CRACK_SIGN_KEYCHAIN" || true
-          rm -f "$CRACK_NOTARY_KEY" "${CRACK_IOS_PROFILE:-}"
+          rm -f "$CRACK_NOTARY_KEY"
 
       - name: Keep the results
         uses: actions/upload-artifact@v7
@@ -258,6 +216,9 @@ jobs:
           python3 --version
           v=$(port/scripts/version.sh)
           echo "Crack $v"
+          if [[ $GITHUB_REF == refs/tags/v* && $v != "${GITHUB_REF_NAME#v}" ]]; then
+            echo "::error::tag $GITHUB_REF_NAME but version $v"; exit 1
+          fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
       # SDL built for Debian 12; the key also changes with this file (the package list above)
@@ -384,6 +345,9 @@ jobs:
         run: |
           v=$(port/scripts/version.sh)
           echo "Crack $v"
+          if [[ $GITHUB_REF == refs/tags/v* && $v != "${GITHUB_REF_NAME#v}" ]]; then
+            echo "::error::tag $GITHUB_REF_NAME but version $v"; exit 1
+          fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
       - name: Package
@@ -411,9 +375,11 @@ jobs:
           if [[ $s != 124 ]]; then echo "::error::crack ended after less than 10 s (exit $s)"; exit 1; fi
           echo "ran 10 s"
 
-  # a pushed version tag: the GitHub release with the packaged results (on Linux: cheaper, nothing is built here)
+  # a pushed version tag: the Linux downloads into the draft release that make release made (with the Amiga disk, the
+  # web build and the macOS app), then published (on Linux: cheaper, nothing is built here). No draft: an error (a tag
+  # pushed by hand; docs/BUILD.md "Making a release").
   release:
-    needs: [macos, linux, linux-test, flatpak]
+    needs: [linux, linux-test, flatpak]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -421,14 +387,18 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          pattern: crack-${{ needs.macos.outputs.version }}* # the macOS job's results, the AppImages, the Flatpaks
+          pattern: crack-* # the AppImages and the Flatpaks
           merge-multiple: true
           path: dist
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pre=() # a pre-release tag (v2.0.0-beta.1: a "-" after the numbers) is marked as one, not "Latest"
-          [[ $GITHUB_REF_NAME == *-* ]] && pre=(--prerelease)
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
-            --title "Crack ${{ needs.macos.outputs.version }}" --generate-notes "${pre[@]}"
+          tag=$GITHUB_REF_NAME
+          ls -l dist
+          draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)
+          [[ $draft == true ]] || { echo "::error::no draft release $tag: releases are made with make release (docs/BUILD.md)"; exit 1; }
+          gh release upload "$tag" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          latest=() # make release marked a pre-release (v2.0.0-beta.1) as one; a release becomes "Latest"
+          [[ $tag == *-* ]] || latest=(--latest)
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false "${latest[@]}"

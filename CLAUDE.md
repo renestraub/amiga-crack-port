@@ -8,8 +8,9 @@ Deeper docs: `docs/C_CORE.md` (core + Amiga version), `docs/BUILD.md`, `docs/PRO
 
 ## Working rules
 - **Git: do not commit or push unless René asks.** Otherwise give a commit message draft ending with the
-  Co-Authored-By line. Version tags `vX.Y.Z` and pre-release tags `vX.Y.Z-beta.N` / `-rc.N` (they publish a GitHub release, a
-  pre-release marked as one) only when René asks; versions come from
+  Co-Authored-By line. Releases only when René asks: `make release VERSION=X.Y.Z[-beta.N|-rc.N]` on the Mac (`port/scripts/release.sh`:
+  checks, local tag, full build + tests, signed DMG, iOS to TestFlight, draft GitHub release, pushes the tag; the
+  workflow adds Linux and publishes; `DRY=1` publishes nothing). Never push a version tag by hand. Versions come from
   git tags (`port/scripts/version.sh`).
 - **Before pushing a PR branch / opening a PR:** build from a clean state and run the GitHub workflow's checks
   locally (`.github/workflows/build.yml`, macOS job): `make clean && make build && make test && make check-assets &&
@@ -34,7 +35,7 @@ Deeper docs: `docs/C_CORE.md` (core + Amiga version), `docs/BUILD.md`, `docs/PRO
 |---|---|---|
 | Portable C core (C99, no libc, no platform calls) | `port/core/cg_*.c/.h` | logic per screen: `cg_game` (game), `cg_intro2`, `cg_menu`, `cg_info` (v2: the menu's pages ABOUT / HOW TO PLAY), `cg_hiscore` (v2: no coconut game, no intro 1; `main` keeps `cg_coconut`, `cg_intro1`); `cg_flow` (screen sequence), `cg_mixer` (Paula-like 4-channel mix), `cg_music` (C port of the original 68000 music player); software renderers `cg_*render.c` → 320×200/256 `0x00RRGGBB` (game: `cg_render.c`); `cg_crt` (v2: CRT colour curve, gamma 2.8 → 2.2; desktop, web and the iOS bridge pass each displayed frame through it, the renderers and test frames stay raw) |
 | Host glue (desktop, iOS, tests) | `port/host/` | `embed.py` compiles the assets into `assets.c` (ids in `assets_embed.h`), `hiscore_json.c`, `settings_json.c` (menu settings) |
-| Desktop | `port/desktop/main.c` | C + SDL2 (built from source into `.buildtools/`, static); steps `cg_flow` on a 20 ms timer, no vsync; macOS: universal (arm64 + x86_64, macOS 11+), release = `Crack.app` in a DMG, signed + notarized by the workflow on tags (`port/scripts/macos_app.sh`, `make macos-app`; bundle id `ing.straub.crack`); Linux release = AppImage and Flatpak (`port/scripts/appimage.sh`, `flatpak.sh` + `port/desktop/flatpak/`, CI only; no Windows version) |
+| Desktop | `port/desktop/main.c` | C + SDL2 (built from source into `.buildtools/`, static); steps `cg_flow` on a 20 ms timer, no vsync; macOS: universal (arm64 + x86_64, macOS 11+), release = `Crack.app` in a DMG, signed + notarized by `make release` on the Mac (`port/scripts/macos_app.sh`, `make macos-app`; bundle id `ing.straub.crack`); Linux release = AppImage and Flatpak (`port/scripts/appimage.sh`, `flatpak.sh` + `port/desktop/flatpak/`, CI only; no Windows version) |
 | iOS | `port/ios/` | Swift app over the C bridge `port/ios/CrackCore` (`crack.h`); project from `project.yml` (XcodeGen) |
 | Web | `port/web/app/crack.c` + `index.html` | WebAssembly via **wasi-sdk** (clang + wasm-ld, `-nostdlib -mbulk-memory`), JS host loads the C-form assets from `build/web/assets` |
 | Amiga (bare metal) | `port/amiga/` (`game/*.c`, `start.s`, `runtime.s`, `music_irq.s`, `link.ld`) | C core compiled with vbcc for 68000, own boot block + trackloader, takes over the machine (no OS); draws with copper / blitter / sprites itself (`game.c`), not with `cg_render.c` |

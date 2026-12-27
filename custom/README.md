@@ -13,8 +13,8 @@ the apps from it. Commit the copy.
 - **The original version:** `make build ORIGINAL=1` (also `web`, `web-build`, `desktop`, `amiga`, `ios-*`) ignores
   `custom/` and builds from `converted/` only. Its assets go to `build/original/assets`, the apps to the usual
   places. `make check-assets` checks it against `tools/assets/original.sha256`.
-- **Version:** builds with copies here that differ from `converted/` get `custom` in their version (`0.1.0+custom`,
-  `port/scripts/version.sh`).
+- **Version:** builds with copies here that differ from `converted/` and are not committed (new or changed files) get
+  `custom` in their version (`0.1.0+custom`, `port/scripts/version.sh`); committed copies belong to the version.
 
 ## Rules (checked before every asset build; the build stops with a message)
 

@@ -5,8 +5,8 @@
 #   port/scripts/ios_release.sh               archive + export (checks the signing; the .ipa itself installs nowhere)
 #   port/scripts/ios_release.sh --upload      and upload it (a clean working tree only: the build number is the commit
 #                                             count, Apple takes each one once)
-# The environment names the keys (the GitHub workflow sets them on a tag; by hand with the certificate in the login
-# keychain, docs/BUILD.md "Signed iOS app (TestFlight)"):
+# The environment names the keys (make release reads them from ~/.config/crack/release.env; the certificate in the
+# login keychain; docs/BUILD.md "Signed iOS app (TestFlight)"):
 #   CRACK_IOS_PROFILE     the App Store provisioning profile (.mobileprovision, "Crack App Store", app id ing.straub.crack)
 #   CRACK_SIGN_KEYCHAIN   the keychain with the Apple Distribution certificate (optional; default: the search list)
 #   CRACK_TEAM_ID         optional: the profile must belong to this team
@@ -14,7 +14,7 @@
 #                         CRACK_NOTARY_KEY_ID and CRACK_NOTARY_ISSUER (the same key as the macOS notarization)
 #   DEVELOPER_DIR         the Xcode to use: App Store Connect takes only builds with the iOS 26 SDK or newer (Xcode 26+)
 # Version (port/scripts/version.sh): CFBundleShortVersionString = --short (a pre-release tag v2.0.0-beta.1 -> 2.0.0),
-# CFBundleVersion = --build. Called by `make ios-release` (UPLOAD=1: --upload) and the GitHub workflow.
+# CFBundleVersion = --build. Called by `make ios-release` (UPLOAD=1: --upload) and port/scripts/release.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.." # port/
 fail() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -30,7 +30,7 @@ if [[ $upload ]]; then
         fail "--upload needs CRACK_NOTARY_KEY (.p8 file), CRACK_NOTARY_KEY_ID and CRACK_NOTARY_ISSUER"
     [[ -z $(git status --porcelain --untracked-files=no) ]] || fail "--upload: tracked files have changes (the build number would repeat)"
 fi
-xcode=$(xcodebuild -version | head -1)
+xcode=$(xcodebuild -version | sed -n 1p)
 [[ $xcode =~ ^Xcode\ ([0-9]+) && ${BASH_REMATCH[1]} -ge 26 ]] ||
     fail "$xcode: App Store Connect needs Xcode 26 or newer (set DEVELOPER_DIR=/Applications/Xcode_26.x.app/Contents/Developer)"
 [[ -x ../.buildtools/xcodegen/bin/xcodegen ]] || fail "XcodeGen missing: run make setup"
