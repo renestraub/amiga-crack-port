@@ -304,12 +304,13 @@ int cg_menu_fade_up(const CgMenu *m) { return m->appear; }
 int cg_menu_fade_down(const CgMenu *m) { return m->wipe < 0 ? 0 : m->wipe; }
 
 int cg_menu_music_volume(const CgMenu *m)
-{   /* 16 fade out frames: 8 per frame, 0 at the end */
-    int v;
+{   /* 16 fade out frames, squared (ear-shaped) curve: 128 * (1 - wipe/16)^2, 0 at the end */
+    int r;
     if (m->wipe < 0 || m->choice == CG_M_HISC || m->choice == CG_M_HITEST || m->choice == CG_M_HOWTO ||
         m->choice == CG_M_ABOUT) return -1;
-    v = 128 - (m->wipe << 3);
-    return v > 0 ? v : 0;
+    r = CG_MENU_FADE_OUT - m->wipe;   /* 16..0 */
+    if (r <= 0) return 0;
+    return (int)(((unsigned)r * (unsigned)r) >> 1);
 }
 
 /* ---------------------------------------------------------------- the menu font (v2 2026-12-27: and the small font) */
