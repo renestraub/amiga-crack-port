@@ -241,8 +241,8 @@ The app icons are not a component: `tools/assets/make_icons.py` (run by `web.sh`
 | `port/web/` | the HTML version of the game: one page source per screen, `index.html` chains them |
 | `tools/convert/`, `tools/assets/` | the data pipeline: converters and asset generators (`assetlib.py` = shared helper) |
 | `port/tools/web/`, `port/tools/amiga/`, `port/tools/compare/` | build and test tools of the ports: web build, Amiga data and disk, pixel comparison |
-| `Makefile`, `port/scripts/` | build commands (`make help`); `version.sh` = the build version from git (tags `vX.Y.Z`) |
-| `.github/workflows/build.yml` | GitHub workflow: build and test on macOS; a version tag publishes a GitHub release |
+| `Makefile`, `port/scripts/` | build commands (`make help`); `version.sh` = the build version from git (tags `vX.Y.Z`); `release.sh` = `make release` (a release from the Mac: build, checks, signed DMG, iOS to TestFlight, draft GitHub release, tag) |
+| `.github/workflows/build.yml`, `pages.yml` | GitHub workflows: build and test (macOS on manual runs / cache pushes, Linux on PRs); a version tag adds the Linux downloads to the draft release of `make release` and publishes it; `pages.yml` publishes the web app and `privacy.html` on GitHub Pages |
 | `docs/`, `CLAUDE.md`, `README.md` | documentation |
 
 ### Which original became which new code?
