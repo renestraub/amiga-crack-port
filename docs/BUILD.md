@@ -362,6 +362,36 @@ The repository secrets (Settings -> Secrets and variables -> Actions):
 The certificate expires on 2028-01-26: then make a new one (developer.apple.com -> Certificates) and set the first
 two secrets again.
 
+### Signed iOS app (TestFlight)
+`port/scripts/ios_release.sh` (`make ios-release`) archives the iOS app for devices (Release), signs it with the
+**Apple Distribution** certificate and the App Store provisioning profile (manual signing, bundle id
+`ing.straub.crack`) and exports `build/ios/release/Crack.ipa`; with `--upload` (`make ios-release UPLOAD=1`) it sends
+the build to App Store Connect, where it shows up in TestFlight after Apple's processing (minutes; the app record
+"Crack 1986" in App Store Connect). Version = `version.sh --short` (a beta tag `v2.0.0-beta.1` gives `2.0.0`), build
+number = `version.sh --build` (the commit count). App Store Connect takes each build number once: an upload needs
+clean tracked files, and the same build again (the workflow run again on a tag) counts as done. Builds must use the
+iOS 26 SDK or newer (Xcode 26+; the workflow picks the runner's newest Xcode 26 for this step only).
+
+The workflow signs it on a version tag and a manual run (after the macOS "Signing keys" step, in the same temporary
+keychain) and uploads on a tag (pre-releases too) or a manual run with **testflight** checked. The `.ipa` is no
+release download (it installs only through TestFlight / the App Store). By hand (certificate in the login keychain):
+```sh
+CRACK_IOS_PROFILE=~/path/Crack_App_Store.mobileprovision make ios-release      # signed .ipa, no upload
+CRACK_IOS_PROFILE=... CRACK_NOTARY_KEY=AuthKey_X.p8 CRACK_NOTARY_KEY_ID=X CRACK_NOTARY_ISSUER=... make ios-release UPLOAD=1
+```
+
+More repository secrets (with `KEYCHAIN_PASSWORD`, `TEAM_ID` and the `NOTARY_KEY_*` API key above, which uploads):
+
+| Secret | What |
+|---|---|
+| `IOS_DIST_CERT_BASE64` | the Apple Distribution certificate with its private key (Xcode -> Settings -> Apple Accounts -> team -> Manage Certificates -> + Apple Distribution; exported from Keychain Access as `.p12`), base64 |
+| `IOS_DIST_P12_PASSWORD` | that `.p12` file's password |
+| `IOS_PROFILE_BASE64` | the provisioning profile "Crack App Store" (developer.apple.com -> Profiles -> Distribution, App Store Connect, App ID `ing.straub.crack`, that certificate), the `.mobileprovision` file base64 |
+
+Certificate and profile expire after a year (profile: 2027-12-27): renew both (a new profile must name the new
+certificate) and set the three secrets again. Testers: App Store Connect -> the app -> TestFlight -> a group
+(internal testers need no review; external ones need Apple's beta review).
+
 ### Web app on GitHub Pages
 The newest `v2` is playable at **https://renestraub.github.io/amiga-crack-port/** (the root forwards to `app/`,
 URL parameters included, e.g. `?start=menu`). The workflow `.github/workflows/pages.yml` publishes it on every push

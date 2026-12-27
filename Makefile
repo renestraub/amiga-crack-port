@@ -73,9 +73,11 @@
 ##                                                         (needs port/ios/Local.xcconfig) -> build/ios/device;
 ##                                                         ios-run installs and launches it (1 = first paired one)
 ##   ios-project   generate port/ios/Crack.xcodeproj (then: open port/ios/Crack.xcodeproj)
+##   ios-release   App Store build, signed (Apple Distribution, CRACK_IOS_PROFILE; Xcode 26+) -> build/ios/release/Crack.ipa
+##                   UPLOAD=1   and upload it to App Store Connect / TestFlight (docs/BUILD.md "Signed iOS app")
 .DEFAULT_GOAL := build
 .PHONY: help setup check-tools build test check-assets converted clean desktop-build desktop-run macos-app web-build web-pages web-run \
-	amiga-build amiga-run amiga-bench amiga-loadtest amiga-faulttest ios-build ios-run ios-project
+	amiga-build amiga-run amiga-bench amiga-loadtest amiga-faulttest ios-build ios-run ios-project ios-release
 
 # ORIGINAL=1: the scripts see CRACK_ORIGINAL=1. The assets are made by the scripts themselves (web.sh --assets in the
 # desktop, iOS, Amiga and test builds), so no target needs another one first.
@@ -165,6 +167,9 @@ ifneq ($(DEVICE),)
 else
 	SIM="$(SIM)" port/scripts/ios_run.sh $(START_ARG)
 endif
+
+ios-release:
+	port/scripts/ios_release.sh $(if $(UPLOAD),--upload)
 
 ios-project:
 	port/scripts/web.sh --assets

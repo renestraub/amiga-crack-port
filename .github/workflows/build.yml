@@ -13,7 +13,8 @@
 # Versions (port/scripts/version.sh): a release is a tag vMAJOR.MINOR.PATCH; pushing it builds as above and then
 # publishes a GitHub release with the Amiga disk, the web build, the macOS and the Linux desktop app (AppImage and
 # Flatpak; job "release"). A pre-release tag vMAJOR.MINOR.PATCH-<pre> (v2.0.0-beta.1, v2.0.0-rc.1; René 2026-12-26)
-# does the same and marks the GitHub release as a pre-release (not "Latest").
+# does the same and marks the GitHub release as a pre-release (not "Latest"). Both also upload the iOS app to
+# TestFlight (App Store Connect; step "iOS app (TestFlight)").
 name: Build
 
 # When it runs (to save Actions minutes, René 2026-12-21):
@@ -40,6 +41,11 @@ on:
   pull_request:
     paths-ignore: ["**.md", "docs/**", ".claude/**"]
   workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Upload the iOS app to TestFlight (a tag always does)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -147,6 +153,28 @@ jobs:
             echo "CRACK_NOTARY_ISSUER=$NOTARY_ISSUER_ID"
           } >>"$GITHUB_ENV"
 
+      # the iOS app's keys (docs/BUILD.md "Signed iOS app (TestFlight)"): the Apple Distribution certificate into the
+      # same keychain (with Apple's intermediate certificate WWDR G3), the App Store profile into a file
+      - name: Signing keys (iOS)
+        if: env.CRACK_SIGN_KEYCHAIN != ''
+        env:
+          IOS_DIST_CERT_BASE64: ${{ secrets.IOS_DIST_CERT_BASE64 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          kc=$CRACK_SIGN_KEYCHAIN
+          echo "$IOS_DIST_CERT_BASE64" | base64 --decode >"$RUNNER_TEMP/ios.p12"
+          curl -sSfL -o "$RUNNER_TEMP/wwdr.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          security import "$RUNNER_TEMP/wwdr.cer" -k "$kc"
+          security import "$RUNNER_TEMP/ios.p12" -P "$IOS_DIST_P12_PASSWORD" -A -t cert -f pkcs12 -k "$kc"
+          rm "$RUNNER_TEMP/ios.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$kc" >/dev/null
+          security find-identity -v -p codesigning "$kc" | grep -q "Apple Distribution" \
+            || { echo "::error::no Apple Distribution identity in IOS_DIST_CERT_BASE64"; exit 1; }
+          echo "$IOS_PROFILE_BASE64" | base64 --decode >"$RUNNER_TEMP/ios.mobileprovision"
+          echo "CRACK_IOS_PROFILE=$RUNNER_TEMP/ios.mobileprovision" >>"$GITHUB_ENV"
+
       # the results with the version in their names: the Amiga disk, the web build (zip) and the macOS app (a disk
       # image with Crack.app, universal; signed and notarized after "Signing keys", else unsigned: macOS then blocks
       # the first start, docs/BUILD.md "Versions and releases")
@@ -159,11 +187,27 @@ jobs:
           port/scripts/macos_app.sh --dmg "dist/crack-$v-macos.dmg"
           ls -l dist
 
+      # the iOS app for the App Store: archived, signed and exported (port/scripts/ios_release.sh); uploaded to
+      # TestFlight on a version tag (pre-releases too) or a manual run with "testflight" checked. App Store Connect
+      # takes only builds with the iOS 26 SDK: the newest Xcode 26+ of the runner image (the default Xcode builds the
+      # rest). The .ipa is not part of the release: it installs only through TestFlight / the App Store.
+      - name: iOS app (TestFlight)
+        if: env.CRACK_IOS_PROFILE != ''
+        run: |
+          xc=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          [[ $xc ]] || { echo "::error::no Xcode 26 or newer on the runner"; exit 1; }
+          export DEVELOPER_DIR=$xc/Contents/Developer
+          if [[ $GITHUB_REF == refs/tags/v* || "${{ inputs.testflight }}" == true ]]; then
+            port/scripts/ios_release.sh --upload
+          else
+            port/scripts/ios_release.sh
+          fi
+
       - name: Remove the signing keys
         if: always() && env.CRACK_SIGN_KEYCHAIN != ''
         run: |
           security delete-keychain "$CRACK_SIGN_KEYCHAIN" || true
-          rm -f "$CRACK_NOTARY_KEY"
+          rm -f "$CRACK_NOTARY_KEY" "${CRACK_IOS_PROFILE:-}"
 
       - name: Keep the results
         uses: actions/upload-artifact@v7
