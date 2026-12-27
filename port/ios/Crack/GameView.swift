@@ -162,6 +162,9 @@ final class GameView: UIView {
         link = nil
         guard window != nil else { return }
         let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        // a fixed 60 Hz: a ProMotion iPad would else run up to 120 Hz and change the rate during play (the ball was
+        // not smooth there); an iPhone app is held to 60 Hz anyway (no CADisableMinimumFrameDurationOnPhone)
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)
         l.add(to: .main, forMode: .common)
         link = l
         last = 0
@@ -169,7 +172,7 @@ final class GameView: UIView {
     }
 
     @objc private func tick(_ link: CADisplayLink) {
-        let now = link.timestamp
+        let now = link.targetTimestamp // when this picture is shown (timestamp: the refresh before it)
         if last == 0 { last = now }
         behind += now - last
         last = now
