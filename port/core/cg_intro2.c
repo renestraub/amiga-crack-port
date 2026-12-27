@@ -22,6 +22,63 @@ enum { I2_END = 5000, WALK_GONE = 384 + 320 };
  * is in the picture. */
 enum { WALK_START = 2700 - 348 + 100 };
 
+/* v2 (René 2026-12-27): CRACK², the superscript 2 (cg_intro2.h CG_I2_TWO_*): # = colour 20 (the outline and the drop
+ * shadow, 2 px to the lower right as the logo's letters have), w = 28 (the bevel on the face's top and left edges),
+ * Y = 31 (the face, yellow), . = the picture. Shown 4 or 5 pixels per frame (75 frames, 1.5 s) in a fixed shuffle. */
+#define TWO_W 19
+#define TWO_H 23
+static const char TWO_GRID[TWO_H][TWO_W + 1] = {
+    "....##########.....",
+    "..###wwwwwwww###...",
+    ".##wwYYYYYYYYww##..",
+    "##wYYYYYYYYYYYYw##.",
+    "#wYYYY######wYYYw#.",
+    "#wYYYY#######wYYY##",
+    "##wYY###...##wYYY##",
+    ".#######..##wYYYY##",
+    "...####..##wYYYY###",
+    "........##wYYYY####",
+    ".......##wYYYY####.",
+    "......##wYYYY####..",
+    ".....##wYYYY####...",
+    "....##wYYYY####....",
+    "...##wYYYY####.....",
+    "..##wYYYY####......",
+    ".##wYYYY####.......",
+    "##wYYYY###########.",
+    "#wYYYYYwwwwwwwwww#.",
+    "#wYYYYYYYYYYYYYYY##",
+    "#wYYYYYYYYYYYYYYY##",
+    "###################",
+    "..#################"};
+
+static void two_build(CgIntro2 *s)
+{
+    cg_u16 *p = s->two_px, t, rng = 0x2b2b;   /* its own xorshift: the chips' rnd16 sequence stays as it was */
+    int x, y, n = 0, i, j, mask = 511;
+    for (y = 0; y < TWO_H; y++)
+        for (x = 0; x < TWO_W; x++) {
+            char ch = TWO_GRID[y][x];
+            int col = ch == '#' ? 20 : ch == 'w' ? 28 : ch == 'Y' ? 31 : 0;
+            if (col && n < CG_I2_TWO_MAX) { *p++ = (cg_u16)(col << 10 | y << 5 | x); n++; }
+        }
+    s->two_n = (cg_s16)n;
+    for (i = n - 1; i > 0; i--) {   /* Fisher-Yates; j in 0..i by rejection (no division: a library call on the 68000) */
+        while ((mask >> 1) >= i) mask >>= 1;   /* the smallest 2^k - 1 >= i */
+        do {
+            rng ^= (cg_u16)(rng << 7); rng ^= (cg_u16)(rng >> 9); rng ^= (cg_u16)(rng << 8);
+            j = rng & mask;
+        } while (j > i);
+        t = s->two_px[i]; s->two_px[i] = s->two_px[j]; s->two_px[j] = t;
+    }
+}
+
+static void two_step(CgIntro2 *s)
+{
+    int n = s->two_shown + 4 + (s->counter & 1);
+    s->two_shown = (cg_s16)(n < s->two_n ? n : s->two_n);
+}
+
 static cg_s16 rdw(const cg_u8 *p, int i) { return (cg_s16)(p[2 * i] << 8 | p[2 * i + 1]); }
 
 static void music(CgIntro2 *s, int ev, int arg)
@@ -206,6 +263,7 @@ void cg_intro2_reset(CgIntro2 *s)
     for (k = 0; k < CG_I2_TILES; k++) s->tile_t[k] = 0;
     for (k = 0; k < 3; k++) s->tiles_done[k] = s->strikes_done[k] = 0;
     s->nchip = 0; s->ntile_new = 0; s->rng = 12345;
+    two_build(s); s->two_shown = 0; s->two_from = 0;
     s->timer = 0; s->tcnt = 0; s->tp = 0; s->nsnap = 0; s->vine_on = 0;
 #if CG_VIEW
     for (k = 0; k < 160 * 20; k++) s->sbuf[k] = 1;   /* plane 0 all ones (InitSource) */
@@ -312,6 +370,7 @@ static void step_main(CgIntro2 *s)
     s->vine_on = 1; s->vine_col = (cg_s16)(d0 - 129); s->vine_stop = (cg_s16)(b4->y + 59 > 160 ? 160 : b4->y + 59);
     if (b4->x == 378) b4->img = 24;
     chips_step(s);
+    if (c >= CG_I2_TWO_START && s->two_shown < s->two_n) two_step(s);
     s->nsnap = s->nlist;   /* the snapshot: the images as drawn, then the animation step */
     for (k = 0; k < s->nlist; k++) { s->snap[k].x = s->list[k].x; s->snap[k].y = s->list[k].y; s->snap[k].img = s->list[k].img; }
     for (k = 0; k < s->nlist; k++) anim_bob(s, &s->list[k], k);
@@ -330,7 +389,7 @@ static void step_main(CgIntro2 *s)
 
 void cg_intro2_step(CgIntro2 *s)
 {
-    s->ntile_new = 0; s->scrolled = 0; s->letter = 0;
+    s->ntile_new = 0; s->scrolled = 0; s->letter = 0; s->two_from = s->two_shown;
     switch (s->phase) {
     case CG_I2_BOOT:
         if (++s->pf >= 40) { s->phase = CG_I2_REVEAL; s->pf = 0; }

@@ -26,6 +26,10 @@ static void build_base(const CgIntro2 *s, const cg_u8 *bin, cg_u8 *idx)
             }
         }
     }
+    for (i = 0; i < s->two_shown; i++) {   /* v2: CRACK², the pixels of the 2 shown so far */
+        cg_u16 v = s->two_px[i];
+        idx[(CG_I2_TWO_Y + ((v >> 5) & 31)) * W + CG_I2_TWO_X + (v & 31)] = (cg_u8)(v >> 10);
+    }
 }
 
 /* the chips and sparks of the strikes, in front of the Herbies */
@@ -83,7 +87,8 @@ void cg_intro2_render(const CgIntro2 *s, const cg_u8 *bin, CgIntro2Render *rr, c
         }
     }
     for (r = 0; r < VR; r++) {   /* the colours per line: COLOR00 (the original $222; v2 black, René 2026-12-12: the
-                                  * background and the rows the fade clears), the sky gradient (29, 30: v2 dithered), the scroller (31) */
+                                  * background and the rows the fade clears), the sky gradient (29, 30: v2 dithered), the scroller (31;
+                                  * v2: yellow below it, for the 2 of CRACK²) */
         cg_u32 p[32];
         int line = 56 + r;
         for (i = 0; i < 32; i++) p[i] = base_pal[i];
@@ -95,6 +100,7 @@ void cg_intro2_render(const CgIntro2 *s, const cg_u8 *bin, CgIntro2Render *rr, c
         p[29] = sky29;
         p[30] = sky30;
         if (line >= 0x76) p[31] = c12(9, 5, 0);
+        if (line >= CG_I2_YELLOW_LINE) p[31] = c12(CG_I2_YELLOW >> 8, (CG_I2_YELLOW >> 4) & 15, CG_I2_YELLOW & 15);   /* v2: the 2 of CRACK² */
         if (r < CG_I2_TOP || r >= CG_I2_TOP + CG_I2_H) continue;   /* v2: cut (the sky gradient above still counts) */
         for (x = 0; x < W; x++) {
             cg_u32 c = black ? 0 : p[rr->idx[r * W + x] & 31];

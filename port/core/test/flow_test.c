@@ -2436,6 +2436,33 @@ static void intro2_herby_walks_through(void)
           "HERBIE STONE stands from %d, the fade at %d (still standing %d), walker gone %d", stop0, fade, standing, out);
 }
 
+/* v2 (René 2026-12-27): CRACK²: the 2 right of the K dissolves in from counter 1051 (song B) in 75 frames (1.5 s),
+ * every pixel of the grid once, inside the picture right of the logo (x >= 224, rows 119..141), colours 20 / 28 / 31 */
+static void intro2_crack2_dissolves_in(void)
+{
+    CgOptions o = opts();
+    int first = -1, full = -1, n = 0, i, ok = 1, prev = 0;
+    static cg_u8 seen[32 * 32];
+    flow_new(&o, CG_START_INTRO2, 0);
+    while (cg_flow_screen(&f) == CG_FS_INTRO2 && n++ < 2000 && full < 0) {
+        const CgIntro2 *s = &f.i2;
+        int c = s->counter;
+        steps(1);
+        if (s->two_shown < prev) ok = 0;
+        prev = s->two_shown;
+        if (s->two_shown > 0 && first < 0) first = c;
+        if (s->two_n > 0 && s->two_shown == s->two_n && full < 0) full = c;
+    }
+    for (i = 0; i < 32 * 32; i++) seen[i] = 0;
+    for (i = 0; i < f.i2.two_n; i++) {
+        cg_u16 v = f.i2.two_px[i];
+        int col = v >> 10;
+        if (seen[v & 1023]++ || (col != 20 && col != 28 && col != 31) || ((v >> 5) & 31) > 22 || (v & 31) > 18) ok = 0;
+    }
+    CHECK(f.i2.two_n == 339 && first == CG_I2_TWO_START && full - first == 75 && ok,
+          "CRACK²: %d pixels, from counter %d, all at %d, each once and in the grid %d", f.i2.two_n, first, full, ok);
+}
+
 /* v2 (René 2026-12-25): no intro 1, the flow starts with intro 2 at once */
 static void intro_to_menu_with_music(void)
 {
@@ -3275,6 +3302,7 @@ int main(void)
     T(intro2_quiet_with_music_off);
     T(intro2_ends_when_herby_is_gone);
     T(intro2_herby_walks_through);
+    T(intro2_crack2_dissolves_in);
     T(menu_h_hall_of_fame_and_back);
     T(intro2_space_and_enter_stop_early);
     T(space_is_the_button_p_pauses);
