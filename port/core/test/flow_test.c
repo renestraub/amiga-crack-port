@@ -214,6 +214,7 @@ static int slow_try(int d, int row, int wall)
     cg_pointer(&g, 200 * CG_FIX); cg_step(&g);
     cg_button(&g, 1); cg_button(&g, 0);
     for (f = 0; f < 5; f++) cg_step(&g);
+    g.launch_n = 0;   /* v2: without the gentle launch (launch_is_gentle) */
     for (f = 0; f < 176; f++) g.z[14 + f] = 0;
     g.z[14 + 175] = 1;   /* one far brick keeps the level */
     if (wall) { g.b.x = 32 * CG_FIX; g.b.y = y0 * CG_FIX; g.b.vx = (cg_s16)-g.vel[4][0]; g.b.vy = g.vel[4][1]; }
@@ -459,7 +460,8 @@ static void demo_steers_the_angle(void)
     CHECK(used >= 8 && most * 4 <= n, "demo angles: %d used, the most frequent %d of %d bounces", used, most, n);
     CHECK(ended == 15 && longest > 6000 - 100 && longest <= 6000, "demo end: %d of 15 runs ended, the longest after %d frames", ended,
           longest);
-    CHECK(caught > 20 && caught > 3 * missed, "demo enlarge bonus: %d caught, %d fallen through", caught, missed);
+    /* (v2, the gentle launch: 31 / 11 here, was 37 / 8; 45 runs: 93 / 35, was 107 / 27, the demo games shifted) */
+    CHECK(caught > 20 && caught > 2 * missed, "demo enlarge bonus: %d caught, %d fallen through", caught, missed);
     CHECK(flying > 10000 && m2 <= 5 && jerk <= 2, "demo paddle: %d frames, at most %d px per frame, speed change %d px",
           flying, m2, jerk);
     CHECK(!diff_bad, "demo difficulty: %d of 15 runs not NORMAL", diff_bad);
@@ -1304,6 +1306,7 @@ static void bonus_falls_at_half_the_ball_speed(void)
             game_new(&o);
             CHECK(to_play(), "level start not reached");
             cg_button(&g, 1); cg_button(&g, 0); cg_step(&g); cg_step(&g);
+            g.launch_n = 0;   /* v2: without the gentle launch (launch_is_gentle) */
             only_bricks(0, 10, 0);
             CHECK(hit_from_below(5, k) && g.fall[0].type == 10 && g.b.vy > 0, "%d/%d: brick hit, coin there at once", d, k);
             CHECK(g.fall[0].v >= 90 && g.fall[0].v <= 92, "%d/%d: coin at the brick (%d)", d, k, g.fall[0].v);
@@ -1411,7 +1414,9 @@ static void difficulty_settings(void)
         /* the auto launch: frames of waiting without paddle movement or click */
         for (f = 0, launched = 0; f < 900 && !launched; f++) { cg_step(&g); launched = !g.kept; }
         CHECK(launched && f >= LAUNCH[d] - 2 && f <= LAUNCH[d] + 2, "%d: auto launch after %d frames", d, f);
-        /* speed: 10 frames, straight from the paddle upward (the field's lowest bricks are far above) */
+        /* speed: 10 frames, straight from the paddle upward (the field's lowest bricks are far above); without the
+         * gentle launch (launch_is_gentle) */
+        g.launch_n = 0;
         x0 = g.b.x; y0 = g.b.y;
         for (f = 0; f < 10; f++) cg_step(&g);
         dx = (g.b.x - x0) / 10; dy = (g.b.y - y0) / 10;
@@ -2584,6 +2589,58 @@ static void resume_after_pause_is_gentle(void)
     CHECK(g.wake == 0, "full speed after 25 frames (%d)", g.wake);
 }
 
+/* v2 (René 2026-12-27): the gentle launch: ball 1 leaving the paddle goes from half its speed to the full one in 20
+ * frames (launch_w; a bit quicker than the pause's wake, the field was never hidden); at a magnet release the other
+ * balls keep their speed */
+static cg_s32 moved(cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)
+{   /* |dx| + |dy|, 1/256 px */
+    cg_s32 dx = x1 - x0, dy = y1 - y0;
+    return (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+}
+static void launch_is_gentle(void)
+{
+    CgOptions o = opts();
+    cg_s32 x, y, first, full, d0, d1;
+    int i;
+    o.cheat = 1;
+    game_new(&o);
+    CHECK(to_play(), "level start not reached");
+    for (i = 0; i < 176; i++) g.z[14 + i] = 0;
+    g.z[14] = 1;   /* one brick at the top left keeps the level; nothing in the ball's way */
+    g.bb_state = 0;
+    cg_pointer(&g, 120 * CG_FIX); cg_step(&g);
+    cg_button(&g, 1); cg_button(&g, 0);
+    for (i = 0; i < 10 && g.kept; i++) cg_step(&g);
+    CHECK(!g.kept && g.launch_n == 20, "launched (kept %d), the ramp set (%d frames)", g.kept, g.launch_n);
+    x = g.b.x; y = g.b.y; cg_step(&g);
+    CHECK(g.launch_w == g.ball_sub * 4, "the first frame at half its speed (%d of %d eighths slower)", g.launch_w, g.ball_sub * 8);
+    cg_step(&g);   /* (two frames: whole sub-steps, the eighths carried over) */
+    first = moved(x, y, g.b.x, g.b.y);
+    for (i = 0; i < 19; i++) cg_step(&g);
+    CHECK(g.launch_w == 0 && g.launch_n == 0, "full speed after 20 frames (%d)", g.launch_w);
+    x = g.b.x; y = g.b.y; cg_step(&g); cg_step(&g);
+    full = moved(x, y, g.b.x, g.b.y);
+    CHECK(first * 2 >= full - 64 && first * 2 <= full + 64, "first two frames %d, at full speed %d / 256 px", first, full);
+    /* the magnet with two more balls in play: only the released ball 1 starts slowly */
+    cg_key(&g, CG_KEY_BALLS); cg_step(&g);
+    cg_key(&g, CG_KEY_MAGNET); cg_step(&g);
+    CHECK(g.xballs == 2 && g.hold, "three balls (%d more), the magnet (%d)", g.xballs, g.hold);
+    g.b.x = (cg_s32)(g.mous_x + 32 + 4) * CG_FIX; g.b.y = 150 * CG_FIX; g.b.vx = g.vel[3][0]; g.b.vy = g.vel[3][1];
+    cg_button(&g, 1);
+    for (i = 0; i < 40 && !g.kept; i++) cg_step(&g);
+    cg_button(&g, 0);
+    CHECK(g.kept && g.held, "ball 1 caught (kept %d, held %d)", g.kept, g.held);
+    cg_step(&g);
+    x = g.xb[0].x; y = g.xb[0].y; cg_step(&g);
+    d0 = moved(x, y, g.xb[0].x, g.xb[0].y);
+    cg_button(&g, 1); cg_button(&g, 0);
+    cg_step(&g);   /* the release launches */
+    CHECK(!g.kept && g.launch_n == 20, "released (kept %d, ramp %d)", g.kept, g.launch_n);
+    x = g.xb[0].x; y = g.xb[0].y; cg_step(&g);
+    d1 = moved(x, y, g.xb[0].x, g.xb[0].y);
+    CHECK(g.launch_w == g.ball_sub * 4 && d1 * 8 >= d0 * 7, "ball 1 slowed (%d), ball 2 not (%d, was %d / 256 px)", g.launch_w, d1, d0);
+}
+
 /* v2 (René 2026-12-23): in the game Space is the mouse button (held: down, then up), P pauses / resumes, O is the
  * three balls' test key (was the second paddle's; before that P) */
 static void space_is_the_button_p_pauses(void)
@@ -3222,6 +3279,7 @@ int main(void)
     T(intro2_space_and_enter_stop_early);
     T(space_is_the_button_p_pauses);
     T(resume_after_pause_is_gentle);
+    T(launch_is_gentle);
     T(keyboard_play);
     T(esc_in_the_menu_does_nothing);
     T(start_in_the_idle_hall_of_fame);

@@ -86,7 +86,8 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 - Ball and sprites in hardware-sprite coordinates: screen x = 2·h − 129, y = v − 44; ball state are 8-bit values
   (wrap, signed direction bytes `s8`/`neg8`). Walls: reverse at bx ≤ 79 / ≥ 159, top at by ≤ 53; lost at by > 250;
   random push after a brick hit (`move_ball`). v2: replaced by the ball model of `docs/BALL_MODEL.md` (ball in
-  screen pixels × `CG_FIX`, fixed speed per difficulty, velocity table, swept collision, paddle angle by hit position); enemy,
+  screen pixels × `CG_FIX`, fixed speed per difficulty, velocity table, swept collision, paddle angle by hit position; a launched ball starts at half speed, full after
+  0.4 s, `launch_w`); enemy,
   falling bonus and laser shot keep the sprite coordinates.
 - Randomness: the original reads CIA-A TOD (`Rnd`, `$BFE801`); the core uses a seeded LCG per screen
   (`seed*1664525+1013904223 >> 24`). The **number and order of `rnd()` calls** define behaviour and the tests.

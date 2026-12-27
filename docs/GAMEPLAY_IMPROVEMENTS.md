@@ -356,6 +356,12 @@ open). The full text until then (problems, ideas, earlier tries, measurements):
   reference shows the new ones too. Test
   `level_changes_without_coconut_game` (the pictures 1..12, then 1).
 
+### 73. A gentle launch
+- Done (v2, `feature/gentle-launch`, 2026-12-27): ball 1 leaving the paddle (click, auto launch, demo, magnet release)
+  goes from half its speed to the full one in 0.4 s, a bit quicker than the pause's wake (item 68; the field was never
+  hidden): `LAUNCH_F`, `launch_n` / `launch_w`, ball 1 only (at a magnet release the other balls keep their speed).
+  Test `launch_is_gentle`.
+
 ## Open questions
 - Item 5: remove the enemies entirely, or redesign them (e.g. as optional obstacles/targets)? (René: to be removed,
   later on v2.)
