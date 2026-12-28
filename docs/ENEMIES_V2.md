@@ -383,6 +383,8 @@ Open:
 - The hawk's segment `AIM wind, speed, ymax`: it hangs still for `wind` frames (the wind-up pose, the second half
   flashing every 4 frames), takes ball 1's centre then (y at most `ymax`, x inside the field), swoops there in a
   straight line at `speed` (5 px per frame; the swoop pose), flies back to where it started at its own speed (glide).
+  A ball it reaches in the swoop ends it at once (back up, never through the ball) and is a hit, also one flying away
+  from it (2026-12-28; that ball keeps its way, reflected it would turn back into the hawk; `CgFoe.swoop`).
   Type flags in `enemy.bin`: 1 the loop breaker, 2 crack pictures (a roller), 4 poses (5 frames: glide 1, 2, wind-up,
   flash, swoop).
 - The boulder's eyes: its 7 pictures (4 roll, 3 cracks) three times in the sheet: straight, looking left, looking
