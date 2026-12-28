@@ -366,9 +366,10 @@ Open:
   `foe_test_set_per_level`, `foe_hawk_swoops_at_the_ball`, `foe_wisp_pulls_towards_the_brick`, `foe_beetle_builds_a_brick`.
 - The mason beetle (type flag 32; 16 x 10, the left-facing frames mirrored): segment `BUILD frames` (twice in its
   path, then it leaves). It picks a random gap (empty, not fading out, not in a row being cleared, no ball in it, next
-  to any brick), at most 3 per level and only while more than 10 bricks are left; flies straight down to the gap's
-  row (simplified for the test run: over the bricks, no climbing), walks along it to the free side of the gap (else
-  on top of it), works for `frames` (100 = 2 s; work 1, 2), then the brick: a coloured neighbour's colour (else colour
+  to any brick, with a free cell left, right or above it to stand in: René 2026-12-28, on top of a gap closed on three
+  sides it overlapped the brick above), at most 3 per level (not for a test level's listed beetle, René 2026-12-28) and
+  only while more than 10 bricks are left; flies straight down to the gap's row (over the bricks, no climbing: kept,
+  René 2026-12-28), walks along it to the free side of the gap (else on top of it), works for `frames` (100 = 2 s; work 1, 2), then the brick: a coloured neighbour's colour (else colour
   1), 1 hit; it waits while a ball is in the cell. A hit (1 hit point) breaks it and stops the build. A beetle comes
   only when it can build (`foe_can`: past its limit it flashed at the gate and left at once, René 2026-12-26); the cast
   then picks among the others. The scaffold is

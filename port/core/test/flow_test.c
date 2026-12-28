@@ -1140,7 +1140,7 @@ static void foe_wisp_pulls_towards_the_brick(void)
 }
 /* the mason beetle (ENEMIES_V2.md 4, HARD): rows 2 and 3 full but one gap; it builds one 1-hit brick in a gap next to
  * bricks (a coloured neighbour's colour) and goes on with its path; none at its limit (3 per level) or with 10 bricks
- * or fewer left; a hit at work breaks it, no brick */
+ * or fewer left; a hit at work breaks it, no brick; no gap with bricks left, right and above (nowhere to stand) */
 static int beetle_bricks(void) { int i, n = 0; for (i = 0; i < 176; i++) n += g.z[14 + i] != 0; return n; }
 static CgFoe *beetle_at_work(int frames)   /* the beetle's first BUILD from (120, 20), the ball held low; NULL: timeout */
 {
@@ -1183,11 +1183,23 @@ static void foe_beetle_builds_a_brick(void)
     f->path = PATH_BUILD; f->seg = 0; f->st = 0;
     for (i = 0; i < 20; i++) { ball_at(36, 170, 6, 1); cg_step(&g); }
     CHECK(beetle_bricks() == 10 && f->seg >= 1, "none with 10 bricks left (%d, seg %d)", beetle_bricks(), f->seg);
+    {   /* René 2026-12-28: the only gap closed on three sides (left, right, above): not chosen, no brick, it goes on */
+        g.foe_built = 0;
+        for (i = 0; i < 176; i++) g.z[14 + i] = (cg_u8)(i != 38 ? 3 : 0);   /* all full but (3, 5) */
+        f = foe_put(FOE_BEETLE, 120, 20);
+        f->path = PATH_BUILD; f->seg = 0; f->st = 0;
+        f->on = CG_FOE_PEEK; f->t = 24;
+        for (i = 0; i < 60 && f->seg == 0; i++) { ball_at(36, 170, 6, 1); cg_step(&g); }
+        CHECK(beetle_bricks() == 175 && f->seg >= 1, "a gap closed on three sides is not chosen (%d bricks, seg %d)",
+              beetle_bricks(), f->seg);
+    }
     f = beetle_at_work(1);   /* at work, then a hit */
     for (i = 0; i < 300 && f->st != 3; i++) { ball_at(36, 170, 6, 1); cg_step(&g); }
     work = f->st == 3;
     n = beetle_bricks();
-    ball_at(f->x / 16 - 16, f->y / 16 - 9, 16, 0);   /* a ball coming down at it from the left */
+    /* a ball rising straight into it from below (with this seed it works under the bricks, cell 45: René 2026-12-28 the
+     * gap closed on three sides is no longer chosen) */
+    ball_at(f->x / 16 - 3, f->y / 16 + 12, 0, 1);
     for (i = 0; i < 20 && f->on == CG_FOE_FLY; i++) cg_step(&g);
     for (i = 0; i < 120; i++) { ball_at(36, 170, 6, 1); cg_step(&g); }
     CHECK(work && f->on != CG_FOE_FLY && beetle_bricks() == n, "a hit at work: broken (on %d), no brick (%d -> %d)", f->on, n,
@@ -1244,7 +1256,8 @@ static void foe_test_set_per_level(void)
         CHECK(k >= 0 && g.foe[k].type == WT[lv - 1] && g.foe[k].path == WP[lv - 1] && g.foe[k].always == (lv != 6),
               "A%d: type %d path %d always %d (frame %d)", lv, k >= 0 ? g.foe[k].type : -1, k >= 0 ? g.foe[k].path : -1,
               k >= 0 ? g.foe[k].always : -1, f);
-        if (lv == 10) {   /* the beetle past its limit: it does not come any more (René 2026-12-26: it flashed at the gate) */
+        if (lv == 10) {   /* the beetle past its limit: in a test level's list it still comes (René 2026-12-28; a normal
+                           * game: none past the limit, foe_beetle_builds_a_brick) */
             int j, seen = 0;
             g.foe_built = 3;
             for (j = 0; j < CG_FOE_N; j++) g.foe[j].on = CG_FOE_OFF;
@@ -1253,7 +1266,7 @@ static void foe_test_set_per_level(void)
                 cg_step(&g);
                 for (j = 0; j < CG_FOE_N; j++) seen |= g.foe[j].on != CG_FOE_OFF;
             }
-            CHECK(!seen, "A10: no beetle past its limit");
+            CHECK(seen, "A10: a test level's beetle past its limit");
         }
     }
     ga.enemy = enemy;

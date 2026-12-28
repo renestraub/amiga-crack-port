@@ -2373,8 +2373,9 @@ static FoeBallCells *foe_ball_cells(const CgGame *g, FoeBallCells *e)
     }
     return e;
 }
-/* the gaps the mason beetle may fill: empty, next to a brick (any, the indestructible too), not fading out, not in
- * the row being cleared, no ball in it. list = 0: 1 at the first one (whether there is one), else 0; otherwise their
+/* the gaps the mason beetle may fill: empty, next to a brick (any, the indestructible too), with a free spot to stand
+ * (foe_build_to: a free cell left or right of it, else the one above), not fading out, not in the row being cleared, no
+ * ball in it. list = 0: 1 at the first one (whether there is one), else 0; otherwise their
  * cells into list (in cell order) and their number. One pass with pointers and no division (the 68000: foe_gap per
  * cell, counting and then picking, ran ~100,000 cycles in a spawn frame) */
 static int foe_gaps(const CgGame *g, cg_u8 *list)
@@ -2389,6 +2390,8 @@ static int foe_gaps(const CgGame *g, cg_u8 *list)
             if (*p) continue;
             if (!((c > 0 && p[-1]) || (c < 10 && p[1]) || (r > 0 && p[-11]) || (r < 15 && p[11])))
                 continue;   /* (first: most empty cells have no brick next to them) */
+            if (!((c > 0 && !p[-1]) || (c < 10 && !p[1]) || (r > 0 && !p[-11])))
+                continue;   /* v2 (René 2026-12-28): nowhere to stand (on top of it, it overlapped the brick above) */
             if (r == rr) continue;
             for (f = g->fade_c; f < fe && *f != i; f++) {}
             if (f < fe) continue;
@@ -2399,13 +2402,13 @@ static int foe_gaps(const CgGame *g, cg_u8 *list)
         }
     return l ? (int)(l - list) : 0;
 }
-/* the mason beetle may build now: under its limits (at most FOE_BUILD_MAX per level, only while more than FOE_BUILD_MIN
- * bricks are left) and a gap for it; list as foe_gaps (0: whether it may, else the gaps into list and their number) */
+/* the mason beetle may build now: under its limits (at most FOE_BUILD_MAX per level, not in a test level's enemy list,
+ * René 2026-12-28; only while more than FOE_BUILD_MIN bricks are left) and a gap for it; list as foe_gaps (0: whether it may, else the gaps into list and their number) */
 static int foe_build_ok(const CgGame *g, cg_u8 *list)
 {
     const cg_u8 *p = g->z + 14, *e = p + 176;
     int n = 0, t;
-    if (g->foe_built >= FOE_BUILD_MAX) return 0;
+    if (g->foe_built >= FOE_BUILD_MAX && g->foe_force < 0) return 0;
     for (; p < e; p++)   /* the bricks as foe_brick; it stops once there are enough */
         if ((t = *p & 31) != 0 && t != 8 && ++n > FOE_BUILD_MIN) return foe_gaps(g, list);
     return 0;
