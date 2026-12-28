@@ -27,14 +27,14 @@ static int wav(const cg_u8 *b, cg_u32 n, const cg_u8 **data, cg_u32 *len, cg_u32
 {
     cg_u32 p = 12;
     *rate = 0;
-    while (p + 8 <= n) {
-        cg_u32 sz = le32(b + p + 4);
+    while (p <= n && n - p >= 8) {   /* (code review L1: no sum that can wrap in 32 bits) */
+        cg_u32 sz = le32(b + p + 4), room = n - (p + 8);
         if (b[p] == 'f' && b[p + 1] == 'm' && b[p + 2] == 't' && b[p + 3] == ' ' && p + 16 <= n) *rate = le32(b + p + 12);
         if (b[p] == 'd' && b[p + 1] == 'a' && b[p + 2] == 't' && b[p + 3] == 'a') {
-            cg_u32 end = p + 8 + sz > n ? n : p + 8 + sz;
-            *data = b + p + 8; *len = end - (p + 8);
+            *data = b + p + 8; *len = sz > room ? room : sz;   /* a cut file: what is there */
             return 1;
         }
+        if (sz >= room) break;   /* the next chunk would start past the end */
         p += 8 + sz + (sz & 1);
     }
     return 0;
@@ -142,9 +142,11 @@ static void push_voice(CgMixer *m, const CgVoice *v)
 
 void cg_mixer_play(CgMixer *m, const CgSound *ev)
 {
-    int i, chan = ev->chan, snd = ev->snd & 15;
-    double rate = (double)m->smp_rate[snd];
+    int i, chan = ev->chan, snd = ev->snd;
+    double rate;
     CgVoice v;
+    if (snd < 0 || snd >= CG_SND_COUNT) return;   /* (code review L3: was snd & 15 into arrays of CG_SND_COUNT) */
+    rate = (double)m->smp_rate[snd];
     if (ev->looped >= 0) {   /* ScoreSound: loops with a changing Paula period (the rate stands for 180) until period 0 */
         double step, pos;
         if (ev->looped == 0) {

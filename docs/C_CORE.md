@@ -76,6 +76,8 @@ machine68k (68000 emulator, `.buildtools/venv`) for the emulator test below.
   game ends, menu, hall of fame entry and drag, demo, touch control, intro 1 clicks, coconut game; 20 tests, the former
   Rust tests `flow.rs` and `flow_screens.rs`) and `ios_bridge_test.c` (the iOS app's C interface on the Mac, the
   former `crack-ffi` tests). Built with `port/scripts/ctool.sh <name> [--run args]` -> `build/work/ctools/<name>`.
+  v2 (2026-12-28, code review): both run a second time with AddressSanitizer + UndefinedBehaviorSanitizer
+  (`CBUILD_SANITIZE=1 port/scripts/ctool.sh ...` -> `build/work/ctools-asan/`, objects in `build/work/cobj-asan`).
 - `port/core/test/headless.c`: scripted runs with PNG dumps for `port/tools/compare` (the former Rust example
   `headless.rs`: the same options and input; checked: 225 pictures of 15 runs (game scripts, demo, coconut level
   change, intros, coconut game, menu, hall of fame) identical, also the game state lines). `flow_trace.c`: the web
@@ -244,6 +246,9 @@ hall of fame and the coconut game, the system pointer only when the flow wants i
 command line (`--start --stage --level --pic --seed --cheat --mute --resethi --help`).
 - The data is built in: `port/host/embed.py` writes `build/work/cobj/assets.c` (the 32 files of the web version, same
   ids, `port/host/assets_embed.h`); the hall of fame JSON is `port/host/hiscore_json.c` (shared with iOS).
+  `port/host/flow_data.c` fills `CgFlowData` from it, each file with its length: `cg_flow_init` refuses cut or foreign
+  data (stages, the CGFX containers, enemy.bin's tables; the web passes the fetched lengths through `wa_file`). The
+  desktop writes its files whole or not at all (`<file>.tmp`, flushed, renamed over the old one).
 - v2 (2026-12-24): the stored files carry a format version. The hall of fame:
   `{"version":1,"entries":[[name, score / 10], ...]}` (`hiscore_json.c`; the former bare list and other versions are
   not read: the original list); the web app writes the same JSON in localStorage `crack.hiscore.v2` (JS converts the

@@ -3,6 +3,7 @@
 #include "cg_game.h"
 
 static const cg_s32 TAB[6] = {140, 142, 144, 146, 148, 148};   /* tabelle: max MousX per paddle size */
+#define TILES 50   /* brick tiles in the gfx data (make_game.py section 6: 10 + 3 + 9 + 4 x 7) */
 static const cg_s32 PW[6] = {36, 34, 32, 30, 28, 28};          /* paddle widths in pixels */
 /* v2 ball model (docs/BALL_MODEL.md): the velocity per sub-step (1/256 px, at most 1 px) for the angle k * 2.5 deg
  * from vertical, k = 0..24 (0..60 deg): {round(256 sin a), round(256 cos a)}; the signs give the direction. The
@@ -89,7 +90,7 @@ static cg_s32 fround(cg_s32 v) { return v >= 0 ? (v + CG_FIX / 2) >> 8 : -((-v +
 static cg_s32 div10(cg_s32 x) { return x >= 0 && x <= 1028 ? (x * 205) >> 11 : x / 10; }
 
 /* ---- enemy data (enemy.bin) */
-static const cg_u8 *etype(const CgGame *g, cg_s32 t) { return g->a->enemy + 2 + 32 + 128 + 20 * t; }
+#define ETYPE(e, t) ((e) + 2 + 32 + 128 + 20 * (t))   /* type t's 20 bytes */
 #define ET_YTEST1(p) rd16((p) + 0)
 #define ET_YTEST2(p) rd16((p) + 2)
 #define ET_HEIGHT(p) rd16((p) + 4)
@@ -101,6 +102,7 @@ static const cg_u8 *etype(const CgGame *g, cg_s32 t) { return g->a->enemy + 2 + 
 #define ET_NFRAMES(p) rd16((p) + 16)
 #define ET_FRAMES(p) rdu16((p) + 18)
 #if !CG_ENEMY2   /* the original's enemies (CG_ENEMY2 0) */
+static const cg_u8 *etype(const CgGame *g, cg_s32 t) { return ETYPE(g->a->enemy, t); }
 static cg_s32 epath(const CgGame *g, cg_s32 k) { return rdu16(g->a->enemy + 2 + 2 * k); }
 static cg_s32 ekind(const CgGame *g, cg_s32 k, cg_s32 i) { return g->a->enemy[2 + 32 + 8 * k + i]; }
 #endif
@@ -2030,18 +2032,18 @@ static void check_coll(CgGame *g)
 /* the v2 block: at the end of the original types' frames (make_game.py foe_block); found once when the assets are
  * attached (cg_init, cg_relink: its offset in foe_bo, 0 = none, an old enemy.bin), as it is read many times a frame
  * (per ball sub-step; the search multiplies: 32-bit library calls on the 68000) */
-static void foe_find(CgGame *g)
+static cg_u32 foe_bo_of(const cg_u8 *e)
 {
-    const cg_u8 *e = g->a->enemy, *t, *b;
+    const cg_u8 *t, *b;
     cg_s32 n;
-    g->foe_bo = 0;
-    if (!e) return;
+    if (!e) return 0;
     n = rdu16(e);
-    if (n <= 0) return;
-    t = etype(g, n - 1);
+    if (n <= 0) return 0;
+    t = ETYPE(e, n - 1);
     b = e + ET_FRAMES(t) + ET_NFRAMES(t) * ET_HEIGHT(t) * 4;
-    if (b[0] == 'F' && b[1] == 'O' && b[2] == 'E' && b[3] == '1') g->foe_bo = (cg_u32)(b - e);
+    return b[0] == 'F' && b[1] == 'O' && b[2] == 'E' && b[3] == '1' ? (cg_u32)(b - e) : 0;
 }
+static void foe_find(CgGame *g) { g->foe_bo = foe_bo_of(g->a->enemy); }
 static const cg_u8 *foe_blk(const CgGame *g) { return g->foe_bo ? g->a->enemy + g->foe_bo : 0; }
 const cg_u8 *cg_foe_type(const CgGame *g, int type)
 {
@@ -2064,6 +2066,51 @@ const cg_u8 *cg_foe_type(const CgGame *g, int type)
 #define FT_POSES(t) ((t)[17] & 4)    /* 5 poses: glide 1, 2, wind-up, its flash, swoop (the hawk) */
 #define FT_PULL(t) ((t)[17] & 8)     /* the pull: 4 flicker frames, 2 of the wide halo (the wisp) */
 #define FT_MASON(t) ((t)[17] & 32)   /* the mason: walk 1, 2, work 1, 2, the same facing left (the beetle) */
+/* enemy.bin of len bytes (cg_flow_init, code review L5): the original types and their frames, and the v2 block's
+ * tables (make_game.py foe_block), each inside the file; the indices in them are checked where they are read
+ * (cg_foe_type, foe_segp) */
+#if CG_VIEW   /* the hosts' flow only (the Amiga loads its own data) */
+#define IN(o, n) ((cg_u32)(o) <= len && len - (cg_u32)(o) >= (cg_u32)(n))
+int cg_enemy_ok(const cg_u8 *e, cg_u32 len)
+{
+    const cg_u8 *t, *b;
+    cg_u32 n, bo, nt, np, i, k, o;
+    if (!e || len < 2) return 0;
+    n = (cg_u32)rdu16(e);
+    if (!n || !IN(0, 2 + 32 + 128 + 20 * n)) return 0;
+    t = ETYPE(e, n - 1);
+    o = (cg_u32)ET_FRAMES(t) + (cg_u32)ET_NFRAMES(t) * (cg_u32)ET_HEIGHT(t) * 4;
+    if (!IN(o, 4) || !(bo = foe_bo_of(e))) return IN(o, 0);   /* no v2 block (an old file): its frames inside */
+    b = e + bo;
+    len -= bo;   /* from here: offsets in the block */
+    if (!IN(0, 20)) return 0;
+    nt = (cg_u32)rdu16(b + 4); np = (cg_u32)rdu16(b + 6);
+    if (!IN(rdu16(b + 8), 26 * nt) || !IN(rdu16(b + 10), 2 * np)) return 0;
+    for (i = 0; i < nt; i++) {   /* a type's frames */
+        const cg_u8 *ty = b + rdu16(b + 8) + 26 * i;
+        if (!IN(rdu16(ty + 24), (cg_u32)FT_NF(ty) * (cg_u32)((FT_W(ty) + 15) >> 4) * (cg_u32)FT_H(ty) * 4)) return 0;
+    }
+    for (i = 0; i < np; i++) {   /* a path's segments */
+        o = (cg_u32)rdu16(b + rdu16(b + 10) + 2 * i);
+        if (!IN(o, 2) || !IN(o + 2, 14 * (cg_u32)rdu16(b + o))) return 0;
+    }
+    for (o = (cg_u32)rdu16(b + 12), k = 0; k < 3; k++) {   /* the casts of EASY, NORMAL, HARD */
+        if (!IN(o, 2) || !IN(o + 2, 2 * (cg_u32)rdu16(b + o))) return 0;
+        o += 2 + 2 * (cg_u32)rdu16(b + o);
+    }
+    o = (cg_u32)rdu16(b + 14);   /* the test levels: difficulty, count, then entries of 6 + 4 per enemy */
+    if (!IN(o, 4)) return 0;
+    for (k = (cg_u32)rdu16(b + o + 2), o += 4; k; k--) {
+        cg_u32 ne;
+        if (!IN(o, 6)) return 0;
+        ne = (cg_u32)rdu16(b + o + 2);
+        o += 6 + (ne == 0xffff ? 0 : 4 * ne);
+        if (!IN(o, 0)) return 0;
+    }
+    return 1;
+}
+#undef IN
+#endif
 const cg_u8 *cg_foe_pic(const CgGame *g, int type, int pic)
 {
     const cg_u8 *b = foe_blk(g), *t = cg_foe_type(g, type);
@@ -2809,26 +2856,32 @@ static void foe_clear(CgGame *g)
     g->foe_wait = (cg_s16)(g->foe_force >= 0 ? FOE_AGAIN : FOE_FIRST);
     g->foe_lw = 0; g->foe_lt = 0; g->foe_tnew = 0;
 }
-/* a new level (load_level): its enemies (a test level's list on Stage A level 1), how many at once, the random numbers */
-static void foe_level(CgGame *g)
+/* a test level / test set (CRACK_TEST_LEVEL): this Stage A level's entry in the v2 block b (foe_level; cg_valid) */
+static void foe_entry(const CgGame *g, const cg_u8 *b, cg_s8 *force, cg_u8 *tloop, cg_u16 *tofs)
 {
-    const cg_u8 *b = foe_blk(g);
-    g->foes = (cg_u8)(b && !g->demo);
-    g->foe_force = -1; g->foe_tloop = 0; g->foe_tofs = 0; g->foe_built = 0;
-    if (b && g->stage == 0 && !g->demo) {   /* a test level / test set (CRACK_TEST_LEVEL): this Stage A level's entry */
+    *force = -1; *tloop = 0; *tofs = 0;
+    if (b && g->stage == 0 && !g->demo) {
         cg_u16 o = (cg_u16)(rdu16(b + 14) + 4);
         int k, ne, cnt = rdu16(b + rdu16(b + 14) + 2);
         for (k = 0; k < cnt; k++) {
             ne = rdu16(b + o + 2);
             if (rdu16(b + o) == g->level_no) {
-                if (ne != 0xffff) g->foe_force = (cg_s8)(ne > CG_FOE_N ? CG_FOE_N : ne);
-                g->foe_tloop = (cg_u8)(rdu16(b + o + 4) & 1);
-                g->foe_tofs = (cg_u16)(o + 6);
+                if (ne != 0xffff) *force = (cg_s8)(ne > CG_FOE_N ? CG_FOE_N : ne);
+                *tloop = (cg_u8)(rdu16(b + o + 4) & 1);
+                *tofs = (cg_u16)(o + 6);
                 break;
             }
             o = (cg_u16)(o + 6 + (ne == 0xffff ? 0 : 4 * ne));
         }
     }
+}
+/* a new level (load_level): its enemies (a test level's list on Stage A level 1), how many at once, the random numbers */
+static void foe_level(CgGame *g)
+{
+    const cg_u8 *b = foe_blk(g);
+    g->foes = (cg_u8)(b && !g->demo);
+    g->foe_built = 0;
+    foe_entry(g, b, &g->foe_force, &g->foe_tloop, &g->foe_tofs);
     g->foe_max = (cg_u8)(g->opt.difficulty == CG_DIFF_HARD && g->level_no >= 5 ? 2 : 1);
     g->foe_seed = g->seed ^ ((cg_u32)g->level_no << 16) ^ 0x5eed;
     foe_clear(g);
@@ -3071,6 +3124,9 @@ static void set_difficulty(CgGame *g, int d)
     g->wait_auto = WAIT_AUTO;
     g->enemies = d == CG_DIFF_HARD && !CG_ENEMY2;   /* v2 enemies (CG_ENEMY2): foe_*, on every difficulty */
 }
+#if CG_VIEW && !CG_ENEMY2   /* the original's enemies only: the types' table inside the file */
+int cg_enemy_ok(const cg_u8 *e, cg_u32 len) { return e && len >= 2 && len >= 2 + 32 + 128 + 20 * (cg_u32)rdu16(e); }
+#endif
 void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
 {
     unsigned char *p = (unsigned char *)g;
@@ -3120,6 +3176,92 @@ void cg_relink(CgGame *g, const CgAssets *a)
     g->vel = g->opt.difficulty == CG_DIFF_HARD ? VEL85 : VEL;   /* as set_difficulty (opt.difficulty: the one in use) */
     g->mb = 0;
 }
+/* the fields of a snapshot's game (cg_flow_restore, before it is copied in) that index arrays or tables, in their
+ * ranges: a snapshot passed its checksum, but the checksum can be made again for an edited file. Brick cells and
+ * the rubble are checked in the game and in its picture (the renderer reads them as they are) */
+#define BAD(c) do { if (c) return 0; } while (0)
+static int cells_ok(const cg_u8 *z, const cg_u8 *fkeep, const cg_u8 *fade, const cg_u8 *fade_t)
+{
+    int i;
+    for (i = 0; i < 176; i++) {
+        int t = z[i] & 31, k = fkeep[i];
+        BAD(t > 17 || fade[i] > CG_FADE_F || fade_t[i] >= TILES);
+        if (t == 0) continue;   /* no brick: its fkeep is not read */
+        if (t == 7) BAD(k > CG_HIT_N);
+        else if (CG_IS_BONUS(t)) BAD(k > CG_GLINT_N);
+        else BAD(k && !(k >= 2 && k <= 8) && !(k >= 150 && k <= 156));   /* a flash frame (cg_render.c draw_bricks) */
+    }
+    return 1;
+}
+static int rubble_ok(const CgRubble *r)
+{
+    int i;
+    BAD(r->row >= 16 || r->hit > 10 || r->nchg > 2 || r->turn >= CG_RUB_EVERY || r->air > CG_RUB_N);
+    for (i = 0; i < r->nchg; i++) BAD(r->chg[i] > 10);
+    for (i = 0; i < 11; i++) BAD(r->st[i] > CG_RUB_GONE || r->tile[i] >= TILES);
+    for (i = 0; i < CG_RUB_N; i++) BAD(r->p[i].n && (r->p[i].skip + r->p[i].n > 4 || r->p[i].top + r->p[i].n > 200));
+    return 1;
+}
+#if CG_VIEW
+static int view_ok(const CgView *v)
+{
+    int i;
+    BAD(v->size < 0 || v->size > 5 || v->level_no < 1 || v->level_no > 32 || v->pic_no < 1 || v->pic_no > CG_PICS);
+    BAD(v->shot_n > CG_SHOTS || v->xballs > CG_XBALLS || v->door_k < 0 || v->door_k > CG_DOOR_OPEN);
+    BAD(v->hole_frame < -1 || v->hole_frame > 10 || v->exp_k < 0 || v->cont_n < 0 || v->cont_n > 9);
+#if CG_ENEMY2
+    BAD(v->en_data_on);   /* the original's enemy: not in a v2 build (CG_ENEMY2 0 does not check its type) */
+#endif
+    for (i = 0; i < CG_FALLS; i++) BAD(v->fall[i].pic < 0 || v->fall[i].pic > 47);
+    return cells_ok(v->z, v->fkeep, v->fade, v->fade_t) && rubble_ok(&v->rub);
+}
+#endif
+int cg_valid(const CgGame *g, const CgAssets *a)
+{
+    int i;
+    BAD(g->opt.difficulty > CG_DIFF_HARD || g->pad_base > 5 || g->size < 0 || g->size > 5);
+    BAD(g->ball_sub < 1 || g->ball_sub > 8 || g->demo);
+    BAD(g->stage < 0 || g->stage >= CG_STAGES || g->level_no < 1 || g->level_no > 32 || g->pic_no < 1 || g->pic_no > CG_PICS);
+    BAD(g->phase < CG_PLAY || g->phase > CG_CONTINUE || g->stc < 0 || g->stc > 7 || g->pw_d0 < -1 || g->pw_d0 > 24);
+    BAD(g->dirty_n < 0 || g->dirty_n > CG_MAXDIRTY || g->bfade_n > CG_FADE_MAX || g->hit_n > CG_HIT_MAX);
+    for (i = 0; i < g->dirty_n; i++) BAD(g->dirty[i] < 0 || g->dirty[i] >= 176);
+    for (i = 0; i < g->bfade_n; i++) BAD(g->fade_c[i] >= 176);
+    for (i = 0; i < g->hit_n; i++) BAD(g->hit_c[i] >= 176);
+    BAD(g->glint_k > CG_GLINT_N || g->glint_n < 0 || g->glint_n > 176 || g->glint_i < 0);
+    BAD(g->glint_n ? g->glint_i >= g->glint_n : g->glint_i != 0);
+    for (i = 0; i < g->glint_n; i++) BAD(g->glint_c[i] >= 176);
+    BAD(g->mh_i < 0 || g->mh_i > 3 || g->loop_i >= CG_LOOP_RING || g->mark[0] < -1 || g->mark[0] >= 176 || g->mark[1] < -1 || g->mark[1] >= 176);
+    BAD(g->xballs > CG_XBALLS || g->shot_n > CG_SHOTS || g->nsnd < 0 || g->nsnd > CG_MAXSND);
+    for (i = 0; i < g->nsnd; i++) BAD(g->snd[i].snd >= CG_SND_COUNT || g->snd[i].chan > 3);
+    for (i = 0; i < CG_FALLS; i++) BAD((g->fall[i].type && !CG_IS_BONUS(g->fall[i].type)) || g->fall[i].t < 0 || g->fall[i].t > CG_FALL_HALF);
+    BAD(g->hole_frame < -1 || g->hole_frame > 10 || g->exp_k < 0 || g->door_k < 0 || g->door_k > CG_DOOR_OPEN);
+    BAD(g->cont_n < 0 || g->cont_n > 9);
+    for (i = 0; i < 176; i++) {   /* the flash counters (flash_step: 1..8 a flash, 149..156 a shine, SHINE_WAIT.. its wait) */
+        int f = g->fl[i];
+        BAD(f > 8 && f < 149);
+        BAD(f > 156 && f < SHINE_WAIT);
+    }
+    if (!cells_ok(g->z + 14, g->fkeep, g->z + 542, g->z + 366) || !rubble_ok(&g->rub)) return 0;
+#if CG_ENEMY2
+    {
+        cg_u32 bo = foe_bo_of(a->enemy);
+        cg_s8 force;
+        cg_u8 tloop;
+        cg_u16 tofs;
+        BAD(g->en_on || g->en_data_on || g->foe_max > CG_FOE_N || g->foe_bo != bo);
+        for (i = 0; i < CG_FOE_N; i++) BAD(g->foe[i].on > CG_FOE_BREAK);
+        foe_entry(g, bo ? a->enemy + bo : 0, &force, &tloop, &tofs);   /* a test level's list: the one of this level */
+        BAD(g->foe_force != force || g->foe_tofs != tofs);
+    }
+#else
+    (void)a;
+#endif
+#if CG_VIEW
+    if (!view_ok(&g->view)) return 0;   /* prev: only its positions are read (blend_view), the drawing clips them */
+#endif
+    return 1;
+}
+#undef BAD
 /* v2 item 24: a restored game waits for the player (no rnd(), no sound) */
 void cg_hold(CgGame *g)
 {

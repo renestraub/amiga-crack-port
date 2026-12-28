@@ -48,6 +48,11 @@ const pic = document.createElement('canvas'), pctx = pic.getContext('2d');
 let w, mem, audio = null;
 
 const u8 = () => new Uint8Array(w.memory.buffer);
+const alloc = n => {   /* memory in the core (wa_alloc), 0 = the memory could not grow */
+  const p = w.wa_alloc(n);
+  if (!p) throw new Error('out of memory');
+  return p;
+};
 
 async function main() {
   const q = new URLSearchParams(location.search);
@@ -58,7 +63,7 @@ async function main() {
     return r.arrayBuffer();
   })));
   files.forEach((buf, i) => {
-    const p = w.wa_alloc(buf.byteLength);
+    const p = alloc(buf.byteLength);
     u8().set(new Uint8Array(buf), p);
     w.wa_file(i, p, buf.byteLength);
   });
@@ -140,7 +145,9 @@ function loadHiscore() {
   try { j = JSON.parse(localStorage.getItem(STORE)); } catch (e) { return 0; }
   if (!j || j.version !== 1 || !Array.isArray(j.entries) || j.entries.length !== HI_N) return 0;
   if (!j.entries.every(e => Array.isArray(e) && typeof e[0] === 'string' && Number.isInteger(e[1]))) return 0;
-  const p = w.wa_alloc(HI_N * HI_SIZE), v = new DataView(w.memory.buffer, p, HI_N * HI_SIZE);
+  /* v2: only a list the game can make (as hiscore_json.c): scores 0..2^31-1, none above the one before */
+  if (!j.entries.every((e, i) => e[1] >= 0 && e[1] <= 0x7FFFFFFF && (!i || e[1] <= j.entries[i - 1][1]))) return 0;
+  const p = alloc(HI_N * HI_SIZE), v = new DataView(w.memory.buffer, p, HI_N * HI_SIZE);
   j.entries.forEach(([name, score], i) => {
     for (let k = 0; k < 8; k++) v.setUint8(i * HI_SIZE + k, k < name.length ? name.charCodeAt(k) & 255 : 32);
     v.setInt32(i * HI_SIZE + 8, score, true);

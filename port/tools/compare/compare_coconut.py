@@ -35,7 +35,7 @@ INPUT = '''f=>{ const k=Math.floor(f/70), dir=(k*7+k*k)%5, mouse=k%3===2, d=N.x-
 # the coconut page is replaced by an immediate {coconut:'done', nuts} (the body of the message handler)
 NUTS = '''n=>{ startCoconut=()=>{ if(n>0){ phase='ccnbonus'; ccnB={left:n*25,lc:1,spe:400,shown:score,wait:0,stopped:false}; } else finishLevelChange(); }; }'''
 ptr = {3: 100, 60: 150, 120: 70, 200: 110, 400: 60, 600: 130}
-srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(a.port), '-d', f'{os.path.dirname(root)}/build/web'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(a.port), '--bind', '127.0.0.1', '-d', f'{os.path.dirname(root)}/build/web'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 js = {}
 try:
@@ -45,11 +45,11 @@ try:
         pg.on('pageerror', lambda e: print('page error:', e))
         pg.add_init_script('window.setInterval = () => 0;')   # no free-running loop
         if game:
-            pg.goto(f'http://localhost:{a.port}/game/game_demo.html?seed={a.seed}&coconut=1&lgame=2')
+            pg.goto(f'http://127.0.0.1:{a.port}/game/game_demo.html?seed={a.seed}&coconut=1&lgame=2')
             pg.wait_for_function('typeof step==="function" && idx!==null', polling=100, timeout=20000)
             pg.evaluate('paused=true'); pg.evaluate(NUTS, a.bonus)
         else:
-            pg.goto(f'http://localhost:{a.port}/coconut/index.html?seed={a.seed}')
+            pg.goto(f'http://127.0.0.1:{a.port}/coconut/index.html?seed={a.seed}')
             pg.wait_for_function('typeof NUT!=="undefined" && NUT', polling=100, timeout=20000)
         for f in range(max(frames) + 1):
             if f in frames:

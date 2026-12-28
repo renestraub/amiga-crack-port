@@ -13,11 +13,27 @@ enemy colours) stays in the generators. The parsing code was moved here from too
     converted/bin/maske.bin         amiga/source/maske: the scroller mask of intro 2 (360 bytes)
 
     .buildtools/venv/bin/python -I tools/convert/extract_tables.py"""
-import os, re, json
+import ast, operator, os, re, json
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = f'{ROOT}/amiga/source'
 OUT = f'{ROOT}/converted/tables'
+
+
+_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+        ast.FloorDiv: operator.floordiv, ast.USub: operator.neg, ast.UAdd: operator.pos}
+
+
+def calc(expr, names=None):
+    """an assembler expression of numbers, + - * / and the given names, as eval gave it (no eval: code review L11)"""
+    def ev(n):
+        if isinstance(n, ast.Expression): return ev(n.body)
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)): return n.value
+        if isinstance(n, ast.Name) and names and n.id in names: return names[n.id]
+        if isinstance(n, ast.BinOp) and type(n.op) in _OPS: return _OPS[type(n.op)](ev(n.left), ev(n.right))
+        if isinstance(n, ast.UnaryOp) and type(n.op) in _OPS: return _OPS[type(n.op)](ev(n.operand))
+        raise ValueError(f'not a number expression: {expr!r}')
+    return ev(ast.parse(expr.strip(), mode='eval'))
 
 
 def read(name):
@@ -50,7 +66,7 @@ def game():
             out.append(l)
         return [l.strip() for l in out if l.strip()]
 
-    def ev(e): return int(eval(e.replace('$', '0x')))
+    def ev(e): return int(calc(e.replace('$', '0x')))
     dcl = lambda name: [l.split('dc.l')[1].strip() for l in labelled(name) if l.startswith('dc.l')]
     bahn_sizes = [ev(labelled(f'Bahn{n}')[0].split('ds.b')[1]) for n in range(1, 11)]
     paths, lists = dcl('Bahnen_tabelle'), dcl('Bahnen_tabelle2')
@@ -85,7 +101,7 @@ def hiscore():
                 if vals and l0.strip() == '': break
                 continue
             for v in m.group(1).split(','):
-                v = v.strip(); vals.append(eval(v) if re.fullmatch(r'[-\d+ ]+', v) else None)
+                v = v.strip(); vals.append(calc(v) if re.fullmatch(r'[-\d+ ]+', v) else None)
             if vals and vals[-1] in (-3,) and label.startswith('AnimSeq'): break
             if label.startswith('AnimSeq2') and vals[-1] == -1 and len(vals) > 20: break
             if label.startswith('AnimCoord') and len(vals) >= 2 and vals[-2:] == [0, 0]: break
@@ -137,7 +153,7 @@ def intro2():
             if 'dc.w' in l.lower():
                 for t in l.lower().split('dc.w', 1)[1].split(','):
                     t = t.strip()
-                    if t: out.append(eval(t, {'d': 360}))
+                    if t: out.append(calc(t, {'d': 360}))
         return out
     seq = {1: words('Animseq1', 'Animcoord1'), 2: words('Animseq2', 'Animcoord2'), 3: words('Animseq3', 'Animcoord3')}
     mov = {1: words('Animcoord1', 'bob2'), 2: words('Animcoord2', 'bob3'), 3: words('Animcoord3', 'Animseq3'), 4: words('Animcoord4', 'font')}

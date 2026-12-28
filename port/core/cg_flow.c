@@ -17,7 +17,7 @@ static double round_(double x)   /* half away from zero, as Rust's f64::round */
     else if (d <= -0.5) t -= 1.0;
     return t;
 }
-static int to_int(double x, double lim) { return (int)(x > lim ? lim : x < -lim ? -lim : x); }
+static int to_int(double x, double lim) { return x != x ? 0 : (int)(x > lim ? lim : x < -lim ? -lim : x); }   /* NaN: 0 */
 static double mind(double a, double b) { return a < b ? a : b; }
 static cg_u32 rd32(const cg_u8 *p) { return (cg_u32)p[0] << 24 | (cg_u32)p[1] << 16 | (cg_u32)p[2] << 8 | p[3]; }
 
@@ -30,7 +30,7 @@ static void menu_pointer(CgFlow *f, double x, double y)
 static void hi_scroll(CgFlow *f, double c)   /* whole mouse counts (1 count = 3 rows), the rest kept */
 {
     double n;
-    if (f->hi.closed) return;
+    if (f->hi.closed || c != c || c > 1e6 || c < -1e6) return;   /* NaN, infinite: ignored (hi_acc stays finite) */
     f->hi_acc += c;
     n = trunc_(f->hi_acc);
     if (n != 0.0) { f->hi_acc -= n; cg_hiscore_scroll(&f->hi, to_int(n, 1e6)); }
@@ -230,6 +230,8 @@ static void show_screen(CgFlow *f, int s)   /* the screen and its picture size (
 {
     static const int DIMS[5][3] = {{CG_I2_FB_W, CG_I2_H, 2}, {CG_MENU_W, CG_MENU_H, 1}, {320, 200, 1}, {320, 200, 1},
                                    {CG_MENU_W, CG_MENU_H, 1}};
+    typedef char fb_fits[CG_MENU_W * CG_MENU_H <= CG_FB_MAX && 320 * 200 <= CG_FB_MAX ? 1 : -1];   /* DIMS: each fits */
+    (void)sizeof(fb_fits);
     f->screen = s;
     if (s != S_LOAD && (DIMS[s][0] != f->fb_w || DIMS[s][1] != f->fb_h || DIMS[s][2] != f->fb_xdiv)) {
         int i;
@@ -303,6 +305,32 @@ static void next_screen(CgFlow *f, int n, int mode, cg_s32 score)
     }
 }
 
+/* a "CGFX" container (tools/assets/assetlib.py cgfx) of len bytes with at least n sections, each inside the file */
+static int cgfx_ok(const cg_u8 *b, cg_u32 len, cg_u32 n)
+{
+    cg_u32 i, k, o, prev;
+    if (!b || len < 8 || b[0] != 'C' || b[1] != 'G' || b[2] != 'F' || b[3] != 'X' || (b[4] << 8 | b[5]) != 1) return 0;
+    k = (cg_u32)(b[6] << 8 | b[7]);
+    if (k < n || len < 8 + 4 * k) return 0;
+    for (i = 0, prev = 8 + 4 * k; i < k; i++) {   /* in order, none past the end */
+        o = rd32(b + 8 + 4 * i);
+        if (o < prev || o > len) return 0;
+        prev = o;
+    }
+    return 1;
+}
+/* the data, with lengths (code review L5): what the core reads is inside each file */
+static int data_ok(const CgFlowData *d)
+{
+    int i;
+    for (i = 0; i < CG_STAGES; i++)
+        if (!d->stages[i] || d->stages_len[i] < 32 * 190) return 0;   /* 32 levels of 190 bytes */
+    if (d->demo && d->demo_len < 190) return 0;
+    if (!d->bahn || !d->bahn_len || !cg_enemy_ok(d->enemy, d->enemy_len)) return 0;
+    return cgfx_ok(d->gfx, d->gfx_len, 16) && cgfx_ok(d->intro2, d->intro2_len, 9) &&
+           cgfx_ok(d->hiscore, d->hiscore_len, 8) && cgfx_ok(d->menu, d->menu_len, 10);
+}
+
 int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start, const CgHiEntry *stored,
                  const CgSettings *settings)
 {
@@ -310,10 +338,11 @@ int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start
     unsigned int i;
     const cg_u8 *dl;
     for (i = 0; i < sizeof(*f); i++) p[i] = 0;
+    if (!data_ok(d)) return 0;
     f->d = *d;
     for (i = 0; i < CG_STAGES; i++) f->ga.stages[i] = d->stages[i];
     f->ga.bahn = d->bahn; f->ga.enemy = d->enemy; f->ga.hiscore = f->hi_scores; f->ga.demo = d->demo;
-    if (!d->hiscore || rd32(d->hiscore + 8 + 4 * 7) == 0) return 0;
+    if (rd32(d->hiscore + 8 + 4 * 7) == 0 || d->hiscore_len - rd32(d->hiscore + 8 + 4 * 7) < 100 * 12) return 0;
     dl = cg_hiscore_section(d->hiscore, 7);   /* the default list: 8 name characters, score / 10 (big-endian) */
     for (i = 0; i < 100; i++) {
         int k;
@@ -754,6 +783,7 @@ int cg_flow_restore(CgFlow *f, const CgFlowSnap *s, cg_u32 len, const char *buil
         if (!c) break;
     }
     if (i == CG_SNAP_BUILD || s->game.demo || s->game.phase == CG_FADE || s->game.phase == CG_BLACK) return 0;
+    if (!cg_valid(&s->game, &f->ga)) return 0;   /* an edited file (its checksum made again): refused */
     {
         const unsigned char *src = (const unsigned char *)&s->game;
         unsigned char *dst = (unsigned char *)&f->game;

@@ -12,11 +12,11 @@
 
 /* reads from the file (bounds-checked: 0 outside); o must have no side effects */
 #if CG_BIG_ENDIAN   /* the file's order: native reads (the 68000: o even, as the original reads it, move.w / .l) */
-#define RD16(p, o) ((cg_u32)(o) + 1 < (p)->len ? *(const cg_u16 *)((p)->d + (o)) : (cg_u16)0)
-#define RD32(p, o) ((cg_u32)(o) + 3 < (p)->len ? *(const cg_u32 *)((p)->d + (o)) : (cg_u32)0)
-#else               /* any byte order: big-endian from the bytes */
-#define RD16(p, o) ((cg_u32)(o) + 1 < (p)->len ? (cg_u16)((p)->d[o] << 8 | (p)->d[(o) + 1]) : (cg_u16)0)
-#define RD32(p, o) ((cg_u32)(o) + 3 < (p)->len ? (cg_u32)RD16(p, o) << 16 | RD16(p, (o) + 2) : (cg_u32)0)
+#define RD16(p, o) ((cg_u32)(o) < (p)->len && (p)->len - (cg_u32)(o) >= 2 ? *(const cg_u16 *)((p)->d + (o)) : (cg_u16)0)
+#define RD32(p, o) ((cg_u32)(o) < (p)->len && (p)->len - (cg_u32)(o) >= 4 ? *(const cg_u32 *)((p)->d + (o)) : (cg_u32)0)
+#else               /* any byte order: big-endian from the bytes (o near 2^32: outside, no wrap; code review L2) */
+#define RD16(p, o) ((cg_u32)(o) < (p)->len && (p)->len - (cg_u32)(o) >= 2 ? (cg_u16)((p)->d[o] << 8 | (p)->d[(o) + 1]) : (cg_u16)0)
+#define RD32(p, o) ((cg_u32)(o) < (p)->len && (p)->len - (cg_u32)(o) >= 4 ? (cg_u32)RD16(p, o) << 16 | RD16(p, (o) + 2) : (cg_u32)0)
 #endif
 static cg_u16 rd16(const CmPlayer *p, cg_u32 o) { return RD16(p, o); }   /* the same as functions (cm_init: small code) */
 static cg_u32 rd32(const CmPlayer *p, cg_u32 o) { return RD32(p, o); }

@@ -57,7 +57,7 @@ def js_event(e):
         return f'document.dispatchEvent(new WheelEvent("wheel",{{deltaY:{e[1]},bubbles:true,cancelable:true}}));'
     raise SystemExit('unknown event ' + ':'.join(e))
 
-srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(a.port), '-d', f'{os.path.dirname(root)}/build/web'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(a.port), '--bind', '127.0.0.1', '-d', f'{os.path.dirname(root)}/build/web'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 js = {}
 try:
@@ -69,7 +69,7 @@ try:
         q = []
         if a.score >= 0: q.append(f'score={a.score}')
         if a.url: q.append(a.url)
-        pg.goto(f'http://localhost:{a.port}/{a.screen}/index.html?' + '&'.join(q))
+        pg.goto(f'http://127.0.0.1:{a.port}/{a.screen}/index.html?' + '&'.join(q))
         ready = 'typeof idx!=="undefined" && idx' if a.screen == 'menu' else 'typeof base0!=="undefined" && base0'
         pg.wait_for_function(ready, polling=100, timeout=20000)
         last = max(frames); f = 0

@@ -432,7 +432,7 @@ Locally: `make web-pages`, then e.g. `python3 -m http.server -d build/pages 8001
 ## 3. Test
 ```sh
 make test        # the C core's host tests: screens + flow (port/core/test/flow_test.c), the iOS app's C interface
-                 # (port/core/test/ios_bridge_test.c, run on the Mac)
+                 # (port/core/test/ios_bridge_test.c, run on the Mac), both again with ASan + UBSan
 make check-assets   # all assets made from scratch; the original version = tools/assets/original.sha256
 make converted      # converted/ again from amiga/ (by hand, when the original or a converter changes; checks itself)
 port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack   # PNG dumps (port/core/test/headless.c)

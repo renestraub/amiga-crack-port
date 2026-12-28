@@ -10,10 +10,16 @@
 #include <time.h>
 #ifdef _WIN32
 #include <direct.h>
+#include <io.h>
 #define make_dir(p) _mkdir(p)
+#define sync_file(fp) _commit(_fileno(fp))
+#define SEP '\\'
 #else
 #include <sys/stat.h>
+#include <unistd.h>
 #define make_dir(p) mkdir(p, 0755)
+#define sync_file(fp) fsync(fileno(fp))
+#define SEP '/'
 #endif
 #include <SDL_syswm.h>
 #ifdef __APPLE__
@@ -24,6 +30,7 @@
 #include "cg_mixer.h"
 #include "cg_crt.h"          /* v2: CRT colours */
 #include "assets_embed.h"   /* the data, built in (port/host/embed.py) */
+#include "flow_data.h"
 #include "hiscore_json.h"
 #include "settings_json.h"
 #include "version.h"        /* crack_version (port/scripts/version.sh) */
@@ -53,19 +60,58 @@ static double pixel_ratio = 1.0;   /* drawable pixels per window point (Retina: 
 static int data_path(char *dir, char *file, size_t n, const char *name)
 {
     const char *base;
+    int k;
 #if defined(__APPLE__)
     if (!(base = getenv("HOME"))) return 0;
-    snprintf(dir, n, "%s/Library/Application Support/Crack", base);
+    k = snprintf(dir, n, "%s/Library/Application Support/Crack", base);
 #elif defined(_WIN32)
     if (!(base = getenv("APPDATA"))) return 0;
-    snprintf(dir, n, "%s\\Crack", base);
+    k = snprintf(dir, n, "%s\\Crack", base);
 #else
-    if ((base = getenv("XDG_DATA_HOME")) && *base) snprintf(dir, n, "%s/crack", base);
-    else if ((base = getenv("HOME"))) snprintf(dir, n, "%s/.local/share/crack", base);
+    if ((base = getenv("XDG_DATA_HOME")) && *base) k = snprintf(dir, n, "%s/crack", base);
+    else if ((base = getenv("HOME"))) k = snprintf(dir, n, "%s/.local/share/crack", base);
     else return 0;
 #endif
-    snprintf(file, n, "%s/%s", dir, name);
-    return 1;
+    if (k < 0 || (size_t)k >= n) return 0;   /* a cut path would name another file: not used */
+    k = snprintf(file, n, "%s/%s", dir, name);
+    return k >= 0 && (size_t)k < n;
+}
+
+/* the folder and its parents (Linux: ~/.local/share may not exist yet); each mkdir fails when the folder exists */
+static void make_dirs(char *dir)
+{
+    char *p;
+    for (p = dir + 1; *p; p++)
+        if (*p == SEP) {
+            *p = 0;
+            make_dir(dir);
+            *p = SEP;
+        }
+    make_dir(dir);
+}
+
+/* writes the file whole or not at all: into <path>.tmp, flushed to the disk, then renamed over the old one (a crash
+ * or a full disk during the write leaves the old file) */
+static void save_file(char *dir, const char *path, const char *data, size_t n, const char *what)
+{
+    char tmp[1110];
+    FILE *fp;
+    int ok;
+    make_dirs(dir);
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);   /* path < 1100 bytes (data_path): never cut */
+    if (!(fp = fopen(tmp, "wb"))) {
+        fprintf(stderr, "%s not saved (%s)\n", what, tmp);
+        return;
+    }
+    ok = fwrite(data, 1, n, fp) == n && fflush(fp) == 0 && sync_file(fp) == 0;
+    ok = fclose(fp) == 0 && ok;
+#ifdef _WIN32
+    if (ok) remove(path);   /* rename does not replace a file there */
+#endif
+    if (!ok || rename(tmp, path) != 0) {
+        remove(tmp);
+        fprintf(stderr, "%s not saved (%s)\n", what, path);
+    }
 }
 static int hiscore_path(char *dir, char *file, size_t n) { return data_path(dir, file, n, "hiscore.json"); }
 
@@ -85,13 +131,8 @@ static int load_hiscore(CgHiEntry *list)
 static void save_hiscore(const CgHiEntry *list)
 {
     char dir[1024], path[1100], json[HISCORE_JSON_MAX];
-    FILE *fp;
-    size_t n;
     if (!hiscore_path(dir, path, sizeof dir)) return;
-    make_dir(dir);   /* fails when it exists; a missing parent (Linux: ~/.local/share) shows at fopen */
-    n = hiscore_to_json(list, json, sizeof json);
-    if (!(fp = fopen(path, "wb")) || fwrite(json, 1, n, fp) != n) fprintf(stderr, "hall of fame not saved (%s)\n", path);
-    if (fp) fclose(fp);
+    save_file(dir, path, json, hiscore_to_json(list, json, sizeof json), "hall of fame");
 }
 
 static int load_settings(CgSettings *s)
@@ -109,13 +150,17 @@ static int load_settings(CgSettings *s)
 static void save_settings(const CgSettings *s)
 {
     char dir[1024], path[1100], json[SETTINGS_JSON_MAX];
-    FILE *fp;
-    size_t n;
     if (!data_path(dir, path, sizeof dir, "settings.json")) return;
-    make_dir(dir);
-    n = settings_to_json(s, json, sizeof json);
-    if (!(fp = fopen(path, "wb")) || fwrite(json, 1, n, fp) != n) fprintf(stderr, "settings not saved (%s)\n", path);
-    if (fp) fclose(fp);
+    save_file(dir, path, json, settings_to_json(s, json, sizeof json), "settings");
+}
+
+/* ---------------------------------------------------------------- the command line */
+/* a whole decimal number lo..hi, else dflt (atoi: undefined on overflow, takes "12x") */
+static int arg_int(const char *v, long lo, long hi, int dflt)
+{
+    char *end;
+    long x = strtol(v, &end, 10);
+    return end != v && !*end && x >= lo && x <= hi ? (int)x : dflt;
 }
 
 /* ---------------------------------------------------------------- sound */
@@ -210,7 +255,7 @@ static void draw(int new_frame, int a)
                 tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STREAMING, fw, fh);   /* 0x00RRGGBB */
                 tex_w = fw; tex_h = fh;
             }
-            static cg_u32 crt[CG_I2_FB_W * CG_I2_H];   /* v2: the frame in CRT colours (the largest picture) */
+            static cg_u32 crt[CG_FB_MAX];   /* v2: the frame in CRT colours (the largest picture) */
             cg_crt(px, crt, fw * fh);
             SDL_UpdateTexture(tex, NULL, crt, fw * 4);
         }
@@ -296,10 +341,17 @@ static void flush_pending(void)
 static int utf8_first(const char *s)
 {
     const unsigned char *p = (const unsigned char *)s;
+    int n, k, c;
     if (p[0] < 0x80) return p[0];
-    if ((p[0] & 0xe0) == 0xc0) return (p[0] & 0x1f) << 6 | (p[1] & 0x3f);
-    if ((p[0] & 0xf0) == 0xe0) return (p[0] & 0x0f) << 12 | (p[1] & 0x3f) << 6 | (p[2] & 0x3f);
-    return (p[0] & 0x07) << 18 | (p[1] & 0x3f) << 12 | (p[2] & 0x3f) << 6 | (p[3] & 0x3f);
+    if ((p[0] & 0xe0) == 0xc0) { n = 1; c = p[0] & 0x1f; }
+    else if ((p[0] & 0xf0) == 0xe0) { n = 2; c = p[0] & 0x0f; }
+    else if ((p[0] & 0xf8) == 0xf0) { n = 3; c = p[0] & 0x07; }
+    else return 0;
+    for (k = 1; k <= n; k++) {   /* stops at the end or a byte that does not continue the sequence (no read past the 0) */
+        if ((p[k] & 0xc0) != 0x80) return 0;
+        c = c << 6 | (p[k] & 0x3f);
+    }
+    return c;
 }
 
 static int pointer_button(int b)
@@ -437,12 +489,12 @@ int main(int argc, char **argv)
     for (i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
         if (!strcmp(a, "--stage")) { set_stage = 1; o.stage = (char)(v[0] >= 'a' && v[0] <= 'z' ? v[0] - 32 : v[0] ? v[0] : 'A'); i++; }
-        else if (!strcmp(a, "--level")) { o.level = atoi(v) > 0 ? atoi(v) : 1; i++; }
-        else if (!strcmp(a, "--pic")) { o.pic = atoi(v) > 0 ? atoi(v) : 1; i++; }
+        else if (!strcmp(a, "--level")) { o.level = arg_int(v, 1, 9999, 1); i++; }
+        else if (!strcmp(a, "--pic")) { o.pic = arg_int(v, 1, 9999, 1); i++; }
         else if (!strcmp(a, "--seed")) { o.seed = (cg_u32)strtoul(v, NULL, 10); i++; }
         else if (!strcmp(a, "--difficulty")) { set_diff = 1; o.difficulty = (cg_u8)(v[0] == 'e' || v[0] == 'E' ? CG_DIFF_EASY : v[0] == 'h' || v[0] == 'H' ? CG_DIFF_HARD : CG_DIFF_NORMAL); i++; }
         else if (!strcmp(a, "--cheat")) o.cheat = 1;
-        else if (!strcmp(a, "--timer")) { o.bonus_s = (cg_u8)(atoi(v) > 0 && atoi(v) < 60 ? atoi(v) : 0); i++; }
+        else if (!strcmp(a, "--timer")) { o.bonus_s = (cg_u8)arg_int(v, 1, 59, 0); i++; }
         else if (!strcmp(a, "--mute")) mute = 1;
         else if (!strcmp(a, "--resethi")) reset_hi = 1;
         else if (!strcmp(a, "--start")) {
@@ -459,12 +511,7 @@ int main(int argc, char **argv)
         if (hiscore_path(dir, path, sizeof dir)) remove(path);
     }
 
-    memset(&d, 0, sizeof d);
-    for (i = 0; i < CG_STAGES; i++) d.stages[i] = asset_data[A_STAGE_A + i];
-    d.bahn = asset_data[A_BAHN]; d.enemy = asset_data[A_ENEMY]; d.demo = asset_data[A_DEMO];
-    d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
-    d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
-    d.hiscore = asset_data[A_HISCORE];
+    flow_data_embedded(&d);
     d.version = crack_version;   /* v2: for ABOUT */
     has_set = load_settings(&set);   /* v2: --stage and --difficulty win over the stored ones */
     if (has_set && set_stage) set.stage = 0;
