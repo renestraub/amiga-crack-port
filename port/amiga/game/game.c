@@ -2058,6 +2058,9 @@ static void bench_micro(int k)
         break;
     }
     res[1 + k] = bench_now() - t;
+    /* the paddles of item 4 are on the screen: the picture back under them (else a stale paddle stayed at x 100 until
+     * the bench's paddle passed over it; seen 2026-12-28 with a paddle jumping to the far side) */
+    if (k == 4) paddle_restore(100);
     if (k == 7) res[0] = 0xBE4C0001u;
 }
 #endif
