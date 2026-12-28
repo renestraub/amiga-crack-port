@@ -233,6 +233,7 @@ def title(t): return it(BIG, VALUE, LEFT, x=L, y=TY, text=t)
 BOTTOM = [it(BUTTON, VALUE, arg=0, hit=H_PREV, x=CX - 46, y=BTN_Y), it(BIG, LABEL, CENTRE, hit=H_BACK, x=CX, y=BACK_Y, text='BACK'),
           it(BUTTON, VALUE, arg=1, hit=H_NEXT, x=CX + 34, y=BTN_Y)]
 def credits(x, dy, t, col=VALUE, align=LEFT): return text(x, 58 + dy, t, col, align, flags=1)
+# the credits again in the macOS About panel: tools/assets/make_mac_credits.py (keep the two in step)
 ABOUT = [it(BIG, VALUE, CENTRE, x=CX, y=TY, text='$TITLE'), it(SMALL, LABEL, CENTRE, x=CX, y=49, text='$BETA', flags=2),
          credits(76, 0, 'PROGRAMMING', LABEL), credits(76, 11, 'R.STRAUB'), credits(76, 22, 'CH.HALLER'), credits(76, 33, 'CH.WEBER'),
          credits(76, 46, 'LEVELS', LABEL), credits(76, 57, 'RETO STRAUB'), credits(76, 68, 'RENE STRAUB'),

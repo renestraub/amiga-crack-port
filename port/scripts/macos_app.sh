@@ -36,6 +36,7 @@ rm -rf "$app.new"
 mkdir -p "$app.new/Contents/MacOS" "$app.new/Contents/Resources"
 cp "$bin" "$app.new/Contents/MacOS/crack"
 iconutil -c icns ../build/work/icons/Crack.iconset -o "$app.new/Contents/Resources/Crack.icns"
+python3 -I ../tools/assets/make_mac_credits.py "$app.new/Contents/Resources/About.plist" # the About window's texts
 cat >"$app.new/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -52,6 +53,7 @@ cat >"$app.new/Contents/Info.plist" <<EOF
     <key>CFBundleShortVersionString</key>       <string>$(scripts/version.sh --short)</string>
     <key>CFBundleVersion</key>                  <string>$(scripts/version.sh --build)</string>
     <key>CFBundleGetInfoString</key>            <string>Crack $version</string>
+    <key>NSHumanReadableCopyright</key>         <string>© 1988–95 René Straub · Port: MIT License</string>
     <key>LSApplicationCategoryType</key>        <string>public.app-category.arcade-games</string>
     <key>LSMinimumSystemVersion</key>           <string>11.0</string>
     <key>NSHighResolutionCapable</key>          <true/>

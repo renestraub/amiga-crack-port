@@ -361,7 +361,9 @@ release `type="development"`). Releases so far: `v0.1.0`, `v1.0.0` (baseline, 20
 ### Signed macOS app
 `port/scripts/macos_app.sh` (`make macos-app`) builds `build/macos/Crack.app`: the desktop app, universal (arm64 +
 x86_64; SDL and the C core are built for both, `sdl.sh`, `cbuild.sh`), macOS 11 or later, bundle id
-`ing.straub.crack` (the iOS app's too), the icon from `art/icon.png` (`make_icons.py` -> `Crack.iconset`), and with
+`ing.straub.crack` (the iOS app's too), the icon from `art/icon.png` (`make_icons.py` -> `Crack.iconset`), its own About
+window (`port/desktop/macos_about.m`: icon left, credits right, button License; texts from `make_mac_credits.py` ->
+`About.plist`: the ABOUT page's credits and `LICENSE`), and with
 `--dmg FILE` the disk image (the app and an alias of `/Applications`). Unsigned it is signed ad-hoc only (runs on this
 Mac). `make release` signs and notarizes it on the Mac, the GitHub workflow on a manual run (Actions -> Build -> Run
 workflow, any branch): Developer ID Application certificate, hardened runtime, notarized with an App Store Connect API

@@ -200,7 +200,8 @@ were committed as `port/assets`).
 
 The app icons are not a component: `tools/assets/make_icons.py` (run by `web.sh` with the assets) makes them from
 `art/icon.png` into `build/work/icons/` (Linux 256, web favicons, `apple-touch-icon.png`) and the iOS asset catalog
-`build/work/ios/Assets.xcassets` (`art/README.md`).
+`build/work/ios/Assets.xcassets` (`art/README.md`). The macOS About window's `About.plist` is no component either:
+`tools/assets/make_mac_credits.py`, run by `macos_app.sh`.
 
 - In each component: `data/` (JSON tables), `img/` (PNGs holding colour **numbers** instead of colours, so they look dark),
   `sound/`, `bin/`, for the game `stages/`, and `manifest.json` (the files the page loads).
