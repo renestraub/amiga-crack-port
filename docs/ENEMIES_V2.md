@@ -424,3 +424,17 @@ Open:
   - The Amiga's sprite code: pointers instead of indices into the per-list arrays, word copies.
   Result: logic about 110 lines (bench), frames over 313 lines 0.5 % (v2 0.05 %); the `ENEMY=1` bench (enemies always
   out) 125 lines, 1.3 %. What is left is the enemies' fixed cost per frame (path step, sprites, about 3,300 cycles).
+- The spawn frame (René 2026-12-26: a slight frame loss when an enemy comes out of the hole, HARD). `foe_spawn` checked
+  every entry of the cast twice (counting, then picking), and for the mason beetle each check counted the bricks and
+  counted the gaps (`foe_gap` per cell, `foe_ball_in` per gap and ball) over all 176 cells; the beetle's pick at its
+  arrival (`foe_build_to`) scanned twice more. 68000 profile (`profile_game.py --hard --balls --frames 12000 --slow`,
+  which lists the spawn frames): 137,000..427,000 cycles per spawn frame (a PAL frame has 141,800; an average one
+  64,000), 11 of 12 over a frame. Now, with the same results (every count, gap and pick compared with the old code in
+  a host build, headless dumps and `emu_compare.py` identical):
+  - `foe_build_ok` once per spawn (`foe_can`'s `build`); the brick count stops at the 11th brick;
+  - one scan `foe_gaps` (pointers, the balls turned into cell ranges once, `foe_ball_cells`), which stops at the first
+    gap when the spawn only asks whether the beetle may come, and lists the gaps for the pick (one pass);
+  - `foe_spawn` keeps the counting pass's results (a bit per cast entry) for the pick; `foe_pair_t` takes the type
+    already looked up.
+  Result: 81,000..116,000 cycles per spawn frame, none over a frame. Left: the brick count when 10 or fewer are left
+  (all 176 cells, ~10,000 cycles).

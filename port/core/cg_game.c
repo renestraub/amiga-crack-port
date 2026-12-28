@@ -2342,8 +2342,7 @@ static void foe_pull(CgGame *g, CgFoe *f)
  * them in their loops instead) */
 static int cell_row(int i) { int r = 0; while (i >= 11) { i -= 11; r++; } return r; }
 static int cell_col(int i) { while (i >= 11) i -= 11; return i; }
-/* a gap the mason beetle may fill: empty, not fading out, next to a brick (any, the indestructible too), no ball in it.
- * Cell i in column c, row r. */
+/* a ball in cell (c, r), with 3 px around it (the mason beetle's gap: it waits; foe_ball_cells the same for the scan) */
 static int foe_ball_in(const CgGame *g, int c, int r)
 {
     int n;
@@ -2355,37 +2354,70 @@ static int foe_ball_in(const CgGame *g, int c, int r)
     }
     return 0;
 }
-static int foe_gap(const CgGame *g, int i, int c, int r)
+/* foe_ball_in for all cells at once (the gap scan, foe_gaps): ball k is in cell (c, r) when c0 <= c <= c1 and
+ * r0 <= r <= r1, the same box; the bias 4096 keeps the shifts on positive values (a ball from 255 px left / up) */
+typedef struct { cg_s16 c0, c1, r0, r1; } FoeBallCells;
+static FoeBallCells *foe_ball_cells(const CgGame *g, FoeBallCells *e)
 {
-    int k;
-    if (g->z[14 + i]) return 0;
-    if (!((c > 0 && g->z[13 + i]) || (c < 10 && g->z[15 + i]) || (r > 0 && g->z[3 + i]) || (r < 15 && g->z[25 + i])))
-        return 0;   /* (first: most empty cells have no brick next to them) */
-    for (k = 0; k < g->bfade_n; k++) if (g->fade_c[k] == i) return 0;
-    if (g->rub.on && r == g->rub.row) return 0;
-    return !foe_ball_in(g, c, r);
+    const CgXBall *b = &g->b;
+    int n;
+    for (n = 0; n <= g->xballs; n++, e++) {
+        cg_s32 u = (b->x >> 4) + 40 - 464 + 4096, v = (b->y >> 4) + 40 - 48 + 4096;   /* x0 = 464 + 256 c, y0 = 48 + 128 r */
+        e->c1 = (cg_s16)((u >> 8) - 16);
+        e->c0 = (cg_s16)(((u - 22 * 16) >> 8) - 15);
+        e->r1 = (cg_s16)((v >> 7) - 32);
+        e->r0 = (cg_s16)(((v - 14 * 16) >> 7) - 31);
+        b = &g->xb[n];
+    }
+    return e;
 }
-/* the mason beetle's next gap (a random one; at most FOE_BUILD_MAX per level, only while more than FOE_BUILD_MIN bricks
- * are left): rate = its cell, (tx, ty) where it stands (the free side, else on top of it), bounce = its facing there */
-static int foe_build_ok(const CgGame *g)   /* the number of gaps it may fill now (0: under its limits, none) */
+/* the gaps the mason beetle may fill: empty, next to a brick (any, the indestructible too), not fading out, not in
+ * the row being cleared, no ball in it. list = 0: 1 at the first one (whether there is one), else 0; otherwise their
+ * cells into list (in cell order) and their number. One pass with pointers and no division (the 68000: foe_gap per
+ * cell, counting and then picking, ran ~100,000 cycles in a spawn frame) */
+static int foe_gaps(const CgGame *g, cg_u8 *list)
 {
-    int i, n = 0, c, r;
+    FoeBallCells bc[1 + CG_XBALLS];
+    const FoeBallCells *e, *be = foe_ball_cells(g, bc);
+    const cg_u8 *p = g->z + 14, *f, *fe = g->fade_c + g->bfade_n;
+    cg_u8 *l = list;
+    int c, r, i = 0, rr = g->rub.on ? g->rub.row : -1;
+    for (r = 0; r < 16; r++)
+        for (c = 0; c < 11; c++, p++, i++) {
+            if (*p) continue;
+            if (!((c > 0 && p[-1]) || (c < 10 && p[1]) || (r > 0 && p[-11]) || (r < 15 && p[11])))
+                continue;   /* (first: most empty cells have no brick next to them) */
+            if (r == rr) continue;
+            for (f = g->fade_c; f < fe && *f != i; f++) {}
+            if (f < fe) continue;
+            for (e = bc; e < be && !(c >= e->c0 && c <= e->c1 && r >= e->r0 && r <= e->r1); e++) {}
+            if (e < be) continue;
+            if (!l) return 1;
+            *l++ = (cg_u8)i;
+        }
+    return l ? (int)(l - list) : 0;
+}
+/* the mason beetle may build now: under its limits (at most FOE_BUILD_MAX per level, only while more than FOE_BUILD_MIN
+ * bricks are left) and a gap for it; list as foe_gaps (0: whether it may, else the gaps into list and their number) */
+static int foe_build_ok(const CgGame *g, cg_u8 *list)
+{
+    const cg_u8 *p = g->z + 14, *e = p + 176;
+    int n = 0, t;
     if (g->foe_built >= FOE_BUILD_MAX) return 0;
-    for (i = 0; i < 176; i++) n += foe_brick(g, i);
-    if (n <= FOE_BUILD_MIN) return 0;
-    for (i = 0, n = 0, r = 0; r < 16; r++)
-        for (c = 0; c < 11; c++, i++) n += foe_gap(g, i, c, r);
-    return n;
+    for (; p < e; p++)   /* the bricks as foe_brick; it stops once there are enough */
+        if ((t = *p & 31) != 0 && t != 8 && ++n > FOE_BUILD_MIN) return foe_gaps(g, list);
+    return 0;
 }
+/* the mason beetle's next gap (a random one): rate = its cell, (tx, ty) where it stands (the free side, else on top
+ * of it), bounce = its facing there */
 static int foe_build_to(CgGame *g, CgFoe *f)
 {
-    int i, n = foe_build_ok(g), k, c = 0, r;
+    cg_u8 gap[176];
+    int i, n = foe_build_ok(g, gap), c, r;
     if (!n) return 0;
-    k = (int)(foe_rnd(g) % n);
-    for (i = 0, r = 0; r < 16; r++) {
-        for (c = 0; c < 11; c++, i++) if (foe_gap(g, i, c, r) && k-- == 0) break;
-        if (c < 11) break;
-    }
+    i = gap[(int)(foe_rnd(g) % n)];
+    r = cell_row(i);
+    c = cell_col(i);
     f->rate = (cg_s16)i;
     f->ty = (cg_s16)((10 + 8 * r - 1) * 16);   /* its feet on the cell's bottom */
     if (c > 0 && !g->z[13 + i]) { f->tx = (cg_s16)((24 + 16 * c) * 16); f->bounce = 0; }   /* left of it, facing right */
@@ -2598,27 +2630,35 @@ static CgFoe *foe_free(CgGame *g)
 }
 /* an enemy of this type may join the ones out (René 2026-12-26, the Amiga's sprites 2 + 3 share colours 21..23 and a
  * wide enemy needs both): with one out only a narrow one (16 px) of the same type; on every target, the same game */
-static int foe_pair_ok(const CgGame *g, int type)
+static int foe_pair_t(const CgGame *g, int type, const cg_u8 *t)   /* foe_pair_ok with its type t = cg_foe_type */
 {
-    const cg_u8 *t = cg_foe_type(g, type);
     int i;
     for (i = 0; i < CG_FOE_N; i++)
         if (g->foe[i].on && (g->foe[i].type != type || !t || FT_W(t) > 16)) return 0;
     return 1;
 }
+static int foe_pair_ok(const CgGame *g, int type) { return foe_pair_t(g, type, cg_foe_type(g, type)); }
 /* an enemy of this type may come now: the mason beetle only when it can build (René 2026-12-26: past its limit it
- * flashed at the gate and left at once); it fits the ones out (foe_pair_ok) */
-static int foe_can(const CgGame *g, int type)
+ * flashed at the gate and left at once); it fits the ones out (foe_pair_ok). *build: foe_build_ok, -1 = not known yet
+ * (worked out at most once per spawn: the scan is the dearest part of it) */
+static int foe_can(const CgGame *g, int type, int *build)
 {
     const cg_u8 *t = cg_foe_type(g, type);
-    return t && (!FT_MASON(t) || foe_build_ok(g)) && foe_pair_ok(g, type);
+    if (!t) return 0;
+    if (FT_MASON(t)) {
+        if (*build < 0) *build = foe_build_ok(g, 0);
+        if (!*build) return 0;
+    }
+    return foe_pair_t(g, type, t);
 }
-/* the next enemy: a test level's list (the first one not out that can come), or one of the cast (of those that can) */
+/* the next enemy: a test level's list (the first one not out that can come), or one of the cast (of those that can;
+ * which ones: a bit each in can, from the counting pass, for the first 16 of the cast) */
 static void foe_spawn(CgGame *g)
 {
-    const cg_u8 *b = foe_blk(g), *c;
+    const cg_u8 *b = foe_blk(g), *c, *s, *e;
     CgFoe *f;
-    int i, j, n, k;
+    int i, j, n, k, build = -1;
+    cg_u16 can = 0, bit;
     if (!b || !(f = foe_free(g))) return;
     if (g->foe_force >= 0) {
         const cg_u8 *l = b + g->foe_tofs;
@@ -2626,17 +2666,22 @@ static void foe_spawn(CgGame *g)
             int out = 0;
             for (j = 0; j < CG_FOE_N; j++)
                 if (g->foe[j].on && g->foe[j].type == l[4 * i] && g->foe[j].path == l[4 * i + 1]) out = 1;
-            if (!out && foe_can(g, l[4 * i])) { foe_start(g, f, l[4 * i], l[4 * i + 1], l[4 * i + 2]); return; }
+            if (!out && foe_can(g, l[4 * i], &build)) { foe_start(g, f, l[4 * i], l[4 * i + 1], l[4 * i + 2]); return; }
         }
         return;
     }
     c = b + rdu16(b + 12);
     for (i = 0; i < g->opt.difficulty && i < CG_DIFF_HARD; i++) c += 2 + 2 * rdu16(c);
-    for (i = 0, n = 0; i < rdu16(c); i++) n += foe_can(g, c[2 + 2 * i]);
+    s = c + 2;
+    e = s + 2 * rdu16(c);
+    n = 0;
+    for (c = s, bit = 1; c < e; c += 2, bit <<= 1)
+        if (foe_can(g, c[0], &build)) { n++; can |= bit; }   /* (bit 0 past the 16th: can stays) */
     if (n <= 0) return;
     k = (int)(foe_rnd(g) % n);
-    for (i = 0; i < rdu16(c); i++) if (foe_can(g, c[2 + 2 * i]) && k-- == 0) break;
-    foe_start(g, f, c[2 + 2 * i], c[3 + 2 * i], 0);
+    for (c = s, bit = 1; c < e; c += 2, bit <<= 1)
+        if ((bit ? (can & bit) != 0 : foe_can(g, c[0], &build)) && k-- == 0) break;
+    foe_start(g, f, c[0], c[1], 0);
 }
 /* the loop breaker (5.1): the ball repeats its path (loop_turn). A bat flies to the highest reflection of the loop
  * above the enemies' line (a brick's before a wall's; none kept yet: where ball b is now), 12 px out on the ball's
