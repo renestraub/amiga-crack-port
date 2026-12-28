@@ -488,6 +488,7 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o);
 /* v2 item 24 (iOS save and resume, cg_flow_restore): after a CgGame was copied in as raw bytes of the same build, its
  * pointers set again (a; the velocity table of its difficulty; no ball in move_ball) */
 void cg_relink(CgGame *g, const CgAssets *a);
+int cg_valid(const CgGame *g, const CgAssets *a);   /* 1: a snapshot's counters and indices in their ranges (cg_flow_restore) */
 /* v2 item 24: the restored game waits for the player: paused as by P (the box as soon as it is in play, so a level
  * change or an explosion runs on to it; not in the game over's wait); at the continue prompt its countdown starts
  * again at 9; no button or paddle key held. No rnd() call, no sound */

@@ -40,7 +40,8 @@ int hiscore_from_json(const char *s, CgHiEntry *list)
         p++;
         while (*p == ' ' || *p == ',') p++;
         v = strtol(p, &end, 10);
-        if (end == p) return 0;
+        /* v2: only a list the game can make: scores 0..2^31-1, none above the one before (else: not read) */
+        if (end == p || v < 0 || v > 0x7FFFFFFFL || (n && v > list[n - 1].score)) return 0;
         p = end;
         memcpy(list[n].name, name, 8);
         list[n].score = (cg_s32)v;

@@ -31,6 +31,7 @@ EXPORT("wa_alloc") void *wa_alloc(unsigned long n)
     unsigned long p, end, have;
     if (!heap_top) heap_top = (unsigned long)&__heap_base;
     p = (heap_top + 15) & ~15ul;
+    if (n > ~0ul - p) return 0;   /* p + n would wrap (32-bit memory) */
     end = p + n;
     have = __builtin_wasm_memory_size(0) * 65536ul;
     if (end > have && __builtin_wasm_memory_grow(0, (end - have + 65535) / 65536) == (unsigned long)-1) return 0;

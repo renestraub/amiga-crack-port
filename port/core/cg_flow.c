@@ -754,6 +754,7 @@ int cg_flow_restore(CgFlow *f, const CgFlowSnap *s, cg_u32 len, const char *buil
         if (!c) break;
     }
     if (i == CG_SNAP_BUILD || s->game.demo || s->game.phase == CG_FADE || s->game.phase == CG_BLACK) return 0;
+    if (!cg_valid(&s->game, &f->ga)) return 0;   /* an edited file (its checksum made again): refused */
     {
         const unsigned char *src = (const unsigned char *)&s->game;
         unsigned char *dst = (unsigned char *)&f->game;

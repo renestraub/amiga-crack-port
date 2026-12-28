@@ -6,7 +6,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>
 #include "crack.h"
+#include "cg_flow.h"   /* CgFlowSnap: edited saves (snapshot_edited) */
 #include "hiscore_json.h"
 
 static int fails, checks;
@@ -159,6 +161,21 @@ static void hall_of_fame_json_version(void)
     CHECK(hiscore_to_json(list, bare, sizeof bare) < HISCORE_JSON_MAX && !strncmp(bare, "{\"version\":1,\"entries\":[", 24),
           "written %.30s", bare);
     CHECK(hiscore_from_json(bare, list) && list[0].score == 1000, "the written list reads back");
+    {   /* v2 (code review L8): only a list the game can make */
+        static CgHiEntry bad[100];
+        char t[4096];
+        memcpy(bad, list, sizeof bad);
+        bad[50].score = bad[49].score + 1;
+        hiscore_to_json(bad, t, sizeof t);
+        CHECK(!hiscore_from_json(t, list), "a rising score is not read");
+        memcpy(bad, list, sizeof bad);
+        bad[99].score = -1;
+        hiscore_to_json(bad, t, sizeof t);
+        CHECK(!hiscore_from_json(t, list), "a negative score is not read");
+        bad[99].score = bad[98].score;
+        hiscore_to_json(bad, t, sizeof t);
+        CHECK(hiscore_from_json(t, list), "equal scores are read");
+    }
 }
 
 static void bad_input_is_harmless(void)
@@ -446,6 +463,77 @@ static void snapshot_mismatch_is_refused(void)
     crack_free(a); crack_free(b); crack_free(d); crack_free(in);
 }
 
+/* an edited save: its checksum made again (cg_flow.h: FNV-1a from build to the end) */
+static void snap_resum(uint8_t *p, uint32_t n)
+{
+    uint32_t h = 2166136261u, i, at = (uint32_t)offsetof(CgFlowSnap, build);
+    CgFlowSnap s;
+    for (i = at; i < n; i++) { h ^= p[i]; h *= 16777619u; }
+    memcpy(&s, p, sizeof s);
+    s.sum = h;
+    memcpy(p, &s, sizeof s);
+}
+/* code review M2: every save a played game makes is taken (the range checks of cg_valid are not too strict); an
+ * edited one (checksum made again) is refused when a counter or index is out of range, and one that is taken plays
+ * and draws (the sanitizer run of make test: no read or write outside an array) */
+static void snapshot_edited(void)
+{
+    static const char *const SET[3] = {
+        "{\"version\":1,\"stage\":\"A\",\"difficulty\":\"easy\",\"music\":true,\"effects\":true}",
+        "{\"version\":1,\"stage\":\"A\",\"difficulty\":\"normal\",\"music\":true,\"effects\":true}",
+        "{\"version\":1,\"stage\":\"C\",\"difficulty\":\"hard\",\"music\":true,\"effects\":true}"};
+    CrackFlow *b = crack_new(1, CRACK_START_MENU, NULL, NULL);
+    uint8_t *s = 0, *c;
+    uint32_t n = 0, m, rnd = 12345;
+    int v, i, k, taken = 0, refused = 0, saves = 0, all = 1;
+    for (v = 0; v < 3; v++) {
+        CrackFlow *a = crack_new(11 + v, CRACK_START_GAME, NULL, SET[v]);
+        for (i = 0; i < 6000; i++) {
+            snap_input(a, i, 1);
+            crack_step(a);
+            if (i % 20 == 0 && crack_can_snapshot(a)) {
+                uint8_t *t = crack_snapshot(a, SNAP_BUILD, &m);
+                saves++;
+                if (!t || !crack_restore(b, t, m, SNAP_BUILD)) { all = 0; printf("  save of frame %d (variant %d) refused\n", i, v); }
+                if (i == 3000 && v == 1 && t) { s = t; n = m; t = 0; }
+                crack_snapshot_free(t);
+            }
+        }
+        crack_free(a);
+    }
+    CHECK(all, "all %d saves of played games taken", saves);
+    if (s && (c = malloc(n))) {
+        CgFlowSnap e;
+        memcpy(&e, s, sizeof e); e.game.dirty_n = 1000; memcpy(c, &e, sizeof e); snap_resum(c, n);
+        CHECK(!crack_restore(b, c, n, SNAP_BUILD), "dirty_n 1000 refused");
+        memcpy(&e, s, sizeof e); e.game.stage = 40; memcpy(c, &e, sizeof e); snap_resum(c, n);
+        CHECK(!crack_restore(b, c, n, SNAP_BUILD), "stage 40 refused");
+        memcpy(&e, s, sizeof e); e.game.view.fade_t[3] = 200; memcpy(c, &e, sizeof e); snap_resum(c, n);
+        CHECK(!crack_restore(b, c, n, SNAP_BUILD), "a tile of the picture out of range refused");
+        memcpy(c, s, n); snap_resum(c, n);
+        CHECK(crack_restore(b, c, n, SNAP_BUILD), "the same save with its checksum made again is taken");
+        for (k = 0; k < 400; k++) {   /* changed bytes in the game: refused, or it plays */
+            uint32_t at = (uint32_t)offsetof(CgFlowSnap, game), j;
+            memcpy(c, s, n);
+            for (j = 0; j < (uint32_t)(1 + k % 4); j++) {
+                rnd = rnd * 1664525u + 1013904223u;
+                c[at + (rnd >> 8) % (uint32_t)sizeof(CgGame)] = (uint8_t)(rnd >> 24);
+            }
+            snap_resum(c, n);
+            if (crack_restore(b, c, n, SNAP_BUILD)) {
+                taken++;
+                crack_hold(b);
+                tap(b);
+                for (i = 0; i < 150; i++) { snap_input(b, i, 0); crack_step(b); (void)crack_frame(b); }
+            } else refused++;
+        }
+        printf("  edited saves: %d taken and played, %d refused\n", taken, refused);
+        free(c);
+    }
+    crack_snapshot_free(s);
+    crack_free(b);
+}
+
 /* the restored game waits paused (crack_hold); a tap continues; it is saved again when paused */
 static void restored_game_waits_paused(void)
 {
@@ -551,6 +639,7 @@ int main(void)
     T(settings_round_trip_as_json);
     T(snapshot_restore_is_exact);
     T(snapshot_mismatch_is_refused);
+    T(snapshot_edited);
     T(restored_game_waits_paused);
     T(font_text_masks);
     T(smoke);
