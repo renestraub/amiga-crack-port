@@ -40,7 +40,8 @@ OpenTrd/LoadGame/Protect/InitTask (disk code), old disk offsets, Test_File. cons
 Sheet is 320x200, 5 bitplanes (8000 bytes each). Cookie-cut (minterm $fca) uses the mask from plane 0 only.
 - Bricks: 16x8 at x=16*type, y=0 (`DrawBlock`; type 0 = erase from background copy in Screen3). 1-6 normal (green = palette placeholder, colours set per level by `SetBlockCols`), 7 grey stone (flashes, see `CreateFlash`), 8 flashing type, 9 = bonus/special brick (types >8 clamp to 9).
 - Flash/hit frames: 16x8 at x=176+16*n, y=0 (`DrawFlash`), n=1..8; frames 1-6 show the arrows moving outwards.
-- Second row y=8, x=16*n: green bricks with white arrows (`brickanim_n`); the code that uses it is not located yet.
+- Second row y=8, x=16*n: green bricks with white arrows (`brickanim_n`); no code in `game.s` uses it and it is not seen in the original
+  (René 2026-12-28): unused, the ports leave it out.
 - Life icon 16x8 at x=160,y=0, mask at x=176 (`DrawLive`).
 - Paddles: size s=0..5 (s=4 normal, s=5 laser), 48x8 at x=48*s, y=26; mask at y=34 (same x); shadow shape at y=16 (plane 0 only), drawn into Screen1 plane 6 (the EHB/half-bright plane) 3 rows below the paddle. Laser cannon end pieces 32x16 at (96,42) and (160,42).
 - Paddle explosion: 15 frames 48x16 (`expltable`: byte offsets 2280.. -> y=57/81/105, x step 48), mask 72 rows below each frame; 18 steps in total (last 3 = empty frame at x=240,y=105).
