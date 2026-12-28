@@ -144,7 +144,8 @@ enum {
     FOE_LOOP_WAIT = 200,                            /* the loop breaker: frames the nudge waits for the bat (4 s) */
     FOE_FLASH = 4, FOE_BREAK_F = 12,                /* the white flash after a hit, the break */
     FOE_SHADOW_T = 8, FOE_SHADOW_STOP = 25, FOE_SHADOW_NEAR = 24 * 16,   /* the boulder's guard (5.1) */
-    FOE_BALL_R = 48,                                /* the ball's radius, 3 px */
+    FOE_BALL_R = 64,                                /* the reach past the body: the ball's radius 3 px + 1 px (René
+                                                       2026-12-28: they were a bit hard to catch) */
     FOE_HELP_WAIT = 25, FOE_BOUNCE = 12,            /* the helper: after the launch; its bounce pose */
     FOE_BUILD_MAX = 3, FOE_BUILD_MIN = 10           /* the mason beetle: bricks per level, only while more are left */
 };

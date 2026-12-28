@@ -49,7 +49,7 @@ On HARD it lowers the challenge. The random direction also feels arbitrary: noth
   (two circles).
   Independent of the picture (as today the collision is independent of how the ball is drawn).
 - Hit test per ball sub-step (the ball model's swept steps, `docs/BALL_MODEL.md`): the ball's centre within
-  `radius + 3` of the body. Squared distances need a multiplication; cheaper and good enough: the octagon distance
+  `radius + 4` of the body (the ball's radius 3 + 1 px; René 2026-12-28: + 3 was a bit hard to catch, `FOE_BALL_R`). Squared distances need a multiplication; cheaper and good enough: the octagon distance
   `max(|dx|, |dy|) + min(|dx|, |dy|) / 2` (shifts only, also on the Amiga).
 - Bounce (rule 3, never downwards):
   - Reflect the velocity on the contact normal (the line centre → ball).
