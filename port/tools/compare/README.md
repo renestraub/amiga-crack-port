@@ -10,7 +10,7 @@ The scripts read the HTML version from `build/web`: run `make web-build` first.
 purpose (ball model, effects, screens), so a comparison there shows those changes, not bugs. Run it from a `main`
 checkout (e.g. `git worktree add ../crack-main main`). Playwright is not in `tools/requirements.txt`: install it into
 the venv for a run (`.buildtools/venv/bin/pip install playwright`); the scripts drive the installed Google Chrome
-(`channel='chrome'`; `compare_js_dump.py`: `/usr/bin/google-chrome`).
+(`channel='chrome'`).
 
 Local (Mac) version for the game, does both sides and the diff: `compare_game.py`
 
@@ -26,17 +26,8 @@ Result (2026-11-18, real Stage A, no test patch): 0 differing pixels until the g
 example restarts by design). With the enemies (2026-11-26): `0:12000:4 --seed 7 --script catch` (16 enemies, ball and
 paddle hits, two level changes) and `0:8000:4 --demo` with seeds 3 and 7: 0 differing pixels until the end. The page's own setInterval loop is switched off before `paused=true`.
 
-The older scripts below were written for the cloud session (paths `/mnt/user-data/...`, `/usr/bin/google-chrome`):
-
-Same seed, same scripted input (pointer moves, launch click), frame by frame; the PNG/RGBA dumps are compared pixel by pixel.
-Needs python3, playwright (+ Chrome), pillow, numpy and a built `headless` example.
-
-    F=$(seq -s, 0 5 1000)
-    python3 port/tools/compare/compare_js_dump.py $F 11 /tmp/js "&stage=C&level=5"      # edit the web path inside the script
-    port/scripts/ctool.sh headless --run --seed 11 --stage C --level 5 --frames $F --out /tmp/c
-    python3 port/tools/compare/compare_diff.py $F                                        # prints frames with differing pixels
-
-Result (2026-11-18): stage A L1 (every 7th frame to 1085), stage C L5, F L12, K L20 (every 5th frame to 1000): 0 differing pixels
+The cloud session's former pair `compare_js_dump.py` + `compare_diff.py` (fixed `/mnt/user-data/...` paths) was removed
+2026-12-28: `compare_game.py` does the same here (`--stage C --level 5` etc.). Their result (2026-11-18): stage A L1 (every 7th frame to 1085), stage C L5, F L12, K L20 (every 5th frame to 1000): 0 differing pixels
 until the game over; after the black screen the headless run restarts the game by design (the HTML page stays black).
 
 ## Intros

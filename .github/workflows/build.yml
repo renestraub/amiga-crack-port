@@ -58,12 +58,12 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the whole history with the tags: the version and the build number come from git
 
       # the generators' Python, as on the developer Mac (the packages are pinned in tools/requirements.txt)
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
 
@@ -83,7 +83,7 @@ jobs:
       # the downloaded and built tools; the key changes when a pinned version changes (its files are the push paths
       # under "on:", so a merge that changes the key fills the cache of v2 for the next PRs). The Python environment is
       # not cached (it belongs to the Python of the runner image; make setup recreates it in seconds).
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .buildtools
@@ -153,8 +153,10 @@ jobs:
       # image with Crack.app, universal; signed and notarized after "Signing keys", else unsigned: macOS then blocks
       # the first start, docs/BUILD.md "Versions and releases")
       - name: Package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}   # through the environment, not into the script (code review L10)
         run: |
-          v=${{ steps.version.outputs.version }}
+          v=$VERSION
           mkdir -p dist
           cp build/amiga/crack.adf "dist/crack-$v.adf"
           (cd build && ditto -c -k --keepParent web "../dist/crack-$v-web.zip")
@@ -168,7 +170,7 @@ jobs:
           rm -f "$CRACK_NOTARY_KEY"
 
       - name: Keep the results
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: crack-${{ steps.version.outputs.version }}
           retention-days: 14
@@ -203,7 +205,7 @@ jobs:
             libwayland-dev wayland-protocols libxkbcommon-dev libegl-dev libdecor-0-dev libdrm-dev libgbm-dev \
             libasound2-dev libpulse-dev libpipewire-0.3-dev squashfs-tools
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the version comes from git
 
@@ -222,7 +224,7 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
       # SDL built for Debian 12; the key also changes with this file (the package list above)
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .buildtools
@@ -244,7 +246,7 @@ jobs:
           ldd build/linux/crack
 
       # the bare program and its icon for the Flatpak (job "flatpak" packs them unchanged)
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-flatpak-bin-${{ matrix.arch }}
           retention-days: 1
@@ -260,14 +262,14 @@ jobs:
           ls -l dist
 
       - name: Keep the results
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: crack-${{ steps.version.outputs.version }}-linux-${{ matrix.arch }}
           retention-days: 14
           path: dist/*
 
       # the same AppImage for the start test, under a name without the version
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-test-appimage-${{ matrix.arch }}
           retention-days: 1
@@ -290,7 +292,7 @@ jobs:
     container: ${{ matrix.image }}
     timeout-minutes: 5
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: linux-test-appimage-${{ matrix.arch }}
       - name: Start
@@ -331,11 +333,11 @@ jobs:
           flatpak --version
           flatpak-builder --version
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the version comes from git
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: linux-flatpak-bin-${{ matrix.arch }}
           path: build/linux
@@ -357,7 +359,7 @@ jobs:
           ls -l dist
 
       - name: Keep the results
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: crack-${{ steps.version.outputs.version }}-linux-${{ matrix.arch }}-flatpak
           retention-days: 14
@@ -385,7 +387,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: crack-* # the AppImages and the Flatpaks
           merge-multiple: true

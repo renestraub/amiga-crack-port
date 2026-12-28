@@ -36,7 +36,7 @@ CAP = f'''() => {{ const o=document.createElement('canvas'); o.width={W}; o.heig
   x.imageSmoothingEnabled=false; x.drawImage(document.getElementById('c'),0,0,{W},{H});
   const t=document.getElementById('t'); if(t.style.visibility!=='hidden') x.drawImage(t,0,0);
   return o.toDataURL('image/png'); }}'''
-srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(a.port), '-d', f'{os.path.dirname(root)}/build/web'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(a.port), '--bind', '127.0.0.1', '-d', f'{os.path.dirname(root)}/build/web'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 js = {}
 try:
@@ -45,7 +45,7 @@ try:
         pg = b.new_page()
         pg.on('pageerror', lambda e: print('page error:', e))
         pg.add_init_script('window.requestAnimationFrame = () => 0;')   # no free-running loop: we drive tick()
-        pg.goto(f'http://localhost:{a.port}/{a.screen}/index.html')
+        pg.goto(f'http://127.0.0.1:{a.port}/{a.screen}/index.html')
         pg.wait_for_function('typeof bobD!=="undefined" && bobD', polling=100, timeout=20000)
         pg.evaluate('started=true; reset(); initBg()')
         step = 'tick()'
