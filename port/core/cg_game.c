@@ -2233,9 +2233,12 @@ static void foe_ball(CgGame *g, CgXBall *b)
         px = bx < f->x - e ? f->x - e : bx > f->x + e ? f->x + e : bx;   /* the nearest point of the body's axis */
         dx = bx - px; dy = by - f->y;
         if (oct_dist(dx, dy) > (FT_R(t) << 4) + FOE_BALL_R) continue;
-        if (b->vx * dx + b->vy * dy >= 0) continue;   /* moving away from it already */
-        foe_bounce(g, b, dx, dy);
+        /* moving away from it already: no contact, unless the hawk's swoop caught up with it (a hit, the ball keeps its
+         * way; reflected, it would turn back into the hawk) */
+        if (b->vx * dx + b->vy * dy >= 0) { if (!f->swoop) continue; }
+        else foe_bounce(g, b, dx, dy);
         f->ign[bi] = FOE_IGNORE;
+        if (f->swoop) { f->swoop = 0; f->st = 2; }   /* the strike is done: back up (never through the ball) */
         if (f->helper) foe_save(g, f); else foe_hit(g, f);
         loop_reset(g);   /* a new path: progress for the loop breaker */
     }
@@ -2536,11 +2539,14 @@ static void foe_seg(CgGame *g, CgFoe *f)
                 if (y > FS_A(s, 2)) y = FS_A(s, 2);   /* never below the line (rule 4) */
                 if (x < 40 * 16) x = 40 * 16;
                 if (x > 199 * 16) x = 199 * 16;
-                f->tx = (cg_s16)x; f->ty = (cg_s16)y; f->st = 1;
+                f->tx = (cg_s16)x; f->ty = (cg_s16)y; f->st = 1; f->swoop = 1;
             }
             break;
         }
-        if (f->st == 1) { if (foe_toward(f, f->tx, f->ty, FS_A(s, 1))) f->st = 2; break; }
+        if (f->st == 1) {   /* the swoop (a ball reached ends it early, foe_ball: st 2) */
+            if (foe_toward(f, f->tx, f->ty, FS_A(s, 1))) { f->st = 2; f->swoop = 0; }
+            break;
+        }
         if (foe_toward(f, f->ang, f->left, sp)) { f->seg++; foe_begin(g, f); }
         break;
     default: f->on = CG_FOE_LEAVE; break;
@@ -2557,7 +2563,7 @@ static void foe_start(CgGame *g, CgFoe *f, int type, int path, int always)
     f->rep = 0; f->loop = 0; f->always = (cg_u8)always; f->st = 0;
     f->x = FOE_GATE_X; f->y = FOE_GATE_Y; f->tx = f->x; f->ty = f->y;
     f->t = 0; f->ang = 0; f->rate = 0; f->left = 0;
-    f->helper = (cg_u8)(FT_HELP(t) != 0); f->bounce = 0;
+    f->helper = (cg_u8)(FT_HELP(t) != 0); f->bounce = 0; f->swoop = 0;
     if (f->helper) {   /* the helper walks in at a side of its line (first segment's y), no gate */
         const cg_u8 *s = foe_segp(g, path, 0);
         f->x = (cg_s16)((foe_rnd(g) & 1 ? 196 : 44) * 16); f->y = (cg_s16)(s ? FS_A(s, 2) : 160 * 16);

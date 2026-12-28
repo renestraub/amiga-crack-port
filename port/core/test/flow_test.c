@@ -1082,6 +1082,31 @@ static void foe_hawk_swoops_at_the_ball(void)
         CHECK(f->seg == 3 && f->on == CG_FOE_FLY, "ball %d: back up, the next segment (%d)", k, f->seg);
     }
 }
+/* the hawk's swoop catches up with a ball flying away from it (TODO, 2026-12-28): a hit (a hit point), the ball keeps
+ * its way (falling, not reflected back into the hawk), the hawk breaks off and climbs back up, never through the ball */
+static void foe_hawk_swoop_hits_a_ball_flying_away(void)
+{
+    CgFoe *f;
+    int i, hit = -1, maxy = 0, away = 1, hp;
+    foe_game(CG_DIFF_HARD);
+    f = foe_put(FOE_HAWK, 120, 40);
+    f->path = PATH_SWOOP; f->seg = 2; f->ang = f->x; f->left = f->y;   /* its first AIM, started here */
+    hp = f->hp;
+    for (i = 0; i < 300 && f->seg == 2; i++) {
+        ball_at(118, 90, 0, 0);   /* held there, falling straight down: away from the hawk above */
+        cg_step(&g);
+        if (g.b.vy <= 0 || g.b.vx != 0) away = 0;
+        if (f->y > maxy) maxy = f->y;
+        if (hit < 0 && f->hp < hp) {
+            hit = i;
+            CHECK(f->st == 2 && !f->swoop, "the hit ends the swoop (st %d, swoop %d)", f->st, f->swoop);
+        }
+    }
+    CHECK(hit > 0 && f->hp == hp - 1, "a hit (frame %d, hp %d -> %d)", hit, hp, f->hp);
+    CHECK(away, "the ball keeps falling straight down");
+    CHECK(maxy < 92 * 16, "the hawk turns before the ball's centre (y %d)", maxy >> 4);
+    CHECK(f->seg == 3 && f->on == CG_FOE_FLY, "back up, the next segment (%d)", f->seg);
+}
 /* the wisp's pull (ENEMIES_V2.md 4): one brick left, top right; a ball rising up-left near the wisp turns one step
  * towards it every 4 frames (rising all the time), the wide halo shows; a falling ball and one far away are not pulled */
 static void foe_wisp_pulls_towards_the_brick(void)
@@ -3404,6 +3429,7 @@ int main(void)
     T(enemy_on_paddle_does_nothing);
     T(foe_test_set_per_level);
     T(foe_hawk_swoops_at_the_ball);
+    T(foe_hawk_swoop_hits_a_ball_flying_away);
     T(foe_wisp_pulls_towards_the_brick);
     T(foe_turtle_saves_falling_balls);
     T(foe_beetle_builds_a_brick);

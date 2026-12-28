@@ -263,7 +263,8 @@ typedef struct {
     cg_u8 ign[1 + CG_XBALLS];      /* frames ball 1 / xb[0] / xb[1] ignores it after a hit */
     cg_u8 rep, loop, always, st;   /* JUMP repeats left (0 = not started); the loop breaker (1 on its way, 2 hovering);
                                     * a test level's enemy that comes again at once; the segment's sub-state */
-    cg_u8 helper, bounce;          /* the helper (the shell turtle: solid below the line, saves); its bounce pose */
+    cg_u8 helper, bounce, swoop;   /* the helper (the shell turtle: solid below the line, saves); its bounce pose; the
+                                    * hawk in its swoop (AIM st 1: a ball it reaches counts, even one flying away) */
     cg_s16 x, y, tx, ty;           /* the centre and the target, 1/16 screen px */
     cg_s16 t, ang, rate, left;     /* frames; ARC: the angle (4096 per turn) and its step per frame; what is left of
                                     * the segment (frames, or ARC: angle) */
