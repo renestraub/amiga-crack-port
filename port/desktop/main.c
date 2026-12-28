@@ -18,6 +18,7 @@
 #include <SDL_syswm.h>
 #ifdef __APPLE__
 #include <objc/message.h>
+#include "macos_about.h"    /* the About window */
 #endif
 #include "cg_flow.h"
 #include "cg_mixer.h"
@@ -478,6 +479,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "SDL: %s\n", SDL_GetError());
         return 1;
     }
+#ifdef __APPLE__
+    macos_about_install(crack_version);   /* SDL has made the app menu */
+#endif
     {   /* window title: the name and the build version */
         static char title[96];
         snprintf(title, sizeof title, "CRACK %s", crack_version);

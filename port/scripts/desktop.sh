@@ -21,8 +21,17 @@ cbuild_version
 out=../build/$os
 mkdir -p "$out"
 cbuild_obj desktop/main.c "$COBJ/desktop_main.o" $("$sdl" --cflags)
+extra=()
+if [[ $os == macos ]]; then # the About window (Objective-C, ARC)
+    obj=$COBJ/macos_about.o
+    if [[ ! -f $obj || desktop/macos_about.m -nt $obj || desktop/macos_about.h -nt $obj ]]; then
+        cc $ARCH_FLAGS -O2 -fobjc-arc -Wall -Wextra -Wno-unused-parameter -c desktop/macos_about.m -o "$obj"
+    fi
+    extra=("$obj")
+fi
 # new file + rename: macOS kills a signed program whose file was overwritten in place
-cc $ARCH_FLAGS -o "$out/crack.new" "$COBJ/desktop_main.o" "$COBJ/version.o" "${CORE_OBJS[@]}" $("$sdl" --static-libs)
+cc $ARCH_FLAGS -o "$out/crack.new" "$COBJ/desktop_main.o" ${extra[@]+"${extra[@]}"} "$COBJ/version.o" "${CORE_OBJS[@]}" \
+    $("$sdl" --static-libs)
 mv -f "$out/crack.new" "$out/crack"
 if [[ $os == linux ]]; then # the icon for the AppImage and the Flatpak (from art/icon.png, made with the assets)
     cp ../build/work/icons/icon_256.png "$out/crack.png"
