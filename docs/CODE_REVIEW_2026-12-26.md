@@ -3,6 +3,25 @@
 State reviewed: `v2` at `8db1a3f` (plus, for the Amiga disk code, `feature/amiga-disk-write`). Report only: nothing
 was changed for it. To go through together; the IDs (M1, L3, ...) are for reference.
 
+## Status (2026-12-28)
+
+Worked in on `feature/code-review` (on `v2` at `17e4e81`), René's OK 2026-12-28:
+
+| IDs | Done |
+|---|---|
+| M1, L15 | `make test` runs `flow_test` and `ios_bridge_test` a second time with ASan + UBSan (`CBUILD_SANITIZE=1`, `build/work/cobj-asan`); M1 fixed; test code with `snprintf`, `emu_trace` options checked |
+| M2 | `cg_valid` (`cg_game.c`): the saved game's counters and indices and its picture's brick cells / rubble in range, checked before the copy (refused: the flow unchanged); test: all 900 saves of three played games taken, 400 edited saves (checksum made again) refused or played and drawn without a sanitizer report |
+| M3, L9 | desktop: `<file>.tmp` + `fflush` + `fsync` + `rename`; parents created; a cut path not used; `strtol` with ranges |
+| L8 | hall of fame (desktop, iOS, web): scores 0..2^31-1, none above the one before |
+| L1..L4, L6, L7, L12, L13 | as proposed; `CG_FB_MAX` with a compile-time check of the screens |
+| L5 | `CgFlowData` carries every length (`host/flow_data.c` for the built-in data, `wa_file` on the web); `cg_flow_init` checks the stages, the CGFX containers and enemy.bin's v2 tables (`cg_enemy_ok`) |
+| L10 | actions pinned to the release commits; the version through `env:` |
+| L11 | `extract_tables.py` without `eval` (same `converted/`); test servers on 127.0.0.1; `compare_js_dump.py` + `compare_diff.py` removed |
+
+Not done (left out as proposed, open for René to pick): M4 (the iOS audio lock), L11's pip hashes, L14 (a checksum
+over the Amiga's packed files), L16 (CSP, AudioWorklet). Checked: headless pixels the same as `origin/v2` (484 frames,
+4 runs), `emu_compare.py` identical (3,000 frames, game and demo), `make amiga-bench BASE=origin/v2` unchanged.
+
 ## Summary
 
 The code is in good shape for a game of this kind. The portable core uses no C library, parses with explicit
