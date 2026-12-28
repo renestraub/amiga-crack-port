@@ -5,6 +5,13 @@ difficulty, each with its own cast**: helpers on EASY, friendly ones on NORMAL, 
 `feature/enemies`, steps 1 and 2 of section 8 (the core with the bat, the boulder and the loop breaker; desktop, web,
 iOS). Implementation notes in section 10.
 
+**The shell turtle, the EASY helper, is removed** (René 2026-12-28, after playing it on a test set of EASY levels and a
+headless count (neither kept): it saved about 1 in 9 of the missed balls, used about as many of its saves on balls the paddle had
+anyway, changed the angle of balls the player was setting up, and distracted above the paddle). EASY has no enemy now
+but the bat as loop breaker. No replacement: a safety net below the paddle was built and dropped the same day (René 2026-12-28: "looks
+artificial"). The turtle's text
+below is kept as history, marked removed.
+
 ## 1. Goal and ground rules
 
 Goal: enemies give each difficulty its own flavour. On EASY they help, on NORMAL they are harmless targets that give
@@ -88,8 +95,8 @@ difficulty's types (stage A on HARD: bat + boulder; later stages more), so the s
 | Type | Difficulty | Job | Path | Hit points | Special |
 |---|---|---|---|---|---|
 | **Bat** | all (EASY: only as loop breaker) | the basic bumper | flutters in loops and figure eights over the bricks | 1 | the loop breaker: when the ball repeats its line, a bat flies into it (5.1) |
-| **Shell turtle** | EASY | the helper: a second chance | walks slowly left / right at y 160, between the bricks and the paddle | none (cannot be broken) | a falling ball that hits its shell bounces back up (rule 3: up only). Comes only after a ball was lost in this level, stays 20 s or 3 saves, then walks out at the side |
-| **Will-o'-wisp** | NORMAL | friendly: helps to finish | drifts slowly in wide curves near the bricks that are left | 2 | a weak pull **towards the bricks**: a ball within 32 px turns one velocity step (2.5°) towards the nearest brick every 4 frames (only up-going balls, so it never turns a ball down). Shown by its halo (larger while it pulls) |
+| ~~Shell turtle~~ (removed 2026-12-28) | EASY | the helper: a second chance | walks slowly left / right at y 160, between the bricks and the paddle | none (cannot be broken) | a falling ball that hits its shell bounces back up (rule 3: up only). Comes only after a ball was lost in this level, stays 20 s or 3 saves, then walks out at the side |
+| **Will-o'-wisp** | NORMAL | friendly: helps to finish | drifts slowly in wide curves near the bricks that are left | none (unbreakable, René 2026-12-28; was 2) | a pull **towards the bricks**: a ball within 32 px turns one velocity step (2.5°) towards the nearest brick every frame (René 2026-12-28; was every 4 frames; only up-going balls, so it never turns a ball down). Shown by its halo (larger while it pulls). Stays 30 s (was 15) |
 | **Boulder** (rolling stone head) | HARD | shields the bricks | patrols left / right just below the lowest brick row (above y 134) with stops; shadows the ball's shot (5.1) | 3 | shows cracks after each hit; a deflector in front of the bricks the player must break or aim around |
 | **Hawk** | HARD | a sudden change of direction | hovers high, then a telegraphed swoop across the ball's line | 2 | wind-up 0.6 s (wings up, a flash), then a fast straight swoop (5 px per frame), back up |
 | **Mason beetle** | HARD | pressure: undoes progress | walks along the top of the brick field to an empty cell next to bricks | 1 | builds a 1-hit brick there in 2 s (visible scaffold); hit it before it finishes and the brick is not built. At most 3 per level, only while more than 10 bricks are left (no new "last brick" trouble) |
@@ -98,16 +105,16 @@ Casts:
 
 | Difficulty | Enemies | Feel |
 |---|---|---|
-| EASY | the shell turtle after a lost ball; the bat only as loop breaker | help, no pressure, no points |
-| NORMAL | bat, will-o'-wisp; the bat also as loop breaker | targets for points, the wisp helps with the last bricks |
+| EASY | the bat only as loop breaker (the shell turtle after a lost ball until 2026-12-28) | no pressure, no points |
+| NORMAL | bat, will-o'-wisp (2 of the 5 picks, René 2026-12-28); the bat also as loop breaker | targets for points, the wisp helps with the last bricks |
 | HARD | bat, boulder, hawk, mason beetle; the bat also as loop breaker | deflection, shields, repairs |
 
 Notes:
 - The hawk's swoop and the wisp's pull are the only effects not at the moment of contact; both are visible before they
   act and both are bound by rule 4 (no swoop and no pull below y 134).
 - The mason beetle is the "harder" enemy in a nasty but fair way: it never touches the ball, it only takes time.
-- The shell turtle is the only enemy below y 134. It cannot hurt (rule 3 sends every ball it touches up) and it does
-  not take the paddle's job away: it walks, so it is under the ball only now and then.
+- (Removed 2026-12-28.) The shell turtle was the only enemy below y 134. It could not hurt (rule 3 sends every ball it
+  touches up); being under the ball only now and then made it too little help, and it took balls the paddle had.
 - Not proposed: bombs, paddle-shrinking, stealing bonuses, reversing the control: they punish without a chance to
   react, which is rule 1.
 - Synergy with item 21 (the "last brick" loops): a bat flying into the ball's repeating line breaks the loop in a
@@ -128,8 +135,8 @@ Segment types (each with a duration in frames):
 - `SHADOW x0, x1`: the boulder's guard (5.1).
 - `JUMP n`: back to segment n (loops); `LEAVE gate`: to the top gate or a side gate, then gone.
 
-Coordinates in screen pixels inside the field (x 32 .. 207); the path engine keeps every solid enemy but the shell
-turtle above y 134 by construction (a check in the asset tool, `make_game.py`, rejects a path that goes lower).
+Coordinates in screen pixels inside the field (x 32 .. 207); the path engine keeps every solid enemy above y 134 by
+construction (a check in the asset tool, `make_game.py`, rejects a path that goes lower).
 
 Examples (screen pixels):
 
@@ -143,7 +150,7 @@ Bat "figure eight"                    Boulder "guard"                   Hawk "sw
    ARC, ARC, ARC, ARC, JUMP 1, 12 s     x 48..190, y 120, stop 0.5 s     \___ back up, HOVER, repeat 3 x
    then LEAVE gate                      until broken (3 hits) or 20 s     then LEAVE side gate
 
-Shell turtle (EASY)                   Will-o'-wisp (NORMAL)
+Shell turtle (EASY, removed)          Will-o'-wisp (NORMAL)
   side gate, y 160                      gate
   ---> PATROL x 40..200 at y 160        v   ~~~ drifts in wide ARCs within 24 px below the
        0.5 px/f, a stop 1 s                 lowest bricks left, follows them as they go
@@ -153,7 +160,7 @@ Shell turtle (EASY)                   Will-o'-wisp (NORMAL)
 Data per path: 4 .. 12 segments of 6 bytes (about 50 bytes; the old tables 5120 bytes in all). Per stage and
 difficulty a list of (path, type) pairs as today (`Bahnen_tabelle2`), so a stage chooses its mix.
 
-Speed: the bat 1.5 px per frame, the boulder 1, the hawk 1 (swoop 5), the beetle 0.75, the wisp 0.75, the turtle 0.5.
+Speed: the bat 1.5 px per frame, the boulder 1, the hawk 1 (swoop 5), the beetle 0.75, the wisp 0.75 (the removed turtle 0.5).
 On HARD from the second half of a stage + 25 %.
 
 ### 5.1 Reacting paths
@@ -221,7 +228,7 @@ an enlarged preview sheet, René checks and asks for changes.
 | Type | Look | Size | Frames |
 |---|---|---|---|
 | Bat | a cave bat, dark body, lighter wing skin, bright eyes | 16 × 12 | 4 wing beats |
-| Shell turtle | a turtle from the side, a domed stone shell, the head out | 16 × 12 | 2 walk, 1 bounce (head in) |
+| Shell turtle (removed) | a turtle from the side, a domed stone shell, the head out | 16 × 12 | 2 walk, 1 bounce (head in) |
 | Will-o'-wisp | a glowing ball of light with a flickering flame tip and a dotted halo, no face (René 2026-12-26: "pure light") | 16 × 16 (the body 9 × 11) | 4 flicker; 2 with the wide halo while it pulls |
 | Boulder | a round stone with a face (as the stone heads of the intro and the menu), cracks drawn on per hit | 20 × 14 (sprites 2 + 3; René 2026-12-26: 32 × 20 and 24 × 16 too large) | 4 roll + 3 crack states, each also looking left / right |
 | Hawk | a bird of prey from the front, wings spread (symmetric as the bat: reads in any swoop direction, no mirrored frames), wings up for the wind-up, swept up for the swoop (an arrow) | 24 × 12 (sprites 2 + 3; René 2026-12-26: the size ok) | 2 glide, wind-up, its flash, 1 swoop |
@@ -276,7 +283,6 @@ New, optional fields in a level of the level JSON (`tools/assets/levels.py`; the
 | `enemy_hawk` | HARD | hawk, swoop, always | two brick rows at the top, the field empty: the wind-up (0.6 s, the flash), the swoop at the ball's position, never below y 134 |
 | `enemy_beetle` | HARD | mason beetle, always | a brick field with single gaps: the walk to a gap, the scaffold, the new 1-hit brick; a hit during the 2 s stops it; no build once ≤ 10 bricks are left |
 | `enemy_wisp` | NORMAL | will-o'-wisp, always | 6 bricks left in one corner: the pull towards them (only up-going balls), the halo's size |
-| `enemy_turtle` | EASY | shell turtle | a normal brick field; the level starts as after a lost ball (a test flag of the level, `"lost": 1`), so the turtle comes at once: the walk at y 160, 3 saves or 20 s, no points |
 | `enemy_bench` | HARD | level 1 two bats (figure eight, zigzag), 2 the boulder (shadow), 3 the mason beetle, 4 the hawk, all always; then the HARD cast | Stage A's bricks (no grid; a test set as `enemies`): the `ENEMY=1` bench, the Amiga's cost with both sprites busy (two narrow or one wide), the scaffold |
 
 **Test set `enemies`** (René 2026-12-26: all in Stage A, walked in cheat mode). `CRACK_TEST_LEVEL=enemies` makes
@@ -295,13 +301,12 @@ flow test appends its own (`foe_test_set_per_level`).
 | A6 | loop breaker only (`"enemies": []`, `"loop": true`) | the `enemy_loop` grid (the steel row forces a loop) |
 | A7 | hawk, swoop, always | Stage A level 7 |
 | A8 | will-o'-wisp, drift, always (on HARD here; its own test level `enemy_wisp` is NORMAL) | Stage A level 8 |
-| A9 | shell turtle (`"enemies": []`, `"lost": true`: due from the launch, again 1 s after it left) | Stage A level 9 |
+| A9 | not in the set (the turtle until 2026-12-28): the HARD cast | Stage A level 9 |
 | A10 | mason beetle, build, always | Stage A level 10 |
 | A11.. | the HARD cast, as in a normal game | Stage A |
 
 Flow tests (`port/core/test/flow_test.c`) play the same levels with a fixed seed and scripted input and check the
-rules: never downwards (every enemy bounce leaves the ball with an upward velocity), no hit below y 134 (but the
-turtle), the same hit gives the same bounce, the ignore window, the points (+500 / +2500), the loop broken by the bat
+rules: never downwards (every enemy bounce leaves the ball with an upward velocity), no hit below y 134, the same hit gives the same bounce, the ignore window, the points (+500 / +2500), the loop broken by the bat
 before the nudge, no enemy during the aim or the level end. The headless tool (`ctool.sh headless --script`) dumps
 frames of each for a look at the pictures.
 
@@ -309,12 +314,11 @@ frames of each for a look at the pictures.
 
 0. Preview pictures (Claude, `art/`, a preview sheet), René checks them.
 1. Path engine (segment lists, `make_game.py` + core) with the old types' sprites, bounce + hit points + score; the
-   test level fields `enemies` / `difficulty` (7.1); a flow test per rule (never downwards, no hit below y 134 but the
-   turtle, a deterministic bounce, the ignore window, no enemy during the aim).
+   test level fields `enemies` / `difficulty` (7.1); a flow test per rule (never downwards, no hit below y 134, a deterministic bounce, the ignore window, no enemy during the aim).
 2. Bat and boulder, incl. the boulder's `SHADOW` and the bat as loop breaker on every difficulty (5.1), with their test
    levels `enemy_bat`, `enemy_loop`, `enemy_boulder` and `enemy_bench` (the `ENEMY=1` bench); play on HARD.
 3. The new sprites in the game, the wide enemies on sprites 2 + 3, the colour reservation in the v2 pictures.
-4. Hawk, mason beetle (HARD), will-o'-wisp (NORMAL), shell turtle (EASY), each with its test level; the stage mix per
+4. Hawk, mason beetle (HARD), will-o'-wisp (NORMAL), shell turtle (EASY, removed 2026-12-28), each with its test level; the stage mix per
    difficulty; tuning by playing.
 
 ## 9. Decisions and open questions
@@ -329,10 +333,11 @@ Decided (René 2026-12-26):
 7. The bat as loop breaker on EASY / NORMAL too.
 8. Two enemies at once only as a pair of one narrow type (René 2026-12-26, for the Amiga's sprites 2 + 3 that share
    colours 21..23; on every target, the same game): next to a boulder or a hawk nothing comes, not the loop breaker
-   either (the nudge acts alone); the shell turtle waits while the loop breaker is out (`foe_pair_ok`).
+   either (the nudge acts alone).
+9. No EASY helper enemy: the shell turtle is removed (René 2026-12-28, see the top; open question 1 closed).
 
 Open:
-1. The EASY helper: the shell turtle as in section 4 (after a lost ball, 20 s or 3 saves), or another idea? Built
+1. ~~The EASY helper~~ (closed 2026-12-28: removed, decision 9): the shell turtle as in section 4 (after a lost ball, 20 s or 3 saves), or another idea? Built
    (René 2026-12-26, after a test run: "ok, not sure how helpful it is in the end but it's a nice effect"); to judge
    in real EASY play. Knobs if it helps too little: more saves or a longer stay, a wider line (x 44..196 now), or a
    faster walk; it should not walk under the ball on purpose (that would take the paddle's job).
@@ -353,23 +358,25 @@ Open:
 - Renderer (`cg_render.c draw_foes`): the enemies in colour indices of their own (not 21..23), so the old colour defect
   does not occur on desktop, web and iOS.
 - Built so far: bat (paths `eight`, `zigzag`: 1 or 2 rounds, 9..17 s, René 2026-12-26; `swirl`), boulder (`shadow`,
-  `guard`), the loop breaker (path `loop`), the hawk (path `swoop`), the will-o'-wisp (path `drift`), the shell turtle
-  (path `walk`), the mason beetle (path `build`); casts (René 2026-12-26): EASY the turtle after a lost ball (the bat
-  as loop breaker), NORMAL bat + wisp, HARD bat + boulder + hawk + beetle. Test
-  levels `enemy_bat`, `enemy_boulder`, `enemy_loop`, `enemy_hawk`, `enemy_wisp`, `enemy_turtle`, `enemy_beetle`, the test set `enemies`. Flow tests
+  `guard`), the loop breaker (path `loop`), the hawk (path `swoop`), the will-o'-wisp (path `drift`), the mason beetle
+  (path `build`); casts (René 2026-12-26): EASY only the bat as loop breaker (the shell turtle, path `walk`, removed
+  2026-12-28), NORMAL bat + wisp, HARD bat + boulder + hawk + beetle. Test
+  levels `enemy_bat`, `enemy_boulder`, `enemy_loop`, `enemy_hawk`, `enemy_wisp`, `enemy_beetle`, the test set `enemies`. Flow tests
   `foe_bounce_never_down`, `foe_hits_and_points`, `foe_loop_breaker`, `enemy_on_paddle_does_nothing`,
-  `foe_test_set_per_level`, `foe_hawk_swoops_at_the_ball`, `foe_wisp_pulls_towards_the_brick`, `foe_turtle_saves_falling_balls`, `foe_beetle_builds_a_brick`.
+  `foe_test_set_per_level`, `foe_hawk_swoops_at_the_ball`, `foe_wisp_pulls_towards_the_brick`, `foe_beetle_builds_a_brick`.
 - The mason beetle (type flag 32; 16 x 10, the left-facing frames mirrored): segment `BUILD frames` (twice in its
   path, then it leaves). It picks a random gap (empty, not fading out, not in a row being cleared, no ball in it, next
-  to any brick), at most 3 per level and only while more than 10 bricks are left; flies straight down to the gap's
-  row (simplified for the test run: over the bricks, no climbing), walks along it to the free side of the gap (else
-  on top of it), works for `frames` (100 = 2 s; work 1, 2), then the brick: a coloured neighbour's colour (else colour
+  to any brick, with a free cell left, right or above it to stand in: René 2026-12-28, on top of a gap closed on three
+  sides it overlapped the brick above), at most 3 per level (not for a test level's listed beetle, René 2026-12-28) and
+  only while more than 10 bricks are left; flies straight down to the gap's row (over the bricks, no climbing: kept,
+  René 2026-12-28), walks along it to the free side of the gap (else on top of it), works for `frames` (100 = 2 s; work 1, 2), then the brick: a coloured neighbour's colour (else colour
   1), 1 hit; it waits while a ball is in the cell. A hit (1 hit point) breaks it and stops the build. A beetle comes
   only when it can build (`foe_can`: past its limit it flashed at the gate and left at once, René 2026-12-26); the cast
   then picks among the others. The scaffold is
   drawn by `cg_render.c` (`draw_scaffold`, from `CgView.foe[].bcell` / `bstage`): a dotted outline in the bricks'
   bevel colours 2 / 7, filled from the bottom in the coming brick's colour.
-- The shell turtle (type flag 16, the helper; header words 20, 22: its type and path): due after a lost ball on EASY
+- Removed 2026-12-28 (type flag 16, the `WALK` segment, header words 20, 22, the test flag `"lost"` are gone; the
+  `FOE1` header is 8 words): the shell turtle (type flag 16, the helper; header words 20, 22: its type and path): due after a lost ball on EASY
   (`die`), it appears 0.5 s after the launch at a side of its line (a ghost, no gate), walks `WALK x0, x1, y, stop,
   frames` (PATROL below the line, y 136..170) at 0.5 px per frame, faces its way (the left-facing frames mirrored by
   `make_game.py`). Solid below the line, only for falling balls (a rising one passes), no laser target; a save: the
@@ -378,8 +385,11 @@ Open:
   again 1 s after it left.
 - The wisp's segment `WISP frames, below`: it flies to a spot `below` px under a brick picked at random of those left
   (not the indestructible ones; y 24..120), rests 0.8 s, picks the next; when none is left it goes on with its path.
-  The pull every 4 frames: a rising ball within 32 px (above y 134) turns one step towards the brick nearest to it
-  (at most 60 deg from vertical, so it stays rising); the wide halo shows 16 frames after a pull. Type flag 8.
+  The pull (René 2026-12-28: every frame, was every 4th): a rising ball within 32 px (above y 134) turns one step
+  towards the brick nearest to it (at most 60 deg from vertical, so it stays rising; through vertical in one step,
+  -2 to 2, else a ball could not be pulled over to the other side); the nearest brick is looked for every 4th frame
+  and when a ball comes into reach (`CgFoe.pkd`: the logic time as before). The wide halo shows 16 frames after a
+  pull. Type flag 8. Unbreakable (`"hp": 0`: a plopp, no points, laser shots pass through), `WISP 1500` = 30 s.
 - The hawk's segment `AIM wind, speed, ymax`: it hangs still for `wind` frames (the wind-up pose, the second half
   flashing every 4 frames), takes ball 1's centre then (y at most `ymax`, x inside the field), swoops there in a
   straight line at `speed` (5 px per frame; the swoop pose), flies back to where it started at its own speed (glide).

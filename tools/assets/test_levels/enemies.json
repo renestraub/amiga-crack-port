@@ -57,11 +57,6 @@
       "enemies": [{"type": "wisp", "path": "drift", "always": true}]
     },
     {
-      "level": 9,
-      "enemies": [],
-      "lost": true
-    },
-    {
       "level": 10,
       "enemies": [{"type": "beetle", "path": "build", "always": true}]
     }

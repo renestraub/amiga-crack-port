@@ -82,7 +82,7 @@ open). The full text until then (problems, ideas, earlier tries, measurements):
 
 ### 5. Rethink the enemies
 - Done (v2, #76 + #78, 2026-12-26): redesigned instead of removed (`docs/ENEMIES_V2.md`): six new enemies with their own
-  paths and sprites, a cast per difficulty (EASY the shell turtle after a lost ball, NORMAL bat + will-o'-wisp, HARD bat
+  paths and sprites, a cast per difficulty (EASY only the bat as loop breaker; the shell turtle after a lost ball was removed 2026-12-28, NORMAL bat + will-o'-wisp, HARD bat
   + boulder + hawk + mason beetle; the bat as loop breaker on every difficulty), a bounce that never sends a ball down,
   hit points and points; two at once only as a pair of one narrow type; on the Amiga as sprites 2 + 3. Still open
   (`TODO.md`): the mix and the helpers judged by playing, the Amiga's logic time, stone chips on a break.

@@ -261,9 +261,10 @@ typedef struct {
     cg_u8 on, type, path, seg;     /* CG_FOE_*, the type and path (indices of the v2 block), the segment flown */
     cg_u8 hp, pic, anim, flash;    /* hit points left, the picture, its timer, frames of the white flash after a hit */
     cg_u8 ign[1 + CG_XBALLS];      /* frames ball 1 / xb[0] / xb[1] ignores it after a hit */
+    cg_s8 pkd[1 + CG_XBALLS];      /* the wisp: the angle (step) towards the nearest brick per ball, 127 = none (foe_pull) */
     cg_u8 rep, loop, always, st;   /* JUMP repeats left (0 = not started); the loop breaker (1 on its way, 2 hovering);
                                     * a test level's enemy that comes again at once; the segment's sub-state */
-    cg_u8 helper, bounce, swoop;   /* the helper (the shell turtle: solid below the line, saves); its bounce pose; the
+    cg_u8 bounce, swoop;           /* the beetle's facing at its scaffold (BUILD); the
                                     * hawk in its swoop (AIM st 1: a ball it reaches counts, even one flying away) */
     cg_s16 x, y, tx, ty;           /* the centre and the target, 1/16 screen px */
     cg_s16 t, ang, rate, left;     /* frames; ARC: the angle (4096 per turn) and its step per frame; what is left of
@@ -438,8 +439,6 @@ typedef struct {
     cg_u8 foes, foe_max, foe_tnew, foe_lt, foe_tloop;   /* foe_tloop: a test level's "loop" (the breaker always due) */
     cg_s16 foe_wait, foe_tx, foe_lw;
     cg_u16 foe_tofs;   /* the level's test entry: offset of its enemy list in the FOE1 block (foe_force >= 0) */
-    cg_u8 foe_help;    /* the helper due (EASY, after a lost ball): 1 once, 2 a test level's "lost" (again after it left) */
-    cg_s16 foe_hwait;  /* frames until it comes (once the ball flies) */
     cg_u8 foe_built;   /* bricks the mason beetle built in this level */
     cg_s8 foe_force;
     cg_u32 foe_seed;

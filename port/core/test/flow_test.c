@@ -782,8 +782,8 @@ static void laser_fires_several_shots(void)
 }
 /* ---------------------------------------------------------------- v2 enemies (docs/ENEMIES_V2.md, René 2026-12-26)
  * The types and paths in the order of tools/assets/enemies.json */
-enum { FOE_BAT, FOE_BOULDER, FOE_HAWK, FOE_WISP, FOE_TURTLE, FOE_BEETLE };
-enum { PATH_EIGHT, PATH_ZIGZAG, PATH_SWIRL, PATH_SHADOW, PATH_GUARD, PATH_SWOOP, PATH_DRIFT, PATH_BUILD, PATH_WALK, PATH_LOOP };
+enum { FOE_BAT, FOE_BOULDER, FOE_HAWK, FOE_WISP, FOE_BEETLE };
+enum { PATH_EIGHT, PATH_ZIGZAG, PATH_SWIRL, PATH_SHADOW, PATH_GUARD, PATH_SWOOP, PATH_DRIFT, PATH_BUILD, PATH_LOOP };
 /* a game on difficulty d, the ball launched and flying, no enemy yet (the next one far away) */
 static void foe_game(int d)
 {
@@ -996,7 +996,7 @@ static void foe_step_auto(void)
 }
 /* René 2026-12-26 (the Amiga's sprites 2 + 3, one colour set): two enemies at once only as a pair of the same narrow
  * type. Next to a boulder (wide) nothing comes, not the loop breaker either (the nudge acts alone); next to a bat only a
- * bat; the shell turtle waits while the loop breaker is out, and comes once it has left */
+ * bat */
 static void foe_pairs_same_type(void)
 {
     int i, other = 0, second = -1, sent = 0;
@@ -1028,17 +1028,6 @@ static void foe_pairs_same_type(void)
         if (g.foe[1].on || g.foe[0].loop) sent = 1;
     }
     CHECK(!sent && g.loop_n == 1, "no loop breaker next to a boulder (sent %d), the nudge turned (%d)", sent, g.loop_n);
-    foe_game(CG_DIFF_EASY);
-    foe_put(FOE_BAT, 120, 30)->hp = 255;
-    g.foe_help = 1; g.foe_hwait = 0;
-    for (i = 0; i < 300; i++) {
-        foe_step_auto();
-        if (g.foe[1].on) other = 1;
-    }
-    CHECK(!other && g.foe_help == 1, "the turtle waits while a bat is out (other %d, due %d)", other, g.foe_help);
-    g.foe[0].on = CG_FOE_OFF;
-    for (i = 0; i < 50 && !g.foe[0].on; i++) foe_step_auto();
-    CHECK(g.foe[0].on && g.foe[0].type == FOE_TURTLE, "then it comes (%d, type %d)", g.foe[0].on, g.foe[0].type);
 }
 /* v2 (René 2026-12-24): an enemy on the paddle line does nothing (the original: +30 power, the bonus cleared, the enemy
  * gone with a plopp, past 240 power the paddle blew up); v2 enemies: a boulder put on the paddle line is a ghost (rule
@@ -1129,53 +1118,29 @@ static void foe_wisp_pulls_towards_the_brick(void)
     }
     k1 = g.b.vx;
     CHECK(k1 > k0 && up, "turned towards the brick, still rising (vx %d -> %d, up %d)", k0, k1, up);
-    CHECK(k1 <= g.vel[2][0] && k1 >= -g.vel[6][0], "one step per 4 frames (vx %d)", k1);
+    /* v2 (René 2026-12-28): a step every frame, through vertical: -6 .. -2 (4 frames), 2 (the 5th), 3 .. 13 */
+    CHECK(k1 == g.vel[13][0], "one step per frame, over to the brick's side (vx %d, step 13: %d)", k1, g.vel[13][0]);
     CHECK(halo > 0, "the wide halo while it pulls");
     for (i = 0; i < 16; i++) { ball_at(96, 92, -6, 0); cg_step(&g); }   /* falling */
     CHECK(g.b.vx == -g.vel[6][0], "a falling ball is not pulled (vx %d)", g.b.vx);
     for (i = 0; i < 16; i++) { ball_at(40, 60, -6, 1); cg_step(&g); }   /* 60 px away */
     CHECK(g.b.vx == -g.vel[6][0], "a ball far away is not pulled (vx %d)", g.b.vx);
-}
-/* the shell turtle (ENEMIES_V2.md 4, EASY): a falling ball on its shell goes up (no points, the bounce pose), a
- * rising one passes; 3 saves and it walks out. It comes after a lost ball on EASY only */
-static void foe_turtle_saves_falling_balls(void)
-{
-    CgFoe *f;
-    int i, save, score, d;
-    foe_game(CG_DIFF_EASY);
-    f = foe_put(FOE_TURTLE, 120, 160);
-    f->helper = 1; f->path = PATH_WALK; f->seg = 0; f->st = 2; f->t = 30000; f->left = 30000;   /* standing */
-    score = g.score;
-    for (save = 0; save < 3; save++) {
-        int bounced = 0, pose = 0;
-        ball_at(116, 130, 3, 0);
-        for (i = 0; i < 40 && !bounced; i++) { cg_step(&g); bounced = g.b.vy < 0; pose |= f->bounce > 0; }
-        CHECK(bounced && pose && f->hp == 2 - save, "save %d: up %d, pose %d, saves left %d", save, bounced, pose, f->hp);
-        for (i = 0; i < 10; i++) cg_step(&g);
-    }
-    CHECK(f->on == CG_FOE_LEAVE && g.score == score, "after 3 saves it goes (on %d), no points (%d)", f->on, g.score - score);
-    f = foe_put(FOE_TURTLE, 120, 160);
-    f->helper = 1; f->path = PATH_WALK; f->seg = 0; f->st = 2; f->t = 30000; f->left = 30000;
-    ball_at(116, 172, 3, 1);
-    for (i = 0; i < 20; i++) cg_step(&g);
-    CHECK(g.b.vy < 0 && f->hp == 3, "a rising ball passes (vy %d, saves %d)", g.b.vy, f->hp);
-    for (d = CG_DIFF_EASY; d <= CG_DIFF_NORMAL; d++) {   /* a lost ball, the launch: the turtle on EASY only */
-        int helper = 0;
-        foe_game(d);
-        cg_key(&g, CG_KEY_LOSELIFE);
-        to_play();
-        cg_pointer(&g, 120 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
-        for (i = 0; i < 120 && !helper; i++) {
-            int j;
-            cg_step(&g);
-            for (j = 0; j < CG_FOE_N; j++) if (g.foe[j].on && g.foe[j].helper) helper = 1;
+    {   /* v2 (René 2026-12-28): unbreakable: a ball hitting it bounces, no points, it stays; a laser shot passes */
+        cg_s32 sc = g.score;
+        int hits = 0;
+        f->ang = 0;
+        for (i = 0; i < 6; i++) {
+            ball_at(98, 90, 0, 1);   /* straight up into it */
+            for (k0 = 0; k0 < 20 && g.b.vy < 0; k0++) cg_step(&g);
+            hits += g.b.vy > 0 || g.b.vx != 0;
         }
-        CHECK(helper == (d == CG_DIFF_EASY), "%d: the turtle after a lost ball %d", d, helper);
+        CHECK(hits > 0 && f->on == CG_FOE_FLY && f->hp == 0 && g.score == sc,
+              "unbreakable: %d hits, still flying (on %d), no points (%ld)", hits, f->on, (long)(g.score - sc));
     }
 }
 /* the mason beetle (ENEMIES_V2.md 4, HARD): rows 2 and 3 full but one gap; it builds one 1-hit brick in a gap next to
  * bricks (a coloured neighbour's colour) and goes on with its path; none at its limit (3 per level) or with 10 bricks
- * or fewer left; a hit at work breaks it, no brick */
+ * or fewer left; a hit at work breaks it, no brick; no gap with bricks left, right and above (nowhere to stand) */
 static int beetle_bricks(void) { int i, n = 0; for (i = 0; i < 176; i++) n += g.z[14 + i] != 0; return n; }
 static CgFoe *beetle_at_work(int frames)   /* the beetle's first BUILD from (120, 20), the ball held low; NULL: timeout */
 {
@@ -1218,11 +1183,23 @@ static void foe_beetle_builds_a_brick(void)
     f->path = PATH_BUILD; f->seg = 0; f->st = 0;
     for (i = 0; i < 20; i++) { ball_at(36, 170, 6, 1); cg_step(&g); }
     CHECK(beetle_bricks() == 10 && f->seg >= 1, "none with 10 bricks left (%d, seg %d)", beetle_bricks(), f->seg);
+    {   /* René 2026-12-28: the only gap closed on three sides (left, right, above): not chosen, no brick, it goes on */
+        g.foe_built = 0;
+        for (i = 0; i < 176; i++) g.z[14 + i] = (cg_u8)(i != 38 ? 3 : 0);   /* all full but (3, 5) */
+        f = foe_put(FOE_BEETLE, 120, 20);
+        f->path = PATH_BUILD; f->seg = 0; f->st = 0;
+        f->on = CG_FOE_PEEK; f->t = 24;
+        for (i = 0; i < 60 && f->seg == 0; i++) { ball_at(36, 170, 6, 1); cg_step(&g); }
+        CHECK(beetle_bricks() == 175 && f->seg >= 1, "a gap closed on three sides is not chosen (%d bricks, seg %d)",
+              beetle_bricks(), f->seg);
+    }
     f = beetle_at_work(1);   /* at work, then a hit */
     for (i = 0; i < 300 && f->st != 3; i++) { ball_at(36, 170, 6, 1); cg_step(&g); }
     work = f->st == 3;
     n = beetle_bricks();
-    ball_at(f->x / 16 - 16, f->y / 16 - 9, 16, 0);   /* a ball coming down at it from the left */
+    /* a ball rising straight into it from below (with this seed it works under the bricks, cell 45: René 2026-12-28 the
+     * gap closed on three sides is no longer chosen) */
+    ball_at(f->x / 16 - 3, f->y / 16 + 12, 0, 1);
     for (i = 0; i < 20 && f->on == CG_FOE_FLY; i++) cg_step(&g);
     for (i = 0; i < 120; i++) { ball_at(36, 170, 6, 1); cg_step(&g); }
     CHECK(work && f->on != CG_FOE_FLY && beetle_bricks() == n, "a hit at work: broken (on %d), no brick (%d -> %d)", f->on, n,
@@ -1230,12 +1207,12 @@ static void foe_beetle_builds_a_brick(void)
 }
 /* v2 (René 2026-12-26): a test set (CRACK_TEST_LEVEL=enemies, test_levels/enemies.json) forces an enemy per Stage A
  * level. The test entries are the FOE1 block's last part: a copy of enemy.bin gets this set instead of its own (none):
- * A1..A5 one enemy each (always), A6 none but the loop breaker, A7 the hawk, A8 the wisp, A9 the turtle ("lost"), A10 the beetle, A11 not in the set (the cast) */
+ * A1..A5 one enemy each (always), A6 none but the loop breaker, A7 the hawk, A8 the wisp, A10 the beetle, A9 and A11 not in the set (the cast) */
 static void foe_test_set_per_level(void)
 {
     static cg_u8 buf[65536];
     static const cg_u8 SET[] = {
-        0xff, 0xff, 0, 10,                                    /* the menu's difficulty, 10 entries */
+        0xff, 0xff, 0, 9,                                     /* the menu's difficulty, 9 entries */
         0, 1, 0, 1, 0, 0, FOE_BAT, PATH_EIGHT, 1, 0,          /* level, n, flags, n x (type, path, always, 0) */
         0, 2, 0, 1, 0, 0, FOE_BAT, PATH_ZIGZAG, 1, 0,
         0, 3, 0, 1, 0, 0, FOE_BAT, PATH_SWIRL, 1, 0,
@@ -1244,12 +1221,11 @@ static void foe_test_set_per_level(void)
         0, 6, 0, 0, 0, 1,
         0, 7, 0, 1, 0, 0, FOE_HAWK, PATH_SWOOP, 1, 0,
         0, 8, 0, 1, 0, 0, FOE_WISP, PATH_DRIFT, 1, 0,
-        0, 9, 0, 0, 0, 2,
         0, 10, 0, 1, 0, 0, FOE_BEETLE, PATH_BUILD, 1, 0 };
-    static const int WT[10] = {FOE_BAT, FOE_BAT, FOE_BAT, FOE_BOULDER, FOE_BOULDER, FOE_BAT, FOE_HAWK, FOE_WISP, FOE_TURTLE,
+    static const int WT[10] = {FOE_BAT, FOE_BAT, FOE_BAT, FOE_BOULDER, FOE_BOULDER, FOE_BAT, FOE_HAWK, FOE_WISP, -1,
                                FOE_BEETLE};
     static const int WP[10] = {PATH_EIGHT, PATH_ZIGZAG, PATH_SWIRL, PATH_SHADOW, PATH_GUARD, PATH_LOOP, PATH_SWOOP, PATH_DRIFT,
-                               PATH_WALK, PATH_BUILD};
+                               -1, PATH_BUILD};
     const cg_u8 *enemy = ga.enemy;
     unsigned len = asset_len[A_ENEMY], i, blk = 0, tofs;
     int lv, f, k;
@@ -1270,17 +1246,18 @@ static void foe_test_set_per_level(void)
         game_new(&o);
         to_play();
         cg_pointer(&g, 120 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
-        if (lv == 11) { CHECK(g.foe_force < 0 && !g.foe_tloop && !g.foe_help, "A11: the cast (force %d)", g.foe_force); continue; }
+        if (lv == 9 || lv == 11) { CHECK(g.foe_force < 0 && !g.foe_tloop, "A%d: the cast (force %d)", lv, g.foe_force); continue; }
         for (f = 0, k = -1; f < 1500 && k < 0; f++) {   /* a lost ball (the paddle stands still): launch again */
             int j;
             if (g.kept && g.phase == CG_PLAY) { cg_button(&g, 1); cg_button(&g, 0); }
             cg_step(&g);
             for (j = 0; j < CG_FOE_N; j++) if (g.foe[j].on) k = j;
         }
-        CHECK(k >= 0 && g.foe[k].type == WT[lv - 1] && g.foe[k].path == WP[lv - 1] && g.foe[k].always == (lv != 6 && lv != 9),
+        CHECK(k >= 0 && g.foe[k].type == WT[lv - 1] && g.foe[k].path == WP[lv - 1] && g.foe[k].always == (lv != 6),
               "A%d: type %d path %d always %d (frame %d)", lv, k >= 0 ? g.foe[k].type : -1, k >= 0 ? g.foe[k].path : -1,
               k >= 0 ? g.foe[k].always : -1, f);
-        if (lv == 10) {   /* the beetle past its limit: it does not come any more (René 2026-12-26: it flashed at the gate) */
+        if (lv == 10) {   /* the beetle past its limit: in a test level's list it still comes (René 2026-12-28; a normal
+                           * game: none past the limit, foe_beetle_builds_a_brick) */
             int j, seen = 0;
             g.foe_built = 3;
             for (j = 0; j < CG_FOE_N; j++) g.foe[j].on = CG_FOE_OFF;
@@ -1289,7 +1266,7 @@ static void foe_test_set_per_level(void)
                 cg_step(&g);
                 for (j = 0; j < CG_FOE_N; j++) seen |= g.foe[j].on != CG_FOE_OFF;
             }
-            CHECK(!seen, "A10: no beetle past its limit");
+            CHECK(seen, "A10: a test level's beetle past its limit");
         }
     }
     ga.enemy = enemy;
@@ -3431,7 +3408,6 @@ int main(void)
     T(foe_hawk_swoops_at_the_ball);
     T(foe_hawk_swoop_hits_a_ball_flying_away);
     T(foe_wisp_pulls_towards_the_brick);
-    T(foe_turtle_saves_falling_balls);
     T(foe_beetle_builds_a_brick);
     T(foe_bounce_never_down);
     T(foe_hits_and_points);

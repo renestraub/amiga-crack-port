@@ -167,26 +167,25 @@ for t in types:
 eb+=fdat
 # v2 enemies (docs/ENEMIES_V2.md, tools/assets/enemies.json): a block after the original's frames (the core finds it at
 # the end of the last type's frames). Big-endian; offsets from the block's start:
-#   'FOE1', ntypes, npaths, types offset, paths offset, casts offset, test offset, the loop breaker's type and path,
-#     the helper's type and path (0xFFFF: none) (words)
+#   'FOE1', ntypes, npaths, types offset, paths offset, casts offset, test offset, the loop breaker's type and path
+#     (words)
 #   type (13 words): w, h, nframes (+ cracks), anim, hp, body e, body r, speed (1/16 px per frame), flags (1 = the
 #     loop breaker, 2 = crack pictures after its frames (a roller, animated only while it moves; all
 #     its pictures three times: straight, looking left, looking right), 4 = poses: frames 0, 1
 #     glide, 2 wind-up, 3 its flash, 4 swoop (the AIM segment picks them), 8 = the pull (the wisp: frames 0..3 flicker,
-#     4, 5 its wide halo while it pulls a ball), 16 = the helper (the shell turtle: frames 0, 1 walk, 2 bounce, 3..5 the
-#     same facing left; solid below the line, only for falling balls, no points, hit points = saves), 32 = the mason (the beetle: frames 0, 1
+#     4, 5 its wide halo while it pulls a ball), 32 = the mason (the beetle: frames 0, 1
 #     walk, 2, 3 work, 4..7 the same facing left; BUILD)), colours 1..3 ($RGB), frames offset; a frame = per 16 px column group h rows of 2 words (A, B)
 #   paths: per path a word offset; a path = nseg, then nseg segments of 14 bytes: op, 0, 6 words (FOE_* in cg_game.c)
 #   casts: EASY, NORMAL, HARD: n, then n x (type, path) bytes
 #   frames, then (last, so a test can append its own) test: the difficulty (0xFFFF = the menu's; a game started at
 #     Stage A level 1), count, then count entries: Stage A level (1..32), n (0xFFFF = the cast), flags (1 = "loop": the
-#     loop breaker due from the launch; 2 = "lost": the helper due from the launch, again after it left), n x (type,
-#     path, always, 0) bytes: CRACK_TEST_LEVEL=<name> with the levels' "enemies" / "loop" / "lost" / "difficulty" (test levels and test sets only, tools/assets/levels.py)
+#     loop breaker due from the launch), n x (type, path, always, 0) bytes: CRACK_TEST_LEVEL=<name> with the levels'
+#     "enemies" / "loop" / "difficulty" (test levels and test sets only, tools/assets/levels.py)
 def foe_block(tlevel_obj):
     import math
     E=load_jsonc(os.path.join(HERE,'enemies.json'))
     tnames=list(E['types']); pnames=list(E['paths'])
-    OPS={'MOVE':1,'ARC':2,'HOVER':3,'PATROL':4,'SHADOW':5,'JUMP':6,'LEAVE':7,'AIM':8,'WISP':9,'WALK':10,'BUILD':11}
+    OPS={'MOVE':1,'ARC':2,'HOVER':3,'PATROL':4,'SHADOW':5,'JUMP':6,'LEAVE':7,'AIM':8,'WISP':9,'BUILD':10}
     FIX=16; ATURN=4096; SOLID_Y=134
     def amiga(rgb): return ((rgb[0]+8)//17<<8)|((rgb[1]+8)//17<<4)|((rgb[2]+8)//17)
     types=[]; frames=bytearray()
@@ -200,9 +199,8 @@ def foe_block(tlevel_obj):
         assert bool(t.get('cracks'))==bool(t.get('looks')) and (not t.get('cracks') or (t['frames'],t['cracks'])==(4,t['hp'])), f'{n}: "cracks" (one per hit point) and "looks" go together, with 4 frames'
         assert not t.get('poses') or (t['frames']==5 and not t.get('cracks')), f'{n}: "poses" needs 5 frames, no cracks'
         assert not t.get('pull') or (t['frames']==6 and not t.get('cracks')), f'{n}: "pull" needs 6 frames, no cracks'
-        assert not t.get('helper') or (t['frames']==3 and not t.get('cracks')), f'{n}: "helper" needs 3 frames, no cracks'
         assert not t.get('mason') or (t['frames']==4 and not t.get('cracks')), f'{n}: "mason" needs 4 frames, no cracks'
-        if t.get('helper') or t.get('mason'):   # the frames facing right, then the same mirrored (facing left)
+        if t.get('mason'):   # the frames facing right, then the same mirrored (facing left)
             k=t['frames']; m=a[:,::-1]
             a=np.concatenate([a]+[m[:,(k-1-j)*w:(k-j)*w] for j in range(k)],axis=1); nf=2*k
         types.append((n,t,nf,cols,len(frames)))
@@ -239,9 +237,6 @@ def foe_block(tlevel_obj):
         if op=='WISP':   # the wisp: drifts from brick to brick among those left, below px under them, for frames
             fr,below=args; assert fr>0 and 8<=below<=24, where
             return [fr,below*FIX,0,0,0,0]
-        if op=='WALK':   # the helper's PATROL below the line (the shell turtle): x0..x1 at y, stop frames at each end, frames
-            x0,x1,y,stop,fr=args; assert 136<=y<=170, where
-            return [x0*FIX,x1*FIX,y*FIX,stop,fr,0]
         if op=='BUILD':   # the mason beetle: to a gap next to bricks, builds a 1-hit brick there in frames
             fr,=args; assert fr>0, where
             return [fr,0,0,0,0,0]
@@ -265,7 +260,7 @@ def foe_block(tlevel_obj):
         if d is not None:
             assert d in ('EASY','NORMAL','HARD'), f'{where}: difficulty {d!r}'
             diff=('EASY','NORMAL','HARD').index(d)
-        if 'enemies' not in lv and not lv.get('loop') and not lv.get('lost'): continue
+        if 'enemies' not in lv and not lv.get('loop'): continue
         forced=None   # None: the cast; [] (an empty "enemies"): no enemies but the loop breaker
         if 'enemies' in lv:
             forced=[]
@@ -273,24 +268,21 @@ def foe_block(tlevel_obj):
                 assert e['type'] in tnames and e['path'] in pnames, f'{where}: enemy {e}'
                 forced.append((tnames.index(e['type']),pnames.index(e['path']),1 if e.get('always') else 0))
             assert len(forced)<=2, f'{where}: at most 2 enemies'
-        flags=(1 if lv.get('loop') else 0)|(2 if lv.get('lost') else 0)
+        flags=1 if lv.get('loop') else 0
         entries+=struct.pack('>HHH',lv['level'],0xffff if forced is None else len(forced),flags)+b''.join(bytes([t,p,al,0]) for t,p,al in forced or [])
         count+=1
     test=struct.pack('>HH',diff,count)+entries
     lt=[n for n in tnames if E['types'][n].get('loop_breaker')]
     assert len(lt)==1 and 'loop' in pnames, 'enemies.json: one type with "loop_breaker" and the path "loop"'
-    ht=[n for n in tnames if E['types'][n].get('helper')]
-    assert len(ht)<=1 and (not ht or 'walk' in pnames), 'enemies.json: at most one "helper" type, with the path "walk"'
-    o_types=24; o_paths=o_types+26*len(types); o_pdata=o_paths+2*len(pdata)
+    o_types=20; o_paths=o_types+26*len(types); o_pdata=o_paths+2*len(pdata)
     poffs=[]; o=o_pdata
     for b in pdata: poffs.append(o); o+=len(b)
     o_casts=o; o_frames=o_casts+len(casts); o_test=o_frames+len(frames)
-    blk=bytearray(b'FOE1'+struct.pack('>10H',len(types),len(pdata),o_types,o_paths,o_casts,o_test,tnames.index(lt[0]),pnames.index('loop'),
-                                      tnames.index(ht[0]) if ht else 0xffff,pnames.index('walk') if ht else 0xffff))
+    blk=bytearray(b'FOE1'+struct.pack('>8H',len(types),len(pdata),o_types,o_paths,o_casts,o_test,tnames.index(lt[0]),pnames.index('loop')))
     for n,t,nf,cols,fo in types:
         e,r=t['body']
         blk+=struct.pack('>13H',t['w'],t['h'],nf,t['anim'],t['hp'],e,r,round(t['speed']*FIX),
-                         (1 if t.get('loop_breaker') else 0)|(2 if t.get('cracks') else 0)|(4 if t.get('poses') else 0)|(8 if t.get('pull') else 0)|(16 if t.get('helper') else 0)|(32 if t.get('mason') else 0),
+                         (1 if t.get('loop_breaker') else 0)|(2 if t.get('cracks') else 0)|(4 if t.get('poses') else 0)|(8 if t.get('pull') else 0)|(32 if t.get('mason') else 0),
                          *cols,o_frames+fo)
     blk+=b''.join(struct.pack('>H',p) for p in poffs)+b''.join(pdata)+casts+frames+test
     assert len(blk)<0x8000

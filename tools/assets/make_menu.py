@@ -167,7 +167,7 @@ for k, v in pcop.items(): P._w('bin', f'copper_{k}.bin', v)
 # texts, and 14, 15, 16 per enemy row its own three colours (exact; the rows of two enemies do not overlap; René
 # 2026-12-27; colours 20, 30, 31 are the mouse pointer's). The other pictures take the nearest of the fixed colours:
 # the picture's 0..12, 19, 21..25 (not 13: the gradient) and 17 / 18. Order (cg_info.h CG_PP_*): the bonus bricks
-# 9..17, the enemies bat, turtle, wisp, boulder, hawk, beetle, the paddle (NORMAL, 30 px), the ball.
+# 9..17, the enemies bat, wisp, boulder, hawk, beetle, the paddle (NORMAL, 30 px), the ball.
 from bonus_sym import BONUS_SYM, bonus_tile
 GAMEPAL = json.load(open(src('data/frame_data.json')))['init'][:32]   # the game's colours 0..7 are the same in every level
 PAGE_COL = {17: 0xDDD, 18: 0xFFF}
@@ -198,7 +198,7 @@ pics = []
 for sy in BONUS_SYM:   # 9..17
     t = bonus_tile(sy); pics.append(picture([[GAMEPAL[t[r * 16 + c]] for c in range(16)] for r in range(8)]))
 FOES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'enemies.json')))['types']
-for name in ('bat', 'turtle', 'wisp', 'boulder', 'hawk', 'beetle'):   # frame 0, colour 0 = transparent
+for name in ('bat', 'wisp', 'boulder', 'hawk', 'beetle'):   # frame 0, colour 0 = transparent
     im = Image.open(f'{ART}/enemy_{name}.png'); a = np.array(im); pal = im.getpalette(); w = FOES[name]['w']
     pics.append(picture([[None if not a[r, c] else c12(pal[3 * a[r, c]:3 * a[r, c] + 3]) for c in range(w)]
                          for r in range(a.shape[0])], foe=True))
@@ -223,7 +223,7 @@ BIG, SMALL, PIC, PATH, ARROW, BUTTON = range(6)            # CG_II_*
 LABEL, VALUE, BRIGHT = range(3)                            # CG_IC_*
 LEFT, CENTRE, RIGHT, AFTER = range(4)                      # CG_IA_*
 NOHIT, H_BACK, H_PREV, H_NEXT = -1, 0, 1, 2                # CG_IH_*
-PP_BONUS, PP_BAT, PP_TURTLE, PP_WISP, PP_BOULDER, PP_HAWK, PP_BEETLE, PP_PADDLE, PP_BALL = 0, 9, 10, 11, 12, 13, 14, 15, 16
+PP_BONUS, PP_BAT, PP_WISP, PP_BOULDER, PP_HAWK, PP_BEETLE, PP_PADDLE, PP_BALL = 0, 9, 10, 11, 12, 13, 14, 15
 L, CX, R, TY, BACK_Y = 68, 167, 264, 35, 163               # CG_INFO_L, _CX, _R, _TITLE_Y, _BACK_Y
 BTN_Y = BACK_Y - 2                                         # CG_INFO_BTN_Y (CG_MENU_BTN_UP 2)
 def it(kind, col=LABEL, align=LEFT, arg=0, hit=NOHIT, x=0, y=0, x1=0, y1=0, text=None, flags=0):
@@ -268,9 +268,9 @@ def foe(k, pic, name, what, diff):
     y = 56 + 16 * k
     return [it(PIC, align=CENTRE, arg=pic, x=L + 12, y=y + 3), text(L + 28, y, name, VALUE), text(L + 76, y, what),
             text(R, y, diff, LABEL, RIGHT)]
-HOWTO3 = [title('ENEMIES'), *foe(0, PP_BAT, 'BAT', 'BOUNCES BALLS', 'ALL'), *foe(1, PP_TURTLE, 'TURTLE', 'SAVES BALLS', 'EASY'),
-          *foe(2, PP_WISP, 'WISP', 'PULLS BALLS', 'MID'), *foe(3, PP_BOULDER, 'BOULDER', 'GUARDS BRICKS', 'HARD'),
-          *foe(4, PP_HAWK, 'HAWK', 'SWOOPS ACROSS', 'HARD'), *foe(5, PP_BEETLE, 'BEETLE', 'BUILDS BRICKS', 'HARD')] + BOTTOM
+HOWTO3 = [title('ENEMIES'), *foe(0, PP_BAT, 'BAT', 'BOUNCES BALLS', 'ALL'),
+          *foe(1, PP_WISP, 'WISP', 'PULLS BALLS', 'MID'), *foe(2, PP_BOULDER, 'BOULDER', 'GUARDS BRICKS', 'HARD'),
+          *foe(3, PP_HAWK, 'HAWK', 'SWOOPS ACROSS', 'HARD'), *foe(4, PP_BEETLE, 'BEETLE', 'BUILDS BRICKS', 'HARD')] + BOTTOM
 def layout_block(pages):
     """word pages, per page a word offset (from the block's start) to: word n, n x 16 bytes (kind, col, align, arg,
     hit, flags bytes; x, y, x1, y1 words; text offset word: 0 none, 1 '$TITLE', 2 '$BETA', else from the block's
