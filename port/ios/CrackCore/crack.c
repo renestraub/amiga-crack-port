@@ -240,7 +240,7 @@ bool crack_resume_entry(CrackFlow *f, int32_t score, const char *name)
     int k, end = 0;
     if (!f || !name) return false;
     for (k = 0; k < 8; k++) {   /* a shorter string: padded with spaces */
-        if (!name[k]) end = 1;
+        if (!end && !name[k]) end = 1;   /* nothing read past the terminating 0 */
         n[k] = end ? ' ' : name[k];
     }
     return cg_flow_resume_entry(&f->flow, (cg_s32)score, n) != 0;

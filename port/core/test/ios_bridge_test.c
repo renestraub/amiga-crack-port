@@ -63,9 +63,9 @@ static void hall_of_fame_round_trip_as_json(void)
     const char *name = "RENE";
     CrackFlow *f, *g;
     int i, o = 0;
-    o += sprintf(json + o, "{\"version\": 1, \"entries\": [");
-    for (i = 0; i < 100; i++) o += sprintf(json + o, "%s[\"ZERO    \",0]", i ? "," : "");
-    sprintf(json + o, "]}");
+    o += snprintf(json + o, sizeof json - (size_t)o, "{\"version\": 1, \"entries\": [");
+    for (i = 0; i < 100; i++) o += snprintf(json + o, sizeof json - (size_t)o, "%s[\"ZERO    \",0]", i ? "," : "");
+    snprintf(json + o, sizeof json - (size_t)o, "]}");
     f = crack_new(1, CRACK_START_GAME, json, NULL);
     steps(f, 20);
     tap_key(f, CRACK_KEY_ESCAPE);   /* v2: pauses and asks */
@@ -100,9 +100,9 @@ static void hall_of_fame_entry_resumes(void)
     int32_t score = -1;
     CrackFlow *f, *g;
     int i, o = 0;
-    o += sprintf(json + o, "{\"version\": 1, \"entries\": [");
-    for (i = 0; i < 100; i++) o += sprintf(json + o, "%s[\"ZERO    \",0]", i ? "," : "");
-    sprintf(json + o, "]}");
+    o += snprintf(json + o, sizeof json - (size_t)o, "{\"version\": 1, \"entries\": [");
+    for (i = 0; i < 100; i++) o += snprintf(json + o, sizeof json - (size_t)o, "%s[\"ZERO    \",0]", i ? "," : "");
+    snprintf(json + o, sizeof json - (size_t)o, "]}");
     f = crack_new(1, CRACK_START_GAME, json, NULL);
     CHECK(!crack_entry_state(f, &score, name), "no entry in the game");
     steps(f, 20);
@@ -143,14 +143,14 @@ static void hall_of_fame_json_version(void)
     char json[4096], bare[4096];
     int i, o = 0, b = 0;
     for (i = 0; i < 100; i++) list[i].score = 0;
-    o += sprintf(json + o, "{\"version\":1,\"entries\":[");
-    b += sprintf(bare + b, "[");
+    o += snprintf(json + o, sizeof json - (size_t)o, "{\"version\":1,\"entries\":[");
+    b += snprintf(bare + b, sizeof bare - (size_t)b, "[");
     for (i = 0; i < 100; i++) {
-        o += sprintf(json + o, "%s[\"N%02d     \",%d]", i ? "," : "", i, 1000 - i);
-        b += sprintf(bare + b, "%s[\"N%02d     \",%d]", i ? "," : "", i, 1000 - i);
+        o += snprintf(json + o, sizeof json - (size_t)o, "%s[\"N%02d     \",%d]", i ? "," : "", i, 1000 - i);
+        b += snprintf(bare + b, sizeof bare - (size_t)b, "%s[\"N%02d     \",%d]", i ? "," : "", i, 1000 - i);
     }
-    sprintf(json + o, "]}");
-    sprintf(bare + b, "]");
+    snprintf(json + o, sizeof json - (size_t)o, "]}");
+    snprintf(bare + b, sizeof bare - (size_t)b, "]");
     CHECK(hiscore_from_json(json, list) && list[99].score == 901 && !memcmp(list[5].name, "N05     ", 8), "version 1 read");
     CHECK(!hiscore_from_json(bare, list), "the former bare list is not read");
     json[11] = '2';   /* {"version":2,... */

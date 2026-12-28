@@ -97,6 +97,7 @@ int main(int argc, char **argv)
     int i;
     e.o.stage = 'A'; e.o.level = 1; e.o.pic = 1; e.o.seed = 7; e.o.difficulty = CG_DIFF_NORMAL; e.frames = 3000;
     for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--demo") && i + 1 >= argc) { fprintf(stderr, "%s needs a value\n", argv[i]); return 1; }
         if (!strcmp(argv[i], "--seed")) e.o.seed = (cg_u32)strtoul(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--frames")) e.frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--script")) e.script = atoi(argv[++i]);
@@ -107,7 +108,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--out")) out = argv[++i];
         else { fprintf(stderr, "unknown argument %s\n", argv[i]); return 1; }
     }
-    for (i = 0; i < CG_STAGES; i++) { sprintf(path, "build/assets/game/stages/Stage_%c.raw", 'A' + i); e.a.stages[i] = load(path); }
+    for (i = 0; i < CG_STAGES; i++) { snprintf(path, sizeof path, "build/assets/game/stages/Stage_%c.raw", 'A' + i); e.a.stages[i] = load(path); }
     e.a.bahn = load("build/assets/game/bin/Bahn.raw");
     e.a.enemy = load("build/assets/game/bin/enemy.bin");
     e.a.demo = load("build/assets/game/stages/Demo.raw");

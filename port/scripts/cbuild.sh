@@ -11,6 +11,14 @@ if [[ $(uname -s) == Darwin ]]; then
 fi
 CFLAGS_HOST="-O2 -std=c99 -ffp-contract=off -Wall -Wextra -Wno-unused-parameter $ARCH_FLAGS"
 COBJ=../build/work/cobj
+# CBUILD_SANITIZE=1 (make test): AddressSanitizer + UndefinedBehaviorSanitizer, stop at the first report; this
+# machine's architecture only, objects in build/work/cobj-asan (link with $SANITIZE_FLAGS)
+SANITIZE_FLAGS=
+if [[ ${CBUILD_SANITIZE:-} == 1 ]]; then
+    SANITIZE_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+    CFLAGS_HOST="-O1 -g -std=c99 -ffp-contract=off -Wall -Wextra -Wno-unused-parameter $SANITIZE_FLAGS"
+    COBJ=../build/work/cobj-asan
+fi
 
 cbuild_obj() {
     local src=$1 obj=$2; shift 2
