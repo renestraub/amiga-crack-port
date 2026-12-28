@@ -2066,6 +2066,51 @@ const cg_u8 *cg_foe_type(const CgGame *g, int type)
 #define FT_POSES(t) ((t)[17] & 4)    /* 5 poses: glide 1, 2, wind-up, its flash, swoop (the hawk) */
 #define FT_PULL(t) ((t)[17] & 8)     /* the pull: 4 flicker frames, 2 of the wide halo (the wisp) */
 #define FT_MASON(t) ((t)[17] & 32)   /* the mason: walk 1, 2, work 1, 2, the same facing left (the beetle) */
+/* enemy.bin of len bytes (cg_flow_init, code review L5): the original types and their frames, and the v2 block's
+ * tables (make_game.py foe_block), each inside the file; the indices in them are checked where they are read
+ * (cg_foe_type, foe_segp) */
+#if CG_VIEW   /* the hosts' flow only (the Amiga loads its own data) */
+#define IN(o, n) ((cg_u32)(o) <= len && len - (cg_u32)(o) >= (cg_u32)(n))
+int cg_enemy_ok(const cg_u8 *e, cg_u32 len)
+{
+    const cg_u8 *t, *b;
+    cg_u32 n, bo, nt, np, i, k, o;
+    if (!e || len < 2) return 0;
+    n = (cg_u32)rdu16(e);
+    if (!n || !IN(0, 2 + 32 + 128 + 20 * n)) return 0;
+    t = ETYPE(e, n - 1);
+    o = (cg_u32)ET_FRAMES(t) + (cg_u32)ET_NFRAMES(t) * (cg_u32)ET_HEIGHT(t) * 4;
+    if (!IN(o, 4) || !(bo = foe_bo_of(e))) return IN(o, 0);   /* no v2 block (an old file): its frames inside */
+    b = e + bo;
+    len -= bo;   /* from here: offsets in the block */
+    if (!IN(0, 20)) return 0;
+    nt = (cg_u32)rdu16(b + 4); np = (cg_u32)rdu16(b + 6);
+    if (!IN(rdu16(b + 8), 26 * nt) || !IN(rdu16(b + 10), 2 * np)) return 0;
+    for (i = 0; i < nt; i++) {   /* a type's frames */
+        const cg_u8 *ty = b + rdu16(b + 8) + 26 * i;
+        if (!IN(rdu16(ty + 24), (cg_u32)FT_NF(ty) * (cg_u32)((FT_W(ty) + 15) >> 4) * (cg_u32)FT_H(ty) * 4)) return 0;
+    }
+    for (i = 0; i < np; i++) {   /* a path's segments */
+        o = (cg_u32)rdu16(b + rdu16(b + 10) + 2 * i);
+        if (!IN(o, 2) || !IN(o + 2, 14 * (cg_u32)rdu16(b + o))) return 0;
+    }
+    for (o = (cg_u32)rdu16(b + 12), k = 0; k < 3; k++) {   /* the casts of EASY, NORMAL, HARD */
+        if (!IN(o, 2) || !IN(o + 2, 2 * (cg_u32)rdu16(b + o))) return 0;
+        o += 2 + 2 * (cg_u32)rdu16(b + o);
+    }
+    o = (cg_u32)rdu16(b + 14);   /* the test levels: difficulty, count, then entries of 6 + 4 per enemy */
+    if (!IN(o, 4)) return 0;
+    for (k = (cg_u32)rdu16(b + o + 2), o += 4; k; k--) {
+        cg_u32 ne;
+        if (!IN(o, 6)) return 0;
+        ne = (cg_u32)rdu16(b + o + 2);
+        o += 6 + (ne == 0xffff ? 0 : 4 * ne);
+        if (!IN(o, 0)) return 0;
+    }
+    return 1;
+}
+#undef IN
+#endif
 const cg_u8 *cg_foe_pic(const CgGame *g, int type, int pic)
 {
     const cg_u8 *b = foe_blk(g), *t = cg_foe_type(g, type);
@@ -3079,6 +3124,9 @@ static void set_difficulty(CgGame *g, int d)
     g->wait_auto = WAIT_AUTO;
     g->enemies = d == CG_DIFF_HARD && !CG_ENEMY2;   /* v2 enemies (CG_ENEMY2): foe_*, on every difficulty */
 }
+#if CG_VIEW && !CG_ENEMY2   /* the original's enemies only: the types' table inside the file */
+int cg_enemy_ok(const cg_u8 *e, cg_u32 len) { return e && len >= 2 && len >= 2 + 32 + 128 + 20 * (cg_u32)rdu16(e); }
+#endif
 void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
 {
     unsigned char *p = (unsigned char *)g;

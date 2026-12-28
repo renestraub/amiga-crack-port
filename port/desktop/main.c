@@ -30,6 +30,7 @@
 #include "cg_mixer.h"
 #include "cg_crt.h"          /* v2: CRT colours */
 #include "assets_embed.h"   /* the data, built in (port/host/embed.py) */
+#include "flow_data.h"
 #include "hiscore_json.h"
 #include "settings_json.h"
 #include "version.h"        /* crack_version (port/scripts/version.sh) */
@@ -254,7 +255,7 @@ static void draw(int new_frame, int a)
                 tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STREAMING, fw, fh);   /* 0x00RRGGBB */
                 tex_w = fw; tex_h = fh;
             }
-            static cg_u32 crt[CG_I2_FB_W * CG_I2_H];   /* v2: the frame in CRT colours (the largest picture) */
+            static cg_u32 crt[CG_FB_MAX];   /* v2: the frame in CRT colours (the largest picture) */
             cg_crt(px, crt, fw * fh);
             SDL_UpdateTexture(tex, NULL, crt, fw * 4);
         }
@@ -340,10 +341,17 @@ static void flush_pending(void)
 static int utf8_first(const char *s)
 {
     const unsigned char *p = (const unsigned char *)s;
+    int n, k, c;
     if (p[0] < 0x80) return p[0];
-    if ((p[0] & 0xe0) == 0xc0) return (p[0] & 0x1f) << 6 | (p[1] & 0x3f);
-    if ((p[0] & 0xf0) == 0xe0) return (p[0] & 0x0f) << 12 | (p[1] & 0x3f) << 6 | (p[2] & 0x3f);
-    return (p[0] & 0x07) << 18 | (p[1] & 0x3f) << 12 | (p[2] & 0x3f) << 6 | (p[3] & 0x3f);
+    if ((p[0] & 0xe0) == 0xc0) { n = 1; c = p[0] & 0x1f; }
+    else if ((p[0] & 0xf0) == 0xe0) { n = 2; c = p[0] & 0x0f; }
+    else if ((p[0] & 0xf8) == 0xf0) { n = 3; c = p[0] & 0x07; }
+    else return 0;
+    for (k = 1; k <= n; k++) {   /* stops at the end or a byte that does not continue the sequence (no read past the 0) */
+        if ((p[k] & 0xc0) != 0x80) return 0;
+        c = c << 6 | (p[k] & 0x3f);
+    }
+    return c;
 }
 
 static int pointer_button(int b)
@@ -503,12 +511,7 @@ int main(int argc, char **argv)
         if (hiscore_path(dir, path, sizeof dir)) remove(path);
     }
 
-    memset(&d, 0, sizeof d);
-    for (i = 0; i < CG_STAGES; i++) d.stages[i] = asset_data[A_STAGE_A + i];
-    d.bahn = asset_data[A_BAHN]; d.enemy = asset_data[A_ENEMY]; d.demo = asset_data[A_DEMO];
-    d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
-    d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
-    d.hiscore = asset_data[A_HISCORE];
+    flow_data_embedded(&d);
     d.version = crack_version;   /* v2: for ABOUT */
     has_set = load_settings(&set);   /* v2: --stage and --difficulty win over the stored ones */
     if (has_set && set_stage) set.stage = 0;

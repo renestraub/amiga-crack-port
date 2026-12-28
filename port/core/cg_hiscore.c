@@ -41,7 +41,7 @@ int cg_hiscore_qualifies(const CgHiEntry *list, cg_s32 shown)
 static void wt(cg_u8 *t, const cg_u8 *font, int col, int row, const char *s, int n)
 {
     int k, r;
-    for (k = 0; k < n && s[k]; k++) {
+    for (k = 0; k < n && s[k] && col + k < CG_HI_TW; k++) {   /* not into the next row */
         int g = ((unsigned char)s[k] < 32 ? 0 : (unsigned char)s[k] - 32) * 10;
         for (r = 0; r < 10; r++)
             if (row + r < CG_HI_TH) t[(row + r) * CG_HI_TW + col + k] = g + r < 590 ? font[g + r] : 0;

@@ -9,6 +9,7 @@
 #include "cg_flow.h"
 #include "cg_mixer.h"
 #include "assets_embed.h"
+#include "flow_data.h"
 
 static cg_u32 rs;
 static cg_u32 rnext(void) { rs = rs * 1664525u + 1013904223u; return rs >> 8; }
@@ -47,12 +48,7 @@ int main(int argc, char **argv)
     cg_u32 wav_len[CG_SND_COUNT];
     CgFlowData d;
     CgOptions o;
-    memset(&d, 0, sizeof d);
-    for (i = 0; i < CG_STAGES; i++) d.stages[i] = asset_data[A_STAGE_A + i];
-    d.bahn = asset_data[A_BAHN]; d.enemy = asset_data[A_ENEMY]; d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
-    d.demo = asset_data[A_DEMO];
-    d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
-    d.hiscore = asset_data[A_HISCORE];
+    flow_data_embedded(&d);
     memset(&o, 0, sizeof o);
     o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = seed; o.difficulty = CG_DIFF_NORMAL; o.demo = (cg_u8)(start == CG_START_DEMO);
     if (!cg_flow_init(&f, &d, &o, start, 0, 0)) { fprintf(stderr, "the data is not readable\n"); return 1; }

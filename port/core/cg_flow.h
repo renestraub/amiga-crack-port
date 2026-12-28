@@ -22,6 +22,10 @@
 #include "cg_info_render.h"
 #include "cg_hiscore_render.h"
 
+/* pixels of the largest picture any screen gives (cg_flow_frame: intro 2, hires 640 x 200); the hosts size their
+ * frame buffers with it (code review L7: show_screen checks every screen's size against it at compile time) */
+#define CG_FB_MAX (CG_I2_FB_W * CG_I2_H)
+
 #define CG_LOAD_FRAMES 40     /* the black pause between the screens (web/index.html: LOADMS = 800 ms) */
 #define CG_DRAG_MARGIN 16.0   /* lores pixels around the hall of fame list in which a touch drag still scrolls it */
 
@@ -46,12 +50,15 @@ typedef struct {
 } CgSettings;
 #define CG_SETTINGS_WAIT 25   /* frames without a change in the menu before the settings are handed out to store */
 
-/* the data, all from build/assets (pointers stay valid as long as the flow) */
+/* the data, all from build/assets (pointers stay valid as long as the flow), each with its length in bytes
+ * (cg_flow_init refuses a cut or foreign file: code review L5; the web loads them at run time) */
 typedef struct {
     const cg_u8 *stages[CG_STAGES], *bahn, *enemy;   /* the game (game/stages, game/bin) */
-    const cg_u8 *demo;                                /* v2: game/stages/Demo.raw, the demo's level (0: none) */
+    cg_u32 stages_len[CG_STAGES], bahn_len, enemy_len;
+    const cg_u8 *demo; cg_u32 demo_len;              /* v2: game/stages/Demo.raw, the demo's level (0: none) */
     const cg_u8 *gfx; cg_u32 gfx_len;          /* game/bin/gfx.bin */
     const cg_u8 *intro2, *menu, *hiscore;   /* <screen>/bin/<screen>.bin */
+    cg_u32 intro2_len, menu_len, hiscore_len;
     const char *version;                    /* v2: the build's version text (port/scripts/version.sh) for ABOUT; 0 = none */
 } CgFlowData;
 
@@ -86,7 +93,7 @@ typedef struct {
     CgSettings set_last;                     /* v2: the settings last seen in the menu (stored or to store) */
     int set_wait, set_saved;                 /* frames until they are handed out; 1 = to take (cg_flow_take_settings) */
     int quit, drag_ok;
-    cg_u32 fb[CG_I2_FB_W * CG_I2_H];         /* the largest picture (intro 2, hires) */
+    cg_u32 fb[CG_FB_MAX];                    /* the largest picture (intro 2, hires) */
 } CgFlow;
 
 /* v2 item 24 (iOS save and resume): a running game as raw bytes, for the same build only. The host stores it when the

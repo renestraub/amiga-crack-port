@@ -43,16 +43,16 @@ EXPORT("wa_alloc") void *wa_alloc(unsigned long n)
  * effect WAVs (CG_SND_* order), 22 the music file (v2: no coconut game, no intro 1), 23 the demo level (v2) */
 EXPORT("wa_file") void wa_file(int id, const cg_u8 *p, cg_u32 len)
 {
-    if (id >= 0 && id < CG_STAGES) data.stages[id] = p;
-    else if (id == 7) data.bahn = p;
-    else if (id == 8) data.enemy = p;
+    if (id >= 0 && id < CG_STAGES) { data.stages[id] = p; data.stages_len[id] = len; }
+    else if (id == 7) { data.bahn = p; data.bahn_len = len; }
+    else if (id == 8) { data.enemy = p; data.enemy_len = len; }
     else if (id == 9) { data.gfx = p; data.gfx_len = len; }
-    else if (id == 10) data.intro2 = p;
-    else if (id == 11) data.menu = p;
-    else if (id == 12) data.hiscore = p;
+    else if (id == 10) { data.intro2 = p; data.intro2_len = len; }
+    else if (id == 11) { data.menu = p; data.menu_len = len; }
+    else if (id == 12) { data.hiscore = p; data.hiscore_len = len; }
     else if (id >= 13 && id < 13 + CG_SND_COUNT) { wav[id - 13] = p; wav_len[id - 13] = len; }
     else if (id == 13 + CG_SND_COUNT) { music = p; music_len = len; }
-    else if (id == 14 + CG_SND_COUNT) data.demo = p;
+    else if (id == 14 + CG_SND_COUNT) { data.demo = p; data.demo_len = len; }
     data.version = CRACK_VERSION;   /* v2: for ABOUT (build_web.py: port/scripts/version.sh) */
 }
 
@@ -105,7 +105,7 @@ EXPORT("wa_step") void wa_step(void) { cg_flow_step(&flow); feed_mixer(); }
  * v2: in CRT colours (cg_crt.h; wa_frame_hash keeps hashing the raw frame) */
 EXPORT("wa_frame_at") const cg_u32 *wa_frame_at(int a)
 {
-    static cg_u32 crt[CG_I2_FB_W * CG_I2_H];   /* the largest picture */
+    static cg_u32 crt[CG_FB_MAX];   /* the largest picture */
     const cg_u32 *px = cg_flow_frame_at(&flow, a, &fw, &fh, &fx);   /* first: it sets fw, fh */
     cg_crt(px, crt, fw * fh);
     return crt;

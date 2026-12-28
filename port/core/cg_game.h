@@ -475,6 +475,7 @@ typedef struct {
  * seed, frame, waiter, ShapCNT. */
 
 void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o);
+int cg_enemy_ok(const cg_u8 *enemy, cg_u32 len);   /* 1: enemy.bin's tables inside its len bytes (cg_flow_init) */
 /* CG_SNAPSHOT 1: cg_relink and cg_hold for the host apps' save and resume (item 24, cg_flow.h CgFlowSnap); 0 for vbcc on
  * the 68000 (the Amiga version saves no game). -DCG_SNAPSHOT=0/1 overrides it. */
 #ifndef CG_SNAPSHOT

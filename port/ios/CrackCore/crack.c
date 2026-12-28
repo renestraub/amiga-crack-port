@@ -12,6 +12,7 @@
 #include "cg_mixer.h"
 #include "cg_crt.h"
 #include "assets_embed.h"
+#include "flow_data.h"
 #include "hiscore_json.h"
 #include "settings_json.h"
 #ifndef CRACK_VERSION
@@ -26,7 +27,7 @@ struct CrackAudio {
 
 struct CrackFlow {
     CgFlow flow;   /* about 1.5 MB */
-    cg_u32 crt[CG_I2_FB_W * CG_I2_H];   /* v2: the frame in CRT colours (cg_crt.h), as crack_frame returns it */
+    cg_u32 crt[CG_FB_MAX];   /* v2: the frame in CRT colours (cg_crt.h), as crack_frame returns it */
     CrackAudio *audio;
 };
 
@@ -49,14 +50,9 @@ CrackFlow *crack_new(uint32_t seed, uint32_t start, const char *hiscore_json, co
     CgFlowData d;
     CgOptions o;
     CgSettings set;
-    int i, has = 0, has_set = 0;
+    int has = 0, has_set = 0;
     if (!f) return 0;
-    memset(&d, 0, sizeof d);
-    for (i = 0; i < CG_STAGES; i++) d.stages[i] = asset_data[A_STAGE_A + i];
-    d.bahn = asset_data[A_BAHN]; d.enemy = asset_data[A_ENEMY]; d.demo = asset_data[A_DEMO];
-    d.gfx = asset_data[A_GFX]; d.gfx_len = asset_len[A_GFX];
-    d.intro2 = asset_data[A_INTRO2]; d.menu = asset_data[A_MENU];
-    d.hiscore = asset_data[A_HISCORE];
+    flow_data_embedded(&d);
     d.version = CRACK_VERSION;   /* v2: for ABOUT (Version.xcconfig CRACK_VERSION, port/scripts/version.sh) */
     memset(&o, 0, sizeof o);
     o.stage = 'A'; o.level = 1; o.pic = 1; o.seed = seed; o.difficulty = CG_DIFF_NORMAL;

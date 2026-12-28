@@ -8,6 +8,7 @@
 #include "cg_flow.h"
 #include "cg_crt.h"
 #include "assets_embed.h"
+#include "flow_data.h"
 
 static int fails, checks;
 static const char *cur;
@@ -29,12 +30,10 @@ static void setup(void)
         default_list[i].score = (cg_s32)((cg_u32)dl[12 * i + 8] << 24 | (cg_u32)dl[12 * i + 9] << 16 | (cg_u32)dl[12 * i + 10] << 8 | dl[12 * i + 11]);
         hi_scores[i] = default_list[i].score;
     }
-    for (i = 0; i < CG_STAGES; i++) ga.stages[i] = fd.stages[i] = asset_data[A_STAGE_A + i];
-    ga.bahn = fd.bahn = asset_data[A_BAHN]; ga.enemy = fd.enemy = asset_data[A_ENEMY]; ga.hiscore = hi_scores;
-    ga.demo = fd.demo = asset_data[A_DEMO];
-    fd.gfx = asset_data[A_GFX]; fd.gfx_len = asset_len[A_GFX];
-    fd.intro2 = asset_data[A_INTRO2]; fd.menu = asset_data[A_MENU];
-    fd.hiscore = asset_data[A_HISCORE];
+    flow_data_embedded(&fd);
+    for (i = 0; i < CG_STAGES; i++) ga.stages[i] = fd.stages[i];
+    ga.bahn = fd.bahn; ga.enemy = fd.enemy; ga.hiscore = hi_scores;
+    ga.demo = fd.demo;
 }
 
 static CgOptions opts(void)   /* the defaults of the former Rust Options */
@@ -3144,6 +3143,37 @@ static void settings_stored_and_handed_out(void)
 
 /* v2: CRT colours (cg_crt.h): black and white unchanged, the 16 Amiga levels darker and still distinct, rising, the
  * components independent; a frame through cg_crt as through cg_crt_rgb */
+/* code review L5: cut or foreign data files are refused by cg_flow_init (the web loads them at run time) */
+static void data_lengths_checked(void)
+{
+    static cg_u8 junk[8192];
+    CgOptions o = opts();
+    CgFlowData d;
+    int i;
+    for (i = 0; i < (int)sizeof junk; i++) junk[i] = (cg_u8)("<html>"[i % 6]);
+    CHECK(cg_flow_init(&f, &fd, &o, CG_START_MENU, 0, 0), "the built-in data");
+    d = fd; d.stages_len[3] = 32 * 190 - 1;
+    CHECK(!cg_flow_init(&f, &d, &o, CG_START_MENU, 0, 0), "a stage cut");
+    d = fd; d.stages_len[0] = 0;
+    CHECK(!cg_flow_init(&f, &d, &o, CG_START_MENU, 0, 0), "no length");
+    d = fd; d.intro2_len /= 2;
+    CHECK(!cg_flow_init(&f, &d, &o, CG_START_MENU, 0, 0), "intro2.bin cut");
+    d = fd; d.hiscore = junk; d.hiscore_len = sizeof junk;
+    CHECK(!cg_flow_init(&f, &d, &o, CG_START_MENU, 0, 0), "an error page for hiscore.bin");
+    d = fd; d.menu_len = 40;
+    CHECK(!cg_flow_init(&f, &d, &o, CG_START_MENU, 0, 0), "menu.bin cut");
+    d = fd; d.gfx_len = 100;
+    CHECK(!cg_flow_init(&f, &d, &o, CG_START_MENU, 0, 0), "gfx.bin cut");
+    for (i = 0; i < 64; i++) {   /* enemy.bin cut anywhere: refused (each table needs its bytes) */
+        d = fd; d.enemy_len = fd.enemy_len * (cg_u32)i / 64;
+        CHECK(!cg_flow_init(&f, &d, &o, CG_START_MENU, 0, 0), "enemy.bin cut to %u of %u", d.enemy_len, fd.enemy_len);
+    }
+    d = fd; d.demo_len = 100;
+    CHECK(!cg_flow_init(&f, &d, &o, CG_START_MENU, 0, 0), "the demo level cut");
+    d = fd; d.demo = 0; d.demo_len = 0;
+    CHECK(cg_flow_init(&f, &d, &o, CG_START_MENU, 0, 0), "no demo level: allowed");
+}
+
 static void crt_colours(void)
 {
     static const cg_u32 LEVEL[16] = {0, 8, 20, 33, 47, 63, 79, 97, 115, 133, 152, 172, 192, 213, 234, 255};
@@ -3451,6 +3481,7 @@ int main(void)
     T(music_and_effects_switches);
     T(settings_stored_and_handed_out);
     T(crt_colours);
+    T(data_lengths_checked);
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "all ok", checks, fails);
     return fails != 0;
 }
