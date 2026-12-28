@@ -96,7 +96,7 @@ difficulty's types (stage A on HARD: bat + boulder; later stages more), so the s
 |---|---|---|---|---|---|
 | **Bat** | all (EASY: only as loop breaker) | the basic bumper | flutters in loops and figure eights over the bricks | 1 | the loop breaker: when the ball repeats its line, a bat flies into it (5.1) |
 | ~~Shell turtle~~ (removed 2026-12-28) | EASY | the helper: a second chance | walks slowly left / right at y 160, between the bricks and the paddle | none (cannot be broken) | a falling ball that hits its shell bounces back up (rule 3: up only). Comes only after a ball was lost in this level, stays 20 s or 3 saves, then walks out at the side |
-| **Will-o'-wisp** | NORMAL | friendly: helps to finish | drifts slowly in wide curves near the bricks that are left | 2 | a weak pull **towards the bricks**: a ball within 32 px turns one velocity step (2.5°) towards the nearest brick every 4 frames (only up-going balls, so it never turns a ball down). Shown by its halo (larger while it pulls) |
+| **Will-o'-wisp** | NORMAL | friendly: helps to finish | drifts slowly in wide curves near the bricks that are left | none (unbreakable, René 2026-12-28; was 2) | a pull **towards the bricks**: a ball within 32 px turns one velocity step (2.5°) towards the nearest brick every frame (René 2026-12-28; was every 4 frames; only up-going balls, so it never turns a ball down). Shown by its halo (larger while it pulls). Stays 30 s (was 15) |
 | **Boulder** (rolling stone head) | HARD | shields the bricks | patrols left / right just below the lowest brick row (above y 134) with stops; shadows the ball's shot (5.1) | 3 | shows cracks after each hit; a deflector in front of the bricks the player must break or aim around |
 | **Hawk** | HARD | a sudden change of direction | hovers high, then a telegraphed swoop across the ball's line | 2 | wind-up 0.6 s (wings up, a flash), then a fast straight swoop (5 px per frame), back up |
 | **Mason beetle** | HARD | pressure: undoes progress | walks along the top of the brick field to an empty cell next to bricks | 1 | builds a 1-hit brick there in 2 s (visible scaffold); hit it before it finishes and the brick is not built. At most 3 per level, only while more than 10 bricks are left (no new "last brick" trouble) |
@@ -106,7 +106,7 @@ Casts:
 | Difficulty | Enemies | Feel |
 |---|---|---|
 | EASY | the bat only as loop breaker (the shell turtle after a lost ball until 2026-12-28) | no pressure, no points |
-| NORMAL | bat, will-o'-wisp; the bat also as loop breaker | targets for points, the wisp helps with the last bricks |
+| NORMAL | bat, will-o'-wisp (2 of the 5 picks, René 2026-12-28); the bat also as loop breaker | targets for points, the wisp helps with the last bricks |
 | HARD | bat, boulder, hawk, mason beetle; the bat also as loop breaker | deflection, shields, repairs |
 
 Notes:
@@ -384,8 +384,11 @@ Open:
   again 1 s after it left.
 - The wisp's segment `WISP frames, below`: it flies to a spot `below` px under a brick picked at random of those left
   (not the indestructible ones; y 24..120), rests 0.8 s, picks the next; when none is left it goes on with its path.
-  The pull every 4 frames: a rising ball within 32 px (above y 134) turns one step towards the brick nearest to it
-  (at most 60 deg from vertical, so it stays rising); the wide halo shows 16 frames after a pull. Type flag 8.
+  The pull (René 2026-12-28: every frame, was every 4th): a rising ball within 32 px (above y 134) turns one step
+  towards the brick nearest to it (at most 60 deg from vertical, so it stays rising; through vertical in one step,
+  -2 to 2, else a ball could not be pulled over to the other side); the nearest brick is looked for every 4th frame
+  and when a ball comes into reach (`CgFoe.pkd`: the logic time as before). The wide halo shows 16 frames after a
+  pull. Type flag 8. Unbreakable (`"hp": 0`: a plopp, no points, laser shots pass through), `WISP 1500` = 30 s.
 - The hawk's segment `AIM wind, speed, ymax`: it hangs still for `wind` frames (the wind-up pose, the second half
   flashing every 4 frames), takes ball 1's centre then (y at most `ymax`, x inside the field), swoops there in a
   straight line at `speed` (5 px per frame; the swoop pose), flies back to where it started at its own speed (glide).

@@ -261,6 +261,7 @@ typedef struct {
     cg_u8 on, type, path, seg;     /* CG_FOE_*, the type and path (indices of the v2 block), the segment flown */
     cg_u8 hp, pic, anim, flash;    /* hit points left, the picture, its timer, frames of the white flash after a hit */
     cg_u8 ign[1 + CG_XBALLS];      /* frames ball 1 / xb[0] / xb[1] ignores it after a hit */
+    cg_s8 pkd[1 + CG_XBALLS];      /* the wisp: the angle (step) towards the nearest brick per ball, 127 = none (foe_pull) */
     cg_u8 rep, loop, always, st;   /* JUMP repeats left (0 = not started); the loop breaker (1 on its way, 2 hovering);
                                     * a test level's enemy that comes again at once; the segment's sub-state */
     cg_u8 bounce, swoop;           /* the beetle's facing at its scaffold (BUILD); the

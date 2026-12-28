@@ -2170,6 +2170,10 @@ static void foe_gone(CgGame *g, CgFoe *f)
 /* a hit by a ball or a laser shot: a hit point, +50 (shown 500); the last one breaks it, +250 */
 static void foe_hit(CgGame *g, CgFoe *f)
 {
+    if (!FT_HP(cg_foe_type(g, f->type))) {   /* v2 (René 2026-12-28): unbreakable (hp 0, the wisp): a plopp, no points */
+        sfx_at(g, CG_SND_PLOPP, 15, 2, 180, f->x >> 4);
+        return;
+    }
     f->flash = FOE_FLASH;
     if (f->hp > 1) {
         f->hp--;
@@ -2242,7 +2246,7 @@ static int foe_shot(CgGame *g, cg_s32 h, cg_s32 v)
         CgFoe *f = &g->foe[i];
         const cg_u8 *t;
         cg_s32 w;
-        if (!foe_solid(f) || !(t = cg_foe_type(g, f->type))) continue;
+        if (!foe_solid(f) || !(t = cg_foe_type(g, f->type)) || !FT_HP(t)) continue;   /* an unbreakable one: through it */
         w = (FT_E(t) + FT_R(t)) << 4;
         if (absi(sy - f->y) > (FT_R(t) + 3) << 4) continue;
         if (absi(sx + 32 - f->x) > w + 16 && absi(sx + 224 - f->x) > w + 16) continue;
@@ -2296,20 +2300,23 @@ static int foe_wisp_to(CgGame *g, CgFoe *f, cg_s32 below)
     f->ty = (cg_s16)(y < 24 * 16 ? 24 * 16 : y > 120 * 16 ? 120 * 16 : y);
     return 1;
 }
-/* the wisp's pull (section 4): every 4 frames each rising ball within 32 px (above the line, rule 4) turns one step
- * (2.5 deg) towards the brick nearest to it, at most 60 deg from vertical (rule 3: it stays rising); the wide halo
- * shows for 16 frames after a pull (ang) */
+/* the wisp's pull (section 4): each rising ball within 32 px (above the line, rule 4) turns one step (2.5 deg) towards
+ * the brick nearest to it, at most 60 deg from vertical (rule 3: it stays rising); the wide halo shows for 16 frames
+ * after a pull (ang). v2 (René 2026-12-28): a step every frame (was every 4th); the nearest brick (a scan of all cells,
+ * the costly part on the 68000) is still looked for every 4th frame and when a ball comes into reach, its angle kept
+ * per ball (pkd) in between */
+#define PULL_NONE 127
 static void foe_pull(CgGame *g, CgFoe *f)
 {
-    int n, i;
+    int n, i, scan = !(f->left & 3);
     if (f->ang) f->ang--;
-    if ((f->left & 3) || !foe_solid(f)) return;
+    if (!foe_solid(f)) return;
     for (n = 0; n <= g->xballs; n++) {
         CgXBall *b = n ? &g->xb[n - 1] : &g->b;
-        cg_s32 bx = (b->x >> 4) + 40, by = (b->y >> 4) + 40, best = 0x7fffffff, tx = 0, ty = 0, k, kd, a;
-        if (b->vy >= 0 || by >= CG_FOE_SOLID_Y * 16 || oct_dist(bx - f->x, by - f->y) > 32 * 16) continue;
-        {   /* the cells in order, row by row (no division: the 68000) */
-            cg_s32 cx, cy, d;
+        cg_s32 bx = (b->x >> 4) + 40, by = (b->y >> 4) + 40, k, kd;
+        if (b->vy >= 0 || by >= CG_FOE_SOLID_Y * 16 || oct_dist(bx - f->x, by - f->y) > 32 * 16) { f->pkd[n] = PULL_NONE; continue; }
+        if (scan || f->pkd[n] == PULL_NONE) {   /* the cells in order, row by row (no division: the 68000) */
+            cg_s32 cx, cy, d, best = 0x7fffffff, tx = 0, ty = 0, a;
             int c;
             for (i = 0, cy = 10 * 16; i < 176; cy += 8 * 16)
                 for (c = 0, cx = 40 * 16; c < 11; c++, i++, cx += 16 * 16) {
@@ -2317,13 +2324,18 @@ static void foe_pull(CgGame *g, CgFoe *f)
                     d = oct_dist(cx - bx, cy - by);
                     if (d < best) { best = d; tx = cx; ty = cy; }
                 }
+            if (best == 0x7fffffff) { f->pkd[n] = PULL_NONE; continue; }
+            a = vec_ang(tx - bx, ty - by);   /* 0 = up, clockwise */
+            f->pkd[n] = (cg_s8)(a <= 72 ? (a > 24 ? 24 : a) : (a < 120 ? -24 : a - 144));
         }
-        if (best == 0x7fffffff) continue;
-        a = vec_ang(tx - bx, ty - by);   /* 0 = up, clockwise */
-        kd = a <= 72 ? (a > 24 ? 24 : a) : (a < 120 ? -24 : a - 144);
+        kd = f->pkd[n];
         k = ball_k(g, b->vx);
+        if (kd < K_MIN && kd > -K_MIN) kd = k > 0 ? K_MIN : -K_MIN;   /* straight up: as near as a ball may fly */
         if (kd == k) continue;
-        k = min_angle(k + (kd > k ? 1 : -1), kd > k ? 1 : -1);
+        k += kd > k ? 1 : -1;
+        /* through vertical in one step (-K_MIN to K_MIN; min_angle turned it back, so a ball could not be pulled over to
+         * the other side) */
+        if (k < K_MIN && k > -K_MIN) k = kd > 0 ? K_MIN : -K_MIN;
         ball_dir(g, &b->vx, &b->vy, k, 1);
         f->ang = 16;
     }
@@ -2581,7 +2593,7 @@ static void foe_start(CgGame *g, CgFoe *f, int type, int path, int always)
     if (!t) return;
     f->on = CG_FOE_PEEK; f->type = (cg_u8)type; f->path = (cg_u8)path; f->seg = 0;
     f->hp = (cg_u8)FT_HP(t); f->pic = 0; f->anim = 0; f->flash = 0;
-    for (i = 0; i <= CG_XBALLS; i++) f->ign[i] = 0;
+    for (i = 0; i <= CG_XBALLS; i++) { f->ign[i] = 0; f->pkd[i] = PULL_NONE; }
     f->rep = 0; f->loop = 0; f->always = (cg_u8)always; f->st = 0;
     f->x = FOE_GATE_X; f->y = FOE_GATE_Y; f->tx = f->x; f->ty = f->y;
     f->t = 0; f->ang = 0; f->rate = 0; f->left = 0;

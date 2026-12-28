@@ -1118,12 +1118,25 @@ static void foe_wisp_pulls_towards_the_brick(void)
     }
     k1 = g.b.vx;
     CHECK(k1 > k0 && up, "turned towards the brick, still rising (vx %d -> %d, up %d)", k0, k1, up);
-    CHECK(k1 <= g.vel[2][0] && k1 >= -g.vel[6][0], "one step per 4 frames (vx %d)", k1);
+    /* v2 (René 2026-12-28): a step every frame, through vertical: -6 .. -2 (4 frames), 2 (the 5th), 3 .. 13 */
+    CHECK(k1 == g.vel[13][0], "one step per frame, over to the brick's side (vx %d, step 13: %d)", k1, g.vel[13][0]);
     CHECK(halo > 0, "the wide halo while it pulls");
     for (i = 0; i < 16; i++) { ball_at(96, 92, -6, 0); cg_step(&g); }   /* falling */
     CHECK(g.b.vx == -g.vel[6][0], "a falling ball is not pulled (vx %d)", g.b.vx);
     for (i = 0; i < 16; i++) { ball_at(40, 60, -6, 1); cg_step(&g); }   /* 60 px away */
     CHECK(g.b.vx == -g.vel[6][0], "a ball far away is not pulled (vx %d)", g.b.vx);
+    {   /* v2 (René 2026-12-28): unbreakable: a ball hitting it bounces, no points, it stays; a laser shot passes */
+        cg_s32 sc = g.score;
+        int hits = 0;
+        f->ang = 0;
+        for (i = 0; i < 6; i++) {
+            ball_at(98, 90, 0, 1);   /* straight up into it */
+            for (k0 = 0; k0 < 20 && g.b.vy < 0; k0++) cg_step(&g);
+            hits += g.b.vy > 0 || g.b.vx != 0;
+        }
+        CHECK(hits > 0 && f->on == CG_FOE_FLY && f->hp == 0 && g.score == sc,
+              "unbreakable: %d hits, still flying (on %d), no points (%ld)", hits, f->on, (long)(g.score - sc));
+    }
 }
 /* the mason beetle (ENEMIES_V2.md 4, HARD): rows 2 and 3 full but one gap; it builds one 1-hit brick in a gap next to
  * bricks (a coloured neighbour's colour) and goes on with its path; none at its limit (3 per level) or with 10 bricks
