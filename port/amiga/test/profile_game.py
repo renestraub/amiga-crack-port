@@ -26,9 +26,12 @@ def build(frames, opt, lose=0, door=0, extra=()):
         o = f'{W}/{os.path.basename(src)[:-2]}.o'
         run([f'{T}/vasmm68k_mot', '-quiet', '-m68000', '-Fvobj', '-o', o, src])
         objs.append(o)
+    # as port/scripts/amiga.sh links them (v2: info = the menu's pages; version.c: the build version it writes)
     for src in ['port/amiga/game/main.c', 'port/amiga/game/hw.c', 'port/amiga/game/game.c', 'port/amiga/game/menu.c',
-                'port/amiga/game/hiscore.c', 'port/amiga/game/rawdisk.c', 'port/amiga/game/mfm.c', 'port/amiga/game/hilist.c',
-                'port/amiga/game/intro2.c', 'port/core/cg_game.c', 'port/core/cg_music.c', 'port/core/cg_menu.c', 'port/core/cg_intro2.c', 'port/core/cg_hiscore.c']:
+                'port/amiga/game/info.c', 'port/amiga/game/hiscore.c', 'port/amiga/game/rawdisk.c', 'port/amiga/game/mfm.c',
+                'port/amiga/game/hilist.c', 'port/amiga/game/intro2.c', 'build/work/amiga/version.c', 'port/core/cg_game.c',
+                'port/core/cg_music.c', 'port/core/cg_menu.c', 'port/core/cg_info.c', 'port/core/cg_intro2.c',
+                'port/core/cg_hiscore.c']:
         mod = os.path.basename(src)[:-2]
         base = f'{W}/{mod}'
         txt = open(f'{ROOT}/{src}').read()
@@ -56,7 +59,8 @@ def main():
     a.add_argument('--lose', type=int, default=0, help='from this frame on the paddle stays left (game over, restart)')
     a.add_argument('--door', type=int, default=0, help='at this frame the door opens and the paddle goes left (slide-out)')
     a.add_argument('--slow', type=int, nargs='?', const=141800, default=0,
-                   help='frames over this many cycles (default one PAL frame): count, game phases, hot functions')
+                   help='frames over this many cycles (default one PAL frame): count, game phases, hot functions; '
+                        'and the enemy spawn frames')
     a.add_argument('--balls', action='store_true', help='three balls whenever ball 1 flies high (as the bench)')
     a.add_argument('--hard', action='store_true', help='difficulty HARD (4 ball sub-steps, enemies) instead of NORMAL')
     a.add_argument('--laser', action='store_true', help='the laser always on, the button held (as make amiga-bench LASER=1)')
@@ -102,6 +106,13 @@ def main():
                     if f2 == k:
                         hot[fn] += c
         print('in these frames, cycles per frame:', ', '.join(f'{fn} {c // max(nslow, 1)}' for fn, c in hot.most_common(8)))
+        # the frames an enemy may come in (foe_spawn) or the mason beetle picks its gap: the whole frame, the enemy code
+        spawn = sorted({k for (k, fn) in frame_fn if fn in ('_cg_game__foe_spawn', '_cg_game__foe_build_to')})
+        for k in spawn:
+            fc = [(c, fn.replace('_cg_game__', '').replace('_game__', 'game:')) for (f2, fn), c in frame_fn.items()
+                  if f2 == k and 'foe' in fn]
+            print(f'enemy spawn frame {k}: {per_frame[k]} cycles, enemy code {sum(c for c, _ in fc)}:',
+                  ', '.join(f'{fn} {c}' for c, fn in sorted(fc, reverse=True)[:6]))
     print(f'{total / o.frames:.0f} cycles per frame on average ({o.frames} frames; a PAL frame has 141,800 at 7.09 MHz); '
           f'slowest frames: {fr[-1]}, {fr[-2]}, {fr[-3]}; 99 %: {fr[len(fr) * 99 // 100]}')
     for n, c in prof.most_common(o.top):
