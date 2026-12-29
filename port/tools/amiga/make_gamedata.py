@@ -10,7 +10,7 @@ writes game.bin (game screen), menu.bin (main menu), hisc.bin (hall of fame), in
 coconut game, ccn.bin, no intro 1, intro1.bin), hilist.bin (the
 default hall of fame list, 128 x 12 bytes like the original Hiscore file: 8 name characters, score / 10 as a 32-bit
 word), each block also LZ-packed as *.pk (lzpack.py; music.pk = the original music file unchanged, its songs played by
-the C player), stage0..6.pk (the stage files A..G, packed; the game loads the chosen one), pic0..11.pk
+the C player), stage0..4.pk (the stage files A..E, packed; the game loads the chosen one), pic0..11.pk
 (the background pictures, read at a level start), the disk
 layout disk.h (disk offsets for the C code) and disk.txt (FILE@OFFSET for make_adf.py).
 """
@@ -90,8 +90,8 @@ def pic_files():
 
 
 def stage_files():
-    """the stage files A..G (6144 bytes; v2: not H..O, see CG_STAGES), in STAGE_DISK order"""
-    return [open(f'{A}/stages/Stage_{L}.raw', 'rb').read() for L in 'ABCDEFG']
+    """the stage files A..E (6144 bytes; v2: not F..O, see CG_STAGES), in STAGE_DISK order"""
+    return [open(f'{A}/stages/Stage_{L}.raw', 'rb').read() for L in 'ABCDE']
 
 
 def game_block():
@@ -313,7 +313,7 @@ def music_file(out_dir):
 # order follows a normal run (fewer and shorter seeks): the music, intro 2 (both under the bootblock's loading screen;
 # v2: no intro 1), menu, hall of fame, game block, stage files, pictures 1..12 (one after the other at level changes).
 TRACK = 11 * 512
-ORDER = ['music', 'intro2', 'menu', 'hisc', 'game'] + [f'stage{k}' for k in range(7)] + [f'pic{k}' for k in range(PICS)]
+ORDER = ['music', 'intro2', 'menu', 'hisc', 'game'] + [f'stage{k}' for k in range(5)] + [f'pic{k}' for k in range(PICS)]
 
 
 def disk_order(files):
@@ -435,7 +435,7 @@ def main():
             print(f'{fn}.pk: {len(pk)} bytes at disk offset ${off:X}')
         off = (off + len(pk) + 511) & ~511
     assert off <= min(hl_tracks) * TRACK, f'the disk is full: ${off:X} reaches the hall of fame tracks'
-    hdr.append(f'#define STAGE_DISK {{{", ".join(f"{x:#x}" for x in stage_disk)}}}   /* the stage files A..G */')
+    hdr.append(f'#define STAGE_DISK {{{", ".join(f"{x:#x}" for x in stage_disk)}}}   /* the stage files A..E */')
     hdr.append(f'#define PIC_DISK {{{", ".join(f"{x:#x}" for x in pic_disk)}}}   /* the pictures 1..{PICS} */')
     print(f'{len(stage_disk)} stage files from disk offset ${stage_disk[0]:X}, {len(pic_disk)} pictures from ${pic_disk[0]:X}')
     print(f'disk used up to ${off:X} of ${min(hl_tracks) * TRACK:X} (the hall of fame from there)')

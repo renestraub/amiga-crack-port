@@ -2238,30 +2238,30 @@ static void menu_items_values_and_keys(void)
     CHECK(!m.opt.music && !strcmp(cg_menu_value(&m, CG_MI_MUSIC), "OFF"), "music %d", m.opt.music);
     click_item(&m, CG_MI_EFFECTS, CG_MB_LEFT);
     CHECK(!m.opt.effects, "effects %d", m.opt.effects);
-    /* stage: keys left / right step and stop at A / G, Enter goes round */
+    /* stage: keys left / right step and stop at A / E, Enter goes round */
     cg_menu_select(&m, CG_MI_STAGE);
     cg_menu_key(&m, CG_MK_LEFT);
     CHECK(m.opt.stage == 'A', "stage below A: %c", m.opt.stage);
     for (k = 0; k < 20; k++) cg_menu_key(&m, CG_MK_RIGHT);
-    CHECK(m.opt.stage == 'G' && !strcmp(cg_menu_value(&m, CG_MI_STAGE), "G"), "stage %c", m.opt.stage);
+    CHECK(m.opt.stage == 'E' && !strcmp(cg_menu_value(&m, CG_MI_STAGE), "E"), "stage %c", m.opt.stage);
     cg_menu_key(&m, CG_MK_ENTER);
-    CHECK(m.opt.stage == 'A', "Enter after G: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'A', "Enter after E: %c", m.opt.stage);
     /* v2 (René 2026-12-21): a click steps at once (left on, right back, going round); held it counts on after 20
-     * frames and stops at A / G */
+     * frames and stops at A / E */
     click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
     CHECK(m.opt.stage == 'B', "a short left click: %c", m.opt.stage);
     click_item(&m, CG_MI_STAGE, CG_MB_RIGHT);
     click_item(&m, CG_MI_STAGE, CG_MB_RIGHT);
-    CHECK(m.opt.stage == 'G', "right click back, round from A: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'E', "right click back, round from A: %c", m.opt.stage);
     click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
-    CHECK(m.opt.stage == 'A', "left click round from G: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'A', "left click round from E: %c", m.opt.stage);
     cg_menu_down(&m, CG_MB_LEFT, VALUE_HIT, cg_menu_item_y(CG_MI_STAGE) + 4);
     for (k = 0; k < 19; k++) cg_menu_step(&m);
     CHECK(m.opt.stage == 'B', "held: one step for 19 frames: %c", m.opt.stage);
     cg_menu_step(&m);
     CHECK(m.opt.stage == 'C', "held: on after 20 frames: %c", m.opt.stage);
     for (k = 0; k < 100; k++) cg_menu_step(&m);
-    CHECK(m.opt.stage == 'G', "held: stops at G: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'E', "held: stops at E: %c", m.opt.stage);
     cg_menu_up(&m, CG_MB_LEFT); cg_menu_step(&m);
     click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
     CHECK(m.opt.stage == 'A', "the next click goes round: %c", m.opt.stage);
@@ -2296,13 +2296,13 @@ static void menu_stage_and_difficulty_buttons(void)
     CHECK(m.opt.stage == 'B', "next: %c", m.opt.stage);
     click_button(&m, CG_MI_STAGE, -1, CG_MB_LEFT);
     click_button(&m, CG_MI_STAGE, -1, CG_MB_LEFT);
-    CHECK(m.opt.stage == 'G', "previous, round from A: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'E', "previous, round from A: %c", m.opt.stage);
     click_button(&m, CG_MI_STAGE, 1, CG_MB_RIGHT);
-    CHECK(m.opt.stage == 'A', "right mouse button on next: on, round from G: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'A', "right mouse button on next: on, round from E: %c", m.opt.stage);
     x = cg_menu_button_x(CG_MI_STAGE, -1) + 2; y = cg_menu_item_y(CG_MI_STAGE);
     cg_menu_down(&m, CG_MB_LEFT, x, y);   /* held on previous with the left mouse button: counts back */
     for (k = 0; k < 20; k++) cg_menu_step(&m);
-    CHECK(m.opt.stage == 'F', "held on previous: G, then F after 20 frames: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'D', "held on previous: E, then D after 20 frames: %c", m.opt.stage);
     for (k = 0; k < 100; k++) cg_menu_step(&m);
     CHECK(m.opt.stage == 'A', "held: stops at A: %c", m.opt.stage);
     cg_menu_up(&m, CG_MB_LEFT); cg_menu_step(&m);
@@ -2337,7 +2337,7 @@ static void click_at(CgMenu *m, int x, int y)
 static void menu_values_react_only_on_their_letters(void)
 {
     static CgMenu m;
-    static const char *const stages = "ABCDEFG";
+    static const char *const stages = "ABCDE";
     CgMenuOpt o, s;
     CgMenuFont ft;
     const cg_u8 *bin = asset_data[A_MENU];
@@ -2594,10 +2594,10 @@ static void menu_h_hall_of_fame_and_back(void)
     CHECK(n == 1 && mus[0].ev == CG_FM_PLAY && mus[0].song == 1, "the menu's music");
     /* v2 (René 2026-12-23): Space as Enter: a value one step on (going round), START / HISCORE chosen */
     cg_menu_select(&f.menu, CG_MI_STAGE);
-    f.menu.opt.stage = 'G';
+    f.menu.opt.stage = 'E';
     key(CG_FK_SPACE, 0);
     steps(1);
-    CHECK(f.menu.opt.stage == 'A', "Space on STAGE: G -> %c", f.menu.opt.stage);
+    CHECK(f.menu.opt.stage == 'A', "Space on STAGE: E -> %c", f.menu.opt.stage);
     cg_menu_select(&f.menu, CG_MI_DIFFICULTY);
     key(CG_FK_SPACE, 0);
     steps(1);   /* (one change per press: the lock lets go at the next frame) */

@@ -137,14 +137,14 @@ def load_all(mem, o, hi, binary):
             sys.exit(f'emu_compare: {len(data)} bytes at ${addr:x} overrun ${end:x}: move the addresses')
         mem.w_block(addr, data)
     put(LOAD, open(binary, 'rb').read(), STACK)
-    for i, L in enumerate('ABCDEFG'):
+    for i, L in enumerate('ABCDE'):   # CG_STAGES
         put(STAGES + i * 6144, open(f'{ROOT}/build/assets/game/stages/Stage_{L}.raw', 'rb').read(), STAGES + (i + 1) * 6144)
     put(STAGES + 7 * 6144, b'', DEMO)
     put(DEMO, open(f'{ROOT}/build/assets/game/stages/Demo.raw', 'rb').read(), BAHN)
     put(BAHN, open(f'{ROOT}/build/assets/game/bin/Bahn.raw', 'rb').read(), ENEMY)
     put(ENEMY, open(f'{ROOT}/build/assets/game/bin/enemy.bin', 'rb').read(), HISC)
     put(HISC, b''.join(struct.pack('>i', v) for v in hi), OUT)
-    words = [STAGES + i * 6144 for i in range(7)] + [BAHN, ENEMY, HISC, o.seed & 0xffffffff, ord(o.stage), o.level,
+    words = [STAGES + i * 6144 for i in range(5)] + [0, 0] + [BAHN, ENEMY, HISC, o.seed & 0xffffffff, ord(o.stage), o.level,
                                                       o.frames, o.script, OUT, int(o.demo), DEMO, o.difficulty + 1]
     mem.w_block(PARAMS, b''.join(struct.pack('>I', w) for w in words))
     mem.w16(RET, 0x60FE)   # bra.s * : stop here

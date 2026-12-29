@@ -2,13 +2,13 @@
 // WebAssembly (port/web/app/crack.c, built by port/tools/web/build_web.py), this page only shows the picture, passes the
 // input and plays the sound (loaded by port/web/app/index.html). The same code as the desktop and iOS apps (checked:
 // port/web/app/test_wasm.py).
-// URL: ?start=intro2|menu|game|demo|hiscore, ?seed=N, ?stage=A..G, ?level=1..32, ?cheat=1
+// URL: ?start=intro2|menu|game|demo|hiscore, ?seed=N, ?stage=A..E, ?level=1..32, ?cheat=1
 'use strict';
 console.info('Crack @CRACK_VERSION@');   // the build version (build_web.py fills it in)
 // the version in the data URLs: after a new deploy (GitHub Pages) the browser cannot mix this page with a cached
 // crack.wasm or data file of an older build
 const V = '?v=' + encodeURIComponent('@CRACK_VERSION@');
-const FILES = [...'ABCDEFG'].map(c => `game/stages/Stage_${c}.raw`).concat([
+const FILES = [...'ABCDE'].map(c => `game/stages/Stage_${c}.raw`).concat([
   'game/bin/Bahn.raw', 'game/bin/enemy.bin', 'game/bin/gfx.bin', 'intro2/bin/intro2.bin',
   'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin'],
   ['BallStein', 'BallHolz', 'BallStock', 'StockZerfall', 'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp', 'ClockTick'].map(n => `game/sound/${n}.wav`),
@@ -47,7 +47,9 @@ async function main() {
     u8().set(new Uint8Array(buf), p);
     w.wa_file(i, p, buf.byteLength);
   });
-  soundFiles = files.map((buf, i) => [i, buf]).slice(13, 23);   // crack.c wa_file: 13..21 the WAVs, 22 the music
+  // the effect WAVs and the music (crack.c wa_file: 11..19 the WAVs, 20 the music), found by name in FILES
+  const sndFirst = FILES.findIndex(f => f.startsWith('game/sound/')), sndEnd = FILES.indexOf('intro2/sound/music.bin') + 1;
+  soundFiles = files.map((buf, i) => [i, buf]).slice(sndFirst, sndEnd);
   const stored = loadHiscore();
   const start = Math.max(0, STARTS.indexOf(q.get('start') || 'intro2'));
   const seed = q.has('seed') ? Number(q.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0;

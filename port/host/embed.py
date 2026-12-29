@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Writes the C file with the data files built into the host programs (desktop app, iOS app, test tools): the same
-files and ids as the web version (port/web/app/crack.c, wa_file), named in assets_embed.h: 0..6 the stages A..G,
-7 Bahn, 8 enemy.bin, 9 gfx.bin, 10 intro2, 11 menu, 12 hiscore (.bin), 13..21 the effect WAVs
-(CG_SND_* order), 22 the music file (v2: no coconut game, no intro 1, one effect more: the warning clock), 23 the demo level (v2).
+files and ids as the web version (port/web/app/crack.c, wa_file), named in assets_embed.h: 0..4 the stages A..E
+(v2: CG_STAGES), 5 Bahn, 6 enemy.bin, 7 gfx.bin, 8 intro2, 9 menu, 10 hiscore (.bin), 11..19 the effect WAVs
+(CG_SND_* order), 20 the music file (v2: no coconut game, no intro 1, one effect more: the warning clock), 21 the demo level (v2).
 Usage: embed.py <out.c>  (rewrites it only when the content changes)"""
 import os
 import pathlib
@@ -12,7 +12,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 ASSETS = (ROOT / "build/original/assets" if os.environ.get("CRACK_ORIGINAL", "") not in ("", "0")
           else ROOT / "build/assets")
-FILES = ([f"game/stages/Stage_{c}.raw" for c in "ABCDEFG"]
+FILES = ([f"game/stages/Stage_{c}.raw" for c in "ABCDE"]
          + ["game/bin/Bahn.raw", "game/bin/enemy.bin", "game/bin/gfx.bin",
             "intro2/bin/intro2.bin", "menu/bin/menu.bin", "hiscore/bin/hiscore.bin"]
          + [f"game/sound/{n}.wav" for n in ("BallStein", "BallHolz", "BallStock", "StockZerfall", "Harve", "Schuss",

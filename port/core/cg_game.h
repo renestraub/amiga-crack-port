@@ -10,8 +10,9 @@
 #ifndef CG_GAME_H
 #define CG_GAME_H
 
-/* v2: stages A..G only; the original's menu offers A..O, but H..O are copies of one template */
-#define CG_STAGES 7
+/* v2: stages A..E only; the original's menu offers A..O, but on its disk F..O are copies of one template (the 1995
+ * folder's F and G were never shipped; René 2026-12-29) */
+#define CG_STAGES 5
 #define CG_STAGE_LAST ('A' + CG_STAGES - 1)
 /* v2: background pictures, shown in turn (the original: 8); tools/assets/make_game.py PICS */
 #define CG_PICS 12
@@ -39,7 +40,7 @@ typedef unsigned int cg_u32;
 
 /* game data, provided by the platform (files of build/assets/game) */
 typedef struct {
-    const cg_u8 *stages[CG_STAGES]; /* Stage_A..G.raw: 32 levels x 190 bytes (+64) */
+    const cg_u8 *stages[CG_STAGES]; /* Stage_A..E.raw: 32 levels x 190 bytes (+64) */
     const cg_u8 *demo;       /* v2: stages/Demo.raw, the level the demo plays (190 bytes; 0 = the stage's level) */
     const cg_u8 *bahn;       /* bin/Bahn.raw: enemy flight paths */
     const cg_u8 *enemy;      /* bin/enemy.bin: enemy types and frames (see make_game.py) */
