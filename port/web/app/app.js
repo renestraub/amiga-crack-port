@@ -24,6 +24,8 @@ const SETTINGS = 'crack.settings.v1', DIFFS = ['easy', 'normal', 'hard'];
 const canvas = document.getElementById('c'), ctx = canvas.getContext('2d'), msg = document.getElementById('msg');
 const pic = document.createElement('canvas'), pctx = pic.getContext('2d');
 let w, mem, audio = null;
+let soundFiles = [];   // v2: [file id, ArrayBuffer] of the effect WAVs and the music, for the worklet (startWorklet)
+let soundPort = null;  // v2: the worklet's port while it plays: the requests go there (sendSound)
 
 const u8 = () => new Uint8Array(w.memory.buffer);
 const alloc = n => {   /* memory in the core (wa_alloc), 0 = the memory could not grow */
@@ -45,6 +47,7 @@ async function main() {
     u8().set(new Uint8Array(buf), p);
     w.wa_file(i, p, buf.byteLength);
   });
+  soundFiles = files.map((buf, i) => [i, buf]).slice(13, 23);   // crack.c wa_file: 13..21 the WAVs, 22 the music
   const stored = loadHiscore();
   const start = Math.max(0, STARTS.indexOf(q.get('start') || 'intro2'));
   const seed = q.has('seed') ? Number(q.get('seed')) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
@@ -62,6 +65,7 @@ async function main() {
     acc = Math.min(acc + (t - last), 200);   // after a pause in the background: no burst of catch-up steps
     last = t;
     while (acc >= 20) { w.wa_step(); acc -= 20; save(); }   // 50 Hz, as the Amiga
+    sendSound();   // the steps' (and the input's) sound requests to the worklet
     draw(blend ? Math.min(256, Math.round(acc * 256 / 20)) : 256);   // item 40: in between two steps
     requestAnimationFrame(frame);
   };
@@ -166,6 +170,63 @@ function startAudio() {   // browsers start the sound only after a user action
   if (audio) return;
   try {
     audio = new (window.AudioContext || window.webkitAudioContext)();
+  } catch (e) {
+    noSound(e);
+    return;
+  }
+  if (audio.audioWorklet) {
+    startWorklet().catch(e => { console.warn('AudioWorklet:', e); stopWorklet(); startScriptProcessor(); });
+  } else {
+    startScriptProcessor();
+  }
+}
+
+// v2 (code review 2026-12-26 L16): the sound in the audio thread (audio.js with its own instance of crack.wasm), so a
+// busy page does not interrupt it
+let soundNode = null;
+async function startWorklet() {
+  const r = await fetch('crack.wasm' + V);   // the module's bytes once more (from the browser's cache)
+  if (!r.ok) throw new Error(`crack.wasm: ${r.status}`);
+  const wasm = await r.arrayBuffer();
+  await audio.audioWorklet.addModule('audio.js' + V);
+  soundNode = new AudioWorkletNode(audio, 'crack-audio', {numberOfInputs: 0, outputChannelCount: [2],
+    processorOptions: {wasm, files: soundFiles, reqSize: w.wa_req_size()}});
+  soundNode.port.onmessage = e => {
+    if (typeof e.data === 'string' && e.data.startsWith('error')) {   // the module did not start there: on the page
+      console.warn('AudioWorklet:', e.data);
+      stopWorklet();
+      startScriptProcessor();
+    }
+  };
+  soundNode.connect(audio.destination);
+  w.wa_audio_remote(1);
+  soundPort = soundNode.port;
+  note('');
+}
+
+function stopWorklet() {
+  if (soundNode) soundNode.disconnect();
+  soundNode = null;
+  soundPort = null;
+  w.wa_audio_remote(0);
+}
+
+function sendSound() {   // the requests the page's instance collected, to the worklet (transferred, not copied)
+  if (!soundPort) return;
+  const n = w.wa_req_n();
+  if (n === 0) return;
+  const p = w.wa_reqs(), b = u8().slice(p, p + n * w.wa_req_size()).buffer;
+  w.wa_req_clear();
+  soundPort.postMessage(b, [b]);
+}
+
+function noSound(e) {
+  note('No sound in this browser (' + e.message + ')');
+  setTimeout(() => { if (msg.classList.contains('note')) note(''); }, 5000);   // then free for the lock hint
+}
+
+function startScriptProcessor() {   // without AudioWorklet: the mixer on the page (the main thread)
+  try {
     w.wa_audio_init(audio.sampleRate);
     const node = audio.createScriptProcessor(2048, 0, 2);
     node.onaudioprocess = e => {
@@ -178,8 +239,7 @@ function startAudio() {   // browsers start the sound only after a user action
     node.connect(audio.destination);
     note('');
   } catch (e) {
-    note('No sound in this browser (' + e.message + ')');
-    setTimeout(() => { if (msg.classList.contains('note')) note(''); }, 5000);   // then free for the lock hint
+    noSound(e);
   }
 }
 

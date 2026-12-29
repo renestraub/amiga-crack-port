@@ -414,7 +414,7 @@ The newest `v2` is playable at **https://renestraub.github.io/amiga-crack-port/*
 URL parameters included, e.g. `?start=menu`). The workflow `.github/workflows/pages.yml` publishes it on every push
 to `v2` that changes more than documentation, and by hand (Actions -> Pages -> Run workflow). It runs on Linux:
 `port/scripts/wasi.sh`, then `make web-pages`, which builds `build/web` and copies only the app into `build/pages`
-(`app/index.html` with its `app.js` and `app.css`, `app/crack.wasm`, the 25 data files it fetches, `version.txt`; not the
+(`app/index.html` with its `app.js`, `app.css` and the sound worklet `audio.js`, `app/crack.wasm`, the 25 data files it fetches, `version.txt`; not the
 HTML reference pages; the app page and the site's forwarding page carry a Content-Security-Policy meta tag),
 and the apps' privacy policy `privacy.html` (source `port/web/privacy.html`; its URL
 https://renestraub.github.io/amiga-crack-port/privacy.html is the "Privacy Policy URL" in App Store Connect: keep
