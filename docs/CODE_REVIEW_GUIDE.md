@@ -30,7 +30,7 @@ finding again that is listed there as done or deliberately left out, unless it c
 | A2 | Tests incl. ASan + UBSan | `make test 2>&1 \| tail -n 35` (runs `flow_test`, `ios_bridge_test` twice: plain and `CBUILD_SANITIZE=1`) | all pass, no sanitizer report |
 | A3 | Assets | `make check-assets && make converted && git status --short converted/` | clean |
 | A4 | Stricter host warnings on the core | compile `port/core/*.c` once with `-std=c99 -pedantic -Wall -Wextra -Werror -Wshadow -Wconversion -Wsign-conversion -Wcast-qual -Wcast-align -Wstrict-prototypes -Wmissing-prototypes -Wpointer-arith -Wwrite-strings -Wundef -Wvla -Wdouble-promotion -Wfloat-equal -Wswitch-enum -Wimplicit-fallthrough -Wnull-dereference -Wformat=2 -Wframe-larger-than=1024` (clang; for gcc add `-Wstack-usage=1024 -Wduplicated-cond -Wlogical-op -Wjump-misses-init`) into a scratch folder, not into `build/` | list every warning; each is a finding or gets a reason. `-Wconversion` is noisy on purpose: report only conversions that can lose a value that matters |
-| A5 | Static analysis | `clang --analyze -Xanalyzer -analyzer-output=text -Iport/core -Iport/host port/core/*.c port/host/*.c port/desktop/main.c`; if installed: `cppcheck --enable=warning,portability,performance --std=c99 --inline-suppr port/core port/host port/amiga/game` | no new reports |
+| A5 | Static analysis (`make lint` runs A5 and A14: `build/work/lint/`) | `clang --analyze -Xanalyzer -analyzer-output=text -Iport/core -Iport/host port/core/*.c port/host/*.c port/desktop/main.c`; if installed: `cppcheck --enable=warning,portability,performance --std=c99 --inline-suppr port/core port/host port/amiga/game` | no new reports |
 | A6 | vbcc warnings (Amiga) | rebuild the Amiga sources with all vbcc warnings on (`-warn=-1` added to a copy of the `cc68` line of `port/scripts/amiga.sh`, output into a scratch folder; ~11,000 lines, mostly notes 166 / 306 / 307 / 81 / 167: count by number, read the others) | each warning a finding or a reason |
 | A7 | No floating point on the Amiga | `rg -n '\b(float|double)\b|[0-9]\.[0-9]*f?\b' port/core/cg_game.c port/core/cg_music.c` plus the screen files the `cc68` loop compiles, and `port/amiga/game/*.c`; and in the vbcc output: `rg -n '__(add|sub|mul|div|ieee|flt|fix)' build/work/amiga/*.s` (no soft-float helpers referenced) | no hits (comments excepted) |
 | A8 | No unsafe C functions | `rg -n '\b(strcpy|strcat|sprintf|vsprintf|gets|strtok|strncpy|atoi|atol|atof|scanf|sscanf|memmove|alloca)\s*\(' port --glob '*.c' --glob '*.h' --glob '*.m'` | no hits in product code; `memcpy` only with sizes that are checked against both buffers (list each) |
@@ -217,7 +217,7 @@ Rules the core must follow; check each file against them.
 
 ## Ideas for later (not part of a review run; propose separately)
 
-- A `make lint` target that runs A4, A5, A7, A8, A9 in one go and fails on new hits (a baseline file for accepted ones).
+- `make lint` (since 2026-12-29: A5, A14) extended by A4, A7, A8, A9, failing on new hits only (a baseline file for accepted ones).
 - A stack-measure step in `make amiga-bench` (`summary.txt`: stack bytes used), so A10 needs no manual dump.
 - A fuzz harness (libFuzzer on the host) for the data parsers: stage files, CGFX, enemy.bin, music.bin, WAV, the game
   snapshot, hiscore / settings JSON.

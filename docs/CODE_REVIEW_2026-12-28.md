@@ -17,8 +17,15 @@ Fixed on `feature/code-review`, René's OK 2026-12-29:
 | L23 | `build.yml`: `DeveloperIDG2CA.cer` checked by SHA-256 (`f16cd3c5...`, the same as the G2 certificate in macOS's keychain; valid to 2031-09-17). Tested only by the next manual signing run |
 | L24 | desktop: a failed `SDL_CreateTexture` printed once (`SDL_GetError`), no update of a NULL texture |
 | L21 | `foe_toward`: `cg_divu16` (`cg_game.c`), on the Amiga one `divu.w` in place (a vbcc inline-assembly function, `__VBCC__` + `__M68000`), elsewhere C's division; magnitudes divided, the sign put back (rounded towards zero as before); `d` above 65535 (damaged data only) divides as C; `cg_enemy_ok` refuses a type faster than 255/16 px per frame (`FOE_SPEED_MAX`; the types 12..24). Measured with `emu_compare.py --steps` on the test level `enemy_bench` (`CRACK_TEST_LEVEL`, assets rebuilt first: `emu_compare.py` reads `build/assets` as they are), median `cg_step` new / old: 26,794 / 27,182 (seed 3), 27,066 / 27,354 (7), 26,632 / 27,082 (11): ~300..450 cycles (about 1 raster line) less per frame, 95 % and 99 % alike; 68000 and host identical in all runs, game and demo too. Tried first: a 6-step shift-and-subtract loop, ~600 cycles **slower** (variable shifts; `runtime.s __divs` already takes one `divu.w` when the divisor and quotient fit 16 bits, about 270 cycles of call and checks around it). `make amiga-bench ENEMY=1 BASE=...` is no measure for a logic change: on the Amiga the game starts from the timing, so another build plays another game. The other 19 `__divs` calls (once per event or screen) stay |
+| L20 | `port/core/cg_data.c` (new): each count-led format checked once against its section's length: counts × record sizes, inner offsets, texts ending in a 0, image numbers below the images there are, event registers below 32, the colour cycle's indices, the pages' button places (carve and triangle are not clipped). Hosts: `cg_flow_init` (`data_ok`: `gfx_ok`, `intro2_ok`, `hiscore_ok`, `menu_ok` with the fixed sizes the renderers read; the fonts with their real length). Amiga: after each block load (`menu_data_ok`, `i2_data_ok`, `hi_data_ok`, `game_data_ok`; `hw.c` `block_len`, `block_sizes_ok`, `boxes_ok` for the bobs' box tables, `data_check` → the error screen as a block of another layout); the game block's own formats (events: at most the 80 slots of `ev_val`, which had no bound; cycle; explosion table; samples) and `cg_enemy_ok`, now built on the Amiga too. The Amiga's `menu_text` skips a glyph outside x 0..287 (real texts: 67..263). Code + data +4.5 KB (14,028 bytes left on the disk). `flow_test` `data_contents_checked`: every count-led section cut (16 lengths each) and 20 single wrong values refused |
+| L27 (tools) | `make lint` (`port/scripts/lint.sh`): A5 (clang --analyze with SDL's flags, Cppcheck) and A14 (ShellCheck, pyflakes) into `build/work/lint/`, exit 1 on any report; the tools pinned in `.buildtools/` by `port/scripts/lint_tools.sh` (ShellCheck 0.12.0 release binary, sha256 = GitHub's digests; Cppcheck 2.23.0 built from its source archive with the pinned CMake; pyflakes 4.1.0 into the venv), run by `make setup` outside CI. Not in CI. First run: see "make lint, first run" below |
 | L25, L26 | comments: `hilist.h` (scores 0..2^31-1), `memmap.h` (stack 1,022 bytes) |
 | L27 | unused `p` (`hiscore_run`) and `c` (`scan`) removed, brackets at `rawdisk.c:312`, `getenv` once (`desktop/main.c`), the shadowed names renamed (`cg_render.c`: `ca`, the box block uses `compose`'s `i` / `x`; `cg_intro2_render.c`: `vk`). Left: `atoi` in the test tools, `eval` in `faulttest.py`, a vbcc `-dontwarn` list |
+
+Checked for L20: `make test` (incl. sanitizers; also `ORIGINAL=1`: the data accepted, its 3 failures are the v2 walker
+tests, which its data cannot pass), `make amiga-build`, `make amiga-bench BASE=HEAD` identical, `make amiga-faulttest`
+passed, the normal disk 40,000 frames idle in vbench (intro 2, menu, demo, hall of fame shown: every block accepted).
+Not run on the Amiga: a damaged block (the checks are the hosts' functions, tested in `flow_test`).
 
 Checked for L23..L27: `make build` (no warnings), `make test`, headless pictures identical before / after (game, pause
 box, demo, intro 2: 13 pictures; the four info pages for L19), vbcc output of `rawdisk.c` identical, `make amiga-bench
@@ -27,6 +34,26 @@ BASE=HEAD` identical, `make amiga-faulttest` passed.
 Checked: `make amiga-build`, `make test`, `make amiga-faulttest` (all passed, incl. the saves), `make amiga-bench
 BASE=HEAD` identical, the normal disk 15,000 frames idle (intro 2, menu, demo: no halt; stack 996 bytes). The ABOUT / HOW TO
 PLAY pages checked by René in vAmiga (2026-12-29): ok.
+
+### make lint, first run (2026-12-29): 48 reports, sorted
+
+clang --analyze: none. Real, small (fixed 2026-12-29, René's OK; `make lint` now 42 reports):
+- `setup.sh:64` (`xcrun simctl list runtimes | grep -q '^iOS'`), `check_tools.sh:39, 54` (ffmpeg encoders, Xcode
+  simulator runtimes): `grep -q` under `pipefail` ends the pipe early; the writer's SIGPIPE can fail the pipe, so
+  setup could download a runtime that is there, check_tools report a tool missing (SC2337). Fixed: here-strings
+  (`grep -q ... <<<"$(cmd)"`), in check_tools the runtime line kept in a variable.
+- `tools/convert/ccn_preview.py:11`: `pal = [...c...] if False else None`: a dead line with an undefined name. Deleted.
+- `cg_game.c:1748` (`(x0 - FIELD_L) >> 4` with x0 left of the field: a right shift of a negative number is
+  implementation-defined; every compiler here shifts arithmetically, the result is only compared). Note, no change.
+Nits: unused imports / variables (pyflakes: `make_game.py` `re`, `math`; `make_coconut.py`, `make_hiscore.py` `re`;
+`make_menu.py` `heads`, `blob`; `adf_extract.py` `rahmen_pal`; `make_gamedata.py` `subprocess`); unchecked `malloc`
+/ `fopen` in the test tools `headless.c`, `emu_trace.c` (11 reports); `cbuild.sh` has no shebang (sourced: a
+`# shellcheck shell=bash` line); unquoted words in `desktop.sh`, `ctool.sh`, `cbuild.sh` (lists meant to split).
+False positives (to suppress inline once accepted): `hw.c:154, 250, 268` (the vector table at address 0 is meant),
+`hw.c:566` (the loop stops at the string's end), `cg_game.c:325` (returns before the index reaches 8),
+`cg_info_render.c:68` (the arrays are filled by the call in the argument list before `points` reads them),
+`release.sh:29` (`version= dry=` sets both empty), `web.sh:89` (globs meant to expand, already annotated),
+`ios_device.sh:43` (single quotes on purpose), `ctool.sh` / `desktop.sh` SC1091 (sourced file not followed).
 
 ## Summary
 

@@ -31,7 +31,7 @@ def build(frames, opt, lose=0, door=0, extra=()):
                 'port/amiga/game/info.c', 'port/amiga/game/hiscore.c', 'port/amiga/game/rawdisk.c', 'port/amiga/game/mfm.c',
                 'port/amiga/game/hilist.c', 'port/amiga/game/intro2.c', 'build/work/amiga/version.c', 'port/core/cg_game.c',
                 'port/core/cg_music.c', 'port/core/cg_menu.c', 'port/core/cg_info.c', 'port/core/cg_intro2.c',
-                'port/core/cg_hiscore.c']:
+                'port/core/cg_hiscore.c', 'port/core/cg_data.c']:
         mod = os.path.basename(src)[:-2]
         base = f'{W}/{mod}'
         txt = open(f'{ROOT}/{src}').read()

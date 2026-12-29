@@ -23,6 +23,7 @@
 #include "hw.h"
 #include "gamedata.h"
 #include "cg_hiscore.h"
+#include "cg_data.h"
 
 #define TW 22                      /* text page: 22 bytes (176 px) x 1700 rows */
 #define TH 1700
@@ -261,6 +262,17 @@ static void hi_copper(void)
     COP_END(p, hcop, HCOP_N);
 }
 
+/* code review L20: the block's entries against their lengths, once after the load (port/core/cg_data.h): picture,
+ * colours, the list window's mask, the font (59 glyphs), Herby's boxes (23 images of 64 x 72), the events, the
+ * animation */
+static int hi_data_ok(void)
+{
+    static const cg_u32 min[HD_COUNT] = {5 * HPL, 64, 0, 22 * 160, 59 * 10, 0, 0};
+    return block_sizes_ok(HDATA, min, HD_COUNT) && boxes_ok(hd[HD_BOBS], block_len(HDATA, HD_BOBS), 23, 4, 72) &&
+           cg_colour_list_ok(hd[HD_EVENTS], block_len(HDATA, HD_EVENTS)) &&
+           cg_hiscore_anim_ok(hd[HD_ANIM], block_len(HDATA, HD_ANIM), 23);
+}
+
 int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
 {
     int i, k, lmb, rmb, flvl, lvl;
@@ -270,6 +282,7 @@ int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
 #endif
     disk_check(load_block(HDATA, HISC_DISK, hd, HD_COUNT));
     disk_idle();
+    data_check(hi_data_ok());
     base = (cg_u8 *)hd[HD_PIC]; font = hd[HD_FONT]; mask = hd[HD_MASK]; bobs = hd[HD_BOBS];
     cg_hiscore_init(&h, hd[HD_ANIM], list, md, shown, ((cg_u32)REG(VHPOSR) << 16 | REG(VPOSR)) | 1);
     for (k = 0; k < 8; k++) sign_drawn[k] = 0;   /* the sign and the text page: drawn by the first hi_display */

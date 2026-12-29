@@ -1929,12 +1929,36 @@ void game_profile(void)
 }
 #endif
 
+/* code review L20: the game block's entries against their lengths, once after the load (gamedata.h): the fixed sizes,
+ * the copper events (at most the 80 slots of ev_val, registers below 32, the 12 magnet / laser colours after them),
+ * the cycle lists, the explosion's table, the enemy table (as cg_flow_init does it on the other platforms), the
+ * samples of SMP. Loading-time code: the multiplications do not matter. */
+static int game_data_ok(void)
+{
+    static const cg_u32 min[GD_COUNT] = {
+        0, CG_PICS * 64, 64, 0, 8, 50 * 80, 14 * 80, 6 * 7 * 48, 59 * 10, 0, 1,   /* .. bahn */
+        0, 400, 48 * 2 * 16 * 4, 7 * 36, 108, 11 * 5 * 42, 6 * 5 * 48, 190 };      /* enemy .. demo */
+    const cg_u16 *e = GDW(GD_EVENTS), *c = GDW(GD_CYCLE), *x = GDW(GD_EXPL);
+    cg_u32 n, i;
+    if (!block_sizes_ok(GDATA, min, GD_COUNT)) return 0;
+    if (block_len(GDATA, GD_EVENTS) < 2) return 0;
+    n = e[0];
+    if (n > 80 || block_len(GDATA, GD_EVENTS) < 2 + 8 * n + 24) return 0;
+    for (i = 0; i < n; i++) if (e[2 + 4 * i] >= 32) return 0;
+    if (block_len(GDATA, GD_CYCLE) < 8 + 2 * ((cg_u32)c[0] + c[2]) || c[1] >= c[0] || c[3] >= c[2]) return 0;
+    for (i = 0; i < 18; i++, x += 3)   /* first row, rows, data offset; 6 x rows x 6 bytes */
+        if (x[0] + x[1] > 16 || 108 + (cg_u32)x[2] + 36 * (cg_u32)x[1] > block_len(GDATA, GD_EXPL)) return 0;
+    for (i = 0; i < CG_SND_COUNT; i++) if (SMP[i][0] + 2 * SMP[i][1] > block_len(GDATA, GD_SOUND)) return 0;
+    return cg_enemy_ok(gd(GD_ENEMY), block_len(GDATA, GD_ENEMY));
+}
+
 /* the game block and the chosen stage file from disk (at the start) */
 static void game_load(int stage)
 {
     static const long stage_disk[] = STAGE_DISK;
     music_gone();   /* the screen covers the music player */
     disk_check(load_block(GDATA, GAME_DISK, gdp, GD_COUNT));
+    data_check(game_data_ok());
     disk_check(load_packed(STAGEBUF, stage_disk[stage]));
 }
 

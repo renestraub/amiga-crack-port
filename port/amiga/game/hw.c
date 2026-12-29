@@ -518,6 +518,32 @@ int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n)
     return err ? err : block_table(dst, tbl, n);
 }
 
+/* code review L20: the entries' contents against their lengths (the table's second long), once after a load */
+cg_u32 block_len(const cg_u8 *dst, int i) { return ((const cg_u32 *)dst)[2 * i + 1]; }
+
+int block_sizes_ok(const cg_u8 *dst, const cg_u32 *min, int n)
+{
+    int i;
+    for (i = 0; i < n; i++) if (block_len(dst, i) < min[i]) return 0;
+    return 1;
+}
+
+int boxes_ok(const cg_u8 *p, cg_u32 len, int n, int words, int rows)
+{   /* n x (first word, words, first row, rows; data offset long), then per box 5 planes + mask of rows x words */
+    const cg_u16 *t = (const cg_u16 *)p;
+    cg_u32 data = 12 * (cg_u32)n;
+    int i;
+    if (len < data) return 0;
+    for (i = 0; i < n; i++, t += 6) {
+        cg_u32 off = (cg_u32)t[4] << 16 | t[5];
+        if (t[0] + t[1] > words || t[2] + t[3] > rows) return 0;
+        if (off > len - data || len - data - off < 12 * (cg_u32)t[1] * t[3]) return 0;
+    }
+    return 1;
+}
+
+void data_check(int ok) { if (!ok) disk_fail(99); }   /* as a table of another layout (block_table) */
+
 /* v2: the messages in the loading screen's line (the bootblock's screen, MEM_BOOTSCR, every phase): a load failed
  * after all its retries (READ ERROR TRACK n: the track when the drive saw one: no sync, a sector missing or wrong;
  * else READ ERROR TRACK only), a write failed (WRITE ERROR AT n), the bar red, the machine stops there (a reset starts

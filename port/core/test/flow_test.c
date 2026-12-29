@@ -7,6 +7,8 @@
 #include <string.h>
 #include "cg_flow.h"
 #include "cg_crt.h"
+#include "cg_data.h"
+#include "cg_info.h"
 #include "assets_embed.h"
 #include "flow_data.h"
 
@@ -3174,6 +3176,119 @@ static void data_lengths_checked(void)
     CHECK(cg_flow_init(&f, &d, &o, CG_START_MENU, 0, 0), "no demo level: allowed");
 }
 
+/* code review L20: the sections' contents against their lengths (cg_data.h). A copy of a data file with one value
+ * changed (k: the section, at: its byte, v: the new byte) refused, the original accepted. */
+static cg_u8 l20_buf[700000];
+static const cg_u8 *l20_sec(const cg_u8 *b, int i) { return b + ((cg_u32)b[8 + 4 * i] << 24 | (cg_u32)b[9 + 4 * i] << 16 | b[10 + 4 * i] << 8 | b[11 + 4 * i]); }
+static int l20_rw(const cg_u8 *p) { return p[0] << 8 | p[1]; }
+static int l20_init(CgFlowData *d) { CgOptions o = opts(); return cg_flow_init(&f, d, &o, CG_START_MENU, 0, 0); }
+/* which: 0 gfx, 1 intro2, 2 hiscore, 3 menu; the copy in l20_buf; returns the section k's start in it */
+static cg_u8 *l20_copy(CgFlowData *d, int which, int k)
+{
+    const cg_u8 *src = which == 0 ? fd.gfx : which == 1 ? fd.intro2 : which == 2 ? fd.hiscore : fd.menu;
+    cg_u32 len = which == 0 ? fd.gfx_len : which == 1 ? fd.intro2_len : which == 2 ? fd.hiscore_len : fd.menu_len;
+    *d = fd;
+    memcpy(l20_buf, src, len);
+    if (which == 0) d->gfx = l20_buf; else if (which == 1) d->intro2 = l20_buf; else if (which == 2) d->hiscore = l20_buf; else d->menu = l20_buf;
+    return (cg_u8 *)l20_sec(l20_buf, k);
+}
+static void l20_put(cg_u8 *p, int v) { p[0] = (cg_u8)(v >> 8); p[1] = (cg_u8)v; }
+static void data_contents_checked(void)
+{
+    static const struct { int which, k; } SEC[] = {{0, 4}, {0, 5}, {1, 0}, {1, 1}, {1, 8}, {2, 0}, {2, 3}, {3, 2}, {3, 6},
+                                                   {3, 7}, {3, 8}, {3, 9}};
+    CgFlowData d;
+    cg_u8 *s;
+    cg_u32 i, n, len;
+    int j, ok;
+    CHECK(l20_init(&fd), "the built-in data");
+    for (j = 0; j < (int)(sizeof SEC / sizeof SEC[0]); j++) {   /* each count-led section cut anywhere: refused */
+        const cg_u8 *b = SEC[j].which == 0 ? fd.gfx : SEC[j].which == 1 ? fd.intro2 : SEC[j].which == 2 ? fd.hiscore : fd.menu;
+        cg_u32 blen = SEC[j].which == 0 ? fd.gfx_len : SEC[j].which == 1 ? fd.intro2_len : SEC[j].which == 2 ? fd.hiscore_len : fd.menu_len;
+        cg_u32 o = (cg_u32)(l20_sec(b, SEC[j].k) - b), sl = cg_cgfx_len(b, blen, SEC[j].k);
+        for (i = 0, ok = 1; i < 16; i++) {   /* the section's last byte, then 15 more lengths over it */
+            cg_u32 cut = i == 0 ? sl - 1 : sl * (i - 1) / 15;
+            int r = 0;
+            switch (SEC[j].which * 16 + SEC[j].k) {
+            case 0 * 16 + 4: r = cg_gfx_events_ok(b + o, cut); break;
+            case 0 * 16 + 5: r = cg_gfx_cycle_ok(b + o, cut); break;
+            case 1 * 16 + 0: r = cg_intro2_anim_ok(b + o, cut, 25); break;
+            case 1 * 16 + 1: r = cg_intro2_scroll_ok(b + o, cut, 59); break;
+            case 1 * 16 + 8: r = cg_list_ok(b + o, cut, 6, 0xffff); break;
+            case 2 * 16 + 0: r = cg_hiscore_anim_ok(b + o, cut, 23); break;
+            case 3 * 16 + 8: r = cg_info_pics_ok(b + o, cut); break;
+            case 3 * 16 + 9: r = cg_info_layout_ok(b + o, cut); break;
+            case 2 * 16 + 3: case 3 * 16 + 2: case 3 * 16 + 6: case 3 * 16 + 7: r = cg_colour_list_ok(b + o, cut); break;
+            }
+            if (r) ok = 0;
+        }
+        CHECK(ok, "file %d section %d cut: refused", SEC[j].which, SEC[j].k);
+    }
+    /* one value wrong: refused by cg_flow_init */
+    s = l20_copy(&d, 0, 4); s[2 + 2] = 32;   /* an event's register */
+    CHECK(!l20_init(&d), "gfx: an event's register 32");
+    s = l20_copy(&d, 0, 4);
+    for (i = 0, n = (cg_u32)l20_rw(s); i < n && s[2 + 8 * i + 3] != 2; i++) {}
+    s[2 + 8 * i + 4] = 32;
+    CHECK(i < n && !l20_init(&d), "gfx: a cycle 2 event's index 32");
+    s = l20_copy(&d, 0, 5); l20_put(s + 6, l20_rw(s + 4));   /* end2 = n2 */
+    CHECK(!l20_init(&d), "gfx: the cycle's end past list 2");
+    s = l20_copy(&d, 1, 0); l20_put(s + 2, 25);   /* sequence 1, the first image */
+    CHECK(!l20_init(&d), "intro2: an image 25");
+    s = l20_copy(&d, 1, 1);
+    for (i = 0, n = (cg_u32)l20_rw(s); i < n && l20_rw(s + 2 + 2 * i) != 0; i++) {}
+    l20_put(s + 2 + 2 * i, 'A');
+    CHECK(i < n && !l20_init(&d), "intro2: the scroller's text without its end");
+    s = l20_copy(&d, 1, 1); l20_put(s + 2, 31);
+    CHECK(!l20_init(&d), "intro2: a character without a glyph");
+    s = l20_copy(&d, 2, 0); l20_put(s + 2, 23);
+    CHECK(!l20_init(&d), "hiscore: an image 23");
+    s = l20_copy(&d, 2, 3); l20_put(s + 4, 32);
+    CHECK(!l20_init(&d), "hiscore: an event's register 32");
+    s = l20_copy(&d, 3, 2); l20_put(s + 4, 40);
+    CHECK(!l20_init(&d), "menu: an event's register 40");
+    s = l20_copy(&d, 3, 8); l20_put(s + 2 + 4 * l20_rw(s) + 0, 0);   /* the first picture 0 wide */
+    CHECK(!l20_init(&d), "menu: a picture 0 wide");
+    s = l20_copy(&d, 3, 8); l20_put(s, CG_PP_COUNT - 1);
+    CHECK(!l20_init(&d), "menu: a picture missing");
+    s = l20_copy(&d, 3, 4); l20_put(s, 65);
+    CHECK(!l20_init(&d), "menu: the menu font's count");
+    s = l20_copy(&d, 3, 9); l20_put(s, CG_PAGES - 1);
+    CHECK(!l20_init(&d), "menu: a page missing");
+    s = l20_copy(&d, 3, 9); l20_put(s + l20_rw(s + 2), 0xffff);
+    CHECK(!l20_init(&d), "menu: page 0 with 65535 items");
+    {   /* the pages' items: a text offset at the end, a picture number, a button's place */
+        cg_u8 *it = 0, *txt = 0, *pic = 0, *btn = 0;
+        int pg;
+        s = l20_copy(&d, 3, 9);
+        len = cg_cgfx_len(l20_buf, fd.menu_len, 9);
+        for (pg = 0; pg < CG_PAGES; pg++)
+            for (i = 0, n = (cg_u32)l20_rw(s + l20_rw(s + 2 + 2 * pg)); i < n; i++) {
+                it = s + l20_rw(s + 2 + 2 * pg) + 2 + 16 * i;
+                if (!txt && it[0] <= CG_II_SMALL && l20_rw(it + 14) >= 3) txt = it;
+                if (!pic && it[0] == CG_II_PIC) pic = it;
+                if (!btn && it[0] == CG_II_BUTTON) btn = it;
+            }
+        CHECK(txt && pic && btn, "the layout has texts, pictures and buttons");
+        if (txt && pic && btn) {
+            l20_put(txt + 14, (int)len);
+            CHECK(!l20_init(&d), "menu: a text at the layout's end");
+            s = l20_copy(&d, 3, 9); l20_put(txt + 14, 0);
+            CHECK(!l20_init(&d), "menu: a text item without its text");
+            s = l20_copy(&d, 3, 9); pic[3] = CG_PP_COUNT;
+            CHECK(!l20_init(&d), "menu: a picture number %d", CG_PP_COUNT);
+            s = l20_copy(&d, 3, 9); l20_put(btn + 6, 287);
+            CHECK(!l20_init(&d), "menu: a button at x 287");
+            s = l20_copy(&d, 3, 9); l20_put(btn + 8, CG_MENU_H - CG_MENU_BTN_H + 1);
+            CHECK(!l20_init(&d), "menu: a button below the picture");
+            s = l20_copy(&d, 3, 9); it[0] = CG_II_BUTTON + 1;
+            CHECK(!l20_init(&d), "menu: an item of an unknown kind");
+        }
+    }
+    s = l20_copy(&d, 3, 9);
+    CHECK(l20_init(&d), "the copy unchanged: accepted");
+}
+
 static void crt_colours(void)
 {
     static const cg_u32 LEVEL[16] = {0, 8, 20, 33, 47, 63, 79, 97, 115, 133, 152, 172, 192, 213, 234, 255};
@@ -3482,6 +3597,7 @@ int main(void)
     T(settings_stored_and_handed_out);
     T(crt_colours);
     T(data_lengths_checked);
+    T(data_contents_checked);
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "all ok", checks, fails);
     return fails != 0;
 }

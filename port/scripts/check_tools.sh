@@ -35,8 +35,9 @@ else
 fi
 if [[ -x ../.buildtools/wasi-sdk-34.0/bin/clang && -x ../.buildtools/wasi-sdk-34.0/bin/wasm-ld ]]; then ok wasi-sdk "34.0 in .buildtools/ (web version on WebAssembly)"
 else miss wasi-sdk "clang + wasm-ld for the web version on WebAssembly: make setup (port/scripts/wasi.sh)"; fi
+# (here-strings, not pipes, here: a grep -q that ends a pipe early can fail it under pipefail)
 if ! has ffmpeg; then opt ffmpeg "only when the intro 2 music changes: brew install ffmpeg (and machine68k in .buildtools/venv)"
-elif ffmpeg -hide_banner -encoders 2>/dev/null </dev/null | grep -q libmp3lame; then ok ffmpeg "$(command -v ffmpeg)"
+elif grep -q libmp3lame <<<"$(ffmpeg -hide_banner -encoders 2>/dev/null </dev/null)"; then ok ffmpeg "$(command -v ffmpeg)"
 else opt "ffmpeg MP3" "only when the intro 2 music changes: this ffmpeg has no MP3 encoder (libmp3lame)"; fi
 echo
 echo "Amiga version"
@@ -51,8 +52,9 @@ if [[ $mac == 1 ]]; then
     if [[ "$dev" == *Xcode*.app/Contents/Developer ]]; then
         if xcodebuild -checkFirstLaunchStatus >/dev/null 2>&1; then ok Xcode "$(xcodebuild -version 2>/dev/null | head -1)"
         else miss Xcode "first-launch setup: sudo xcodebuild -runFirstLaunch"; fi
-        if xcrun simctl list runtimes 2>/dev/null | grep '^iOS' | grep -qv unavailable; then
-            ok "iOS simulator" "$(xcrun simctl list runtimes | grep '^iOS' | grep -v unavailable | tail -1 | sed 's/ (.*//')"
+        rt=$(xcrun simctl list runtimes 2>/dev/null | grep '^iOS' | grep -v unavailable | tail -1)   # (no grep -q in a pipe: pipefail)
+        if [[ -n $rt ]]; then
+            ok "iOS simulator" "${rt%% (*}"
         else miss "iOS simulator" "make setup (several GB)"; fi
         if xcrun --find devicectl >/dev/null 2>&1; then ok devicectl; else opt devicectl "Xcode 15 or newer, for make ios-run DEVICE=1"; fi
     else

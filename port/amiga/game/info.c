@@ -48,7 +48,7 @@ void info_draw(const CgInfo *in, cg_u8 *pic)
     static CgInfoItem it[CG_INFO_MAXITEMS];
     static cg_s16 xs[160], ys[160];
     int n, k, px = 0, pw = 0;
-    if (!sft.nchars && !cg_menu_font_init(&sft, md[MD_SFONT], 0x10000)) halt(0xf0f);
+    if (!sft.nchars && !cg_menu_font_init(&sft, md[MD_SFONT], block_len(MEM_M_DATA, MD_SFONT))) halt(0xf0f);
     {   /* the whole empty picture: nothing else writes the page screens (rows 0..29 and 180..199 showed what an earlier
          * screen had left in that memory while only the slab's rows were copied) */
         cg_u32 *d = (cg_u32 *)pic, *s = (cg_u32 *)MEM_M_CLEAN;

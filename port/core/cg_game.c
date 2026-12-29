@@ -2070,7 +2070,7 @@ const cg_u8 *cg_foe_type(const CgGame *g, int type)
 /* enemy.bin of len bytes (cg_flow_init, code review L5): the original types and their frames, and the v2 block's
  * tables (make_game.py foe_block), each inside the file; the indices in them are checked where they are read
  * (cg_foe_type, foe_segp) */
-#if CG_VIEW   /* the hosts' flow only (the Amiga loads its own data) */
+/* (the Amiga too, after loading its game block: game.c game_data_ok, code review L20) */
 #define IN(o, n) ((cg_u32)(o) <= len && len - (cg_u32)(o) >= (cg_u32)(n))
 int cg_enemy_ok(const cg_u8 *e, cg_u32 len)
 {
@@ -2112,7 +2112,6 @@ int cg_enemy_ok(const cg_u8 *e, cg_u32 len)
     return 1;
 }
 #undef IN
-#endif
 const cg_u8 *cg_foe_pic(const CgGame *g, int type, int pic)
 {
     const cg_u8 *b = foe_blk(g), *t = cg_foe_type(g, type);
@@ -3143,7 +3142,7 @@ static void set_difficulty(CgGame *g, int d)
     g->wait_auto = WAIT_AUTO;
     g->enemies = d == CG_DIFF_HARD && !CG_ENEMY2;   /* v2 enemies (CG_ENEMY2): foe_*, on every difficulty */
 }
-#if CG_VIEW && !CG_ENEMY2   /* the original's enemies only: the types' table inside the file */
+#if !CG_ENEMY2   /* the original's enemies only: the types' table inside the file */
 int cg_enemy_ok(const cg_u8 *e, cg_u32 len) { return e && len >= 2 && len >= 2 + 32 + 128 + 20 * (cg_u32)rdu16(e); }
 #endif
 void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
