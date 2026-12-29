@@ -80,8 +80,14 @@ Rules the core must follow; check each file against them.
 - Mixed signed / unsigned compares (`-Wsign-compare`): each one checked for a negative value.
 - `int` is 32 bits on all targets (vbcc 68000 included), but the code must not assume `long` = 64: state that is
   stored or compared across targets uses the fixed `cg_*` types.
-- Division / multiplication: no runtime 32-bit division in code the Amiga runs (`div10 = x*205>>11`, exact to 1028; any
-  use beyond that range is a bug); no multiplication in the Amiga drawing paths (CLAUDE.md cost rules).
+- Division / multiplication (code the Amiga runs): `runtime.s __divs` is one `divu.w` (~270 cycles with the call and
+  checks) when the divisor and quotient fit 16 bits, else a 32-step loop (~1,000). Per-frame code with operands known
+  to fit uses `cg_divu16` (one inline `divu.w`; the reason the operands fit stated at the call: `divu.w` gives garbage
+  otherwise); no division in the drawing; `div10 = x*205>>11` (exact to 1028; any use beyond that range is a bug). No
+  multiplication in the Amiga drawing paths (CLAUDE.md cost rules). *Verify:* `jsr __divs` per function in
+  `build/work/amiga/*.s`; for each per-frame one, its operand ranges. Logic cost: `emu_compare.py --steps` before /
+  after (rebuild `build/assets` first when a `CRACK_TEST_LEVEL` is used; not `make amiga-bench`, whose game differs
+  between builds).
 - `CG_FIX` arithmetic: the product of two fixed values is shifted back before it can overflow 32 bits.
 
 ### B3. Floating point

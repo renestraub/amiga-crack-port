@@ -94,7 +94,11 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   (`seed*1664525+1013904223 >> 24`). The **number and order of `rnd()` calls** define behaviour and the tests.
 - Pointer in 1/256 px (`CG_FIX`); Amiga: 2 mouse counts = 1 paddle pixel. Menu selects by absolute pointer position
   (deliberate deviation, René 2026-11-14).
-- No runtime 32-bit division on the Amiga (`div10 = x*205>>11`, exact to 1028); core state 16-bit where possible.
+- Division on the Amiga: `runtime.s __divs` is one `divu.w` (~270 cycles with the call and checks) when the divisor and
+  quotient fit 16 bits, else a 32-step loop (~1,000). Per-frame code with operands known to fit uses `cg_divu16` (one
+  inline `divu.w`, the reason the operands fit stated); none in the drawing; measure logic changes with
+  `emu_compare.py --steps` (not the bench: another build plays another game). `div10 = x*205>>11` stays for the tower.
+  Core state 16-bit where possible.
 - Display semantics: colour index bit 32 = EHB shadow plane (bricks `ShadowAll`, paddle shadow 3 right / 3 down; v2: both
   2 / 2 as balls and life icons);
   copper per-line colours: power tower = colour 5, level colours 8–13, colour cycling (`ColorCycle1`) on 31 (HUD
