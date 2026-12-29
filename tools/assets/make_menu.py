@@ -275,8 +275,7 @@ def layout_block(pages):
     """word pages, per page a word offset (from the block's start) to: word n, n x 16 bytes (kind, col, align, arg,
     hit, flags bytes; x, y, x1, y1 words; text offset word: 0 none, 1 '$TITLE', 2 '$BETA', else from the block's
     start), then the texts (0-terminated)"""
-    strs, heads = {}, []
-    blob = bytearray()
+    strs = {}
     for pg in pages:
         assert len(pg) <= 64, f'a page has {len(pg)} items, at most 64 (CG_INFO_MAXITEMS)'
     base = 2 + 2 * len(pages)

@@ -41,7 +41,7 @@ def planar(data,w,h,planes,palette):
     return img
 def main(adf,out):
     d=open(adf,'rb').read();os.makedirs(out,exist_ok=True)
-    rows=[];rahmen_pal=None
+    rows=[]
     for name,s,n,kind in TABLE:
         raw=d[s*B:(s+n)*B];open(f'{out}/{name}.raw','wb').write(raw)
         dec=None

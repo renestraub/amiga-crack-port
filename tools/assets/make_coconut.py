@@ -3,7 +3,7 @@
 Assets (converted/gfx): background (CCNGfx, 5 planes 320x256), bobs (CCNBobs: 26 Herbie frames 112x57, 7 worm frames 80x28,
 nut 32x16; 5 colour planes + 1 mask plane per bob), digit strip (CCNDigits), palette ColorMap2 and the tables HupfTab2 /
 AnimSeq22 / MovePrg22 of game.s (converted/tables/coconut.json)."""
-import os, sys, re, io, json
+import os, sys, io, json
 import numpy as np
 from PIL import Image
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))

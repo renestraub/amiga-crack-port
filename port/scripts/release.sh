@@ -26,7 +26,8 @@ fail() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 [[ $(uname -s) == Darwin ]] || fail "macOS only"
 
-version= dry=
+version=''
+dry=''
 for a in "$@"; do
     case $a in
         --dry-run) dry=1 ;;

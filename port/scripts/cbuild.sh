@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by desktop.sh and ctool.sh (sourced, not run): compiles the C core, port/host and the built-in data for this machine.
 #   cbuild_core          -> CORE_OBJS: the objects of port/core/cg_*.c, port/host/*.c and the data (assets.c from build/assets)
 #   cbuild_obj src.c obj.o [cflags...]   compile one file when it, a header of port/core, port/host or this script is newer
@@ -23,6 +24,7 @@ fi
 cbuild_obj() {
     local src=$1 obj=$2; shift 2
     if [[ ! -f $obj || $src -nt $obj || scripts/cbuild.sh -nt $obj ]] || [[ -n $(find core host -name '*.h' -newer "$obj") ]]; then
+        # shellcheck disable=SC2086 # CFLAGS_HOST: a list of flags, split on purpose
         cc $CFLAGS_HOST -Icore -Ihost "$@" -c "$src" -o "$obj"
     fi
 }
@@ -31,7 +33,9 @@ cbuild_obj() {
 # version changes, so the object is rebuilt only then
 cbuild_version() {
     mkdir -p "$COBJ"
-    local c="const char crack_version[] = \"$(scripts/version.sh)\";"
+    local v c
+    v=$(scripts/version.sh)
+    c="const char crack_version[] = \"$v\";"
     [[ -f $COBJ/version.c && $(cat "$COBJ/version.c") == "$c" ]] || echo "$c" >"$COBJ/version.c"
     cbuild_obj "$COBJ/version.c" "$COBJ/version.o"
 }
