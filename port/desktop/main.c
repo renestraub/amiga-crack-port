@@ -468,7 +468,7 @@ static void step(void)
 }
 
 static const char *HELP =
-    "crack [--start intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..G] [--level 1..32] [--pic 1..8] [--seed N] [--difficulty easy|normal|hard] [--cheat] [--timer 1..59] [--mute] [--resethi] [--version]\n"
+    "crack [--start intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..E] [--level 1..32] [--pic 1..8] [--seed N] [--difficulty easy|normal|hard] [--cheat] [--timer 1..59] [--mute] [--resethi] [--version]\n"
     "Intro: click, Esc, Space or Enter skips.\n"
     "Menu: pointer + click, Up/Down + Enter or Space, Left/Right the value, H hall of fame, click bottom right = name entry test, the buttons beside STAGE / DIFFICULTY (or left/right button on STAGE) = next/previous (hold to count), close the window to quit;\n"
     "idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n"

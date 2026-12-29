@@ -13,7 +13,7 @@ import wasmtime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 A = f'{ROOT}/build/assets'
-FILES = ([f'game/stages/Stage_{c}.raw' for c in 'ABCDEFG'] + ['game/bin/Bahn.raw', 'game/bin/enemy.bin',
+FILES = ([f'game/stages/Stage_{c}.raw' for c in 'ABCDE'] + ['game/bin/Bahn.raw', 'game/bin/enemy.bin',
          'game/bin/gfx.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin']
          + [f'game/sound/{n}.wav' for n in ('BallStein', 'BallHolz', 'BallStock', 'StockZerfall',
          'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp', 'ClockTick')] + ['intro2/sound/music.bin', 'game/stages/Demo.raw'])
@@ -49,8 +49,9 @@ def wasm_trace(seed, frames, start, worklet=False):
     module = wasmtime.Module.from_file(store.engine, f'{ROOT}/build/web/app/crack.wasm')
     fn, mem = instance(store, module, range(len(FILES)))
     assert fn('wa_init')(start, seed, ord('A'), 1, 0, 0, -1), 'wa_init'   # -1: no stored settings
-    if worklet:   # audio.js: the sound instance (crack.c wa_file: 13..22 the WAVs and the music)
-        snd, smem = instance(store, module, range(13, 23))
+    if worklet:   # audio.js: the sound instance (crack.c wa_file: 11..20 the WAVs and the music; app.js soundFiles)
+        first = next(i for i, f in enumerate(FILES) if f.startswith('game/sound/'))
+        snd, smem = instance(store, module, range(first, FILES.index('intro2/sound/music.bin') + 1))
         assert snd('wa_audio_init')(44100.0), 'wa_audio_init (worklet)'
         fn('wa_audio_remote')(1)
         size = fn('wa_req_size')()

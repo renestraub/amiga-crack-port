@@ -4,7 +4,7 @@
 /* ---------------------------------------------------------------- layout and texts */
 static const char *const LABEL[CG_MENU_ITEMS] = {"START", "HISCORE", "HOW TO PLAY", "ABOUT", "STAGE", "DIFFICULTY", "MUSIC",
                                                  "EFFECTS"};   /* v2: no colons (René 2026-12-23, room for the buttons) */
-static const char *const STAGES[CG_STAGES] = {"A", "B", "C", "D", "E", "F", "G"};
+static const char *const STAGES[CG_STAGES] = {"A", "B", "C", "D", "E"};
 static const char *const DIFF[3] = {"EASY", "MID", "HARD"};   /* v2 (René 2026-12-27): MID, was NORMAL */
 
 int cg_menu_item_y(int item)
@@ -65,7 +65,7 @@ int cg_menu_button_at(int x, int y, int *dir)
 /* v2 (René 2026-12-25): a click on STAGE, DIFFICULTY, MUSIC or EFFECTS counts only on a button or on the value's
  * letters, not on the label or the gaps. The values' ink (letter, outline, shadow) from the pen at CG_MENU_VALUE_X:
  * columns -1 .. VALUE_INK (the last one) in the menu font; flow_test.c checks the table against art/menu_font.png. */
-static const cg_u8 STAGE_INK[CG_STAGES] = {12, 10, 10, 10, 9, 9, 10};   /* A..G */
+static const cg_u8 STAGE_INK[CG_STAGES] = {12, 10, 10, 10, 9};   /* A..E */
 static const cg_u8 DIFF_INK[3] = {42, 30, 47};                          /* EASY, MID, HARD */
 enum { ON_INK = 22, OFF_INK = 29 };
 int cg_menu_value_ink(const CgMenu *m, int item)
