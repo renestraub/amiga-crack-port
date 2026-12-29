@@ -167,5 +167,5 @@ int cg_info_pic(const cg_u8 *sec, int id, CgInfoPic *p)
     p->rgb = r + 6;
     p->amiga = p->rgb + 2 * p->ncol;
     p->pix = p->amiga + ((p->ncol + 1) & ~1);
-    return p->w > 0 && p->h > 0 && p->w <= 32;
+    return p->w > 0 && p->h > 0 && p->w <= 32 && p->h <= CG_MENU_H;   /* h: code review L19 */
 }

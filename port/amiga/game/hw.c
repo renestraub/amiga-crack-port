@@ -2,18 +2,20 @@
  * buttons, copper and sprite helpers, setting up the machine (the OS is gone since the bootblock, boot/boot.s). */
 #include "hw.h"
 #include "rawdisk.h"
+#include "hilist.h"   /* HL_TRACK1, HL_TRACK2: the only tracks disk_write writes */
 
 extern void fault(void);          /* runtime.s: the vector of every exception we do not use */
 
 cg_u16 spr_null[4];
 static cg_u16 cop_black[40];   /* while a load overwrites the shown memory: no bitplanes, black, empty sprites */
-static int music_on;           /* v2: started, not stopped (the music player below) */
+static volatile int music_on;  /* v2: started, not stopped (the music player below); read by the interrupt (music_tick_irq):
+                                  volatile, so music_stop clears it before it disables the interrupt (code review L22) */
 #define VEC ((volatile cg_u32 *)0)   /* the exception vectors (at 0 on every CPU: boot.s sets the VBR); level 3 = 27, level 4 = 28 */
 #define VEC_L3 27
 #define VEC_L4 28
 static void vbl_irq_on(void);  /* the music's vertical blank interrupt (below) */
 static void vbl_irq_off(void);
-static int music_auto_on;   /* our vertical blank handler ticks the music */
+static volatile int music_auto_on;   /* our vertical blank handler ticks the music (shared with it: volatile) */
 
 void bwait(void)   /* DMACONR bit 14; read twice for the early Agnus */
 {
@@ -101,7 +103,20 @@ int read_key(void)
 int mouse_left(void) { return !(CIAA_PRA & 0x40); }
 int mouse_right(void) { return !(REG(POTINP) & 0x400); }
 
-cg_u16 *cmove(cg_u16 *p, cg_u16 reg, cg_u16 val) { p[0] = reg; p[1] = val; return p + 2; }
+static cg_u16 *cop_lim;   /* where the end word of the list being built must still fit (cop_begin) */
+void cop_begin(cg_u16 *list, int n) { cop_lim = list + n - 2; }
+cg_u16 *cmove(cg_u16 *p, cg_u16 reg, cg_u16 val)
+{
+    if (p + 2 > cop_lim) halt(0xf0f);
+    p[0] = reg; p[1] = val;
+    return p + 2;
+}
+cg_u16 *cop_wait(cg_u16 *p, cg_u16 vh)
+{
+    if (p + 2 > cop_lim) halt(0xf0f);
+    p[0] = vh; p[1] = 0xfffe;
+    return p + 2;
+}
 
 /* sprite control words: vstart v, hstart byte h (screen x = 2h - 129), rows; rows 0 = off */
 void spr_pos(cg_u16 *s, cg_s32 v, cg_s32 h, cg_s32 rows)
@@ -134,6 +149,7 @@ void sys_init(void)
 {
     cg_u16 *p = cop_black;
     int i;
+    cop_begin(cop_black, 40);
     LOADLOG->n = 0;
     for (i = 2; i < 48; i++) VEC[i] = (cg_u32)fault;
     p = cmove(p, BPLCON0, 0x0200); p = cmove(p, COLOR00, 0);
@@ -597,10 +613,14 @@ void disk_wprot_notice(void)
     screen_black();
 }
 
-/* v2: a whole track from src (MFM_TRACK_BYTES; DISK_WBUF) with the own writer, blocking; the motor stays on (disk_idle) */
+/* v2: a whole track from src (MFM_TRACK_BYTES; DISK_WBUF) with the own writer, blocking; the motor stays on (disk_idle).
+ * Only the hall of fame's two tracks: any other is refused before the drive is touched (code review L18: a wrong track
+ * number would overwrite the boot block or the game's data on the player's disk). rd_write itself takes any track
+ * (the load test writes others on its own disk). */
 int disk_write(const void *src, int track)
 {
     int err;
+    if (track != HL_TRACK1 && track != HL_TRACK2) return RD_E_BUSY;
 #ifdef PROFILE   /* the emulator tests have no disk */
     return 0;
 #endif

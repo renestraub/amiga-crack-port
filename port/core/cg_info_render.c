@@ -25,7 +25,7 @@ static void picture(const cg_u8 *bin, cg_u32 *out, const CgInfoItem *it)
         for (y = 0; y < p.h; y++)
             for (x = 0; x < p.w; x++) {
                 int k = p.pix[y * p.w + x];
-                if (!k) continue;
+                if (!k || k > p.ncol) continue;   /* 0 = clear; past the palette: not drawn (code review L19) */
                 if (pass) plot(out, x0 + x, y0 + y, cg_menu_rgb(rw(p.rgb + 2 * (k - 1))));
                 else plot(out, x0 + x + 2, y0 + y + 2, 0);
             }

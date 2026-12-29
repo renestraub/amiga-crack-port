@@ -4,6 +4,21 @@ State reviewed: `feature/code-review` at `605cfdd` (= `v2` `17e4e81` + the fixes
 only: nothing in the code was changed for it. Findings already listed in `CODE_REVIEW_2026-12-26.md` (done or left out
 there: M4, L11 pip hashes, L14, L16) are not repeated. IDs go on from that report (L17, ...).
 
+## Status (2026-12-29)
+
+Fixed on `feature/code-review`, René's OK 2026-12-29:
+
+| ID | Done |
+|---|---|
+| L17 | `cop_begin(list, n)` before each copper list (black, game, hall of fame, intro 2, menu and pages via `menu_cop_head`); `cmove` and the new `cop_wait` (every WAIT written by hand before) halt with `$F0F` before a word past the array; `COP_END` checks before its write |
+| L18 | the guard is in `disk_write` (`hw.c`), not in `rd_write`: only `HL_TRACK1` / `HL_TRACK2`, any other track `RD_E_BUSY` before the drive is touched. `rd_write` stays generic: the load test writes tracks 20, 150 and 151 of its own disk |
+| L19 | `picture()` (`cg_info_render.c`) and `draw_pic()` (`info.c`) skip a pixel value above the picture's colour count; `cg_info_pic` refuses a picture taller than `CG_MENU_H`. The four pages (headless, ABOUT + HOW TO PLAY 1..3) render identically before and after |
+| L22 | `music_on`, `music_auto_on` `volatile` |
+
+Checked: `make amiga-build`, `make test`, `make amiga-faulttest` (all passed, incl. the saves), `make amiga-bench
+BASE=HEAD` identical, the normal disk 15,000 frames idle (intro 2, menu, demo: no halt; stack 996 bytes). Not run in
+the emulator: the ABOUT / HOW TO PLAY pages (they need clicks).
+
 ## Summary
 
 No High or Medium finding. All automated checks that could run pass. The core has no floating point, no C library,
