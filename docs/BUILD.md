@@ -366,25 +366,14 @@ x86_64; SDL and the C core are built for both, `sdl.sh`, `cbuild.sh`), macOS 11 
 window (`port/desktop/macos_about.m`: icon left, credits right, button License; texts from `make_mac_credits.py` ->
 `About.plist`: the ABOUT page's credits and `LICENSE`), and with
 `--dmg FILE` the disk image (the app and an alias of `/Applications`). Unsigned it is signed ad-hoc only (runs on this
-Mac). `make release` signs and notarizes it on the Mac, the GitHub workflow on a manual run (Actions -> Build -> Run
-workflow, any branch): Developer ID Application certificate, hardened runtime, notarized with an App Store Connect API
-key, the tickets stapled to the app and the disk image, so it opens on any Mac without a warning, also offline. Pushes
-to `main` / `v2` build it unsigned. The script reads the keys from `CRACK_*` variables (see its header); by hand with
+Mac). `make release` signs and notarizes it on the Mac: Developer ID Application certificate, hardened runtime,
+notarized with an App Store Connect API key, the tickets stapled to the app and the disk image, so it opens on any Mac
+without a warning, also offline. The GitHub workflow builds it unsigned (since 2026-12-29 it has no signing step: the keys stay
+on the Mac, René; the former step and the secrets it read: git history before that date). The script reads the keys from `CRACK_*` variables (see its header); by hand with
 the certificate in the login keychain: `CRACK_SIGN_IDENTITY="Developer ID Application" port/scripts/macos_app.sh`.
 
-The repository secrets (Settings -> Secrets and variables -> Actions):
-
-| Secret | What |
-|---|---|
-| `BUILD_CERTIFICATE_BASE64` | the Developer ID Application certificate with its private key, exported from Keychain Access as `.p12`, base64 (`base64 -i cert.p12 \| gh secret set BUILD_CERTIFICATE_BASE64`) |
-| `P12_PASSWORD` | the `.p12` file's password |
-| `KEYCHAIN_PASSWORD` | any random text (the workflow's temporary keychain) |
-| `TEAM_ID` | the Apple team id (the signature must carry it) |
-| `NOTARY_KEY_BASE64` | the App Store Connect API key `AuthKey_<id>.p8` (Users and Access -> Integrations -> Team Keys, role Developer), base64 |
-| `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` | that key's id and the issuer id shown above the key list |
-
-The certificate expires on 2028-01-26: then make a new one (developer.apple.com -> Certificates) and set the first
-two secrets again.
+The certificate expires on 2028-01-26: then make a new one (developer.apple.com -> Certificates) into the Mac's login
+keychain.
 
 ### Signed iOS app (TestFlight)
 `port/scripts/ios_release.sh` (`make ios-release`) archives the iOS app for devices (Release), signs it with the
@@ -404,8 +393,7 @@ make ios-release UPLOAD=1     # and to TestFlight
 The keys stay on the Mac: the Apple Distribution certificate (Xcode -> Settings -> Apple Accounts -> team -> Manage
 Certificates -> + Apple Distribution; a `.p12` export kept as a backup) and the provisioning profile "Crack App Store"
 (developer.apple.com -> Profiles -> Distribution, App Store Connect, App ID `ing.straub.crack`, that certificate). The
-repository secrets `IOS_DIST_CERT_BASE64`, `IOS_DIST_P12_PASSWORD`, `IOS_PROFILE_BASE64` (set 2026-12-27 for a CI
-upload) are not used. Certificate and profile expire after a year (profile: 2027-12-27): renew both (a new profile
+repository has no iOS signing secrets (the three set 2026-12-27 for a CI upload are gone). Certificate and profile expire after a year (profile: 2027-12-27): renew both (a new profile
 must name the new certificate). Testers: App Store Connect -> the app -> TestFlight -> a group (internal testers need
 no review; external ones need Apple's beta review and the privacy policy URL).
 
