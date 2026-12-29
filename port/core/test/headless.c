@@ -41,7 +41,8 @@ static void chunk(FILE *fp, const char *type, const unsigned char *d, size_t n)
     unsigned char h[8], c[4];
     unsigned long v;
     be32(h, (unsigned long)n); memcpy(h + 4, type, 4);
-    fwrite(h, 1, 8, fp); fwrite(d, 1, n, fp);
+    fwrite(h, 1, 8, fp);
+    if (n) fwrite(d, 1, n, fp);   /* IEND: no data (d = 0) */
     v = crc(0, h + 4, 4); v = crc(v, d, n);   /* crc continues over type and data */
     be32(c, v); fwrite(c, 1, 4, fp);
 }
@@ -52,6 +53,7 @@ static void write_png(const char *path, const cg_u32 *px, int w, int h)
     unsigned long a = 1, b = 0;
     FILE *fp;
     int x, y;
+    if (!raw || !z) { fprintf(stderr, "out of memory (%s)\n", path); exit(1); }
     for (y = 0; y < h; y++) {
         raw[o++] = 0;
         for (x = 0; x < w; x++) { cg_u32 p = px[y * w + x]; raw[o++] = (unsigned char)(p >> 16); raw[o++] = (unsigned char)(p >> 8); raw[o++] = (unsigned char)p; }

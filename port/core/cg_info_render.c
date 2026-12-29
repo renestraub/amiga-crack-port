@@ -42,7 +42,6 @@ void cg_info_render(const CgInfo *in, const cg_u8 *bin, cg_u32 *out)
 {
     CgMenuFont big, small;
     CgInfoItem it[CG_INFO_MAXITEMS];
-    cg_s16 xs[160], ys[160];
     int n = cg_info_items(in, section(bin, 9), it), k, px = 0, pw = 0;
     cg_menu_render_pic(bin, in->page == CG_PAGE_ABOUT ? 6 : 7, out);
     if (!cg_menu_font_init(&big, section(bin, 4), 0x10000) || !cg_menu_font_init(&small, section(bin, 5), 0x10000)) return;
@@ -65,8 +64,12 @@ void cg_info_render(const CgInfo *in, const cg_u8 *bin, cg_u32 *out)
             break;
         }
         case CG_II_PIC: picture(bin, out, t); break;
-        case CG_II_PATH: points(out, xs, ys, cg_info_path(t, xs, ys, 160), col); break;
-        case CG_II_ARROW: points(out, xs, ys, cg_info_arrow(t, xs, ys, 160), col); break;
+        case CG_II_PATH: case CG_II_ARROW: {   /* the line's points, then drawn: points() reads the n written */
+            cg_s16 xs[160], ys[160];
+            int np = t->kind == CG_II_PATH ? cg_info_path(t, xs, ys, 160) : cg_info_arrow(t, xs, ys, 160);
+            points(out, xs, ys, np, col);
+            break;
+        }
         case CG_II_BUTTON:
             cg_menu_render_carve(bin, out, t->x, t->y);
             cg_menu_render_triangle(out, t->x, t->y, t->arg ? 1 : -1, col);

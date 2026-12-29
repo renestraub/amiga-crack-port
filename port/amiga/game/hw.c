@@ -10,7 +10,8 @@ cg_u16 spr_null[4];
 static cg_u16 cop_black[40];   /* while a load overwrites the shown memory: no bitplanes, black, empty sprites */
 static volatile int music_on;  /* v2: started, not stopped (the music player below); read by the interrupt (music_tick_irq):
                                   volatile, so music_stop clears it before it disables the interrupt (code review L22) */
-#define VEC ((volatile cg_u32 *)0)   /* the exception vectors (at 0 on every CPU: boot.s sets the VBR); level 3 = 27, level 4 = 28 */
+#define VEC ((volatile cg_u32 *)0)   /* the exception vectors (at 0 on every CPU: boot.s sets the VBR); level 3 = 27, level 4 = 28;
+                                        cppcheck reads a write there as a null pointer: each use carries a suppression */
 #define VEC_L3 27
 #define VEC_L4 28
 static void vbl_irq_on(void);  /* the music's vertical blank interrupt (below) */
@@ -151,6 +152,7 @@ void sys_init(void)
     int i;
     cop_begin(cop_black, 40);
     LOADLOG->n = 0;
+    /* cppcheck-suppress nullPointer ; VEC: the vector table at address 0 */
     for (i = 2; i < 48; i++) VEC[i] = (cg_u32)fault;
     p = cmove(p, BPLCON0, 0x0200); p = cmove(p, COLOR00, 0);
     for (i = 0; i < 8; i++) {
@@ -247,6 +249,7 @@ void music_start(int song)
 {
     int c;
     for (c = 0; c < 4; c++) REG(0xa8 + 16 * c) = 0;
+    /* cppcheck-suppress nullPointer ; VEC: the vector table at address 0 */
     VEC[VEC_L4] = (cg_u32)music_level4;   /* before the song: cm_song enables the audio interrupts */
     cm_song(&music_player, song);   /* also the master volume $80 */
     music_on = 1;
@@ -265,6 +268,7 @@ void music_volume(int v) { music_player.volume = (cg_u16)v; }
  * goes on during loads, unpacking and the set-up of a screen, whatever the main program does. */
 static void vbl_irq_on(void)
 {
+    /* cppcheck-suppress nullPointer ; VEC: the vector table at address 0 */
     VEC[VEC_L3] = (cg_u32)music_vbl_irq;
     REG(INTREQ) = 0x0020;
     REG(INTENA) = 0xc020;   /* master + vertical blank */
@@ -557,14 +561,15 @@ static void put_glyph(cg_u8 *p, const cg_u8 *g)   /* rows 1..7 of a glyph into t
     for (r = 0; r < 7; r++) { *p = *g++; p += 20; }
 }
 
-/* the text, then the number n (0..999; -1: none) after a space, centred; at most 20 characters */
+/* the text, then the number n (0..999; -1: none) after a space, centred; at most 20 characters: a longer text is cut,
+ * to 16 with a number (room for the space and three digits), so the number always shows */
 static void msg_text(const char *s, int n)
 {
     cg_u8 *txt = MEM_BOOTSCR + 40, *p;   /* boot.s s_txt: 20 bytes x 7 rows, after the bar's two rows */
-    char line[21];
-    int len = 0, k;
-    while (s[len] && len < 20) { line[len] = s[len]; len++; }
-    if (n >= 0 && n < 1000 && len < 20 - 3) {   /* in decimal, no division */
+    char line[20];   /* no terminating 0: len counts the characters */
+    int num = n >= 0 && n < 1000, max = num ? 20 - 4 : 20, len = 0, k;
+    while (len < max && s[len]) { line[len] = s[len]; len++; }
+    if (num) {   /* in decimal, no division */
         int h = 0, z = 0;
         while (n >= 100) { n -= 100; h++; }
         while (n >= 10) { n -= 10; z++; }

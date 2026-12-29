@@ -318,34 +318,38 @@ static void fade_step(CgGame *g)
     g->bfade_n = (cg_u8)left;
 }
 /* v2: the white flash of a hit on a grey brick (cg_game.h CG_HIT_N), at the end of every step: the next step after
- * CG_HIT_F frames, but only in a step in which no other brick changed (as fade_step) */
-static void hit_start(CgGame *g, int i)
+ * CG_HIT_F frames, but only in a step in which no other brick changed (as fade_step); cell = the brick's cell 0..175
+ * (z[14 + cell]), as kept in hit_c */
+static void hit_start(CgGame *g, int cell)
 {
     int k;
-    for (k = 0; k < g->hit_n && g->hit_c[k] != i; k++) {}
+    /* hit_c[k] is read only with k < hit_n <= CG_HIT_MAX (hit_n grows only below, at most to CG_HIT_MAX; hit_step
+     * only shrinks it; state check BAD(hit_n > CG_HIT_MAX)): cppcheck does not know that bound */
+    /* cppcheck-suppress arrayIndexOutOfBoundsCond */
+    for (k = 0; k < g->hit_n && g->hit_c[k] != cell; k++) {}
     if (k == g->hit_n) {
         if (k == CG_HIT_MAX) return;   /* no flash: the crack is drawn all the same */
-        g->hit_c[g->hit_n++] = (cg_u8)i;
+        g->hit_c[g->hit_n++] = (cg_u8)cell;
     }
     g->hit_t[k] = 0;
-    g->fkeep[i] = 1;
+    g->fkeep[cell] = 1;
 }
 static void hit_step(CgGame *g)
 {
     int k, n = 0;
     for (k = 0; k < g->hit_n; k++) {
-        int i = g->hit_c[k];
+        int cell = g->hit_c[k];
         cg_u8 t = g->hit_t[k];
-        if (g->z[14 + i] == 0) { g->fkeep[i] = 0; continue; }   /* gone (it fades, the rubble took it): nothing to draw */
+        if (g->z[14 + cell] == 0) { g->fkeep[cell] = 0; continue; }   /* gone (it fades, the rubble took it): nothing to draw */
         if (t < CG_HIT_F) t++;
         if (t >= CG_HIT_F && !g->cell_chg) {
             t = 0;
-            g->fkeep[i] = (cg_u8)(g->fkeep[i] == CG_HIT_N ? 0 : g->fkeep[i] + 1);
+            g->fkeep[cell] = (cg_u8)(g->fkeep[cell] == CG_HIT_N ? 0 : g->fkeep[cell] + 1);
             g->bricks_dirty = 1;
-            dirty(g, i);
-            if (!g->fkeep[i]) continue;
+            dirty(g, cell);
+            if (!g->fkeep[cell]) continue;
         }
-        g->hit_c[n] = (cg_u8)i; g->hit_t[n++] = t;
+        g->hit_c[n] = (cg_u8)cell; g->hit_t[n++] = t;
     }
     g->hit_n = (cg_u8)n;
 }
@@ -1614,19 +1618,19 @@ static void low_slow(CgGame *g, CgXBall *b)
     if (s > b->slow) b->slow = (cg_u8)s;
 }
 static void bounced(CgGame *g, CgXBall *b) { loop_turn(g, b); low_slow(g, b); }   /* after a brick reflection (walls: loop_turn) */
-/* the brick at screen pixel (px, py) */
-static int cell_hit(CgGame *g, cg_s32 px, cg_s32 py)
-{
-    if (px < FIELD_L || px >= FIELD_R || py < FIELD_T) return 0;
-    return brick_hit(g, (px - FIELD_L) >> 4, (py - FIELD_T) >> 3);
-}
-/* the ball's leading side from pixel (x0, y0) to (x1, y1) entered the bricks there: both cells are hit when the
- * side spans two; 1 = the ball reflects */
+/* the ball's leading side from screen pixel (x0, y0) to (x1, y1) entered the bricks there: both cells are hit when
+ * the side spans two (the second end only in another cell: a brick is hit once); 1 = the ball reflects. Field
+ * coordinates first, so only values >= 0 are shifted; brick_hit rejects right of the field and below the rows. */
 static int side_hit(CgGame *g, cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)
 {
-    int r = cell_hit(g, x0, y0), r2 = 0;
-    if (((x0 - FIELD_L) >> 4) != ((x1 - FIELD_L) >> 4) || ((y0 - FIELD_T) >> 3) != ((y1 - FIELD_T) >> 3))
-        r2 = cell_hit(g, x1, y1);
+    int r, r2 = 0;
+    x0 -= FIELD_L;
+    y0 -= FIELD_T;
+    x1 -= FIELD_L;
+    y1 -= FIELD_T;
+    if (x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0) return 0;   /* never: BALL_SUB_STEP tests the walls first */
+    r = brick_hit(g, x0 >> 4, y0 >> 3);
+    if ((x0 >> 4) != (x1 >> 4) || (y0 >> 3) != (y1 >> 3)) r2 = brick_hit(g, x1 >> 4, y1 >> 3);
     return r == 1 || r2 == 1;
 }
 /* v2 (René 2026-12-11: in vAmiga the ball was sometimes hard to hit): a paddle that moved from screen x p0 to p1
@@ -1741,16 +1745,26 @@ static int move_ball(CgGame *g, CgXBall *b)
  * less work. */
 enum { TRACE_MAX = 1024 };
 static void brick_box(CgGame *g);
+static cg_s32 cell_ci(const CgGame *g, cg_s32 x, cg_s32 y)
+{   /* the brick at screen pixel (x, y), its index in z (0: none); brick_ci rejects right of the field and below the rows */
+    x -= FIELD_L;
+    y -= FIELD_T;
+    if (x < 0 || y < 0) return 0;
+    return brick_ci(g, x >> 4, y >> 3);
+}
 static int trace_side(CgGame *g, cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)
-{   /* as side_hit, for the trace: the bricks there into mark[] (1 = found) */
-    cg_s32 c0 = 0, c1 = 0;
-    if (x0 >= FIELD_L && x0 < FIELD_R && y0 >= FIELD_T) c0 = brick_ci(g, (x0 - FIELD_L) >> 4, (y0 - FIELD_T) >> 3);
-    if ((((x0 - FIELD_L) >> 4) != ((x1 - FIELD_L) >> 4) || ((y0 - FIELD_T) >> 3) != ((y1 - FIELD_T) >> 3))
-        && x1 >= FIELD_L && x1 < FIELD_R && y1 >= FIELD_T) c1 = brick_ci(g, (x1 - FIELD_L) >> 4, (y1 - FIELD_T) >> 3);
-    if (!c0) { c0 = c1; c1 = 0; }
-    if (!c0) return 0;
-    g->mark[0] = (cg_s16)(c0 - 14);
-    g->mark[1] = (cg_s16)(c1 ? c1 - 14 : -1);
+{   /* as side_hit, for the trace: the bricks at the side's two ends into mark[] (1 = found) */
+    cg_s32 c0 = cell_ci(g, x0, y0);
+    cg_s32 c1 = cell_ci(g, x1, y1);
+    if (c1 == c0) c1 = 0;                       /* both ends in the same brick: marked once */
+    if (c0 == 0 && c1 == 0) return 0;           /* no brick */
+    if (c0 != 0) {
+        g->mark[0] = (cg_s16)(c0 - 14);
+        g->mark[1] = (cg_s16)(c1 != 0 ? c1 - 14 : -1);
+    } else {
+        g->mark[0] = (cg_s16)(c1 - 14);
+        g->mark[1] = -1;
+    }
     return 1;
 }
 static int cells_empty(const CgGame *g, cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)

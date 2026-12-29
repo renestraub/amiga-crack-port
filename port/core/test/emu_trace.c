@@ -82,6 +82,7 @@ static const cg_u8 *load(const char *path)
     if (!f) { fprintf(stderr, "cannot open %s\n", path); exit(1); }
     fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
     p = malloc(n);
+    if (!p) { fprintf(stderr, "out of memory (%s)\n", path); exit(1); }
     if (fread(p, 1, n, f) != (size_t)n) exit(1);
     fclose(f);
     return p;
@@ -116,8 +117,10 @@ int main(int argc, char **argv)
     for (i = 0; i < 100; i++) hi[i] = (cg_s32)(((cg_u32)h[4 * i] << 24) | (h[4 * i + 1] << 16) | (h[4 * i + 2] << 8) | h[4 * i + 3]);
     e.a.hiscore = hi;
     e.out = malloc((size_t)e.frames * NF * 4);
+    if (!e.out) { fprintf(stderr, "out of memory\n"); return 1; }
     emu_run(&e);
     fo = fopen(out, "wb");
+    if (!fo) { perror(out); return 1; }
     for (i = 0; i < e.frames * NF; i++) {
         cg_u32 v = (cg_u32)e.out[i];
         cg_u8 b[4];
