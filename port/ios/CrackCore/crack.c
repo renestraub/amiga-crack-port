@@ -2,9 +2,10 @@
  * desktop app (port/desktop/main.c) and the web version (port/web/app/crack.c). Replaces the former Rust bridge
  * crack-ffi (same functions, same behaviour). The data files are built in (port/host/embed.py -> assets.c).
  *
- * Threads: everything on one thread, except crack_audio_render on the audio thread; the mixer is behind a mutex and
- * shared by the flow and the audio handle (freed when both let go of it). */
-#include <pthread.h>
+ * Threads: everything on one thread, except crack_audio_render on the audio thread. The mixer belongs to the audio
+ * thread: crack_step puts the step's sound and music requests into a queue (one writer, one reader, no lock: code
+ * review 2026-12-26 M4, the audio thread never waits for the main thread), crack_audio_render applies them before it
+ * renders. The handle is shared by the flow and the caller (freed when both let go of it, an atomic count). */
 #include <stdlib.h>
 #include <string.h>
 #include "crack.h"
@@ -19,11 +20,50 @@
 #define CRACK_VERSION "0.0.0"
 #endif
 
+/* a request for the mixer, in the order the step made them */
+enum { RQ_SOUND, RQ_SONG, RQ_VOLUME, RQ_STOP };
+typedef struct {
+    int kind;
+    CgSound sound;   /* RQ_SOUND */
+    int song;        /* RQ_SONG: 0 (A) / 1 (B) */
+    float vol;       /* RQ_VOLUME: 0..1 */
+} AudioReq;
+/* the queue: a power of 2; the last AQ_KEEP places only for music requests, so a full queue (no audio output for a
+ * while: about 2 s of the busiest play) drops sounds but never a song change, the volume or a stop */
+#define AQ_N 512
+#define AQ_KEEP 16
+
 struct CrackAudio {
-    CgMixer mixer;
-    pthread_mutex_t lock;
-    int refs;   /* the flow and the handle */
+    CgMixer mixer;            /* the audio thread's only (crack_audio_render) */
+    AudioReq q[AQ_N];
+    unsigned head, tail;      /* written: head by the main thread, tail by the audio thread (atomic, free-running) */
+    int refs;                 /* the flow and the handle (atomic) */
 };
+
+/* main thread: one request into the queue; 0 = dropped (full) */
+static int audio_push(CrackAudio *a, const AudioReq *r)
+{
+    unsigned h = __atomic_load_n(&a->head, __ATOMIC_RELAXED), t = __atomic_load_n(&a->tail, __ATOMIC_ACQUIRE);
+    unsigned room = r->kind == RQ_SOUND ? AQ_N - AQ_KEEP : AQ_N;
+    if (h - t >= room) return 0;
+    a->q[h & (AQ_N - 1)] = *r;
+    __atomic_store_n(&a->head, h + 1, __ATOMIC_RELEASE);   /* the request is written before the reader sees it */
+    return 1;
+}
+
+/* audio thread: the waiting requests into the mixer */
+static void audio_drain(CrackAudio *a)
+{
+    unsigned t = __atomic_load_n(&a->tail, __ATOMIC_RELAXED), h = __atomic_load_n(&a->head, __ATOMIC_ACQUIRE);
+    for (; t != h; t++) {
+        const AudioReq *r = &a->q[t & (AQ_N - 1)];
+        if (r->kind == RQ_SOUND) cg_mixer_play(&a->mixer, &r->sound);
+        else if (r->kind == RQ_SONG) cg_mixer_song(&a->mixer, r->song);
+        else if (r->kind == RQ_VOLUME) cg_mixer_volume(&a->mixer, r->vol);
+        else cg_mixer_stop(&a->mixer);
+    }
+    __atomic_store_n(&a->tail, t, __ATOMIC_RELEASE);   /* the places are free again */
+}
 
 struct CrackFlow {
     CgFlow flow;   /* about 1.5 MB */
@@ -33,12 +73,8 @@ struct CrackFlow {
 
 static void audio_release(CrackAudio *a)
 {
-    int left;
     if (!a) return;
-    pthread_mutex_lock(&a->lock);
-    left = --a->refs;
-    pthread_mutex_unlock(&a->lock);
-    if (!left) { pthread_mutex_destroy(&a->lock); free(a); }
+    if (__atomic_sub_fetch(&a->refs, 1, __ATOMIC_ACQ_REL) == 0) free(a);
 }
 
 /* hiscore_json: the stored list or NULL; an unreadable list gives the original list; settings_json: the stored
@@ -70,24 +106,35 @@ void crack_free(CrackFlow *f)
     free(f);
 }
 
-/* one 50 Hz frame; the sound and music requests go into the mixer (taken also without audio: no pile-up) */
+/* one 50 Hz frame; the sound and music requests go into the audio queue (taken also without audio: no pile-up) */
 void crack_step(CrackFlow *f)
 {
     CgSound s[64];
     CgFlowMusic m[64];
+    AudioReq r;
     int n, i;
     if (!f) return;
     cg_flow_step(&f->flow);
-    if (f->audio) pthread_mutex_lock(&f->audio->lock);
+    memset(&r, 0, sizeof r);
     while ((n = cg_flow_take_sounds(&f->flow, s, 64)) > 0)
-        for (i = 0; i < n; i++) if (f->audio) cg_mixer_play(&f->audio->mixer, &s[i]);
-    while ((n = cg_flow_take_music(&f->flow, m, 64)) > 0)
-        for (i = 0; i < n && f->audio; i++) {
-            if (m[i].ev == CG_FM_PLAY) cg_mixer_song(&f->audio->mixer, m[i].song > 1 ? 1 : m[i].song);
-            else if (m[i].ev == CG_FM_VOLUME) cg_mixer_volume(&f->audio->mixer, m[i].vol);
-            else cg_mixer_stop(&f->audio->mixer);
+        for (i = 0; i < n && f->audio != NULL; i++) {
+            r.kind = RQ_SOUND;
+            r.sound = s[i];
+            audio_push(f->audio, &r);
         }
-    if (f->audio) pthread_mutex_unlock(&f->audio->lock);
+    while ((n = cg_flow_take_music(&f->flow, m, 64)) > 0)
+        for (i = 0; i < n && f->audio != NULL; i++) {
+            if (m[i].ev == CG_FM_PLAY) {
+                r.kind = RQ_SONG;
+                r.song = m[i].song > 1 ? 1 : m[i].song;
+            } else if (m[i].ev == CG_FM_VOLUME) {
+                r.kind = RQ_VOLUME;
+                r.vol = m[i].vol;
+            } else {
+                r.kind = RQ_STOP;
+            }
+            audio_push(f->audio, &r);
+        }
 }
 
 CrackFrame crack_frame(CrackFlow *f) { return crack_frame_at(f, 256); }
@@ -296,7 +343,6 @@ CrackAudio *crack_audio_new(CrackFlow *f, double sample_rate)
         free(a);
         return 0;
     }
-    pthread_mutex_init(&a->lock, 0);
     a->refs = 2;   /* the flow and the handle */
     audio_release(f->audio);
     f->audio = a;
@@ -311,9 +357,8 @@ void crack_audio_render(const CrackAudio *ca, float *left, float *right, uint32_
     if (!left || !right) return;
     for (i = 0; i < frames; i++) left[i] = right[i] = 0.0f;
     if (!a) return;
-    pthread_mutex_lock(&a->lock);
+    audio_drain(a);
     cg_mixer_render(&a->mixer, left, right, (int)frames);
-    pthread_mutex_unlock(&a->lock);
     for (i = 0; i < frames; i++) {
         left[i] = left[i] < -1.0f ? -1.0f : left[i] > 1.0f ? 1.0f : left[i];
         right[i] = right[i] < -1.0f ? -1.0f : right[i] > 1.0f ? 1.0f : right[i];

@@ -216,6 +216,31 @@ static void demo_makes_sound_through_the_mixer(void)
     crack_audio_free(a);
 }
 
+/* code review 2026-12-26 M4: the requests wait in a queue for the audio thread; with no audio output for a while
+ * (3000 steps, a minute) the queue fills, drops sounds, and the next render takes what waits and plays on */
+static void audio_queue_survives_no_output(void)
+{
+    static float l[960], r[960];
+    CrackFlow *f = crack_new(7, CRACK_START_DEMO, NULL, NULL);
+    CrackAudio *a = crack_audio_new(f, 48000.0);
+    int n, i, range = 1, loud = 0;
+    CHECK(a != NULL, "audio");
+    for (n = 0; n < 3000; n++) crack_step(f);
+    for (n = 0; n < 500; n++) {
+        crack_step(f);
+        crack_audio_render(a, l, r, 960);
+        for (i = 0; i < 960; i++) {
+            if (l[i] < -1 || l[i] > 1 || r[i] < -1 || r[i] > 1) range = 0;
+            loud += (fabsf(l[i]) > 0.01f) + (fabsf(r[i]) > 0.01f);
+        }
+    }
+    CHECK(range, "samples in -1..1");
+    CHECK(loud > 0, "sound after the queue was full");
+    crack_audio_free(a);   /* the handle first this time: the flow keeps the mixer */
+    crack_step(f);
+    crack_free(f);
+}
+
 /* the menu's test area (bottom right) opens the new-high-score entry: crack_name_entry tells a touch front end to
  * show its keyboard until the name is finished */
 static void menu_test_area_name_entry(void)
@@ -631,6 +656,7 @@ int main(void)
     T(hall_of_fame_json_version);
     T(bad_input_is_harmless);
     T(demo_makes_sound_through_the_mixer);
+    T(audio_queue_survives_no_output);
     T(menu_test_area_name_entry);
     T(pause_sticks_and_a_tap_resumes);
     T(ball_in_play_after_a_lost_life);
