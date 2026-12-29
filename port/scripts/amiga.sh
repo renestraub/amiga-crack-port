@@ -134,6 +134,10 @@ for f in ${screens[@]+"${screens[@]}"}; do
     cc68 "port/core/cg_$f.c"
     cobjs+=("$W/cg_$f.o")
 done
+if [[ ${#screens[@]} -gt 0 ]]; then   # code review L20: the data checks of the menu, intro 2 and hall of fame blocks
+    cc68 port/core/cg_data.c
+    cobjs+=("$W/cg_data.o")
+fi
 # the regions of memmap.h placed after the BSS (sizes of the blocks just built) -> $W/link.ld
 "$PY" port/tools/amiga/make_memmap.py port/amiga/game/memmap.h "$W" port/amiga/link.ld "$W/link.ld"
 link "$W/link.ld" crack "$W/start.o" "${objs[@]}" "$W/cg_game.o" "$W/cg_music.o" ${cobjs[@]+"${cobjs[@]}"} "$W/runtime.o" "$W/music_irq.o" "$W/rubble.o"

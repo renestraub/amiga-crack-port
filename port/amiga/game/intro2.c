@@ -19,6 +19,7 @@
 #include "hw.h"
 #include "gamedata.h"
 #include "cg_intro2.h"
+#include "cg_data.h"
 
 #define PWORDS 20                   /* words per page row: what the display fetches (DDF $38..$d0) */
 #define PW (2 * PWORDS)             /* page row in bytes */
@@ -555,12 +556,24 @@ static void i2_show(void)
     i2_chip_sprite();
 }
 
+/* code review L20: the block's entries against their lengths, once after the load (port/core/cg_data.h): the
+ * pictures' sizes, the bobs' boxes (25 images of 64 x 72), the scroller's text in the font, the animation, the sky */
+static int i2_data_ok(void)
+{
+    static const cg_u32 min[I2_COUNT] = {5 * 40 * 207, 5 * 18 * 36, 0, 64, 18 * 20, 0, 0, 0, 0, 2 * HAMMER_WORDS};
+    return block_sizes_ok(I2DATA, min, I2_COUNT) && boxes_ok(d2[I2_BOBS], block_len(I2DATA, I2_BOBS), 25, 4, 72) &&
+           cg_intro2_scroll_ok(d2[I2_SCROLL], block_len(I2DATA, I2_SCROLL), (int)block_len(I2DATA, I2_FONT) / 10) &&
+           cg_intro2_anim_ok(d2[I2_ANIM], block_len(I2DATA, I2_ANIM), 25) &&
+           cg_list_ok(d2[I2_SKY], block_len(I2DATA, I2_SKY), 6, SKY_MAX);
+}
+
 void intro2_run(void)
 {
     int i, k, lmb;
     music_load();
     disk_check(load_block(I2DATA, INTRO2_DISK, d2, I2_COUNT));
     disk_idle();
+    data_check(i2_data_ok());
     boot_screen_end();   /* v2: the loading screen stays until the copper list below replaces it (no intro 1) */
     page[0] = PAGE0; page[1] = PAGE1;
     for (k = 0; k < 2; k++) {

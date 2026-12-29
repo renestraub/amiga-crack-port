@@ -29,6 +29,7 @@
  * Memory (memmap.h): the music file (MUSIC), the menu block MEM_M_DATA, its copper list MEM_M_COP and the copy of it
  * MEM_M_COPB, the picture copy MEM_M_CLEAN, the pages' screens and copper list. */
 #include "menu.h"
+#include "cg_data.h"
 
 #define MWORK 245                /* first line after the display window ($2c + CG_MENU_H 200; the original 256) */
 #define IDLE_FRAMES 4800
@@ -144,6 +145,21 @@ cg_u16 *menu_cop_head(cg_u16 *p, const cg_u8 *pic)
     return p;
 }
 
+/* code review L20: the menu block's entries against their lengths, once after the load (port/core/cg_data.h): the
+ * picture and palette, the copper events (the menu's, the pages'), both fonts, the pages' pictures and layout */
+static int menu_data_ok(void)
+{
+    static const cg_u32 min[MD_COUNT] = {5 * MPLANE, 64};
+    CgMenuFont f;
+    int i;
+    if (!block_sizes_ok(MDATA, min, MD_COUNT)) return 0;
+    for (i = MD_COPPER; i <= MD_COP_HOWTO; i++)
+        if (i != MD_FONT && i != MD_SFONT && !cg_colour_list_ok(md[i], block_len(MDATA, i))) return 0;
+    return cg_menu_font_init(&f, md[MD_FONT], block_len(MDATA, MD_FONT)) &&
+           cg_menu_font_init(&f, md[MD_SFONT], block_len(MDATA, MD_SFONT)) &&
+           cg_info_pics_ok(md[MD_PICS], block_len(MDATA, MD_PICS)) && cg_info_layout_ok(md[MD_LAYOUT], block_len(MDATA, MD_LAYOUT));
+}
+
 static void menu_copper(cg_u8 *pic)
 {
     const cg_u16 *c = (const cg_u16 *)md[MD_COPPER], *e = c + 1;
@@ -176,6 +192,8 @@ void menu_text(cg_u8 *pic, const CgMenuFont *f, int x, int y, const char *t, int
         for (i = 0; i < n; i++) {
             int sh = cx[i] & 15;
             cg_u8 *base = pic + ((cx[i] >> 4) << 1);
+            if (cx[i] < 0 || cx[i] >= CG_MENU_W - 32) continue;   /* code review L20: the three words stay in the row
+                                                                  * (the pages' places are data) */
             for (r = 0; r < f->cell_h; r++) {
                 int row = y - f->oy + r;
                 cg_u32 bits = pass ? cg_menu_font_letter(f, chr[i], r) : cg_menu_font_shadow(f, chr[i], r);
@@ -305,7 +323,8 @@ int menu_run(MenuOpt *o, int *idle)
     music_load();
     disk_check(load_block(MDATA, MENU_DISK, md, MD_COUNT));
     disk_idle();
-    if (!cg_menu_font_init(&ft, md[MD_FONT], 0x10000)) halt(0xf0f);
+    data_check(menu_data_ok());
+    if (!cg_menu_font_init(&ft, md[MD_FONT], block_len(MDATA, MD_FONT))) halt(0xf0f);
     pic = (cg_u8 *)md[MD_PIC];
     {   cg_u32 *s = (cg_u32 *)pic, *d = (cg_u32 *)clean;   /* the empty picture, for the values drawn again */
         for (i = 0; i < 5 * MPLANE / 4; i++) d[i] = s[i]; }

@@ -130,6 +130,14 @@ void boot_screen_end(void);             /* the loads before intro 2 are done: th
 int disk_read(void *buf, long offset, long length);
 int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n);
 int load_packed(cg_u8 *dst, long offset);
+/* code review L20: after load_block, the entries checked once (port/core/cg_data.h for the core's formats).
+ * block_len: entry i's length; block_sizes_ok: every entry at least min[i] bytes; boxes_ok: a table of n boxes (bobs
+ * stored as their used box: make_gamedata.py trimmed_sheet / trimmed_planar) inside words x rows and len; data_check:
+ * the error screen (as a block of another layout) when not ok */
+cg_u32 block_len(const cg_u8 *dst, int i);
+int block_sizes_ok(const cg_u8 *dst, const cg_u32 *min, int n);
+int boxes_ok(const cg_u8 *p, cg_u32 len, int n, int words, int rows);
+void data_check(int ok);
 void disk_fail(int err);                /* the error screen (never returns): READ ERROR TRACK n */
 void disk_check(int err);               /* disk_fail when err is not 0 */
 int disk_write(const void *src, int track);

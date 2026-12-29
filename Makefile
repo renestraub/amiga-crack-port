@@ -16,6 +16,8 @@
 ##   converted     make converted/ from the original (amiga/data, amiga/source): the generators' input;
 ##                 by hand when the original or a converter changes, then make build
 ##                 (edited copies go to custom/, same paths; they replace the converted files)
+##   lint          static checks (docs/CODE_REVIEW_GUIDE.md A5, A14): clang --analyze, Cppcheck, ShellCheck,
+##                 pyflakes -> build/work/lint/ (tools: port/scripts/lint_tools.sh, by make setup; not in CI)
 ##   clean         remove all build output (build/ with the assets, the Xcode project); keeps the tools in
 ##                 .buildtools/ and port/ios/Local.xcconfig
 ##   release       VERSION=2.0.0-beta.1: tag, build + check everything, publish the macOS DMG (signed, notarized)
@@ -79,7 +81,7 @@
 ##   ios-release   App Store build, signed (Apple Distribution, CRACK_IOS_PROFILE; Xcode 26+) -> build/ios/release/Crack.ipa
 ##                   UPLOAD=1   and upload it to App Store Connect / TestFlight (docs/BUILD.md "Signed iOS app")
 .DEFAULT_GOAL := build
-.PHONY: help setup check-tools build test check-assets converted clean desktop-build desktop-run macos-app web-build web-pages web-run \
+.PHONY: help setup check-tools build test check-assets converted lint clean desktop-build desktop-run macos-app web-build web-pages web-run \
 	amiga-build amiga-run amiga-bench amiga-loadtest amiga-faulttest ios-build ios-run ios-project ios-release release
 
 # ORIGINAL=1: the scripts see CRACK_ORIGINAL=1. The assets are made by the scripts themselves (web.sh --assets in the
@@ -116,6 +118,9 @@ test:
 
 check-assets:
 	port/scripts/check_assets.sh
+
+lint:
+	port/scripts/lint.sh
 
 converted:
 	port/scripts/converted.sh

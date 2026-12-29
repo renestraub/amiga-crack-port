@@ -33,7 +33,7 @@ Deeper docs: `docs/C_CORE.md` (core + Amiga version), `docs/BUILD.md`, `docs/PRO
 ## Architecture: core vs. platform
 | Layer | Path | Notes |
 |---|---|---|
-| Portable C core (C99, no libc, no platform calls) | `port/core/cg_*.c/.h` | logic per screen: `cg_game` (game), `cg_intro2`, `cg_menu`, `cg_info` (v2: the menu's pages ABOUT / HOW TO PLAY), `cg_hiscore` (v2: no coconut game, no intro 1; `main` keeps `cg_coconut`, `cg_intro1`); `cg_flow` (screen sequence), `cg_mixer` (Paula-like 4-channel mix), `cg_music` (C port of the original 68000 music player); software renderers `cg_*render.c` → 320×200/256 `0x00RRGGBB` (game: `cg_render.c`); `cg_crt` (v2: CRT colour curve, gamma 2.8 → 2.2; desktop, web and the iOS bridge pass each displayed frame through it, the renderers and test frames stay raw) |
+| Portable C core (C99, no libc, no platform calls) | `port/core/cg_*.c/.h` | logic per screen: `cg_game` (game), `cg_intro2`, `cg_menu`, `cg_info` (v2: the menu's pages ABOUT / HOW TO PLAY), `cg_hiscore` (v2: no coconut game, no intro 1; `main` keeps `cg_coconut`, `cg_intro1`); `cg_flow` (screen sequence), `cg_mixer` (Paula-like 4-channel mix), `cg_music` (C port of the original 68000 music player); software renderers `cg_*render.c` → 320×200/256 `0x00RRGGBB` (game: `cg_render.c`); `cg_crt` (v2: CRT colour curve, gamma 2.8 → 2.2; desktop, web and the iOS bridge pass each displayed frame through it, the renderers and test frames stay raw); `cg_data` (v2, code review L20: the data's counts, offsets and image numbers checked against their section's length once at load: `cg_flow_init` on the hosts, each screen's block load on the Amiga) |
 | Host glue (desktop, iOS, tests) | `port/host/` | `embed.py` compiles the assets into `assets.c` (ids in `assets_embed.h`), `flow_data.c` (`CgFlowData` with lengths), `hiscore_json.c`, `settings_json.c` (menu settings) |
 | Desktop | `port/desktop/main.c` | C + SDL2 (built from source into `.buildtools/`, static); steps `cg_flow` on a 20 ms timer, no vsync; macOS: universal (arm64 + x86_64, macOS 11+), release = `Crack.app` in a DMG, signed + notarized by `make release` on the Mac (`port/scripts/macos_app.sh`, `make macos-app`; bundle id `ing.straub.crack`); Linux release = AppImage and Flatpak (`port/scripts/appimage.sh`, `flatpak.sh` + `port/desktop/flatpak/`, CI only; no Windows version) |
 | iOS | `port/ios/` | Swift app over the C bridge `port/ios/CrackCore` (`crack.h`); project from `project.yml` (XcodeGen) |
@@ -128,7 +128,7 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
 - Scheme: `<app>-build` / `<app>-run` for `desktop`, `web`, `amiga`, `ios` (run = build + start, same options).
 - Once: `make setup` (Xcode check, Python venv from `tools/requirements.txt`, SDL2, wasi-sdk 34, vasm/vlink/vbcc,
   XcodeGen, iOS simulator — all pinned into `.buildtools/`).
-- `make build` (web + desktop + Amiga + iOS sim) · `make test` · `make check-assets` · `make clean`.
+- `make build` (web + desktop + Amiga + iOS sim) · `make test` · `make check-assets` · `make clean` · `make lint` (static checks, not in CI).
 - Amiga: `make amiga-build` → `build/amiga/crack.adf` (vbcc `-c99 -cpu=68000 -O=1`, vasm, vlink `-brawbin1` with
   `port/amiga/link.ld`: code + data + BSS one piece from $1000 (code + data ≤ $24000: the program's room on the disk), then the track
   buffers, then each screen's regions of `memmap.h` placed at link time from `__arena` up to `LOAD_TOP` $7FF00

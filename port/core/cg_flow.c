@@ -3,6 +3,7 @@
  * hall of fame's mouse counts accumulated, the name characters). v2: no coconut game (GAMEPLAY_IMPROVEMENTS item 44),
  * no intro 1 (René 2026-12-25: the flow starts with intro 2). */
 #include "cg_flow.h"
+#include "cg_data.h"
 
 enum { S_INTRO2, S_MENU, S_GAME, S_HISCORE, S_INFO, S_LOAD };   /* v2: S_INFO = the menu's pages (cg_info.h) */
 enum { N_INTRO2, N_MENU, N_GAME, N_DEMO, N_HISCORE };
@@ -319,6 +320,48 @@ static int cgfx_ok(const cg_u8 *b, cg_u32 len, cg_u32 n)
     }
     return 1;
 }
+/* the sections' contents against their lengths (code review L20, cg_data.h). Sizes: what the renderers read of each
+ * (cg_render.c, cg_intro2_render.c, cg_hiscore_render.c, cg_menu_render.c, cg_info_render.c) */
+#define SEC(b, n, i) ((b) + rd32((b) + 8 + 4 * (i)))
+static int gfx_ok(const cg_u8 *b, cg_u32 n)
+{
+    static const cg_u32 min[16] = {
+        CG_W * CG_H, CG_PICS * 194 * 208, CG_PICS * 64, 64, 0, 0,   /* frame, pictures, palettes, init; events, cycle */
+        50 * 128, 14 * 128, 0, 18 * 384, 3 * 288, 18 * 1536,          /* tiles, flash, drops (v2: unused), paddle, icon, explosion */
+        48 * CG_FALL_H * 8, 11 * 336, 0, 6 * 384 };                   /* bonus, hole, font (font_row checks), magnet paddle */
+    int i;
+    for (i = 0; i < 16; i++) if (cg_cgfx_len(b, n, i) < min[i]) return 0;
+    return cg_gfx_events_ok(SEC(b, n, 4), cg_cgfx_len(b, n, 4)) && cg_gfx_cycle_ok(SEC(b, n, 5), cg_cgfx_len(b, n, 5));
+}
+static int intro2_ok(const cg_u8 *b, cg_u32 n)
+{   /* anim, scroll, font, mask, palette, background, stone, bobs (25 images of 64 x 72), sky */
+    static const cg_u32 min[9] = {0, 0, 0, 18 * 20, 96, CG_I2_W * CG_I2_VR, 36 * 144, 72 * 64 * 25, 0};
+    int i;
+    for (i = 0; i < 9; i++) if (cg_cgfx_len(b, n, i) < min[i]) return 0;
+    return cg_intro2_anim_ok(SEC(b, n, 0), cg_cgfx_len(b, n, 0), 25) &&
+           cg_intro2_scroll_ok(SEC(b, n, 1), cg_cgfx_len(b, n, 1), (int)(cg_cgfx_len(b, n, 2) / 10)) &&
+           cg_list_ok(SEC(b, n, 8), cg_cgfx_len(b, n, 8), 6, 0xffff);
+}
+static int hiscore_ok(const cg_u8 *b, cg_u32 n)
+{   /* anim, picture, init, events, list window mask, font (59 glyphs: names are font.bin's characters), bobs, list */
+    static const cg_u32 min[8] = {0, CG_HI_W * CG_HI_H, 64, 0, 160 * CG_HI_TW, 59 * 10, 23 * 64 * 72, 100 * 12};
+    int i;
+    for (i = 0; i < 8; i++) if (cg_cgfx_len(b, n, i) < min[i]) return 0;
+    return cg_hiscore_anim_ok(SEC(b, n, 0), cg_cgfx_len(b, n, 0), (int)(cg_cgfx_len(b, n, 6) / (64 * 72))) &&
+           cg_colour_list_ok(SEC(b, n, 3), cg_cgfx_len(b, n, 3));
+}
+static int menu_ok(const cg_u8 *b, cg_u32 n)
+{   /* stone, palette, the menu's events, (font.bin), menu font, small font, the pages' events, pictures, layout */
+    CgMenuFont ft;
+    int i;
+    if (cg_cgfx_len(b, n, 0) < CG_MENU_W * CG_MENU_H || cg_cgfx_len(b, n, 1) < 64) return 0;
+    for (i = 2; i <= 7; i += i == 2 ? 4 : 1)
+        if (!cg_colour_list_ok(SEC(b, n, i), cg_cgfx_len(b, n, i))) return 0;
+    return cg_menu_font_init(&ft, SEC(b, n, 4), cg_cgfx_len(b, n, 4)) &&
+           cg_menu_font_init(&ft, SEC(b, n, 5), cg_cgfx_len(b, n, 5)) &&
+           cg_info_pics_ok(SEC(b, n, 8), cg_cgfx_len(b, n, 8)) && cg_info_layout_ok(SEC(b, n, 9), cg_cgfx_len(b, n, 9));
+}
+
 /* the data, with lengths (code review L5): what the core reads is inside each file */
 static int data_ok(const CgFlowData *d)
 {
@@ -328,7 +371,9 @@ static int data_ok(const CgFlowData *d)
     if (d->demo && d->demo_len < 190) return 0;
     if (!d->bahn || !d->bahn_len || !cg_enemy_ok(d->enemy, d->enemy_len)) return 0;
     return cgfx_ok(d->gfx, d->gfx_len, 16) && cgfx_ok(d->intro2, d->intro2_len, 9) &&
-           cgfx_ok(d->hiscore, d->hiscore_len, 8) && cgfx_ok(d->menu, d->menu_len, 10);
+           cgfx_ok(d->hiscore, d->hiscore_len, 8) && cgfx_ok(d->menu, d->menu_len, 10) &&
+           gfx_ok(d->gfx, d->gfx_len) && intro2_ok(d->intro2, d->intro2_len) &&
+           hiscore_ok(d->hiscore, d->hiscore_len) && menu_ok(d->menu, d->menu_len);
 }
 
 int cg_flow_init(CgFlow *f, const CgFlowData *d, const CgOptions *opt, int start, const CgHiEntry *stored,

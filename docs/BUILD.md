@@ -435,6 +435,8 @@ make test        # the C core's host tests: screens + flow (port/core/test/flow_
                  # (port/core/test/ios_bridge_test.c, run on the Mac), both again with ASan + UBSan
 make check-assets   # all assets made from scratch; the original version = tools/assets/original.sha256
 make converted      # converted/ again from amiga/ (by hand, when the original or a converter changes; checks itself)
+make lint           # static checks: clang --analyze, Cppcheck, ShellCheck, pyflakes -> build/work/lint/ (exit 1 on any
+                    # report; the tools: port/scripts/lint_tools.sh, pinned, by make setup outside CI; not in CI)
 port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack   # PNG dumps (port/core/test/headless.c)
 ```
 - Comparing the C core and HTML pixel by pixel: see `port/tools/compare/README.md`.

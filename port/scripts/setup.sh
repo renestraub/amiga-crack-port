@@ -8,6 +8,7 @@
 #   wasi-sdk         clang + wasm-ld for the web version on WebAssembly (scripts/wasi.sh, pinned release in .buildtools/)
 #   Amiga tools      vasm, vlink, vbcc built from pinned sources into .buildtools/ (scripts/amiga_tools.sh)
 #   vAmiga core      + vbench for make amiga-bench (scripts/vamiga.sh; pinned source, CMake; not in CI)
+#   lint tools       ShellCheck, Cppcheck, pyflakes for make lint (scripts/lint_tools.sh; pinned; not in CI)
 # Used by `make setup` and by the GitHub workflow.
 set -euo pipefail
 cd "$(dirname "$0")/.." # port/
@@ -38,6 +39,8 @@ scripts/amiga_tools.sh
 if [[ -z ${CI:-} ]]; then   # not in CI: no Kickstart there, and the core build takes minutes
     say "vAmiga core + vbench for the Amiga frame bench (make amiga-bench)"
     scripts/vamiga.sh
+    say "Static checkers for make lint (ShellCheck, Cppcheck, pyflakes)"
+    scripts/lint_tools.sh
 fi
 
 say "XcodeGen"
@@ -58,7 +61,7 @@ ln -sfn "xcodegen-$XCODEGEN_VERSION" ../.buildtools/xcodegen # scripts call .bui
 ../.buildtools/xcodegen/bin/xcodegen --version
 
 say "iOS simulator"
-if ! xcrun simctl list runtimes 2>/dev/null | grep -q '^iOS'; then
+if ! grep -q '^iOS' <<<"$(xcrun simctl list runtimes 2>/dev/null)"; then   # (not a pipe: grep -q ending it early fails it under pipefail)
     echo "no iOS simulator runtime installed: downloading (several GB) ..."
     xcodebuild -downloadPlatform iOS
 fi
