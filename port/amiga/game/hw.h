@@ -156,6 +156,9 @@ void bg_abort(void);
 void disk_idle(void);   /* after a screen's last blocking load: the motor off (blocking loads leave it on), unless a
                            background load runs */
 void lz_unpack(const cg_u8 *s, cg_u8 *d, const cg_u8 *end);   /* lzpack.py format */
+cg_u32 lz_sum(const cg_u32 *p, cg_u32 n);   /* the sum of n longs: a packed file's checksum (lzpack.py lz_sum) */
+#define LZ_HEAD 16   /* a packed file's header: unpacked size, packed size, need, checksum (lzpack.py) */
+#define DISK_E_SUM 97   /* a packed file's checksum wrong (a read error: tried again, then the error screen) */
 /* the music (intro 2, menu, hall of fame): the C player (port/core/cg_music.c, music_player) on the music file at
  * MUSIC (the original file unchanged, made for $20000: cm_init gets MUSIC_BASE, so it runs at any address; the player reads its patterns, lists,
  * tables and samples, not its 68000 code; port/amiga/music/player.s is the documented source of that file). music_load reads it from disk unless it is still there; only then the player state starts from the

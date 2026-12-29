@@ -197,7 +197,7 @@ void mem_clear(void)
  * 2's packed files; v2: the hall of fame's two copies) */
 #define BAR_W 160
 #define TRK(o, l) (((o) + (l) - 1) / 5632 - (o) / 5632 + 1)   /* tracks of a read of l bytes at offset o */
-#define TRK_PK(o, n) (TRK(o, 512) + TRK((o) + 512, ((12 + (n) + 511) & ~511) - 512))   /* a packed file: header, rest */
+#define TRK_PK(o, n) (TRK(o, 512) + TRK((o) + 512, ((LZ_HEAD + (n) + 511) & ~511) - 512))   /* a packed file: header, rest */
 #define BAR_TRACKS (TRK(HL_DISK1, 2048) + TRK(HL_DISK2, 2048) + TRK_PK(MUSIC_DISK, MUSIC_PK) + TRK_PK(INTRO2_DISK, INTRO2_PK))
 #define BAR_STEP (((BAR_W - BOOT_BAR_PX) << 8) / BAR_TRACKS)
 static cg_u8 bar_on;
@@ -305,7 +305,7 @@ void music_stop(void)
 
 /* LZ unpacking: lz_unpack in runtime.s (format: port/tools/amiga/lzpack.py) */
 
-static cg_u32 lzhead[128];   /* the first disk block of a packed file: unpacked size, packed size, need */
+static cg_u32 lzhead[128];   /* the first disk block of a packed file: unpacked size, packed size, need, checksum */
 
 /* The own disk loader (rawdisk.c) for the level pictures: the machine stays ours, the picture and the sound go on during
  * the transfer. bg_start begins a packed file in the background (the first block, then the rest), bg_poll advances it
@@ -368,7 +368,7 @@ int bg_poll(void)   /* 1 = running, 0 = nothing running (finished, failed or not
     if (r) { bg_end(r); return 0; }
     if (bg_state == BG_HEAD) {
         const cg_u32 *h = (const cg_u32 *)bg_buf;
-        cg_u32 total = (12 + h[1] + 511) & ~511u;
+        cg_u32 total = (LZ_HEAD + h[1] + 511) & ~511u;
         if (total > (cg_u32)bg_max || h[0] > bg_umax) { bg_end(98); return 0; }   /* does not fit */
         if (total > 512) {
             r = rd_start(bg_buf + 512, bg_off + 512, (long)(total - 512));
@@ -390,7 +390,13 @@ int bg_finish(cg_u8 *dst)
     if (bg_state == BG_DONE) {
         const cg_u32 *h = (const cg_u32 *)bg_buf;
 #ifndef PROFILE
-        lz_unpack(bg_buf + 12, dst, dst + h[0]);
+        if (lz_sum(h + 4, h[1] >> 2) != h[3]) {   /* damaged: the caller loads it again (load_packed, with retries) */
+            bg_state = BG_IDLE;
+            raw_fail++;
+            raw_err = DISK_E_SUM;
+            return DISK_E_SUM;
+        }
+        lz_unpack(bg_buf + LZ_HEAD, dst, dst + h[0]);
 #endif
         err = 0;
         load_log(bg_off | LOADLOG_BG, t0);   /* the wait for the rest of a background load + the unpacking */
@@ -444,16 +450,18 @@ static int raw_try_packed(cg_u8 *dst, long offset, cg_u32 *usize)
     int err;
     raw_begin();
     err = raw_read(lzhead, offset, 512);
-    total = (12 + lzhead[1] + 511) & ~511u;
+    total = (LZ_HEAD + lzhead[1] + 511) & ~511u;
     src = (cg_u8 *)(LOAD_TOP - total);
-    if (!err && (dst + lzhead[0] > (cg_u8 *)LOAD_TOP || (cg_u32)(src - dst) < lzhead[2])) err = 98;   /* does not fit */
+    if (!err && (total > (cg_u32)((cg_u8 *)LOAD_TOP - dst) || dst + lzhead[0] > (cg_u8 *)LOAD_TOP || (cg_u32)(src - dst) < lzhead[2]))
+        err = 98;   /* does not fit (the first test: src below dst, a broken header) */
     if (!err) {
         for (i = 0; i < 128; i++) ((cg_u32 *)src)[i] = lzhead[i];
         if (total > 512) err = raw_read(src + 512, offset + 512, (long)(total - 512));
     }
+    if (!err && lz_sum((const cg_u32 *)(src + LZ_HEAD), lzhead[1] >> 2) != lzhead[3]) err = DISK_E_SUM;   /* damaged */
     raw_finish(err);
     if (err) return err;
-    lz_unpack(src + 12, dst, dst + lzhead[0]);
+    lz_unpack(src + LZ_HEAD, dst, dst + lzhead[0]);
     *usize = lzhead[0];
     return 0;
 }
