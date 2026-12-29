@@ -109,15 +109,15 @@ void cg_intro2_render(const CgIntro2 *s, const cg_u8 *bin, CgIntro2Render *rr, c
         }
     }
     if (!black && (s->phase == CG_I2_MAIN || s->phase == CG_I2_FADE) && s->vine_on) {   /* the vine (sprite) */
-        int last = s->vine_stop - 57, k;
+        int last = s->vine_stop - 57, vk;
         cg_u32 cols[3];
         cols[0] = base_pal[27]; cols[1] = base_pal[26]; cols[2] = base_pal[25];
         if (last > CG_I2_TOP + CG_I2_H - 1) last = CG_I2_TOP + CG_I2_H - 1;
         for (r = CG_I2_TOP; r <= last; r++)
-            for (k = 0; k < 3; k++) {
+            for (vk = 0; vk < 3; vk++) {
                 cg_u32 *o = out + (r - CG_I2_TOP) * CG_I2_FB_W;
-                x = s->vine_col + 2 + k;
-                if (x >= 0 && x < W) { o[2 * x] = cols[k]; o[2 * x + 1] = cols[k]; }
+                x = s->vine_col + 2 + vk;
+                if (x >= 0 && x < W) { o[2 * x] = cols[vk]; o[2 * x + 1] = cols[vk]; }
             }
     }
     up = cg_intro2_fade_up(s); down = cg_intro2_fade_down(s);   /* v2: the fade in / out of the colour components */

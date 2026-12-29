@@ -133,6 +133,7 @@ static void build_copper(void)
 #endif
         cg_u16 *p = cop[b];
         int last = -1;
+        cop_begin(cop[b], COP_WORDS - 1);   /* the last word: spare slot */
         p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
         p = cmove(p, BPLCON0, 0x6200);   /* 6 planes, lores, colour: Extra Half Brite */
         p = cmove(p, BPLCON1, 0); p = cmove(p, BPLCON2, 0x24);   /* sprites in front of the playfield */
@@ -157,7 +158,7 @@ static void build_copper(void)
         }
         for (i = 0; i < n; i++) {
             const cg_u16 *x = e + 1 + 4 * i;   /* line, register, kind, value */
-            if (x[0] != last) { p[0] = (cg_u16)(((0x2c + x[0]) << 8) | 0x07); p[1] = 0xfffe; p += 2; last = x[0]; }   /* WAIT */
+            if (x[0] != last) { p = cop_wait(p, (cg_u16)(((0x2c + x[0]) << 8) | 0x07)); last = x[0]; }
             if (b == 0) {
                 ev_val[nev++] = p + 1;
                 if (x[2] == 1 && x[3] < 9) c1slot[x[3]] = p + 1;

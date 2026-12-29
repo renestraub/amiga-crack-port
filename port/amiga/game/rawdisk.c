@@ -201,7 +201,7 @@ static void scan(u8 b)
     u16 h = 0;
     while (w < end) {
         const u32 *p;
-        u32 x, c, inf;
+        u32 x, inf;
         int k;
         if (*w++ != 0x4489) continue;
         while (w < end && *w == 0x4489) w++;
@@ -309,8 +309,8 @@ int rd_start(void *d, long offset, long length)
     rtrk = trk;
     rb = 0;
     dec_run = 0;
-    if (motor && (cache_ok[0] && cache_trk[0] == trk || cache_ok[1] && cache_trk[1] == trk)) {
-        db = cache_ok[0] && cache_trk[0] == trk ? 0 : 1;   /* the track is in a buffer: no seek, no read */
+    if (motor && ((cache_ok[0] && cache_trk[0] == trk) || (cache_ok[1] && cache_trk[1] == trk))) {
+        db = (cache_ok[0] && cache_trk[0] == trk) ? 0 : 1;   /* the track is in a buffer: no seek, no read */
         dec_run = 1;
         tdst = dst;
         s_cur = s_lo;

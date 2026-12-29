@@ -435,7 +435,7 @@ static void i2_step(void)
 /* v2: CRACK²: colour 31 (the scroller's, from line $76) yellow below the scroller, for the 2 of the logo */
 static cg_u16 *i2_cop_yellow(cg_u16 *p)
 {
-    p[0] = (cg_u16)((CG_I2_YELLOW_LINE << 8) | 0x21); p[1] = 0xfffe; p += 2;
+    p = cop_wait(p, (cg_u16)((CG_I2_YELLOW_LINE << 8) | 0x21));
     yellow_slot = p + 1;
     return cmove(p, COLOR00 + 2 * 31, CG_I2_YELLOW);
 }
@@ -446,6 +446,7 @@ static void i2_build_copper(void)
     cg_u16 *p = cop2;
     int i, n = sky[0], line31 = 0, yellow = 0;
     if (n > SKY_MAX) halt(0xf0f);
+    cop_begin(cop2, COP2_N);
     for (i = 0; i < 8; i++) {
         cg_u32 a = (cg_u32)(i == 4 ? spr_vine : i == 5 ? spr_chip : spr_null);
         p = cmove(p, SPR0PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, SPR0PTH + 4 * i + 2, (cg_u16)a);
@@ -457,17 +458,17 @@ static void i2_build_copper(void)
     p = cmove(p, BPLCON0, 0x5200);
     /* the waits of copperl (intro2.S): COLOR00 from line $38, the scroller's colour from line $76, between them the
      * sky: colours 29 and 30 per event (v2: dithered, the original: colour 29 only) */
-    p[0] = 0x3821; p[1] = 0xfffe; p += 2;
+    p = cop_wait(p, 0x3821);
     c0_slot = p + 1; p = cmove(p, COLOR00, 0);
     for (i = 0; i < n; i++) {
         const cg_u16 *e = sky + 1 + 3 * i;   /* line, colour 29, colour 30 */
         if (!line31 && e[0] >= 0x76) {
             line31 = 1;
-            p[0] = 0x7621; p[1] = 0xfffe; p += 2;
+            p = cop_wait(p, 0x7621);
             c31_slot = p + 1; p = cmove(p, COLOR00 + 2 * 31, 0x950);
         }
         if (!yellow && e[0] > CG_I2_YELLOW_LINE) { p = i2_cop_yellow(p); yellow = 1; }
-        p[0] = (cg_u16)((e[0] << 8) | 0x21); p[1] = 0xfffe; p += 2;
+        p = cop_wait(p, (cg_u16)((e[0] << 8) | 0x21));
         sky_slot[i] = p + 1;
         p = cmove(p, COLOR00 + 2 * 29, e[1]); p = cmove(p, COLOR00 + 2 * 30, e[2]);
     }

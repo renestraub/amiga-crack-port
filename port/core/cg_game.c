@@ -2066,6 +2066,7 @@ const cg_u8 *cg_foe_type(const CgGame *g, int type)
 #define FT_POSES(t) ((t)[17] & 4)    /* 5 poses: glide 1, 2, wind-up, its flash, swoop (the hawk) */
 #define FT_PULL(t) ((t)[17] & 8)     /* the pull: 4 flicker frames, 2 of the wide halo (the wisp) */
 #define FT_MASON(t) ((t)[17] & 32)   /* the mason: walk 1, 2, work 1, 2, the same facing left (the beetle) */
+#define FOE_SPEED_MAX 255   /* 1/16 px per frame (16 px; the types: 12..24): foe_toward's |dx| * sp stays in 32 bits */
 /* enemy.bin of len bytes (cg_flow_init, code review L5): the original types and their frames, and the v2 block's
  * tables (make_game.py foe_block), each inside the file; the indices in them are checked where they are read
  * (cg_foe_type, foe_segp) */
@@ -2089,6 +2090,7 @@ int cg_enemy_ok(const cg_u8 *e, cg_u32 len)
     for (i = 0; i < nt; i++) {   /* a type's frames */
         const cg_u8 *ty = b + rdu16(b + 8) + 26 * i;
         if (!IN(rdu16(ty + 24), (cg_u32)FT_NF(ty) * (cg_u32)((FT_W(ty) + 15) >> 4) * (cg_u32)FT_H(ty) * 4)) return 0;
+        if (FT_SPEED(ty) > FOE_SPEED_MAX) return 0;   /* foe_toward (code review L21) */
     }
     for (i = 0; i < np; i++) {   /* a path's segments */
         o = (cg_u32)rdu16(b + rdu16(b + 10) + 2 * i);
@@ -2302,14 +2304,31 @@ static int foe_shot(CgGame *g, cg_s32 h, cg_s32 v)
     }
     return 0;
 }
-/* towards (tx, ty) at sp (1/16 px per frame), slower in the last 8 px; 1 = there */
+/* n / d for n < 65536 * d, 1 <= d <= 65535 (the quotient below 65536): on the Amiga one divu.w in place (code review
+ * L21: no call of runtime.s __divs, ~250 cycles less); elsewhere C's division. divu.w gives garbage when the quotient
+ * does not fit 16 bits: each use states why it does */
+#if defined(__VBCC__) && defined(__M68000)
+cg_u16 cg_divu16(__reg("d0") cg_u32 n, __reg("d1") cg_u16 d) = "\tdivu.w\td1,d0";
+#else
+#define cg_divu16(n, d) ((cg_u16)((cg_u32)(n) / (cg_u16)(d)))
+#endif
+/* towards (tx, ty) at sp (1/16 px per frame), slower in the last 8 px; 1 = there. The steps dx * sp / d, rounded towards
+ * zero as C's division: |dx|, |dy| <= d (oct_dist), so each quotient <= sp <= 318 (FOE_SPEED_MAX + 25 % on HARD);
+ * d above 65535 (only with damaged data) divides as C */
 static int foe_toward(CgFoe *f, cg_s32 tx, cg_s32 ty, cg_s32 sp)
 {
-    cg_s32 dx = tx - f->x, dy = ty - f->y, d = oct_dist(dx, dy);
+    cg_s32 dx = tx - f->x, dy = ty - f->y, d = oct_dist(dx, dy), qx, qy;
     if (d <= sp) { f->x = (cg_s16)tx; f->y = (cg_s16)ty; return 1; }
     if (d < 8 * 16 && sp > 8) sp = (sp + 8) >> 1;
-    f->x = (cg_s16)(f->x + dx * sp / d);
-    f->y = (cg_s16)(f->y + dy * sp / d);
+    if (d > 0xffff) {
+        qx = absi(dx) * sp / d;
+        qy = absi(dy) * sp / d;
+    } else {
+        qx = cg_divu16((cg_u32)(absi(dx) * sp), (cg_u16)d);
+        qy = cg_divu16((cg_u32)(absi(dy) * sp), (cg_u16)d);
+    }
+    f->x = (cg_s16)(f->x + (dx < 0 ? -qx : qx));
+    f->y = (cg_s16)(f->y + (dy < 0 ? -qy : qy));
     return 0;
 }
 /* a roller (PATROL, SHADOW: the boulder) along x to tx, at most vmax (1/16 px per frame), its speed (signed, in rate)

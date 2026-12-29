@@ -241,6 +241,7 @@ static void hi_copper(void)
     const cg_u16 *init = (const cg_u16 *)hd[HD_INIT], *e = (const cg_u16 *)hd[HD_EVENTS];
     cg_u16 *p = hcop;
     int i, last = -1;
+    cop_begin(hcop, HCOP_N);
     p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
     p = cmove(p, BPLCON0, 0x5200); p = cmove(p, BPLCON1, 0); p = cmove(p, BPLCON2, 0x24);
     p = cmove(p, BPL1MOD, 0); p = cmove(p, BPL2MOD, 0);
@@ -254,7 +255,7 @@ static void hi_copper(void)
     for (i = 0; i < 32; i++) p = cmove(p, COLOR00 + 2 * i, init[i]);
     for (i = 0; i < e[0]; i++) {
         const cg_u16 *x = e + 1 + 3 * i;   /* line, register, value */
-        if (x[0] != last) { p[0] = (cg_u16)(((0x2c + x[0]) << 8) | 0x07); p[1] = 0xfffe; p += 2; last = x[0]; }
+        if (x[0] != last) { p = cop_wait(p, (cg_u16)(((0x2c + x[0]) << 8) | 0x07)); last = x[0]; }
         p = cmove(p, COLOR00 + 2 * (x[1] & 31), x[2]);
     }
     COP_END(p, hcop, HCOP_N);
@@ -262,7 +263,7 @@ static void hi_copper(void)
 
 int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
 {
-    int i, k, p, lmb, rmb, flvl, lvl;
+    int i, k, lmb, rmb, flvl, lvl;
     cg_u16 oldy;
 #ifndef HITEST   /* (the emulator test has no music player) */
     music_load();

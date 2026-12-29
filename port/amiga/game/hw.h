@@ -98,15 +98,19 @@ typedef struct { cg_u16 n, spare; cg_u32 e[2 * LOADLOG_N]; } LoadLog;   /* loads
 int read_key(void);                     /* raw key code, bit 7 = released; -1 = nothing */
 int mouse_left(void);
 int mouse_right(void);
+/* building a copper list (code review L17): cop_begin(list, n) first (the array list of n words), then cmove /
+ * cop_wait / COP_END; each stops with a magenta screen (halt $F0F) before a word past the array would be written */
+void cop_begin(cg_u16 *list, int n);
 cg_u16 *cmove(cg_u16 *p, cg_u16 reg, cg_u16 val);
+cg_u16 *cop_wait(cg_u16 *p, cg_u16 vh);  /* WAIT: vh = the first word (line << 8 | horizontal position | 1) */
 void spr_pos(cg_u16 *s, cg_s32 v, cg_s32 h, cg_s32 rows);   /* sprite control words (rows 0 = off) */
 extern cg_u16 spr_null[4];
 void set_copper(cg_u16 *list);          /* copper list on (and display DMA) */
 void screen_black(void);                /* the black copper list (no bitplanes, empty sprites) */
 void halt(cg_u16 colour);
-/* after building a copper list into the array list: p = the end word; a list longer than the array has overwritten
- * the data behind it, so stop with a magenta screen */
-#define COP_END(p, list, n) do { (p)[0] = 0xffff; (p)[1] = 0xfffe; if ((p) + 2 > (list) + (n)) halt(0xf0f); } while (0)
+/* after building a copper list into the array list: p = the end word; no room left for it: stop with a magenta screen
+ * (before the write: cmove / cop_wait leave room for it, see cop_begin) */
+#define COP_END(p, list, n) do { if ((p) + 2 > (list) + (n)) halt(0xf0f); (p)[0] = 0xffff; (p)[1] = 0xfffe; } while (0)
 void sys_init(void);                    /* once: the black copper list, the exception vectors */
 void sys_takeover(void);                /* no interrupts, no DMA except the blitter */
 void boot_screen(void);                 /* v2, after sys_takeover: the bootblock's loading screen on again (MEM_BOOTSCR); the
@@ -122,7 +126,7 @@ void boot_screen_end(void);             /* the loads before intro 2 are done: th
  * the shown screen may use). load_block: a data block (make_gamedata.py: table of (offset, length), then the entries)
  * to dst, n entries; tbl gets the address of every entry. disk_read: plain blocks of 512 bytes, the screen stays.
  * 0 = ok. v2: disk_write writes a whole track (rawdisk.c rd_write: 0 or RD_E_*), from DISK_WBUF (the loader's second
- * track buffer); the motor stays on (disk_idle). */
+ * track buffer); the motor stays on (disk_idle); only HL_TRACK1 / HL_TRACK2 (another track: RD_E_BUSY, nothing done). */
 int disk_read(void *buf, long offset, long length);
 int load_block(cg_u8 *dst, long offset, const cg_u8 **tbl, int n);
 int load_packed(cg_u8 *dst, long offset);

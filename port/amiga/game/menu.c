@@ -119,13 +119,14 @@ static void ptr_place(int x, int y, int rows)
 int menu_row40(int y) { return (y << 5) + (y << 3); }   /* y * 40 without a multiplication */
 #define row40 menu_row40
 
-cg_u16 *menu_cwait(cg_u16 *p, int ln) { p[0] = (cg_u16)(((0x2c + ln) << 8) | 0x07); p[1] = 0xfffe; return p + 2; }
+cg_u16 *menu_cwait(cg_u16 *p, int ln) { return cop_wait(p, (cg_u16)(((0x2c + ln) << 8) | 0x07)); }
 #define cwait menu_cwait
 
 cg_u16 *menu_cop_head(cg_u16 *p, const cg_u8 *pic)
 {
     const cg_u16 *pal = (const cg_u16 *)md[MD_PAL];
     int i;
+    cop_begin(p, MCOP_N);   /* both lists (MEM_M_COP, MEM_M_PCOP) start here and have MCOP_N words */
     p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
     p = cmove(p, BPLCON0, 0x5200); p = cmove(p, BPLCON1, 0); p = cmove(p, BPLCON2, 0x24);
     p = cmove(p, BPL1MOD, 0); p = cmove(p, BPL2MOD, 0);

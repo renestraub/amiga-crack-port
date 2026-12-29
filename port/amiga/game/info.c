@@ -27,7 +27,7 @@ static void draw_pic(cg_u8 *pic, const CgInfoItem *it)
         for (y = 0; y < p.h; y++)
             for (x = 0; x < p.w; x++, s++) {
                 int k = *s;
-                if (!k) continue;
+                if (!k || k > p.ncol) continue;   /* 0 = clear; past the palette: not drawn (code review L19) */
                 if (pass) menu_plot(pic, x0 + x, y0 + y, p.amiga[k - 1]);
                 else menu_plot(pic, x0 + x + 2, y0 + y + 2, 0);
             }
