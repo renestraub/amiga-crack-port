@@ -14,10 +14,18 @@ Fixed on `feature/code-review`, René's OK 2026-12-29:
 | L18 | the guard is in `disk_write` (`hw.c`), not in `rd_write`: only `HL_TRACK1` / `HL_TRACK2`, any other track `RD_E_BUSY` before the drive is touched. `rd_write` stays generic: the load test writes tracks 20, 150 and 151 of its own disk |
 | L19 | `picture()` (`cg_info_render.c`) and `draw_pic()` (`info.c`) skip a pixel value above the picture's colour count; `cg_info_pic` refuses a picture taller than `CG_MENU_H`. The four pages (headless, ABOUT + HOW TO PLAY 1..3) render identically before and after |
 | L22 | `music_on`, `music_auto_on` `volatile` |
+| L23 | `build.yml`: `DeveloperIDG2CA.cer` checked by SHA-256 (`f16cd3c5...`, the same as the G2 certificate in macOS's keychain; valid to 2031-09-17). Tested only by the next manual signing run |
+| L24 | desktop: a failed `SDL_CreateTexture` printed once (`SDL_GetError`), no update of a NULL texture |
+| L25, L26 | comments: `hilist.h` (scores 0..2^31-1), `memmap.h` (stack 1,022 bytes) |
+| L27 | unused `p` (`hiscore_run`) and `c` (`scan`) removed, brackets at `rawdisk.c:312`, `getenv` once (`desktop/main.c`), the shadowed names renamed (`cg_render.c`: `ca`, the box block uses `compose`'s `i` / `x`; `cg_intro2_render.c`: `vk`). Left: `atoi` in the test tools, `eval` in `faulttest.py`, a vbcc `-dontwarn` list |
+
+Checked for L23..L27: `make build` (no warnings), `make test`, headless pictures identical before / after (game, pause
+box, demo, intro 2: 13 pictures; the four info pages for L19), vbcc output of `rawdisk.c` identical, `make amiga-bench
+BASE=HEAD` identical, `make amiga-faulttest` passed.
 
 Checked: `make amiga-build`, `make test`, `make amiga-faulttest` (all passed, incl. the saves), `make amiga-bench
-BASE=HEAD` identical, the normal disk 15,000 frames idle (intro 2, menu, demo: no halt; stack 996 bytes). Not run in
-the emulator: the ABOUT / HOW TO PLAY pages (they need clicks).
+BASE=HEAD` identical, the normal disk 15,000 frames idle (intro 2, menu, demo: no halt; stack 996 bytes). The ABOUT / HOW TO
+PLAY pages checked by René in vAmiga (2026-12-29): ok.
 
 ## Summary
 

@@ -129,6 +129,8 @@ jobs:
           kc=$RUNNER_TEMP/sign.keychain-db
           echo "$BUILD_CERTIFICATE_BASE64" | base64 --decode >"$RUNNER_TEMP/cert.p12"
           curl -sSfL -o "$RUNNER_TEMP/g2.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          # pinned as every other download (code review L23; the same certificate as in macOS's keychain, valid to 2031-09-17)
+          echo "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a  $RUNNER_TEMP/g2.cer" | shasum -a 256 -c --quiet -
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$kc"
           security set-keychain-settings -lut 21600 "$kc"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$kc"

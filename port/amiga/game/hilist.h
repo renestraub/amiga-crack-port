@@ -9,7 +9,8 @@
  * The checksum (hl_sum) runs over the sequence, the length and the list, so a copy put together from sectors of two
  * saves is found out (the disk's own sector checksums would pass it).
  * Load: a copy is good when its magic, length and checksum are right and its first 100 entries make sense (names in
- * the font's characters 32..90, scores 0..999999 in falling order: the screens use them unchecked); of two good copies
+ * the font's characters 32..90, scores 0..2^31-1 in falling order: the screens use them unchecked; the fields have a
+ * fixed width and show the last digits: the list 5 + '0', stored scores above 99999 wrap; the HUD 6 + '0'); of two good copies
  * the one with the higher sequence wins, of none the default list (built into the program). Save: sequence + 1,
  * the first copy written and read back, then the second.
  * Pure C (no hardware): the host tests build it too (port/amiga/test/disksave_test.c). */

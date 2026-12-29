@@ -530,7 +530,7 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
         }
     }
     {   /* v2 (René 2026-12-23): the pause / continue prompt (item 23) as a box (cg_game.h CG_BOX_*) */
-        int kind = cg_box_kind(v->phase, v->game_paused), i, x, y;
+        int kind = cg_box_kind(v->phase, v->game_paused), y;   /* i, x: compose's (the last block) */
         if (kind != CG_BOX_NONE) {
             for (y = CG_BOX_Y0 + 1; y < CG_BOX_Y1; y++)   /* the inside at half brightness */
                 for (x = CG_BOX_X0 + 1; x < CG_BOX_X1; x++) r->idx[y * W + x] |= 32;
@@ -643,17 +643,17 @@ void cg_render_at(CgRender *r, const CgGame *g, int a, cg_u32 *out)
     for (i = 0; i < r->n1; i++) c1v[i] = r->c1init[i];
     for (i = 0; i < r->n2; i++) c2v[i] = r->c2init[i];
     if (g->frame > 0) {
-        cg_s32 n1 = rdu16(cy), end1 = rdu16(cy + 2), n2 = rdu16(cy + 4), end2 = rdu16(cy + 6), a;
+        cg_s32 n1 = rdu16(cy), end1 = rdu16(cy + 2), n2 = rdu16(cy + 4), end2 = rdu16(cy + 6), ca;
         const cg_u8 *l1 = cy + 8, *l2 = l1 + 2 * n1;
-        a = g->c1cnt / 2;
+        ca = g->c1cnt / 2;
         for (i = 0; i < 9; i++) {
-            if (i < r->n1) c1v[i] = a < n1 ? rdu16(l1 + 2 * a) : rdu16(l2 + 2 * (a - n1));   /* mem1 = list1, list2 */
-            if (++a > end1) a = 0;
+            if (i < r->n1) c1v[i] = ca < n1 ? rdu16(l1 + 2 * ca) : rdu16(l2 + 2 * (ca - n1));   /* mem1 = list1, list2 */
+            if (++ca > end1) ca = 0;
         }
-        a = g->c2cnt / 2;
+        ca = g->c2cnt / 2;
         for (i = 0; i < 23; i++) {
-            if (i < r->n2) c2v[i] = rdu16(l2 + 2 * a);
-            if (++a > end2) a = 0;
+            if (i < r->n2) c2v[i] = rdu16(l2 + 2 * ca);
+            if (++ca > end2) ca = 0;
         }
         (void)n2;
     }

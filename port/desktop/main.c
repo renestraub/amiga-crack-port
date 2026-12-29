@@ -254,10 +254,14 @@ static void draw(int new_frame, int a)
                 if (tex) SDL_DestroyTexture(tex);
                 tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STREAMING, fw, fh);   /* 0x00RRGGBB */
                 tex_w = fw; tex_h = fh;
+                if (!tex) {   /* code review L24: said once; the next frame tries again (!tex) */
+                    static int told;
+                    if (!told) { fprintf(stderr, "SDL_CreateTexture: %s\n", SDL_GetError()); told = 1; }
+                }
             }
             static cg_u32 crt[CG_FB_MAX];   /* v2: the frame in CRT colours (the largest picture) */
             cg_crt(px, crt, fw * fh);
-            SDL_UpdateTexture(tex, NULL, crt, fw * 4);
+            if (tex) SDL_UpdateTexture(tex, NULL, crt, fw * 4);
         }
     }
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
@@ -479,7 +483,8 @@ int main(int argc, char **argv)
     CgOptions o;
     CgSettings set;
     int start = CG_START_INTRO2, mute = 0, reset_hi = 0, i, running = 1, has_set, set_stage = 0, set_diff = 0;
-    int blend = !getenv("CRACK_BLEND") || strcmp(getenv("CRACK_BLEND"), "0") != 0;   /* item 40: CRACK_BLEND=0 = off */
+    const char *blend_env = getenv("CRACK_BLEND");
+    int blend = !blend_env || strcmp(blend_env, "0") != 0;   /* item 40: CRACK_BLEND=0 = off */
     double next, last_present = 0;
     SDL_Event ev;
 

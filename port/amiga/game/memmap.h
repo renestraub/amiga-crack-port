@@ -35,7 +35,7 @@
 #define BOOT_COP 180                    /* the offset of its copper list (boot.s checks it; 20 + 20 + 140 bytes before it) */
 #define BOOT_BAR_PX 120                 /* the bar's end after the bootblock's reads (of 160 pixels; the program fills the rest) */
 #define MEM_STACK 0x600                 /* map all 2560: the stack, down from $1000 (make_adf.py, boot.s; filled with $A5; at most
-                                           752 bytes used, 2026-12-20) */
+                                           1022 bytes used, the menu, 2026-12-28: docs/CODE_REVIEW_GUIDE.md A10) */
 #define MEM_CODE 0x1000                 /* map all code: code + data (link.ld; the size from the link; until 2026-12-20 $11000) */
                                         /* map all bss: the BSS follows (link.ld; check_memmap.py takes it from the link) */
 extern cg_u8 mem_tracks[];

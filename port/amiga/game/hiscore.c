@@ -263,7 +263,7 @@ static void hi_copper(void)
 
 int hiscore_run(int md, cg_s32 shown, HiEntry *list, int *cheat_out)
 {
-    int i, k, p, lmb, rmb, flvl, lvl;
+    int i, k, lmb, rmb, flvl, lvl;
     cg_u16 oldy;
 #ifndef HITEST   /* (the emulator test has no music player) */
     music_load();
