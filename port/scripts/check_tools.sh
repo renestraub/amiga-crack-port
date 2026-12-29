@@ -5,7 +5,7 @@
 #   optional  missing, needed only for what the line says
 # Called by `make check-tools`.
 set -uo pipefail
-cd "$(dirname "$0")/.." # port/
+cd "$(dirname "$0")/.." || exit 1 # port/
 missing=0
 ok() { printf '  \033[32mok\033[0m        %-18s %s\n' "$1" "${2:-}"; }
 miss() { printf '  \033[31mMISSING\033[0m   %-18s %s\n' "$1" "$2"; missing=$((missing + 1)); }

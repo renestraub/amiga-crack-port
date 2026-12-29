@@ -85,7 +85,7 @@ mkdir -p "$stamps"
 built=0
 for p in "${components[@]}"; do
     IFS='|' read -r name gen srcs <<<"$p"
-    # shellcheck disable=SC2086 # the globs are meant to expand
+    # shellcheck disable=SC2206 # the globs are meant to expand
     files=($gen tools/assets/assetlib.py $srcs ${custom[@]+"${custom[@]}"})
     for f in "${files[@]}"; do
         [[ -e $f ]] || fail "$name: source missing: $f"

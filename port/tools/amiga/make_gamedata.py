@@ -14,7 +14,7 @@ the C player), stage0..6.pk (the stage files A..G, packed; the game loads the ch
 (the background pictures, read at a level start), the disk
 layout disk.h (disk offsets for the C code) and disk.txt (FILE@OFFSET for make_adf.py).
 """
-import argparse, json, os, struct, subprocess, sys, wave
+import argparse, json, os, struct, sys, wave
 import numpy as np
 from PIL import Image
 

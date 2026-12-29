@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build build/assets/game/ (data, img, sound, stages) and common/bin/font.bin from converted/data/frame_data.json + frame_index.png (made by tools/convert/render_game.py).
 Every input through src(): converted/<path>, or its edited copy custom/<path>."""
-import os, sys, json, re, io, struct
+import os, sys, json, io, struct
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from assetlib import Assets, load_jsonc, cgfx, gfx_bytes, src
 import levels
@@ -182,7 +182,6 @@ eb+=fdat
 #     loop breaker due from the launch), n x (type, path, always, 0) bytes: CRACK_TEST_LEVEL=<name> with the levels'
 #     "enemies" / "loop" / "difficulty" (test levels and test sets only, tools/assets/levels.py)
 def foe_block(tlevel_obj):
-    import math
     E=load_jsonc(os.path.join(HERE,'enemies.json'))
     tnames=list(E['types']); pnames=list(E['paths'])
     OPS={'MOVE':1,'ARC':2,'HOVER':3,'PATROL':4,'SHADOW':5,'JUMP':6,'LEAVE':7,'AIM':8,'WISP':9,'BUILD':10}

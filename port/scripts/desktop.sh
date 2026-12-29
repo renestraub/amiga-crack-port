@@ -15,21 +15,25 @@ case "$(uname -s)" in
 esac
 scripts/sdl.sh >/dev/null
 sdl=$(cd ../.buildtools && pwd)/sdl2-2.32.10/bin/sdl2-config
+# shellcheck source-path=SCRIPTDIR source=cbuild.sh
 source scripts/cbuild.sh
 cbuild_core
 cbuild_version
 out=../build/$os
 mkdir -p "$out"
+# shellcheck disable=SC2046 # sdl2-config prints a list of flags, split on purpose
 cbuild_obj desktop/main.c "$COBJ/desktop_main.o" $("$sdl" --cflags)
 extra=()
 if [[ $os == macos ]]; then # the About window (Objective-C, ARC)
     obj=$COBJ/macos_about.o
     if [[ ! -f $obj || desktop/macos_about.m -nt $obj || desktop/macos_about.h -nt $obj ]]; then
+        # shellcheck disable=SC2086 # ARCH_FLAGS: a list of flags (or none), split on purpose
         cc $ARCH_FLAGS -O2 -fobjc-arc -Wall -Wextra -Wno-unused-parameter -c desktop/macos_about.m -o "$obj"
     fi
     extra=("$obj")
 fi
 # new file + rename: macOS kills a signed program whose file was overwritten in place
+# shellcheck disable=SC2086,SC2046 # ARCH_FLAGS and sdl2-config: lists of flags, split on purpose
 cc $ARCH_FLAGS -o "$out/crack.new" "$COBJ/desktop_main.o" ${extra[@]+"${extra[@]}"} "$COBJ/version.o" "${CORE_OBJS[@]}" \
     $("$sdl" --static-libs)
 mv -f "$out/crack.new" "$out/crack"

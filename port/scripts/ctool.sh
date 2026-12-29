@@ -6,6 +6,7 @@
 #   CBUILD_SANITIZE=1 port/scripts/ctool.sh ...   the same with the sanitizers -> build/work/ctools-asan/<name>
 set -euo pipefail
 cd "$(dirname "$0")/.." # port/
+# shellcheck source-path=SCRIPTDIR source=cbuild.sh
 source scripts/cbuild.sh
 name=$1; shift
 cbuild_core
@@ -20,6 +21,7 @@ for src in "core/test/$name.c" ${extra[@]+"${extra[@]}"}; do
     objs+=("$obj")
     cbuild_obj "$src" "$obj" -Iios/CrackCore
 done
+# shellcheck disable=SC2086 # SANITIZE_FLAGS: a list of flags (or none), split on purpose
 cc $SANITIZE_FLAGS -o "$out/$name" "${objs[@]}" "${CORE_OBJS[@]}" -lm -lpthread
 if [[ "${1:-}" == --run ]]; then
     shift

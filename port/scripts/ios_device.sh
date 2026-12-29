@@ -40,6 +40,7 @@ for d in devs:
 EOF
 )
 rm -f "$json"
+# shellcheck disable=SC2016 # the quotes are literal: the message shows the name in '...'
 [[ -n "$line" ]] || fail "no paired iPhone/iPad found${DEVICE:+ named '$DEVICE'}: connect it by USB, unlock it, tap 'Trust this computer' (xcrun devicectl list devices)"
 IFS=$'\t' read -r name udid ident <<<"$line"
 echo "device: $name ($udid)"
