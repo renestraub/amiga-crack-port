@@ -157,7 +157,7 @@ if '--pages' in sys.argv:
     SITE = f'{root}/build/pages'
     if 'app/crack.wasm' not in made: raise SystemExit('--pages: the app was not built (wasi-sdk missing? make setup)')
     shutil.rmtree(SITE, ignore_errors=True)
-    for rel in ['app/index.html', 'app/app.js', 'app/app.css', 'app/crack.wasm', 'version.txt'] + [f for f in ICONS if f in made] + [f'assets/{p}' for p in APP_FILES]:
+    for rel in ['app/index.html', 'app/app.js', 'app/audio.js', 'app/app.css', 'app/crack.wasm', 'version.txt'] + [f for f in ICONS if f in made] + [f'assets/{p}' for p in APP_FILES]:
         os.makedirs(os.path.dirname(f'{SITE}/{rel}'), exist_ok=True)
         shutil.copyfile(f'{OUT}/{rel}', f'{SITE}/{rel}')
     # the forwarding page: its one script and style allowed by their hashes (code review 2026-12-26 L16)

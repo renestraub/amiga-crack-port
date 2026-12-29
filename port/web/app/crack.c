@@ -1,8 +1,12 @@
 /* The web version (WebAssembly): the C core's flow and mixer for the JS front end (port/web/app/app.js).
  * Built by port/tools/web/build_web.py with clang --target=wasm32 (no C library: -mbulk-memory makes the memory copies
  * WebAssembly instructions) and wasm-ld, both from wasi-sdk in .buildtools/ (make setup). JS loads the data files into memory taken with wa_alloc, hands them over with
- * wa_file, then calls wa_init; per 50 Hz frame wa_step (the sound and music requests go straight into the mixer) and
- * wa_frame; the audio callback calls wa_render. */
+ * wa_file, then calls wa_init; per 50 Hz frame wa_step and wa_frame. The sound: v2 (code review 2026-12-26 L16) the
+ * mixer runs in the audio thread, in an instance of its own of this module (app/audio.js, an AudioWorklet: wa_file of
+ * the WAVs and the music, wa_audio_init, wa_apply, wa_render); this instance collects the step's sound and music
+ * requests (wa_audio_remote; wa_reqs, wa_req_n, wa_req_size, wa_req_clear) and JS posts them there. Without
+ * AudioWorklet (old browsers) and in the test: the mixer here, the requests straight into it, the ScriptProcessor calls
+ * wa_render. */
 #include "cg_flow.h"
 #include "cg_mixer.h"
 #include "cg_crt.h"
@@ -85,19 +89,70 @@ EXPORT("wa_audio_init") int wa_audio_init(double rate)
     return mixer_ok;
 }
 
+/* a request for the mixer, as the step made them (the same struct in both instances: one build) */
+enum { RQ_SOUND, RQ_SONG, RQ_VOLUME, RQ_STOP };
+typedef struct {
+    int kind;
+    CgSound sound;   /* RQ_SOUND */
+    int song;        /* RQ_SONG */
+    float vol;       /* RQ_VOLUME: 0..1 */
+} WaReq;
+#define REQ_MAX 256   /* requests waiting for JS (a few per step; JS takes them every animation frame) */
+static WaReq reqs[REQ_MAX];
+static int req_n, remote;
+
+static void apply(const WaReq *r)
+{
+    if (r->kind == RQ_SOUND) cg_mixer_play(&mixer, &r->sound);
+    else if (r->kind == RQ_SONG) cg_mixer_song(&mixer, r->song);
+    else if (r->kind == RQ_VOLUME) cg_mixer_volume(&mixer, r->vol);
+    else cg_mixer_stop(&mixer);
+}
+
+static void request(const WaReq *r)   /* the mixer here, or kept for the worklet's, or (no sound yet) dropped */
+{
+    if (mixer_ok) apply(r);
+    else if (remote && req_n < REQ_MAX) reqs[req_n++] = *r;
+}
+
 static void feed_mixer(void)
 {
     CgSound s[64];
     CgFlowMusic m[64];
+    WaReq r = {0};
     int n, i;
     while ((n = cg_flow_take_sounds(&flow, s, 64)) > 0)
-        for (i = 0; i < n; i++) if (mixer_ok) cg_mixer_play(&mixer, &s[i]);
-    while ((n = cg_flow_take_music(&flow, m, 64)) > 0)
-        for (i = 0; i < n && mixer_ok; i++) {
-            if (m[i].ev == CG_FM_PLAY) cg_mixer_song(&mixer, m[i].song);
-            else if (m[i].ev == CG_FM_VOLUME) cg_mixer_volume(&mixer, m[i].vol);
-            else cg_mixer_stop(&mixer);
+        for (i = 0; i < n; i++) {
+            r.kind = RQ_SOUND;
+            r.sound = s[i];
+            request(&r);
         }
+    while ((n = cg_flow_take_music(&flow, m, 64)) > 0)
+        for (i = 0; i < n; i++) {
+            if (m[i].ev == CG_FM_PLAY) {
+                r.kind = RQ_SONG;
+                r.song = m[i].song;
+            } else if (m[i].ev == CG_FM_VOLUME) {
+                r.kind = RQ_VOLUME;
+                r.vol = m[i].vol;
+            } else {
+                r.kind = RQ_STOP;
+            }
+            request(&r);
+        }
+}
+
+/* v2: the page's instance with the worklet: keep the requests for JS (on = 1) */
+EXPORT("wa_audio_remote") void wa_audio_remote(int on) { remote = on; req_n = 0; }
+EXPORT("wa_reqs") const WaReq *wa_reqs(void) { return reqs; }
+EXPORT("wa_req_n") int wa_req_n(void) { return req_n; }
+EXPORT("wa_req_size") int wa_req_size(void) { return (int)sizeof(WaReq); }
+EXPORT("wa_req_clear") void wa_req_clear(void) { req_n = 0; }
+/* the worklet's instance: n requests (posted by the page) into its mixer */
+EXPORT("wa_apply") void wa_apply(const WaReq *p, int n)
+{
+    int i;
+    for (i = 0; i < n && mixer_ok; i++) apply(&p[i]);
 }
 
 EXPORT("wa_step") void wa_step(void) { cg_flow_step(&flow); feed_mixer(); }
