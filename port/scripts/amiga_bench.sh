@@ -14,6 +14,9 @@
 #   ENEMY=1               the bench of the v2 enemies: test levels enemy_bench (two bats, the boulder, the mason
 #                         beetle, the hawk, then the HARD cast), three balls; summary.txt counts the frames with two
 #                         enemies / a wide one and the scaffold's drawings
+#   STACK=1               only the stack's high-water mark of the normal game disk (build/amiga/crack.adf: intro 2,
+#                         the menu, the demo, the hall of fame, no input; FRAMES default 15000), without a frame
+#                         report (review guide A10; the bench disks start in the game and print it in summary.txt)
 #   SNAP=f1,f2,...        save these frames as <out>/snap<f>.ppm
 #   BASE=<git ref>        compare with that commit: built in a temporary worktree (build/work/bench-base-src, the
 #                         tools of .buildtools/ shared); e.g. BASE=v2, BASE=HEAD (the
@@ -25,6 +28,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.." # project root
 
+FRAMES_SET=${FRAMES:-}
 FRAMES=${FRAMES:-20000}
 RUBBLE=${RUBBLE:-}
 [[ $RUBBLE == 0 ]] && RUBBLE=""
@@ -43,6 +47,16 @@ PY=.buildtools/venv/bin/python
 [[ -x $PY ]] || PY=python3
 
 [[ -f $KICK ]] || { echo "error: no Kickstart 1.3 at $KICK (git-ignored; put your kick13.rom there or set KICK=)" >&2; exit 1; }
+
+if [[ ${STACK:-} && ${STACK:-} != 0 ]]; then   # the normal disk: vbench finds no timing colours there (exit 1), only the stack counts
+    vbench=$(port/scripts/vamiga.sh | tail -1)
+    port/scripts/amiga.sh >/dev/null
+    out=build/work/bench-stack
+    rm -rf "$out" && mkdir -p "$out"
+    "$vbench" "$KICK" build/amiga/crack.adf "${FRAMES_SET:-15000}" "$out" > "$out/summary.txt" 2>&1 || true
+    grep -m1 '^stack:' "$out/summary.txt" || { cat "$out/summary.txt" >&2; echo "error: no stack line from vbench" >&2; exit 1; }
+    exit 0
+fi
 
 suffix=${RUBBLE:+_rubble}${LASER:+_laser}${DEMO:+_demo}${AIM:+_aim}${ENEMY:+_enemy}
 out=build/work/bench${suffix//_/-}
