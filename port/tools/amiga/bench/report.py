@@ -8,13 +8,15 @@ Reads <dir>/sections.csv (beam stamps: colour clocks per section of the drawing,
     245 when missing), the share of frames started early;
   - the average of each section of the drawing;
   - the whole frame: median, 95 %, 99 %, max, frames over 313; with the rubble column of frames.csv also apart for
-    the frames with and without the rubble effect of a cleared row (type 14).
+    the frames with and without the rubble effect of a cleared row (type 14);
+  - the stack's high-water mark (the `stack:` line of <dir>/summary.txt, vbench; review guide A10: at most 50 %).
 With a base run a third column gives new - base (less is better everywhere).
 
 Usage: report.py <dir> [<base dir>]
 """
 import csv
 import os
+import re
 import sys
 
 CLK = 227          # colour clocks per raster line
@@ -69,6 +71,11 @@ def summary(d):
         for on, label in (('1', 'rubble effect running'), ('0', 'no rubble effect')):
             out[f'whole frame, {label}'] = stats([int(f['whole']) for f in frames if f.get('rubble') == on], 313)
             out[f'whole frame, {label}']['frames over 313'] = sum(int(f['whole']) > 313 for f in frames if f.get('rubble') == on)
+    s = os.path.join(d, 'summary.txt')
+    m = re.search(r'^stack: (\d+) of (\d+) bytes', open(s).read(), re.M) if os.path.exists(s) else None
+    if m:   # vbench from 2026-12-29
+        used, size = int(m.group(1)), int(m.group(2))
+        out['stack (high-water mark)'] = {'bytes used': used, f'of {size} (%)': 100.0 * used / size}
     return out, has_balls
 
 

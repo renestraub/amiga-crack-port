@@ -68,6 +68,7 @@
 ##                   LASER=1  bench of the laser: test level laser, laser always on, button held, three balls
 ##                   DEMO=1  the demo   FRAMES=20000   SNAP=f1,f2 (snapshots)   KICK=<rom>
 ##                   AIM=1  the waiting ball on EASY (item 71: the aim trace), AIM=2 the same on NORMAL
+##                   STACK=1  only the stack's high-water mark of the normal disk (intro, menu, demo, hall of fame)
 ##
 ## iOS (macOS only)
 ##   ios-build     build the app for the simulator (no signing) -> build/ios/simulator
@@ -163,7 +164,7 @@ amiga-faulttest:
 	.buildtools/venv/bin/python port/tools/amiga/faulttest.py $(KICK) $(CASES)
 
 amiga-bench:
-	FRAMES="$(FRAMES)" RUBBLE="$(RUBBLE)" LASER="$(LASER)" ENEMY="$(ENEMY)" DEMO="$(DEMO)" AIM="$(AIM)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
+	FRAMES="$(FRAMES)" RUBBLE="$(RUBBLE)" LASER="$(LASER)" ENEMY="$(ENEMY)" DEMO="$(DEMO)" AIM="$(AIM)" STACK="$(STACK)" SNAP="$(SNAP)" BASE="$(BASE)" KICK="$(KICK)" port/scripts/amiga_bench.sh
 
 ios-build:
 ifneq ($(DEVICE),)

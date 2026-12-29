@@ -232,6 +232,12 @@ int main(int argc, char **argv)
         std::printf("laser: %u shots fired; frames with 2 shots in flight: %u, with 3: %u\n", rd32(0x1ac), rd32(0x1b0), rd32(0x1b4));
     if (rd32(0x1a8) == 0xBE4C0007u)   // ENEMY: $1AC frames with two enemies out, $1B0 with a wide one, $1B4 scaffold drawings
         std::printf("enemies: frames with two out: %u, with a wide one: %u; scaffold drawn %u times\n", rd32(0x1ac), rd32(0x1b0), rd32(0x1b4));
+    {   // the stack's high-water mark (memmap.h MEM_STACK $600..$1000, filled with $A5A5A5A5 by boot.s): the lowest long
+        // no longer $A5A5A5A5 (review guide A10)
+        u32 a = 0x600;
+        while (a < 0x1000 && rd32(a) == 0xA5A5A5A5u) a += 4;
+        std::printf("stack: %u of %u bytes used (high-water mark $%X)\n", 0x1000 - a, 0x1000 - 0x600, a);
+    }
     v.halt();
 
     FILE *csv = std::fopen((out + "/frames.csv").c_str(), "w");
