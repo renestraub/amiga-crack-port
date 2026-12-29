@@ -4,7 +4,8 @@
 checked: the loader's counters (raw_ok / raw_fail / raw_retries, faked errors rd_faults, read from the map) and the
 screen at the end: the error screen (hw.c disk_fail: READ ERROR TRACK n in the loading screen's font and place, the bar
 red, the music stopped) or none. Recoverable cases must go on (the menu, the game), fatal ones must show the error
-screen with the right track. The tracks come from the disk layout (disk.h: byte offset / 5632).
+screen with the right track. The tracks come from the disk layout (disk.h: byte offset / 5632). The damage cases
+change a byte of a packed file on the disk instead (its checksum, lzpack.py lz_sum, must catch it: the error screen).
 v2, the hall of fame's save (SAVE_CASES): a name entered (the menu's N: place 99), the list closed, the save checked:
 the write counters (wr_ok / wr_fail / wr_err), the disk vplay exports at the end (the two copies: hilist.h), the screen
 (none, the error screen with WRITE ERROR AT n / READ ERROR TRACK n, the write protect notice); faked write errors
@@ -32,6 +33,10 @@ CASES = [
     ('menu-fatal',   'T(MENU_DISK)+1:always',     SKIP,             2000, ('error', 'T(MENU_DISK)+1'), 4, 3, 16),     # music on
     ('pic-recover',  'T(PIC0)+1:6',               f'{SKIP},{START}', 2600, ('run', 8), 1, 0, 6),   # background load fails, the blocking one not
     ('pic-fatal',    'T(PIC0)+1:always',          f'{SKIP},{START}', 3200, ('error', 'T(PIC0)+1'), 5, 3, 20),
+    # code review 2026-12-26 L14: a packed file damaged on the disk (one byte of its data changed, the sectors' own
+    # checksums good): its checksum (lzpack.py lz_sum) fails every try, READ ERROR TRACK without a number, no crash
+    ('menu-damaged', 'damage:MENU_DISK+1000',     SKIP,             2000, ('error', None), 4, 3, 0),
+    ('pic-damaged',  'damage:PIC0+1000',          f'{SKIP},{START}', 3200, ('error', None), 5, 3, 0),   # + the background load
 ]
 
 TXTY, BARY, X0 = 0x8d, 0x9c, 692   # boot.s: the text's first line, the bar's; the picture's x of lores pixel 80 in vplay's texture
@@ -241,7 +246,15 @@ def main():
     for name, fault, script, frames, end, e_fail, e_retries, e_faults in CASES:
         if names and name not in names:
             continue
-        d, f = fault_build(name, fault)
+        if fault.startswith('damage:'):   # a fault build without a fault that matters, then a byte of the disk changed
+            d, f = fault_build(name, NOFAULT)
+            at = ev(fault[len('damage:'):], d)
+            adf = bytearray(open(f'{ROOT}/build/amiga/crack_fault.adf', 'rb').read())
+            adf[at] ^= 0x55
+            open(f'{ROOT}/build/amiga/crack_fault.adf', 'wb').write(adf)
+            f = fault
+        else:
+            d, f = fault_build(name, fault)
         sy = symbols()
         peek = [sy['raw_ok'], sy['raw_fail'], sy['raw_retries'], sy['rd_faults'] + 2, 0xdff002, 0xdff01c]
         out = subprocess.run([vplay, kick, f'{ROOT}/build/amiga/crack_fault.adf', str(frames), W, script, str(frames - 1),

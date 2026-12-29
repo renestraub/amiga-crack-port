@@ -50,9 +50,10 @@ reference.
   `make_adf.py`: bootable ADF (bootblock + checksum + program, `--blob FILE@OFFSET` for the blocks, overlaps are refused). `port/scripts/amiga.sh` builds
   `build/amiga/colours.adf` and `build/amiga/crack.adf` and checks the memory map (`check_memmap.py`: every screen's regions fit, code + data within the program's room on the disk, $1000..$24000).
 - `port/tools/amiga/lzpack.py`: LZ packer (LZ4-like: token = literal count << 4 | match length - 4, 15 = more
-  bytes follow; 16-bit big-endian offset; the last sequence has literals only). A packed file = 12-byte header
+  bytes follow; 16-bit big-endian offset; the last sequence has literals only). A packed file = 16-byte header
   (unpacked size, packed size, `need` = the least distance between packed source and destination for unpacking in
-  place) + data.
+  place, checksum = the sum of the data's big-endian longs, v2 since 2026-12-29: code review L14) + data (padded to
+  a multiple of 4).
 
 ## Tools (built from pinned sources into `.buildtools/`, git-ignored)
 `port/scripts/amiga_tools.sh` (`make setup`, `make amiga-build`): vasm 2.0f (`vasmm68k_mot`, GitHub mirror
@@ -726,12 +727,15 @@ before v2 a red screen, `halt(0xf00)`):
   the memory (`LOAD_TOP` $7FF00 minus its size; until 2026-12-27 $78000), unpacked in place downwards. The black copper list shows meanwhile
   (the unpacking overwrites memory the shown screen may use). `load_block(dst, offset, tbl, n)`: the same for a
   data block with its entry table. `disk_read(buf, offset, length)`: plain blocks, the screen stays.
+- v2: before unpacking, the packed data's checksum is checked (`lz_sum` in `runtime.s`, ~18.5 cycles a long: ~13 ms
+  for a picture, ~60 ms for the music); a wrong one is error 97 (`DISK_E_SUM`), a read error like the others (a
+  damaged file whose sectors read fine, not a crash; `make amiga-faulttest` cases `menu-damaged`, `pic-damaged`).
 - A failed load is tried again up to 3 times (`RAW_RETRIES`, the head calibrated again; error 98 = the file does
   not fit: no retry), counters `raw_ok`, `raw_fail`, `raw_err`, `raw_retries` (BSS, read from the map by the tests).
 - v2: the error screen (`disk_fail`): the bootblock's loading screen (`MEM_BOOTSCR`, kept in every phase) with
   `READ ERROR TRACK n` in place of its text (the game's font, glyph rows 1..7 from `err_font.h`, made by
   `make_gamedata.py`; the track 0..159 = cylinder x 2 + side, from `rd_info`; without it for the errors that have no
-  track: 98 / 99 / no drive), the bar red, interrupts (the music), audio, sprite and disk DMA off, the motor off; the
+  track: 97 / 98 / 99 / no drive), the bar red, interrupts (the music), audio, sprite and disk DMA off, the motor off; the
   machine stays there. The bootblock's own read (trackdisk) still ends with a red screen (no room in the bootblock).
 - `bg_start` / `bg_start_ex`, `bg_poll`, `bg_finish`: a packed file in the background, advanced once per frame (at most
   about 3 ms: one sector decode or one track scan), unpacked at the end.

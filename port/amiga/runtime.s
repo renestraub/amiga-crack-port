@@ -53,6 +53,29 @@ __divs: movem.l d2-d5,-(sp)
 _fault: move.w  #$f0f,$dff180
         bra.s   _fault
 
+; cg_u32 lz_sum(const cg_u32 *p, cg_u32 n): the sum of n longs (mod 2^32), the packed files' checksum
+; (lzpack.py lz_sum; code review 2026-12-26 L14). 4 longs per pass, ~18.5 cycles a long: a 20 KB picture ~13 ms,
+; the 92 KB music ~60 ms (at load time only).
+        xdef    _lz_sum
+_lz_sum:
+        move.l  4(sp),a0                ; p
+        move.l  8(sp),d1                ; n
+        moveq   #0,d0
+        moveq   #3,d2
+        and.l   d1,d2                   ; n mod 4: the single longs first
+        lsr.l   #2,d1                   ; the passes of 4
+        bra.s   .s1e
+.s1:    add.l   (a0)+,d0
+.s1e:   dbf     d2,.s1
+        bra.s   .s4e
+.s4:    add.l   (a0)+,d0
+        add.l   (a0)+,d0
+        add.l   (a0)+,d0
+        add.l   (a0)+,d0
+.s4e:   subq.l  #1,d1
+        bpl.s   .s4
+        rts
+
 ; void lz_unpack(const cg_u8 *s, cg_u8 *d, const cg_u8 *end): the packing of port/tools/amiga/lzpack.py
 ; (token: literal count << 4 | match length - 4, 15 = more bytes follow; literals; offset big-endian; ...).
 ; The byte loops use dbf with the high word counted separately (sub.l #$10000), so any length works.
