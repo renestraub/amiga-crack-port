@@ -72,7 +72,10 @@ void cg_hiscore_build_text(const CgHiscore *h, const cg_u8 *font, cg_u8 *t)
         digits(s, k + 1, 2);
         wt(t, font, 2, row, s, 2);
         wt(t, font, 5, row, h->entries[k].name, 8);
-        digits(s, h->entries[k].score, 5);
+        /* v2 (René 2026-12-29, code review L25): a score above the field's 5 digits + '0' shows as 999990 (the
+         * original wrapped: 1,234,560 as "234560"); the list keeps the score itself, so the order stays right. Only
+         * reachable by farming the v2 enemies (the bricks of a stage give at most 194,120) */
+        digits(s, h->entries[k].score > 99999 ? 99999 : h->entries[k].score, 5);
         s[5] = '0';
         wt(t, font, 14, row, s, 6);
     }
