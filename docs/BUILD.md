@@ -39,7 +39,8 @@ make setup
   `.buildtools/` (`port/scripts/amiga_tools.sh`, a few seconds; links in `.buildtools/amiga/`);
 - builds the **vAmiga core** (pinned source, with a pinned CMake) and `vbench` for the Amiga frame bench into
   `.buildtools/vamiga-<commit>/` (`port/scripts/vamiga.sh`, a few minutes once; not in CI);
-- creates the **Python environment** `.buildtools/venv` with the pinned packages of `tools/requirements.txt`;
+- creates the **Python environment** `.buildtools/venv` with the pinned packages of `tools/requirements.txt`
+  (installed with `--require-hashes`: each file's sha256 is in the list);
 - downloads **XcodeGen** (a pinned version, checksum-verified) into `.buildtools/`. Homebrew is not needed;
 - downloads the **iOS simulator** if none is installed (about 8 GB; this takes a while);
 - generates the Xcode project `port/ios/Crack.xcodeproj`.
@@ -413,7 +414,8 @@ The newest `v2` is playable at **https://renestraub.github.io/amiga-crack-port/*
 URL parameters included, e.g. `?start=menu`). The workflow `.github/workflows/pages.yml` publishes it on every push
 to `v2` that changes more than documentation, and by hand (Actions -> Pages -> Run workflow). It runs on Linux:
 `port/scripts/wasi.sh`, then `make web-pages`, which builds `build/web` and copies only the app into `build/pages`
-(`app/index.html`, `app/crack.wasm`, the 25 data files it fetches, `version.txt`; not the HTML reference pages),
+(`app/index.html` with its `app.js` and `app.css`, `app/crack.wasm`, the 25 data files it fetches, `version.txt`; not the
+HTML reference pages; the app page and the site's forwarding page carry a Content-Security-Policy meta tag),
 and the apps' privacy policy `privacy.html` (source `port/web/privacy.html`; its URL
 https://renestraub.github.io/amiga-crack-port/privacy.html is the "Privacy Policy URL" in App Store Connect: keep
 it true when an app starts to store or send data).
@@ -505,8 +507,8 @@ on the web `?stage=`.
 - **Changing an Amiga tool version**: edit the version, commit and sha256 in `port/scripts/amiga_tools.sh`, then
   `make setup` and check that `build/amiga/crack.adf` is unchanged. **vbcc checksum mismatch**: www.ibaug.de offers
   only the current vbcc as `vbcc.tar.gz`; a new release needs a new pin.
-- **Changing the Python packages**: edit `tools/requirements.txt`, then `make check-assets` (the venv is
-  updated automatically).
+- **Changing the Python packages**: edit the version in `tools/requirements.txt`, run `tools/pip_hashes.py` (writes the
+  new files' hashes from PyPI), then `make check-assets` (the venv is updated automatically).
 - **"wasi-sdk missing"** in the web build: run `make setup` (without it the WebAssembly version is skipped).
 - **Changing the XcodeGen version**: edit `XCODEGEN_VERSION` and `XCODEGEN_SHA256` in `port/scripts/setup.sh`,
   delete `.buildtools/xcodegen`, then run `make setup`.

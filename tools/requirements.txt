@@ -2,8 +2,40 @@
 # port/scripts/web.sh. Pinned: the converted files and the assets must not change with a package update
 # (make check-assets rebuilds the original version's assets and compares them with tools/assets/original.sha256;
 # make converted twice gives the same files). Bump on purpose, then run make converted and make check-assets.
-numpy==2.5.5
-pillow==13.0.0
+# With the sha256 of each file (code review 2026-12-26 L11; pip --require-hashes refuses a replaced file): after a
+# version change, run tools/pip_hashes.py (the Python 3.13 wheels of every platform and the source archive).
+numpy==2.5.5 \
+    --hash=sha256:10396f7c5ebc37d8f3cbdec44e3313912ccc2dc5841cc905de5de54ebbe8e2d3 \
+    --hash=sha256:228e3d90e967495d61ddc79dd64e95267aae3bcf1b1c516a6186429106a0b444 \
+    --hash=sha256:3cedc2980b45794a6a2cfee9c8c3a80f04517082cc1d387e4cc895506c481696 \
+    --hash=sha256:4302902ebf82d37f446664757be59db53587822c8b35f16368ca69fe66ec4315 \
+    --hash=sha256:5cddc243c75114ba845f01b1f87aca1572dbf7b6c2d88636ed3e1d2bccd7f1bf \
+    --hash=sha256:7e71ac4284c700afa654e2d15b1b174166710dca932f24045e5dc92001b5bda0 \
+    --hash=sha256:824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4 \
+    --hash=sha256:ac910558645a4b006f70596b450712b8564730c1b2ac10291fcedd656d321ec0 \
+    --hash=sha256:ae2b8285d0b4eed24739c3ca9ec0fa424a0247489c01e1d5fe2815a599e11d33 \
+    --hash=sha256:e0608d1585557b68dcb6a70a41654f7536567960afad79d91752d2863b242b68 \
+    --hash=sha256:e0b87886bb45621d9279dad4ab9f2d154b5db0b019d378c107b8f71527b06a4a \
+    --hash=sha256:e0cf407a83118faf0463ade48a4533982f1737c7c58aac29e08855f7d9ad2977
+pillow==13.0.0 \
+    --hash=sha256:08b826a9bf1265c76de04a42061d61ea6b109418b7826f28ff1ecdfaa26c5502 \
+    --hash=sha256:12b0fa15879fe5a9d9eebe66e4e2d74128a773b1a4448010c9c714f45e04b9d8 \
+    --hash=sha256:19b66ca0a4d25cc0200b381ce824c7ea090db61427315e73cfb05dbf1b35c369 \
+    --hash=sha256:2d50500a4a3bc6469adcdb319cf05d688b08ca3bf0f22a05339f3b25b433a599 \
+    --hash=sha256:34fb3db1149c879343861831728c243c432d4a5afc8f1878ca7612ef8de2a033 \
+    --hash=sha256:40a266371ece581e5de13b6635ef78d7487824af80561b6ca27694a88c19bc0f \
+    --hash=sha256:5f56499c1a74d2b862beb0c33b8016f99d095858455df9d21583bbbc1c15b582 \
+    --hash=sha256:9dda0788a9932776a75d8bcc020076edc308ce2508b51f6739a45e3158b3fc42 \
+    --hash=sha256:a2a14cd73d5e6c927f644b0110ee81f59c4ef506259ec9183904747f2caacc81 \
+    --hash=sha256:cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510 \
+    --hash=sha256:e98b4f91f99b24b1da72e10621ba181f7281922384a7403094debb4199de6c00 \
+    --hash=sha256:ef5fe6b7db3f501c56000ba8fe7c7e1a35ca1d45824fbeb95a67daa85cff4dbe \
+    --hash=sha256:f11a3c1358bb3c68012a7b1f41b223c3db9f7bfde90b481df028cfe1c3363313
 # the 68000 emulator that renders the music to MP3 (tools/convert/render_music.py, encode_music.py; make converted
 # only, when the music changes)
-machine68k==0.5.2
+machine68k==0.5.2 \
+    --hash=sha256:2561672fdd536ae805e22ccbebe9d3e9ba1c67b87138859c6b964f268d1e83e0 \
+    --hash=sha256:6f9e41887444d60ff3249c1aa9fd23c0f2eed5a6061f30b4d1494a366c115827 \
+    --hash=sha256:77d7ef97d32978dbc79bce61351a96a5d21bde6cd2a68f30e1ffc9fa2078dfcc \
+    --hash=sha256:ba4e5031f348fc86b0958eb06e6203c63f2609dd7b07ecbceb0e5b7a4a56338c \
+    --hash=sha256:db184466f81a1926103cacb8d459b594633f89e556eb72fb4c7377cc3ac364ec

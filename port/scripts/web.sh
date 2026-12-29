@@ -48,7 +48,7 @@ python_env() {
     say "Python environment for the asset generators ($VENV: $REQ)"
     command -v python3 >/dev/null || fail "python3 not found"
     [[ -x $VENV/bin/python ]] || python3 -m venv $VENV
-    $VENV/bin/python -m pip install -q --disable-pip-version-check -r "$REQ"
+    $VENV/bin/python -m pip install -q --disable-pip-version-check --require-hashes -r "$REQ"
     req_hash >$VENV/requirements.sha
     PY=$VENV/bin/python
 }
