@@ -11,7 +11,7 @@
 Plain Python, no packages (the WebAssembly build: clang and wasm-ld from wasi-sdk in .buildtools/, see wasi_sdk()).
 Files that do not belong to the build are removed from build/web.
 --pages: also the site for GitHub Pages, build/pages (only the app; see the end of this file)."""
-import os, sys, json, base64, shutil, subprocess
+import os, sys, json, base64, hashlib, shutil, subprocess
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 SRC, OUT = f'{root}/port/web', f'{root}/build/web'
 # the assets: build/assets, for the original version (CRACK_ORIGINAL=1) build/original/assets (tools/assets/assetlib.py)
@@ -98,7 +98,7 @@ CORE = ['cg_game', 'cg_render', 'cg_intro2', 'cg_intro2_render', 'cg_menu', 'cg_
 APP_FILES = ([f'game/stages/Stage_{c}.raw' for c in 'ABCDEFG'] + ['game/bin/Bahn.raw', 'game/bin/enemy.bin',
              'game/bin/gfx.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin']
              + [f'game/sound/{n}.wav' for n in ('BallStein', 'BallHolz', 'BallStock', 'StockZerfall',
-             'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp', 'ClockTick')] + ['intro2/sound/music.bin', 'game/stages/Demo.raw'])   # = FILES of app/index.html
+             'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp', 'ClockTick')] + ['intro2/sound/music.bin', 'game/stages/Demo.raw'])   # = FILES of app/app.js
 
 WASI_VERSION = '34.0'   # = port/scripts/wasi.sh
 
@@ -135,7 +135,7 @@ for d, _, files in os.walk(SRC):   # everything else in port/web is copied as it
         rel = os.path.relpath(f'{d}/{f}', SRC).replace(os.sep, '/')
         if rel not in sources and not f.startswith('.') and not f.endswith(('.c', '.py', '.pyc')):   # app: crack.c, test_wasm.py
             with open(f'{d}/{f}', 'rb') as h: data = h.read()
-            if f.endswith('.html'): data = data.replace(b'@CRACK_VERSION@', VERSION.encode())
+            if f.endswith(('.html', '.js')): data = data.replace(b'@CRACK_VERSION@', VERSION.encode())   # app.js too
             put(rel, data)
 put('version.txt', VERSION + '\n')
 for f in ICONS:
@@ -157,19 +157,26 @@ if '--pages' in sys.argv:
     SITE = f'{root}/build/pages'
     if 'app/crack.wasm' not in made: raise SystemExit('--pages: the app was not built (wasi-sdk missing? make setup)')
     shutil.rmtree(SITE, ignore_errors=True)
-    for rel in ['app/index.html', 'app/crack.wasm', 'version.txt'] + [f for f in ICONS if f in made] + [f'assets/{p}' for p in APP_FILES]:
+    for rel in ['app/index.html', 'app/app.js', 'app/app.css', 'app/crack.wasm', 'version.txt'] + [f for f in ICONS if f in made] + [f'assets/{p}' for p in APP_FILES]:
         os.makedirs(os.path.dirname(f'{SITE}/{rel}'), exist_ok=True)
         shutil.copyfile(f'{OUT}/{rel}', f'{SITE}/{rel}')
+    # the forwarding page: its one script and style allowed by their hashes (code review 2026-12-26 L16)
+    script = "location.replace('app/' + location.search + location.hash);"
+    style = 'body { background: #000; color: #ccc; font-family: sans-serif; } a { color: #fff; }'
+    sha = lambda t: "'sha256-" + base64.b64encode(hashlib.sha256(t.encode()).digest()).decode() + "'"
+    csp = f"default-src 'none'; script-src {sha(script)}; style-src {sha(style)}; img-src 'self'; base-uri 'none'; form-action 'none'"
     with open(f'{SITE}/index.html', 'w', encoding='utf-8') as h:
         h.write(f'''<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{csp}">
 <title>Crack {VERSION}</title>{icon_links('index.html')}
 <meta http-equiv="refresh" content="0; url=app/">
-<script>location.replace('app/' + location.search + location.hash);</script>
+<script>{script}</script>
+<style>{style}</style>
 </head>
-<body style="background:#000;color:#ccc;font-family:sans-serif"><p><a href="app/" style="color:#fff">Crack {VERSION}: play</a></p></body>
+<body><p><a href="app/">Crack {VERSION}: play</a></p></body>
 </html>
 ''')
     shutil.copyfile(f'{SRC}/privacy.html', f'{SITE}/privacy.html') # the apps' privacy policy (App Store Connect's URL)

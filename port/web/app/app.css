@@ -1,0 +1,10 @@
+/* The web version's page style (port/web/app/index.html; a file of its own for the Content-Security-Policy) */
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; }
+canvas { display: block; width: 100vw; height: 100vh; }
+#msg { position: fixed; left: 0; right: 0; top: 45%; text-align: center; color: #888; font: 14px sans-serif; pointer-events: none; }
+#msg.hint { right: auto; transform: translate(-50%, -50%); white-space: nowrap; padding: 0.6em 1.2em; border-radius: 8px;
+            color: #fff; background: rgba(0, 0, 0, 0.75); border: 2px solid #fff; font: bold 24px sans-serif; }
+/* the sound notes: at the bottom, off the picture */
+#msg.note { top: auto; bottom: 1.5em; left: 50%; right: auto; transform: translateX(-50%); max-width: 90vw;
+            padding: 0.5em 1.1em; border-radius: 8px; color: #fff; background: rgba(0, 0, 0, 0.7);
+            border: 2px solid rgba(255, 255, 255, 0.8); font: bold 22px sans-serif; }

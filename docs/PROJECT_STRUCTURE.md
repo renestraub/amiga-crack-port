@@ -22,7 +22,7 @@ that the desktop (macOS, Linux), iOS, web and new Amiga versions run (the Rust p
 tools/
   convert/         amiga/ -> converted/ (pictures, sprites, tables, data copies, sounds, music MP3s; ADF extraction; run by hand)
   assets/          converted/ (+ custom/, + art/) -> build/assets/ (make_*.py, one per component; every build); they read nothing else
-  requirements.txt the pinned Python packages of the pipeline
+  requirements.txt the pinned Python packages of the pipeline, with their hashes (pip_hashes.py writes them)
 port/
   web/             the HTML version: page sources
   core/            the C core: screens, flow, renderers, mixer, music (all platforms); core/test: host tests and tools
