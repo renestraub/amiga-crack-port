@@ -282,3 +282,57 @@ The HTML version was made first from the assembly source and is the reference; t
 ## More
 Build and run: [BUILD.md](BUILD.md). Disk layout and file formats: [ORIGINAL_DISK.md](ORIGINAL_DISK.md),
 [game_analysis.md](game_analysis.md). C core: [C_CORE.md](C_CORE.md).
+
+## Runtime asset pipeline (moved from CLAUDE.md, 2026-12-30)
+`amiga/data` + `amiga/source` → `make converted` (by hand; `tools/convert/`) → **`converted/`** (in git, never edited):
+`gfx/*.png` indexed PNG (pixel = colour number, PLTE = original palette, bob sheets slot 32 = transparent) +
+`gfx.json` (offsets, `palette_editable`), `tables/*.json` (source tables), `stages/Stage_A-O.json` (level JSON, `tools/assets/levels.py`; also
+`art/demo_level.json`, `tools/assets/test_levels/*.json`), `bin/` (Bahn, Music,
+maske), `sound/*.wav` + `music_song{A,B}.mp3`, `data/` (frame / menu / hall-of-fame tables and index PNGs).
+`custom/<same path>` overrides a converted file (checked: size, mode, editable palette slots). `art/`: v2 artwork, new
+(`menu_stone.png`, `menu_font.png` + `.json`: the v2 menu draws its texts at run time) or v2 reworks the HTML reference does not use (`game_frame.png`, `game_lives.png`; `game_pic1..12.png` = the v2 backgrounds, public-domain plates in sepia with their own palettes, made by `tools/convert/make_backgrounds.py`; never bring the original game's background pictures to v2: licence),
+hand-edited, read by the generators (`art/README.md`).
+→ `tools/assets/make_*.py` (every build, hash-stamped) → **`build/assets/<screen>/`** (not in git): HTML form
+(`data/*.json`, `img/*.png`, `sound/*`, `manifest.json`) and C form (`bin/<screen>.bin` = "CGFX" container of sections,
+stage files, `Bahn.raw`, `enemy.bin`, effect WAVs, `music.bin`).
+Consumers: web — `build_web.py` copies, the WASM app loads the C form at run time; desktop / iOS — `embed.py` compiles
+the C form into the binary; Amiga — `port/tools/amiga/make_gamedata.py` converts to planar Amiga blocks, LZ-packed on
+the ADF (`disk.h` layout), loaded per screen by `hw.c` (`load_block` / `load_packed`).
+`ORIGINAL=1` builds from `converted/` only into `build/original/assets`; `make check-assets` checks it against
+`tools/assets/original.sha256`.
+
+## Architecture: core vs. platform (moved from CLAUDE.md, 2026-12-30)
+| Layer | Path | Notes |
+|---|---|---|
+| Portable C core (C99, no libc, no platform calls) | `port/core/cg_*.c/.h` | logic per screen: `cg_game` (game), `cg_intro2`, `cg_menu`, `cg_info` (v2: the menu's pages ABOUT / HOW TO PLAY), `cg_hiscore` (v2: no coconut game, no intro 1; `main` keeps `cg_coconut`, `cg_intro1`); `cg_flow` (screen sequence), `cg_mixer` (Paula-like 4-channel mix), `cg_music` (C port of the original 68000 music player); software renderers `cg_*render.c` → 320×200/256 `0x00RRGGBB` (game: `cg_render.c`); `cg_crt` (v2: CRT colour curve, gamma 2.8 → 2.2; desktop, web and the iOS bridge pass each displayed frame through it, the renderers and test frames stay raw); `cg_data` (v2, code review L20: the data's counts, offsets and image numbers checked against their section's length once at load: `cg_flow_init` on the hosts, each screen's block load on the Amiga) |
+| Host glue (desktop, iOS, tests) | `port/host/` | `embed.py` compiles the assets into `assets.c` (ids in `assets_embed.h`), `flow_data.c` (`CgFlowData` with lengths), `hiscore_json.c`, `settings_json.c` (menu settings) |
+| Desktop | `port/desktop/main.c` | C + SDL2 (built from source into `.buildtools/`, static); steps `cg_flow` on a 20 ms timer, no vsync; macOS: universal (arm64 + x86_64, macOS 11+), release = `Crack.app` in a DMG, signed + notarized by `make release` on the Mac (`port/scripts/macos_app.sh`, `make macos-app`; bundle id `ing.straub.crack`); Linux release = AppImage and Flatpak (`port/scripts/appimage.sh`, `flatpak.sh` + `port/desktop/flatpak/`, CI only; no Windows version) |
+| iOS | `port/ios/` | Swift app over the C bridge `port/ios/CrackCore` (`crack.h`); project from `project.yml` (XcodeGen) |
+| Web | `port/web/app/crack.c` + `index.html` | WebAssembly via **wasi-sdk** (clang + wasm-ld, `-nostdlib -mbulk-memory`), JS host loads the C-form assets from `build/web/assets` |
+| Amiga (bare metal) | `port/amiga/` (`game/*.c`, `start.s`, `runtime.s`, `music_irq.s`, `link.ld`) | C core compiled with vbcc for 68000, own boot block + trackloader, takes over the machine (no OS); draws with copper / blitter / sprites itself (`game.c`), not with `cg_render.c` |
+| Tests | `port/core/test/` | `flow_test.c`, `ios_bridge_test.c` (`make test`), `headless.c` (PNG dumps, scripted input), `emu_compare.py` (68000 vs host build) |
+
+Rule: logic changes go into the core (and, on `main`, the HTML reference first, then `cg_game.c`); visual changes into
+`cg_*render.c` **and** the Amiga drawing code (`port/amiga/game/*.c`), which are separate implementations.
+
+## Build & run, the long form (moved from CLAUDE.md, 2026-12-30)
+- Scheme: `<app>-build` / `<app>-run` for `desktop`, `web`, `amiga`, `ios` (run = build + start, same options).
+- Once: `make setup` (Xcode check, Python venv from `tools/requirements.txt`, SDL2, wasi-sdk 34, vasm/vlink/vbcc,
+  XcodeGen, iOS simulator — all pinned into `.buildtools/`).
+- `make build` (web + desktop + Amiga + iOS sim) · `make test` · `make check-assets` · `make clean` · `make lint` (static checks, not in CI).
+- Amiga: `make amiga-build` → `build/amiga/crack.adf` (vbcc `-c99 -cpu=68000 -O=1`, vasm, vlink `-brawbin1` with
+  `port/amiga/link.ld`: code + data + BSS one piece from $1000 (code + data ≤ $24000: the program's room on the disk), then the track
+  buffers, then each screen's regions of `memmap.h` placed at link time from `__arena` up to `LOAD_TOP` $7FF00
+  (`make_memmap.py` → `build/work/amiga/link.ld`; `check_memmap.py` checks, prints the free bytes per screen). Run in vAmiga:
+  A500, Kickstart 1.3, 512 KB chip, PAL — `make amiga-run` (`amiga_run.sh`: writes the workspace
+  `build/amiga/crack.vamiga`, quits a running vAmiga, opens it; `ADF=`, `KICK=`, `THREEBALL=1`).
+- Desktop: `make desktop-run START=menu|game|demo|hiscore|hiscore-demo` (→ `build/macos/crack`).
+- Web: `make web-run` (serve `build/web` on :8000, opens the app `/app/`; `START=menu|game|...` as desktop, `PAGE=flow|game|...`
+  opens an HTML reference page instead), `make web-build`.
+- iOS: `make ios-build`, `make ios-run START=demo` (simulator); with `DEVICE=1` or `DEVICE="name"` the signed device
+  build (needs `port/ios/Local.xcconfig`).
+- Original version without `custom/`: any target with `ORIGINAL=1`.
+- Headless: `port/scripts/ctool.sh headless --run --seed 7 --script catch --frames 100,300 --out /tmp/c`.
+- Bonus test row: `CRACK_TEST_BONUS=all` (or `"col:type,..."`) — export it for every command of the run (each build
+  re-makes the assets and drops it otherwise). `CRACK_TEST_LEVEL=n`: Stage A level n played as level 1 (the same way;
+  not with `CRACK_TEST_BONUS`); `CRACK_TEST_LEVEL=<name>`: the test level `tools/assets/test_levels/<name>.json` (e.g. `laser`).

@@ -1,4 +1,4 @@
-# Handoff (2026-12-29: both code reviews done and closed, make lint clean, PRs #104..#112 merged; next: René picks a v2 item)
+# Handoff (2026-12-30: #115..#117 merged; level bot on `feature/level-bot`, René's recordings in; next: fit the player model)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/`, the done log in `TODO.md` (top folder,
 git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (release flow and earlier findings: `17e4e81`).
@@ -6,52 +6,47 @@ git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (release flow
 ## Current status
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
-- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `dc9c033` (#112). New work:
+- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `ca0c241` (#117). New work:
   `feature/<name>` from `origin/v2`, one PR each, base `v2` (squash merge). **No commit / push / PR without René's
-  OK.** Before a push: the full check sequence of CLAUDE.md; a branch whose PR is merged gets a new branch. No open
-  PRs, no local feature branches left.
-- **Done 2026-12-29** (all merged):
-  - #104 L20 (`cg_data.c`: data checked against section lengths) and `make lint`; #105 cppcheck findings (fixed or
-    suppressed with a reason); #106 shellcheck and pyflakes findings. `make lint`: clang, cppcheck, shellcheck,
-    pyflakes all 0.
-  - Code review 2026-12-26 rest: #107 M4 (iOS sound requests through a lock-free queue, no mutex in the audio
-    thread); #108 L16 CSP meta tag (`app/app.js`, `app/app.css`, no inline code) + L11 pip hashes
-    (`--require-hashes`, `tools/pip_hashes.py`); #109 L14 (16-byte packed-file header with a checksum, `lz_sum`,
-    error 97; faulttest `menu-damaged`, `pic-damaged`); #110 L16 web sound in an AudioWorklet (`app/audio.js`, its own
-    wasm instance; `test_wasm.py --worklet`). René checked: sound fine in all browsers, desktop, iPad.
-  - Review 2026-12-28 nits (`atoi` in tests, `eval` in faulttest, vbcc `-dontwarn`): closed, not done (René).
-  - #111 the stack's high-water mark in `make amiga-bench` (`summary.txt` / `report.txt`; `STACK=1` = the normal
-    disk); #112 CI without the signing step; René deleted all 7 signing secrets: the repository has no secrets.
-- Released 2026-12-27: `v2.0.0-beta.1` (release flow: `docs/BUILD.md` "Making a release", `make release`; signing
-  and notarization on the Mac only).
+  OK.** Before a push: the full check sequence of CLAUDE.md. A merged PR's branch gets a new branch.
+- **Merged 2026-12-29/30:** #113 handoff; #114 hall of fame score cap (L25); #115 v2 plays only stages A..E (F..O
+  were one template, checked against all ADFs); #116 the wisp's pull leaves a ball alone whose path hits a breakable
+  brick (`path_brick`); #117 the wisp as a late helper on EASY / NORMAL (≤ 5 breakable bricks, then 10 s;
+  `enemies.json` `"helper"`, block tag FOE2; René played it: works).
+- **`feature/level-bot`** = `f0d8d12`, one commit on `ca0c241`, **local only, not pushed, no PR yet** (ask René
+  first). Contents: level bot + `make level-report` (`docs/LEVELS.md`), input-only recordings (`--record` /
+  `--replay`, desktop `REC=1`), `replay.c`, `port/tools/levels/fit_player.py` + `make fit-player` (replays each
+  recording with the build named in its header: worktree `build/work/replay/<hash>`, cached). Verified after the
+  rebase: `make desktop-build` and `make test` (83,856 flow and 983 bridge checks, sanitizers clean, disksave) pass.
+  This file's update is uncommitted on that branch.
+- **René's recordings (2026-12-30, NORMAL, build `f0d8d12`):** `build/work/play/2026-12-30_*_A01|A02|A05|A07|A22_normal.rec`.
+  Keep them out of git (they hold his hall of fame); copy them aside before any `make clean`.
 
 ## Key technical findings (verified, do not re-investigate)
-- **`__divs` (`port/amiga/runtime.s`) has a `divu.w` fast path** (divisor and quotient fit 16 bits): ~270 cycles with
-  the call, not ~1,000. For per-frame code with known operand ranges: `cg_divu16` (vbcc inline asm).
-- **vbcc 0.9i `-O=1` and constants:** `x * 2^n` compiles to the same `lsl` as `<<`; signed `x / 2^n` calls `__divs`
-  (rounding toward zero; keep `>>`), unsigned `/ 2^n` is `lsr`; `x * 11` (any other constant) is three `mulu.w`
-  (~200 cycles): keep the shift forms. René: leave the existing shifts as they are. `_Bool` only half works in vbcc
-  (no `sizeof(_Bool)`), no `<stdbool.h>`: no `bool` in the core.
-- **Logic cost:** `emu_compare.py --steps` (deterministic 68000 cycles per `cg_step`); compare with a base by running
-  it in a worktree of `HEAD` (symlink `.buildtools` and `build/assets`). **`make amiga-bench` cannot compare logic
-  changes** (another build plays another game).
-- **Amiga stack** ($600..$1000): `make amiga-bench` prints it now. 2026-12-29: game 816, DEMO 564, LASER / ENEMY 816,
-  RUBBLE 844, `STACK=1` (intro, menu, demo, hall of fame) 1,008 of 2,560 bytes (guide limit 50 %).
-- **Packed files** (v2 since #109): header unpacked size, packed size, need, checksum; data padded to longs. A changed
-  byte on the ADF (sectors still good) gives READ ERROR TRACK after 4 tries.
-- **Web:** the CSP needs `'wasm-unsafe-eval'` for WebAssembly; `build_web.py` fills `@CRACK_VERSION@` into `.html`
-  and `.js`. `test_wasm.py` needs `wasmtime`, which is not in `.buildtools/venv` (hash-pinned): use a scratch venv.
-  Headless Chrome stopped loading pages in the agent's environment on 2026-12-29 (even a plain file): browser checks
-  are René's.
-- **iOS bridge:** the mixer belongs to the audio thread; `crack_step` only fills the queue (512 entries, the last 16
-  kept for music requests). `ios_bridge_test` runs on the Mac (also with ASan/UBSan).
-- Do not run two `make amiga-*` at once: both relink `.buildtools/amiga` tools (`ln: File exists`).
-- zsh does not word-split `$VAR` and fails on an unmatched glob (`tools/*/x.py`): use bash scripts or plain paths.
-  `ctool.sh headless` needs `--run`, writes `<out>_<frame>.png`.
-- Code style (René): explicit comparisons (`c == 0`, not `!c`), simple readable steps over compact tricks.
-- Earlier findings (GitHub runners, Xcode 26, iOS upload, Bash 3.2, enemy profiling): `git show 17e4e81:HANDOFF.md`.
+- **Recordings replay exactly only with their own build** (header `"build"` = version.sh text,
+  `X+N.gHASH[.dirty]`); `fit_player.py` `build_commit` / `replay_tool` handle it. Relative paths to `ctool.sh replay`
+  fail (it cds into `port/`): use absolute ones.
+- **Snapshot check (`cg_valid`) and layout changes:** the iOS bridge test `snapshot_edited` writes random bytes into a
+  save under UBSan; every `CgGame` layout change so far exposed an unvalidated field (grey hits, timed-bonus steps,
+  the brick box `bb_*`). Add a `cg_valid` line for every new field.
+- **68000 cost of enemy logic:** `emu_compare.py --steps/--profile`; the helper's worst frame was 201,572 cycles (over
+  one frame = 141,800) before the brick-box pointer walks; now 111,580. Inserting a path in `enemies.json` mid-list
+  shifts path indices (tests): append new paths at the end.
+- A stale `build/assets` (old enemy block) makes debug traces find nothing: rebuild the assets.
+- **`__divs`** has a `divu.w` fast path (~270 cycles); per-frame code with known ranges: `cg_divu16`. vbcc: `*2^n`
+  = shift, signed `/2^n` = `__divs` (keep `>>`), `*11` = mulu; no `bool`. `make amiga-bench` cannot compare logic
+  changes (another build plays another game).
+- Amiga stack ($600..$1000) high-water: game 816, `STACK=1` 1,008 of 2,560 bytes (2026-12-29).
+- Do not run two `make amiga-*` at once. zsh: no word-split of `$VAR`, unmatched globs fail. Headless Chrome does not
+  load pages in the agent's environment: browser checks are René's.
+- Code style (René): explicit comparisons (`c == 0`), no comma operator, readable steps over compact tricks.
 
 ## Exact next step
-René picks a v2 item from `TODO.md` "Open", e.g.: the levels (many barely playable: a rework or recreation), score
-field widths (the hall of fame list wraps above 999,990 points), TestFlight testers, the Android APK idea, real-Amiga
-tests (the OS-free boot on Kickstart 2+/3, the hall of fame save), the AppImage on a real Linux desktop.
+1. `make fit-player` on René's 5 recordings (`port/tools/levels/fit_player.py`; output `build/work/play/human.txt`,
+   `report.txt`), show René the fitted player (reaction, speed, offset spread) and the per-level times (A1 should be
+   < 1 min for a normal player; A2 = the limit for easy levels).
+2. `make level-report HUMAN="$(cat build/work/play/human.txt)"` and compare with `docs/LEVELS.md`'s first results.
+3. Then the Stage A redesign (plan agreed: bands, static checks, bot checks; design goals in `TODO.md` "Levels").
+Noted for later in `TODO.md` "Open" (decided, not built): auto bonus timed 30 s; power tower empty at rest (fill on a
+catch / at the level end, 0.5 s, with a sound); brick collision (ball too deep in a brick on the desktop; no break on
+grazing hits); A22 and the wisp helper per level.
