@@ -2383,18 +2383,60 @@ static int foe_wisp_to(CgGame *g, CgFoe *f, cg_s32 below)
  * the brick nearest to it, at most 60 deg from vertical (rule 3: it stays rising); the wide halo shows for 16 frames
  * after a pull (ang). v2 (René 2026-12-28): a step every frame (was every 4th); the nearest brick (a scan of all cells,
  * the costly part on the 68000) is still looked for every 4th frame and when a ball comes into reach, its angle kept
- * per ball (pkd) in between */
+ * per ball (pkd) in between. v2 (René 2026-12-30): not a ball that hits a breakable brick anyway (path_brick) */
 #define PULL_NONE 127
+/* v2 (René 2026-12-30): the wisp never turns a ball off a brick it would hit anyway. Ball b's path traced as the aim
+ * trace does (aim_trace: BALL_SUB_STEP on a copy, the walls, the swept bricks, trace_jump) up to the first brick it
+ * meets; 1 = a breakable one (foe_brick; either of two met at once). 0: an indestructible brick, back at the paddle
+ * line, or TRACE_MAX sub-steps. The loop breaker's turn at a wall is not foreseen (it only turns a looping ball).
+ * Nothing changes: the EASY aim mark (mark[], which trace_side writes) is put back. */
+static int path_brick(CgGame *g, const CgXBall *ball)
+{
+    CgXBall t = *ball, *b = &t;
+    cg_s16 m0 = g->mark[0], m1 = g->mark[1];
+    cg_s32 x, y, n, w32, w8;
+    int hit = 0;
+    if (g->bb_state != 2) brick_box(g);   /* (only a cache: ball_step would make the same box) */
+    x = BX(b);
+    y = BY(b);
+    w32 = 0;
+    w8 = 0;
+    for (n = 0; n < TRACE_MAX; n++) {
+        if (w32 <= n && trace_jump(g, b, 5, 0)) n += 31;   /* 32 sub-steps in the open */
+        else if (w8 <= n && trace_jump(g, b, 3, 1)) { n += 7; if (w32 <= n) w32 = n + 32; }
+        else {
+            if (w32 <= n) w32 = n + 32;
+            if (w8 <= n) w8 = n + 4;
+            BALL_SUB_STEP(g, b, x, y, , trace_side, hit = 1; break, if (b->vy > 0) break)
+            continue;
+        }
+        x = BX(b);
+        y = BY(b);
+    }
+    if (hit != 0) hit = foe_brick(g, g->mark[0]) || (g->mark[1] >= 0 && foe_brick(g, g->mark[1]));
+    g->mark[0] = m0;
+    g->mark[1] = m1;
+    return hit;
+}
 static void foe_pull(CgGame *g, CgFoe *f)
 {
-    int n, i, scan = !(f->left & 3);
+    int n, i, scan = !(f->left & 3), fresh;
     if (f->ang) f->ang--;
     if (!foe_solid(f)) return;
     for (n = 0; n <= g->xballs; n++) {
         CgXBall *b = n ? &g->xb[n - 1] : &g->b;
         cg_s32 bx = (b->x >> 4) + 40, by = (b->y >> 4) + 40, k, kd;
         if (b->vy >= 0 || by >= CG_FOE_SOLID_Y * 16 || oct_dist(bx - f->x, by - f->y) > 32 * 16) { f->pkd[n] = PULL_NONE; continue; }
-        if (scan || f->pkd[n] == PULL_NONE) {   /* the cells in order, row by row (no division: the 68000) */
+        fresh = scan || f->pkd[n] == PULL_NONE;
+        /* a ball whose path hits a breakable brick is left alone. The path is traced again when it may have changed:
+         * another velocity (a wall, a turn, an enemy), a brick changed, the rubble, the ball came into reach, and
+         * with the scan (every 4th frame: the balls may have changed places, swap_balls) */
+        if (fresh || g->cell_chg || g->rub.on || b->vx != f->pvx[n] || b->vy != f->pvy[n]) {
+            f->pvx[n] = b->vx;
+            f->pvy[n] = b->vy;
+            f->phit[n] = (cg_u8)path_brick(g, b);
+        }
+        if (fresh) {   /* the cells in order, row by row (no division: the 68000) */
             cg_s32 cx, cy, d, best = 0x7fffffff, tx = 0, ty = 0, a;
             int c;
             for (i = 0, cy = 10 * 16; i < 176; cy += 8 * 16)
@@ -2407,6 +2449,7 @@ static void foe_pull(CgGame *g, CgFoe *f)
             a = vec_ang(tx - bx, ty - by);   /* 0 = up, clockwise */
             f->pkd[n] = (cg_s8)(a <= 72 ? (a > 24 ? 24 : a) : (a < 120 ? -24 : a - 144));
         }
+        if (f->phit[n] != 0) continue;   /* it hits a brick anyway */
         kd = f->pkd[n];
         k = ball_k(g, b->vx);
         if (kd < K_MIN && kd > -K_MIN) kd = k > 0 ? K_MIN : -K_MIN;   /* straight up: as near as a ball may fly */
@@ -2675,7 +2718,7 @@ static void foe_start(CgGame *g, CgFoe *f, int type, int path, int always)
     if (!t) return;
     f->on = CG_FOE_PEEK; f->type = (cg_u8)type; f->path = (cg_u8)path; f->seg = 0;
     f->hp = (cg_u8)FT_HP(t); f->pic = 0; f->anim = 0; f->flash = 0;
-    for (i = 0; i <= CG_XBALLS; i++) { f->ign[i] = 0; f->pkd[i] = PULL_NONE; }
+    for (i = 0; i <= CG_XBALLS; i++) { f->ign[i] = 0; f->pkd[i] = PULL_NONE; f->phit[i] = 0; f->pvx[i] = 0; f->pvy[i] = 0; }
     f->rep = 0; f->loop = 0; f->always = (cg_u8)always; f->st = 0;
     f->x = FOE_GATE_X; f->y = FOE_GATE_Y; f->tx = f->x; f->ty = f->y;
     f->t = 0; f->ang = 0; f->rate = 0; f->left = 0;
@@ -3268,10 +3311,15 @@ int cg_valid(const CgGame *g, const CgAssets *a)
     for (i = 0; i < CG_FALLS; i++) BAD((g->fall[i].type && !CG_IS_BONUS(g->fall[i].type)) || g->fall[i].t < 0 || g->fall[i].t > CG_FALL_HALF);
     BAD(g->hole_frame < -1 || g->hole_frame > 10 || g->exp_k < 0 || g->door_k < 0 || g->door_k > CG_DOOR_OPEN);
     BAD(g->cont_n < 0 || g->cont_n > 9);
+    /* the timed bonuses' tower steps left (timer_start: 1..BIG_STEPS, 0 = none): the band level tower_show indexes */
+    BAD(g->door_n < 0 || g->door_n > BIG_STEPS || g->big_n < 0 || g->big_n > BIG_STEPS || g->las_n < 0 || g->las_n > BIG_STEPS);
     for (i = 0; i < 176; i++) {   /* the flash counters (flash_step: 1..8 a flash, 149..156 a shine, SHINE_WAIT.. its wait) */
         int f = g->fl[i];
         BAD(f > 8 && f < 149);
         BAD(f > 156 && f < SHINE_WAIT);
+        /* a grey brick: the hits taken (z[190 + i]) and left (bits 5..7) add up to its hits in all, at most 8: the
+         * next hit indexes CRACK_ST by them (smash) */
+        if ((g->z[14 + i] & 31) == 7) BAD(g->z[190 + i] + (g->z[14 + i] >> 5) > 8);
     }
     if (!cells_ok(g->z + 14, g->fkeep, g->z + 542, g->z + 366) || !rubble_ok(&g->rub)) return 0;
 #if CG_ENEMY2

@@ -1097,6 +1097,33 @@ static void foe_hawk_swoop_hits_a_ball_flying_away(void)
     CHECK(maxy < 92 * 16, "the hawk turns before the ball's centre (y %d)", maxy >> 4);
     CHECK(f->seg == 3 && f->on == CG_FOE_FLY, "back up, the next segment (%d)", f->seg);
 }
+/* v2 (René 2026-12-30): the wisp does not turn a ball that hits a breakable brick anyway (path_brick): a full row of
+ * bricks above the ball, so every rising line hits one; the same row indestructible: the ball is pulled again */
+static void foe_wisp_leaves_a_ball_that_hits(void)
+{
+    CgFoe *f;
+    int i, row;
+    for (row = 0; row < 2; row++) {
+        cg_s16 k0;
+        foe_game(CG_DIFF_NORMAL);
+        for (i = 0; i < 176; i++) g.z[14 + i] = 0;
+        g.z[14 + 2 * 11 + 10] = 1;   /* row 2, column 10: the brick the wisp pulls towards */
+        for (i = 0; i < 11; i++) g.z[14 + 3 * 11 + i] = (cg_u8)(row == 0 ? 1 : 8);   /* row 3 (y 30..37) */
+        g.z[14 + 3 * 11 + 10] = 0;   /* (the pull's target stays reachable) */
+        g.bb_state = 0;
+        f = foe_put(FOE_WISP, 100, 80);
+        f->path = PATH_DRIFT; f->seg = 1; f->st = 1; f->t = 30000; f->left = 1000;   /* resting in its WISP */
+        ball_at(96, 92, -6, 1);
+        k0 = g.b.vx;
+        for (i = 0; i < 16; i++) {
+            cg_s16 vx = g.b.vx, vy = g.b.vy;
+            ball_at(96, 92, 0, 1); g.b.vx = vx; g.b.vy = vy;   /* held there, its direction kept */
+            cg_step(&g);
+        }
+        if (row == 0) CHECK(g.b.vx == k0, "a ball that hits a brick anyway is not turned (vx %d -> %d)", k0, g.b.vx);
+        else CHECK(g.b.vx > k0, "a ball that hits only an indestructible brick is turned (vx %d -> %d)", k0, g.b.vx);
+    }
+}
 /* the wisp's pull (ENEMIES_V2.md 4): one brick left, top right; a ball rising up-left near the wisp turns one step
  * towards it every 4 frames (rising all the time), the wide halo shows; a falling ball and one far away are not pulled */
 static void foe_wisp_pulls_towards_the_brick(void)
@@ -3553,6 +3580,7 @@ int main(void)
     T(foe_hawk_swoops_at_the_ball);
     T(foe_hawk_swoop_hits_a_ball_flying_away);
     T(foe_wisp_pulls_towards_the_brick);
+    T(foe_wisp_leaves_a_ball_that_hits);
     T(foe_beetle_builds_a_brick);
     T(foe_bounce_never_down);
     T(foe_hits_and_points);
