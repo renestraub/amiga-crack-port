@@ -2055,7 +2055,7 @@ static cg_u32 foe_bo_of(const cg_u8 *e)
     if (n <= 0) return 0;
     t = ETYPE(e, n - 1);
     b = e + ET_FRAMES(t) + ET_NFRAMES(t) * ET_HEIGHT(t) * 4;
-    return b[0] == 'F' && b[1] == 'O' && b[2] == 'E' && b[3] == '1' ? (cg_u32)(b - e) : 0;
+    return b[0] == 'F' && b[1] == 'O' && b[2] == 'E' && b[3] == '2' ? (cg_u32)(b - e) : 0;   /* v2 2026-12-30: FOE2 (the helper) */
 }
 static void foe_find(CgGame *g) { g->foe_bo = foe_bo_of(g->a->enemy); }
 static const cg_u8 *foe_blk(const CgGame *g) { return g->foe_bo ? g->a->enemy + g->foe_bo : 0; }
@@ -2098,8 +2098,10 @@ int cg_enemy_ok(const cg_u8 *e, cg_u32 len)
     if (!IN(o, 4) || !(bo = foe_bo_of(e))) return IN(o, 0);   /* no v2 block (an old file): its frames inside */
     b = e + bo;
     len -= bo;   /* from here: offsets in the block */
-    if (!IN(0, 20)) return 0;
+    if (!IN(0, 30)) return 0;
     nt = (cg_u32)rdu16(b + 4); np = (cg_u32)rdu16(b + 6);
+    if (rdu16(b + 20) != 0xffff && ((cg_u32)rdu16(b + 20) >= nt || (cg_u32)rdu16(b + 22) >= np)) return 0;   /* the helper (foe_helper) */
+    if ((cg_u32)rdu16(b + 16) >= nt || (cg_u32)rdu16(b + 18) >= np) return 0;   /* the loop breaker (foe_loop) */
     if (!IN(rdu16(b + 8), 26 * nt) || !IN(rdu16(b + 10), 2 * np)) return 0;
     for (i = 0; i < nt; i++) {   /* a type's frames */
         const cg_u8 *ty = b + rdu16(b + 8) + 26 * i;
@@ -2365,17 +2367,38 @@ static int foe_roll(CgFoe *f, cg_s32 tx, cg_s32 vmax, int halt)
 }
 /* a brick the wisp drifts to or pulls towards: any but the indestructible one (type 8) */
 static int foe_brick(const CgGame *g, int i) { int t = g->z[14 + i] & 31; return t != 0 && t != 8; }
-/* the wisp's next spot: below a brick picked at random of those left (clamped to y 24..120); 0 = none left */
+/* the first cell of row r of the bricks (r * 11 without a multiplication) */
+#define ROW_Z(g, r) ((g)->z + 14 + ((r) << 3) + ((r) << 1) + (r))
+/* the wisp's next spot: below a brick picked at random of those left (clamped to y 24..120); 0 = none left. v2
+ * (2026-12-30): only the brick box's rows (no brick outside them), a pointer instead of foe_brick per cell and no
+ * division: the same pick, on the 68000 ~50,000 cycles less with a full field (the helper comes with few bricks) */
 static int foe_wisp_to(CgGame *g, CgFoe *f, cg_s32 below)
 {
-    int i, n = 0, k;
+    const cg_u8 *z, *e;
+    int n = 0, k, r, c = 11, t;
     cg_s32 y;
-    for (i = 0; i < 176; i++) n += foe_brick(g, i);
-    if (!n) return 0;
+    if (g->bb_state != 2) brick_box(g);   /* (only a cache: ball_step would make the same box) */
+    if (g->bb_t > g->bb_b) return 0;
+    e = ROW_Z(g, g->bb_b) + 11;
+    for (z = ROW_Z(g, g->bb_t); z < e; z++) {
+        t = *z & 31;
+        if (t != 0 && t != 8) n++;
+    }
+    if (n == 0) return 0;
     k = (int)(foe_rnd(g) % n);
-    for (i = 0; i < 176; i++) if (foe_brick(g, i) && k-- == 0) break;
-    y = (14 + 8 * (i / 11)) * 16 + below;   /* the brick's bottom edge + below */
-    f->tx = (cg_s16)((40 + 16 * (i % 11)) * 16);
+    z = ROW_Z(g, g->bb_t);
+    for (r = g->bb_t; r <= g->bb_b; r++) {
+        for (c = 0; c < 11; c++, z++) {
+            t = *z & 31;
+            if (t != 0 && t != 8) {
+                if (k == 0) break;
+                k--;
+            }
+        }
+        if (c < 11) break;   /* found: row r, column c */
+    }
+    y = (14 + (r << 3)) * 16 + below;   /* the brick's bottom edge + below */
+    f->tx = (cg_s16)((40 + (c << 4)) * 16);
     f->ty = (cg_s16)(y < 24 * 16 ? 24 * 16 : y > 120 * 16 ? 120 * 16 : y);
     return 1;
 }
@@ -2402,6 +2425,9 @@ static int path_brick(CgGame *g, const CgXBall *ball)
     w32 = 0;
     w8 = 0;
     for (n = 0; n < TRACE_MAX; n++) {
+        /* falling with its top below the brick box: no brick before the paddle line (v2 2026-12-30: the helper's
+         * last bricks; the way down to the paddle was most of the trace, over a frame on the 68000 with the pull) */
+        if (b->vy > 0 && y > g->bb_y1) break;
         if (w32 <= n && trace_jump(g, b, 5, 0)) n += 31;   /* 32 sub-steps in the open */
         else if (w8 <= n && trace_jump(g, b, 3, 1)) { n += 7; if (w32 <= n) w32 = n + 32; }
         else {
@@ -2428,20 +2454,18 @@ static void foe_pull(CgGame *g, CgFoe *f)
         cg_s32 bx = (b->x >> 4) + 40, by = (b->y >> 4) + 40, k, kd;
         if (b->vy >= 0 || by >= CG_FOE_SOLID_Y * 16 || oct_dist(bx - f->x, by - f->y) > 32 * 16) { f->pkd[n] = PULL_NONE; continue; }
         fresh = scan || f->pkd[n] == PULL_NONE;
-        /* a ball whose path hits a breakable brick is left alone. The path is traced again when it may have changed:
-         * another velocity (a wall, a turn, an enemy), a brick changed, the rubble, the ball came into reach, and
-         * with the scan (every 4th frame: the balls may have changed places, swap_balls) */
-        if (fresh || g->cell_chg || g->rub.on || b->vx != f->pvx[n] || b->vy != f->pvy[n]) {
-            f->pvx[n] = b->vx;
-            f->pvy[n] = b->vy;
-            f->phit[n] = (cg_u8)path_brick(g, b);
-        }
-        if (fresh) {   /* the cells in order, row by row (no division: the 68000) */
+        if (g->cell_chg || g->rub.on) f->pvy[n] = 0;   /* the path below is traced again (a rising ball: vy < 0) */
+        if (fresh) {   /* the cells in order, row by row (no division: the 68000); v2 2026-12-30: only the brick box's
+                        * rows, a pointer (as foe_wisp_to) */
             cg_s32 cx, cy, d, best = 0x7fffffff, tx = 0, ty = 0, a;
-            int c;
-            for (i = 0, cy = 10 * 16; i < 176; cy += 8 * 16)
-                for (c = 0, cx = 40 * 16; c < 11; c++, i++, cx += 16 * 16) {
-                    if (!foe_brick(g, i)) continue;
+            const cg_u8 *z;
+            int c, t;
+            if (g->bb_state != 2) brick_box(g);
+            z = ROW_Z(g, g->bb_t);
+            for (i = g->bb_t, cy = (10 + (g->bb_t << 3)) * 16; i <= g->bb_b; i++, cy += 8 * 16)
+                for (c = 0, cx = 40 * 16; c < 11; c++, z++, cx += 16 * 16) {
+                    t = *z & 31;
+                    if (t == 0 || t == 8) continue;
                     d = oct_dist(cx - bx, cy - by);
                     if (d < best) { best = d; tx = cx; ty = cy; }
                 }
@@ -2449,11 +2473,20 @@ static void foe_pull(CgGame *g, CgFoe *f)
             a = vec_ang(tx - bx, ty - by);   /* 0 = up, clockwise */
             f->pkd[n] = (cg_s8)(a <= 72 ? (a > 24 ? 24 : a) : (a < 120 ? -24 : a - 144));
         }
-        if (f->phit[n] != 0) continue;   /* it hits a brick anyway */
         kd = f->pkd[n];
         k = ball_k(g, b->vx);
         if (kd < K_MIN && kd > -K_MIN) kd = k > 0 ? K_MIN : -K_MIN;   /* straight up: as near as a ball may fly */
         if (kd == k) continue;
+        /* a ball whose path hits a breakable brick is left alone (only asked when it would be turned). The path is
+         * traced again when it may have changed: another velocity (a wall, a turn, an enemy), a brick changed or the
+         * rubble (pvy 0 above), the ball came into reach, and with the scan (every 4th frame: the balls may have
+         * changed places, swap_balls) */
+        if (fresh || b->vx != f->pvx[n] || b->vy != f->pvy[n]) {
+            f->pvx[n] = b->vx;
+            f->pvy[n] = b->vy;
+            f->phit[n] = (cg_u8)path_brick(g, b);
+        }
+        if (f->phit[n] != 0) continue;   /* it hits a brick anyway */
         k += kd > k ? 1 : -1;
         /* through vertical in one step (-K_MIN to K_MIN; min_angle turned it back, so a ball could not be pulled over to
          * the other side) */
@@ -2823,6 +2856,38 @@ static int foe_loop(CgGame *g, const CgXBall *bl)
     f->loop = 1; f->tx = (cg_s16)(tx << 4); f->ty = (cg_s16)(ty << 4); f->left = FOE_LOOP_WAIT;
     return 1;
 }
+/* v2 (René 2026-12-30): the helper (enemies.json "helper": the wisp on EASY / NORMAL) comes when no more than its
+ * bricks breakable bricks are left (the indestructible ones do not count), after its wait in frames of play, and stays
+ * until the level is cleared (its path never leaves). A lost life clears it with the others: it comes back after the
+ * next launch. Block words 20 .. 28: type, path, bricks, wait, difficulties. */
+enum { HELP_COUNT = -2, HELP_MORE = -1 };
+/* no more than max breakable bricks left: the rows of the brick box (all bricks are inside it), stopped at the
+ * (max + 1)th (with many left after a few cells) */
+static int foe_few(CgGame *g, int max)
+{
+    const cg_u8 *z, *e;
+    int n = 0;
+    if (g->bb_state != 2) brick_box(g);   /* (only a cache: ball_step would make the same box) */
+    if (g->bb_t > g->bb_b) return 1;      /* none left */
+    e = ROW_Z(g, g->bb_b) + 11;
+    for (z = ROW_Z(g, g->bb_t); z < e; z++) {
+        int t = *z & 31;
+        if (t != 0 && t != 8) {
+            n++;
+            if (n > max) return 0;
+        }
+    }
+    return 1;
+}
+static void foe_helper(CgGame *g, const cg_u8 *b)
+{
+    CgFoe *f;
+    int i, type = rdu16(b + 20), build = -1;
+    for (i = 0; i < CG_FOE_N; i++) if (g->foe[i].on != CG_FOE_OFF && g->foe[i].type == type) return;   /* out */
+    f = foe_free(g);
+    if (f == 0 || !foe_can(g, type, &build)) return;   /* both places taken, or not next to the one out */
+    foe_start(g, f, type, rdu16(b + 22), 0);
+}
 /* one frame of the enemies (cg_step, in play) */
 static void foe_step(CgGame *g)
 {
@@ -2915,8 +2980,14 @@ static void foe_step(CgGame *g)
     g->foe_tnew = 0;
     /* a test level's "loop": the loop breaker due again whenever no enemy is out (its next reflection calls the bat) */
     if (g->foe_tloop && !n && !g->kept && !g->foe_lw) { g->loop_t = LOOP_T; g->loop_w = 0; g->foe_lt = 0; }
+    if (g->foe_help && g->foe_hc < 0 && (g->foe_hc == HELP_COUNT || g->cell_chg)) {   /* the helper: armed? */
+        const cg_u8 *b = foe_blk(g);
+        g->foe_hc = foe_few(g, rdu16(b + 24)) ? (cg_s16)rdu16(b + 26) : HELP_MORE;
+    }
     /* the next one: in play while a ball flies, not at the level's end */
     if (!g->foes || g->kept || g->cleared || g->pending_next) return;
+    if (g->foe_help && g->foe_hc > 0) g->foe_hc--;
+    else if (g->foe_help && g->foe_hc == 0) foe_helper(g, foe_blk(g));
     if (g->foe_wait > 0) { g->foe_wait--; return; }
     if (n < (g->foe_force >= 0 ? g->foe_force : g->foe_max)) {
         foe_spawn(g);
@@ -2959,6 +3030,9 @@ static void foe_level(CgGame *g)
     foe_entry(g, b, &g->foe_force, &g->foe_tloop, &g->foe_tofs);
     g->foe_max = (cg_u8)(g->opt.difficulty == CG_DIFF_HARD && g->level_no >= 5 ? 2 : 1);
     g->foe_seed = g->seed ^ ((cg_u32)g->level_no << 16) ^ 0x5eed;
+    g->foe_help = (cg_u8)(g->foes && g->foe_force < 0 && rdu16(b + 20) != 0xffff
+                          && ((rdu16(b + 28) >> g->opt.difficulty) & 1) != 0);
+    g->foe_hc = HELP_COUNT;
     foe_clear(g);
 }
 /* a test level's difficulty (Stage A level 1, not the demo): 0xffff = the menu's */
@@ -3311,6 +3385,10 @@ int cg_valid(const CgGame *g, const CgAssets *a)
     for (i = 0; i < CG_FALLS; i++) BAD((g->fall[i].type && !CG_IS_BONUS(g->fall[i].type)) || g->fall[i].t < 0 || g->fall[i].t > CG_FALL_HALF);
     BAD(g->hole_frame < -1 || g->hole_frame > 10 || g->exp_k < 0 || g->door_k < 0 || g->door_k > CG_DOOR_OPEN);
     BAD(g->cont_n < 0 || g->cont_n > 9);
+    /* the brick box (brick_box: rows bb_t .. bb_b, bb_t up to bb_b + 1 when none are left; columns bb_l .. bb_r):
+     * bricks_left and foe_few index z by its rows */
+    BAD(g->bb_state > 2 || g->bb_t < 0 || g->bb_t > BRICK_ROWS || g->bb_b < -1 || g->bb_b >= BRICK_ROWS
+        || g->bb_l < 0 || g->bb_l > 10 || g->bb_r < 0 || g->bb_r > 10);
     /* the timed bonuses' tower steps left (timer_start: 1..BIG_STEPS, 0 = none): the band level tower_show indexes */
     BAD(g->door_n < 0 || g->door_n > BIG_STEPS || g->big_n < 0 || g->big_n > BIG_STEPS || g->las_n < 0 || g->las_n > BIG_STEPS);
     for (i = 0; i < 176; i++) {   /* the flash counters (flash_step: 1..8 a flash, 149..156 a shine, SHINE_WAIT.. its wait) */
@@ -3332,6 +3410,7 @@ int cg_valid(const CgGame *g, const CgAssets *a)
         for (i = 0; i < CG_FOE_N; i++) BAD(g->foe[i].on > CG_FOE_BREAK);
         foe_entry(g, bo ? a->enemy + bo : 0, &force, &tloop, &tofs);   /* a test level's list: the one of this level */
         BAD(g->foe_force != force || g->foe_tofs != tofs);
+        BAD(g->foe_help > 1 || (g->foe_help && bo == 0) || g->foe_hc < HELP_COUNT || g->foe_hc > 30000);   /* the helper */
     }
 #else
     (void)a;

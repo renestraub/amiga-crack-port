@@ -441,8 +441,11 @@ typedef struct {
     CgFoe foe[CG_FOE_N];
     cg_u8 foes, foe_max, foe_tnew, foe_lt, foe_tloop;   /* foe_tloop: a test level's "loop" (the breaker always due) */
     cg_s16 foe_wait, foe_tx, foe_lw;
-    cg_u16 foe_tofs;   /* the level's test entry: offset of its enemy list in the FOE1 block (foe_force >= 0) */
+    cg_u16 foe_tofs;   /* the level's test entry: offset of its enemy list in the FOE2 block (foe_force >= 0) */
     cg_u8 foe_built;   /* bricks the mason beetle built in this level */
+    cg_u8 foe_help;    /* v2: the helper comes in this level (its difficulty, no test level's list; foe_helper) */
+    cg_s16 foe_hc;     /* v2: the helper's state: -2 = count the bricks, -1 = more left than its bricks (counted again
+                        * when a brick changes), > 0 frames of play to wait, 0 = due (it comes, again after a lost life) */
     cg_s8 foe_force;
     cg_u32 foe_seed;
     cg_u32 foe_bo;     /* the v2 block's offset in the enemy asset (cg_game.c foe_find; 0 = none) */

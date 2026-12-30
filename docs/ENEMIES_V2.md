@@ -96,7 +96,7 @@ difficulty's types (stage A on HARD: bat + boulder; later stages more), so the s
 |---|---|---|---|---|---|
 | **Bat** | all (EASY: only as loop breaker) | the basic bumper | flutters in loops and figure eights over the bricks | 1 | the loop breaker: when the ball repeats its line, a bat flies into it (5.1) |
 | ~~Shell turtle~~ (removed 2026-12-28) | EASY | the helper: a second chance | walks slowly left / right at y 160, between the bricks and the paddle | none (cannot be broken) | a falling ball that hits its shell bounces back up (rule 3: up only). Comes only after a ball was lost in this level, stays 20 s or 3 saves, then walks out at the side |
-| **Will-o'-wisp** | NORMAL | friendly: helps to finish | drifts slowly in wide curves near the bricks that are left | none (unbreakable, René 2026-12-28; was 2) | a pull **towards the bricks**: a ball within 32 px turns one velocity step (2.5°) towards the nearest brick every frame (René 2026-12-28; was every 4 frames; only up-going balls, so it never turns a ball down; never a ball whose path hits a breakable brick anyway, René 2026-12-30). Shown by its halo (larger while it pulls). Stays 30 s (was 15) |
+| **Will-o'-wisp** | EASY, NORMAL: the helper (René 2026-12-30: only when ≤ 5 breakable bricks are left, 10 s after that; stays until the level is cleared; not in the random draw) | friendly: helps to finish | drifts slowly in wide curves near the bricks that are left | none (unbreakable, René 2026-12-28; was 2) | a pull **towards the bricks**: a ball within 32 px turns one velocity step (2.5°) towards the nearest brick every frame (René 2026-12-28; was every 4 frames; only up-going balls, so it never turns a ball down; never a ball whose path hits a breakable brick anyway, René 2026-12-30). Shown by its halo (larger while it pulls). Stays 30 s (was 15) |
 | **Boulder** (rolling stone head) | HARD | shields the bricks | patrols left / right just below the lowest brick row (above y 134) with stops; shadows the ball's shot (5.1) | 3 | shows cracks after each hit; a deflector in front of the bricks the player must break or aim around |
 | **Hawk** | HARD | a sudden change of direction | hovers high, then a telegraphed swoop across the ball's line | 2 | wind-up 0.6 s (wings up, a flash), then a fast straight swoop (5 px per frame), back up |
 | **Mason beetle** | HARD | pressure: undoes progress | walks along the top of the brick field to an empty cell next to bricks | 1 | builds a 1-hit brick there in 2 s (visible scaffold); hit it before it finishes and the brick is not built. At most 3 per level, only while more than 10 bricks are left (no new "last brick" trouble) |
@@ -105,8 +105,8 @@ Casts:
 
 | Difficulty | Enemies | Feel |
 |---|---|---|
-| EASY | the bat only as loop breaker (the shell turtle after a lost ball until 2026-12-28) | no pressure, no points |
-| NORMAL | bat, will-o'-wisp (2 of the 5 picks, René 2026-12-28); the bat also as loop breaker | targets for points, the wisp helps with the last bricks |
+| EASY | the bat only as loop breaker (the shell turtle after a lost ball until 2026-12-28); the wisp as the helper at the end of a level (2026-12-30) | no pressure, no points |
+| NORMAL | bat (René 2026-12-30: the wisp no longer in the draw, it is the helper of EASY and NORMAL); the bat also as loop breaker | targets for points, the wisp helps with the last bricks |
 | HARD | bat, boulder, hawk, mason beetle; the bat also as loop breaker | deflection, shields, repairs |
 
 Notes:
@@ -283,6 +283,7 @@ New, optional fields in a level of the level JSON (`tools/assets/levels.py`; the
 | `enemy_hawk` | HARD | hawk, swoop, always | two brick rows at the top, the field empty: the wind-up (0.6 s, the flash), the swoop at the ball's position, never below y 134 |
 | `enemy_beetle` | HARD | mason beetle, always | a brick field with single gaps: the walk to a gap, the scaffold, the new 1-hit brick; a hit during the 2 s stops it; no build once ≤ 10 bricks are left |
 | `enemy_wisp` | NORMAL | will-o'-wisp, always | 6 bricks left in one corner: the pull towards them (only up-going balls), the halo's size |
+| `helper` | NORMAL | the cast (no `"enemies"`): the bats, the wisp as the helper | 8 breakable bricks and a row of indestructible ones: the helper after the 4th brick, 10 s later, stays until the level is cleared (2026-12-30) |
 | `enemy_bench` | HARD | level 1 two bats (figure eight, zigzag), 2 the boulder (shadow), 3 the mason beetle, 4 the hawk, all always; then the HARD cast | Stage A's bricks (no grid; a test set as `enemies`): the `ENEMY=1` bench, the Amiga's cost with both sprites busy (two narrow or one wide), the scaffold |
 
 **Test set `enemies`** (René 2026-12-26: all in Stage A, walked in cheat mode). `CRACK_TEST_LEVEL=enemies` makes
@@ -360,7 +361,7 @@ Open:
 - Built so far: bat (paths `eight`, `zigzag`: 1 or 2 rounds, 9..17 s, René 2026-12-26; `swirl`), boulder (`shadow`,
   `guard`), the loop breaker (path `loop`), the hawk (path `swoop`), the will-o'-wisp (path `drift`), the mason beetle
   (path `build`); casts (René 2026-12-26): EASY only the bat as loop breaker (the shell turtle, path `walk`, removed
-  2026-12-28), NORMAL bat + wisp, HARD bat + boulder + hawk + beetle. Test
+  2026-12-28), NORMAL bat + wisp (2026-12-30: bat; the wisp the helper of EASY / NORMAL, `enemies.json` `"helper"`), HARD bat + boulder + hawk + beetle. Test
   levels `enemy_bat`, `enemy_boulder`, `enemy_loop`, `enemy_hawk`, `enemy_wisp`, `enemy_beetle`, the test set `enemies`. Flow tests
   `foe_bounce_never_down`, `foe_hits_and_points`, `foe_loop_breaker`, `enemy_on_paddle_does_nothing`,
   `foe_test_set_per_level`, `foe_hawk_swoops_at_the_ball`, `foe_wisp_pulls_towards_the_brick`, `foe_beetle_builds_a_brick`.

@@ -167,8 +167,10 @@ for t in types:
 eb+=fdat
 # v2 enemies (docs/ENEMIES_V2.md, tools/assets/enemies.json): a block after the original's frames (the core finds it at
 # the end of the last type's frames). Big-endian; offsets from the block's start:
-#   'FOE1', ntypes, npaths, types offset, paths offset, casts offset, test offset, the loop breaker's type and path
-#     (words)
+#   'FOE2', ntypes, npaths, types offset, paths offset, casts offset, test offset, the loop breaker's type and path,
+#     the helper's type and path (0xFFFF = none), its bricks (it comes when no more breakable ones are left), wait
+#     (frames of play after that) and difficulties (bit 0 EASY, 1 NORMAL, 2 HARD) (words; v2 2026-12-30: 'FOE1' had
+#     no helper)
 #   type (13 words): w, h, nframes (+ cracks), anim, hp, body e, body r, speed (1/16 px per frame), flags (1 = the
 #     loop breaker, 2 = crack pictures after its frames (a roller, animated only while it moves; all
 #     its pictures three times: straight, looking left, looking right), 4 = poses: frames 0, 1
@@ -273,11 +275,21 @@ def foe_block(tlevel_obj):
     test=struct.pack('>HH',diff,count)+entries
     lt=[n for n in tnames if E['types'][n].get('loop_breaker')]
     assert len(lt)==1 and 'loop' in pnames, 'enemies.json: one type with "loop_breaker" and the path "loop"'
-    o_types=20; o_paths=o_types+26*len(types); o_pdata=o_paths+2*len(pdata)
+    H=E.get('helper')
+    if H:
+        assert H['type'] in tnames and H['path'] in pnames, f'enemies.json helper: {H}'
+        assert 1<=H['bricks']<=176 and 0<=H['wait']<=30000, f'enemies.json helper: bricks 1..176, wait 0..30000 frames'
+        hd=0
+        for d in H['difficulties']:
+            assert d in ('EASY','NORMAL','HARD'), f'enemies.json helper: difficulty {d!r}'
+            hd|=1<<('EASY','NORMAL','HARD').index(d)
+        helper=(tnames.index(H['type']),pnames.index(H['path']),H['bricks'],H['wait'],hd)
+    else: helper=(0xffff,0xffff,0,0,0)
+    o_types=30; o_paths=o_types+26*len(types); o_pdata=o_paths+2*len(pdata)
     poffs=[]; o=o_pdata
     for b in pdata: poffs.append(o); o+=len(b)
     o_casts=o; o_frames=o_casts+len(casts); o_test=o_frames+len(frames)
-    blk=bytearray(b'FOE1'+struct.pack('>8H',len(types),len(pdata),o_types,o_paths,o_casts,o_test,tnames.index(lt[0]),pnames.index('loop')))
+    blk=bytearray(b'FOE2'+struct.pack('>13H',len(types),len(pdata),o_types,o_paths,o_casts,o_test,tnames.index(lt[0]),pnames.index('loop'),*helper))
     for n,t,nf,cols,fo in types:
         e,r=t['body']
         blk+=struct.pack('>13H',t['w'],t['h'],nf,t['anim'],t['hp'],e,r,round(t['speed']*FIX),
