@@ -784,7 +784,7 @@ static void laser_fires_several_shots(void)
 /* ---------------------------------------------------------------- v2 enemies (docs/ENEMIES_V2.md, René 2026-12-26)
  * The types and paths in the order of tools/assets/enemies.json */
 enum { FOE_BAT, FOE_BOULDER, FOE_HAWK, FOE_WISP, FOE_BEETLE };
-enum { PATH_EIGHT, PATH_ZIGZAG, PATH_SWIRL, PATH_SHADOW, PATH_GUARD, PATH_SWOOP, PATH_DRIFT, PATH_BUILD, PATH_LOOP };
+enum { PATH_EIGHT, PATH_ZIGZAG, PATH_SWIRL, PATH_SHADOW, PATH_GUARD, PATH_SWOOP, PATH_DRIFT, PATH_BUILD, PATH_LOOP, PATH_HELP };
 /* a game on difficulty d, the ball launched and flying, no enemy yet (the next one far away) */
 static void foe_game(int d)
 {
@@ -1097,6 +1097,51 @@ static void foe_hawk_swoop_hits_a_ball_flying_away(void)
     CHECK(maxy < 92 * 16, "the hawk turns before the ball's centre (y %d)", maxy >> 4);
     CHECK(f->seg == 3 && f->on == CG_FOE_FLY, "back up, the next segment (%d)", f->seg);
 }
+/* v2 (René 2026-12-30): the helper (enemies.json "helper"): the wisp comes on EASY / NORMAL only when no more than 5
+ * breakable bricks are left (the indestructible ones do not count), 10 s (500 frames of play) after that, and stays;
+ * after a lost life (the enemies cleared) it comes back at once; never on HARD */
+static int helper_out(void)
+{
+    int k;
+    for (k = 0; k < CG_FOE_N; k++) if (g.foe[k].on != CG_FOE_OFF && g.foe[k].path == PATH_HELP) return 1;
+    return 0;
+}
+static void helper_frames(int n)
+{   /* n frames, ball 1 held low in the field rising (it reaches no brick), no other enemy */
+    int i;
+    for (i = 0; i < n; i++) { ball_at(60, 140, 3, 1); g.foe_wait = 30000; cg_step(&g); }
+}
+static void foe_helper_comes_late(void)
+{
+    int d, i, early;
+    for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
+        foe_game(d);
+        for (i = 0; i < 176; i++) g.z[14 + i] = 0;
+        for (i = 0; i < 6; i++) g.z[14 + i] = 1;        /* row 0: 6 breakable bricks */
+        for (i = 0; i < 11; i++) g.z[14 + 11 + i] = 8;  /* row 1: indestructible, not counted */
+        g.bb_state = 0;
+        g.foe_hc = -2;   /* (count again: the bricks were set by hand) */
+        helper_frames(1200);
+        CHECK(!helper_out() && g.foe_hc == (d == CG_DIFF_HARD ? -2 : -1), "%d: 6 bricks: no helper (state %d)", d, g.foe_hc);
+        g.z[14 + 5] = 0;   /* 5 left */
+        g.bb_state = 0;
+        g.foe_hc = -2;
+        helper_frames(495);
+        early = helper_out();
+        helper_frames(10);
+        if (d == CG_DIFF_HARD) {
+            helper_frames(1000);
+            CHECK(!helper_out() && g.foe_help == 0, "HARD: never the helper");
+            continue;
+        }
+        CHECK(!early && helper_out(), "%d: 5 bricks: the helper after 10 s (early %d, out %d)", d, early, helper_out());
+        helper_frames(3000);
+        CHECK(helper_out(), "%d: it stays (60 s later)", d);
+        for (i = 0; i < CG_FOE_N; i++) g.foe[i].on = CG_FOE_OFF;   /* as a lost life (foe_clear) */
+        helper_frames(2);
+        CHECK(helper_out(), "%d: back at once after the enemies were cleared", d);
+    }
+}
 /* v2 (René 2026-12-30): the wisp does not turn a ball that hits a breakable brick anyway (path_brick): a full row of
  * bricks above the ball, so every rising line hits one; the same row indestructible: the ball is pulled again */
 static void foe_wisp_leaves_a_ball_that_hits(void)
@@ -1234,7 +1279,7 @@ static void foe_beetle_builds_a_brick(void)
           beetle_bricks());
 }
 /* v2 (René 2026-12-26): a test set (CRACK_TEST_LEVEL=enemies, test_levels/enemies.json) forces an enemy per Stage A
- * level. The test entries are the FOE1 block's last part: a copy of enemy.bin gets this set instead of its own (none):
+ * level. The test entries are the FOE2 block's last part: a copy of enemy.bin gets this set instead of its own (none):
  * A1..A5 one enemy each (always), A6 none but the loop breaker, A7 the hawk, A8 the wisp, A10 the beetle, A9 and A11 not in the set (the cast) */
 static void foe_test_set_per_level(void)
 {
@@ -1260,8 +1305,8 @@ static void foe_test_set_per_level(void)
     CHECK(len + sizeof SET <= sizeof buf, "enemy.bin fits (%u)", len);
     if (len + sizeof SET > sizeof buf) return;
     memcpy(buf, enemy, len);
-    for (i = 0; i + 4 <= len; i++) if (!memcmp(buf + i, "FOE1", 4)) blk = i;   /* the last one */
-    CHECK(blk != 0, "FOE1 block found");
+    for (i = 0; i + 4 <= len; i++) if (!memcmp(buf + i, "FOE2", 4)) blk = i;   /* the last one */
+    CHECK(blk != 0, "FOE2 block found");
     if (!blk) return;
     tofs = (unsigned)(buf[blk + 14] << 8 | buf[blk + 15]);
     CHECK(blk + tofs + 4 == len && buf[blk + tofs + 2] == 0 && buf[blk + tofs + 3] == 0,
@@ -1461,7 +1506,7 @@ static void difficulty_settings(void)
 {
     static const int SIZE[3] = {2, 3, 4}, LAUNCH[3] = {751, 751, 751}, SPARE[3] = {4, 2, 2};
     static const cg_s32 SPEED[3] = {768, 768, 870};   /* px per frame x 256: 3 x 256, 3 x 256, 4 x 217.5 */
-    int d, f, launched;
+    int d, f, k, launched;
     for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
         CgOptions o = opts();
         cg_s32 x0, y0, dx, dy, dist;
@@ -1545,8 +1590,8 @@ static void difficulty_settings(void)
             o.bonus_s = 0;
         }
         o.cheat = 0;
-        /* v2 enemies (docs/ENEMIES_V2.md): none in 6000 frames on EASY (only the loop breaker could come; cheat: no
-         * game over); NORMAL and HARD have some (seeded) */
+        /* v2 enemies (docs/ENEMIES_V2.md): none in 6000 frames on EASY (only the loop breaker and the helper could
+         * come; cheat: no game over); NORMAL and HARD have some (seeded) */
         o.cheat = 1; o.seed = 0x13579bdfu;
         game_new(&o);
         launched = 0;
@@ -1554,7 +1599,8 @@ static void difficulty_settings(void)
             cg_pointer(&g, (CG_BALL_X(&g) + 3) * CG_FIX);
             if (g.kept && g.phase == CG_PLAY) { cg_button(&g, 1); cg_button(&g, 0); }
             cg_step(&g);
-            if ((g.foe[0].on && !g.foe[0].loop) || (g.foe[1].on && !g.foe[1].loop)) launched = 1;
+            for (k = 0; k < CG_FOE_N; k++)
+                if (g.foe[k].on && !g.foe[k].loop && g.foe[k].path != PATH_HELP) launched = 1;
         }
         CHECK(launched == (d != CG_DIFF_EASY), "%d: enemies %d", d, launched);
     }
@@ -3581,6 +3627,7 @@ int main(void)
     T(foe_hawk_swoop_hits_a_ball_flying_away);
     T(foe_wisp_pulls_towards_the_brick);
     T(foe_wisp_leaves_a_ball_that_hits);
+    T(foe_helper_comes_late);
     T(foe_beetle_builds_a_brick);
     T(foe_bounce_never_down);
     T(foe_hits_and_points);
