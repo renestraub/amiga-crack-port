@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a test tool of port/core/test (headless, flow_trace, flow_test, ios_bridge_test) for this machine:
+# Builds a test tool of port/core/test (headless, flow_trace, flow_test, ios_bridge_test, levelbot, replay) for this machine:
 # its .c file + the C core + the built-in data -> build/work/ctools/<name>; prints the path.
 #   port/scripts/ctool.sh headless            build
 #   port/scripts/ctool.sh headless --run ...  build and run with the arguments
