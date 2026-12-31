@@ -118,6 +118,7 @@ static void demo_mode_ends(void)
     CgOptions o = opts();
     cg_s32 score, hl; int fin, r = CG_END_NONE, i;
     o.demo = 1; o.level = 3;
+    o.seed = 0xdcecf7f9u;   /* a demo that does not clear its level before the time is up (2026-12-31: the brick rows from y 7) */
     /* by itself (v2: after 120 s, one ball): DemoEnd with the level reached */
     game_new(&o);
     CHECK(g.lives == 0, "lives %d", (int)g.lives);
@@ -208,7 +209,7 @@ static int slow_try(int d, int row, int wall)
 {   /* a steep ball (10 deg) turned down at the bottom of brick row `row` (column 5; wall: the left wall at that
      * height instead, no bricks), the paddle far right: frames from the turn to the paddle line */
     CgOptions o = opts();
-    int f, y0 = 6 + 8 * row + 8;
+    int f, y0 = 7 + 8 * row + 8;   /* just below the brick (the rows from y 7, cg_game.c BRICK_T) */
     o.difficulty = (cg_u8)d;
     game_new(&o);
     if (!to_play()) return -1;
@@ -459,9 +460,10 @@ static void demo_steers_the_angle(void)
     cg_s32 k, pvy;
     int i, f, n = 0, steep_n = 0, flat_n = 0, run = 0, max_run = 0, lost = 0, ph, end_f, a, hist[25] = {0}, used = 0,
         most = 0, m1 = 0, m2 = 0, step = 0, pstep = 0, jerk = 0, flying = 0, pk = 1, ended = 0, longest = 0, caught = 0,
-        missed = 0, q, pt[2], pv[2], diff_bad = 0;
+        missed = 0, q, pt[2], pv[2], diff_bad = 0, cleared = 0;
     for (i = 0; i < 15; i++) {   /* 5 seeds asking for each difficulty (the demo: always NORMAL); a demo ends after
-                                  * 120 s */
+                                  * 120 s, or before when it clears its level (then the fanfare and the fade may end
+                                  * it a little after 120 s: not counted in longest) */
         o = opts(); o.demo = 1; o.seed = 0x13579bdfu + (cg_u32)i * 0x9e3779b9u;
         o.difficulty = (cg_u8)(i % 3 == 0 ? CG_DIFF_NORMAL : i % 3 == 1 ? CG_DIFF_EASY : CG_DIFF_HARD);
         game_new(&o);
@@ -476,7 +478,12 @@ static void demo_steers_the_angle(void)
                 pstep = step;
             } else pstep = 0;
             m1 = g.mous_x; pk = g.kept;
-            if (cg_result(&g, &k, &end_f, &k) != CG_END_NONE) { ended++; if (f > longest) longest = f; break; }
+            if (cg_result(&g, &k, &end_f, &k) != CG_END_NONE) {
+                ended++;
+                if (g.by_lives == 0) cleared++;
+                else if (f > longest) longest = f;
+                break;
+            }
             if (ph == CG_PLAY && g.phase == CG_EXPLODE && CG_BALL_Y(&g) > 185) lost++;
             for (q = 0; q < CG_FALLS; q++) {   /* an enlarge bonus gone: caught in the catch rows, else fallen through */
                 if (pt[q] == 11 && g.fall[q].type != 11) { if (pv[q] <= 236) caught++; else missed++; }
@@ -497,8 +504,8 @@ static void demo_steers_the_angle(void)
     CHECK(n > 200 && max_run <= 2 && !lost, "demo: %d bounces, %d steep, %d flat, run %d, %d balls lost", n, steep_n,
           flat_n, max_run, lost);
     CHECK(used >= 8 && most * 4 <= n, "demo angles: %d used, the most frequent %d of %d bounces", used, most, n);
-    CHECK(ended == 15 && longest > 6000 - 100 && longest <= 6000, "demo end: %d of 15 runs ended, the longest after %d frames", ended,
-          longest);
+    CHECK(ended == 15 && cleared < 15 && longest > 6000 - 100 && longest <= 6000,
+          "demo end: %d of 15 runs ended (%d by a level clear), the longest by time after %d frames", ended, cleared, longest);
     /* (v2, the gentle launch: 31 / 11 here, was 37 / 8; 45 runs: 93 / 35, was 107 / 27, the demo games shifted) */
     CHECK(caught > 20 && caught > 2 * missed, "demo enlarge bonus: %d caught, %d fallen through", caught, missed);
     CHECK(flying > 10000 && m2 <= 5 && jerk <= 2, "demo paddle: %d frames, at most %d px per frame, speed change %d px",
@@ -1859,7 +1866,8 @@ static void continue_after_game_over(void)
                 if (g.place != pl || g.points != pt) moved++;
             }
             for (k = 0; k < 176; k++) if (g.z[14 + k]) after++;
-            CHECK(after < before - 5 && max == 1234 && g.lives >= 1, "%d: frozen: bricks %d -> %d, score up to %d, lives %d", d,
+            /* (2026-12-31, the brick rows from y 7: 2 bricks in the 1500 frames, was 12; any brick shows the frozen score) */
+            CHECK(after < before && max == 1234 && g.lives >= 1, "%d: frozen: bricks %d -> %d, score up to %d, lives %d", d,
                   before, after, max, g.lives);
             g.autop = 0; g.cheat = 1;
             cg_key(&g, CG_KEY_NEXTLEVEL);

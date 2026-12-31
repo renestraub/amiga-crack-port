@@ -90,8 +90,20 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
    another column (x) / row (y) (#50): the cells the ball covers hold nothing it could hit and bricks never appear
    during play, so a side still in its cells finds nothing; the same result, far fewer tests.
 2. The same for y with the top / bottom edge (at most 2 columns).
-3. Walls: left at x 32, right at x 208 (the field edges, where the bricks end), top at y 6 (top of the picture,
-   brick row 0). Reflect by negating, as for bricks.
+3. Walls: left at x 32, right at x 208 (the field edges, where the bricks end), top at y 6 (top of the picture).
+   Reflect by negating, as for bricks.
+- Brick cells: 16 × 8 px, column c from x 32 + 16 c, row r from y 7 + 8 r (`BRICK_T`), exactly where every target
+  draws the bricks (`cg_render.c`, the Amiga's `game.c`). René 2026-12-31: until then the logic's rows started at
+  y 6 + 8 r, 1 px above the drawn bricks. A ball from below turned with its top row on the brick's bottom row, a
+  ball from above 1 px early, and a side hit counted 1 px above the brick and missed its bottom row (checked pixel
+  by pixel in 30,000 rendered frames: 292 ball pixels on bricks before, none after). The ball is a 6 × 6 box (its
+  drawn corners are rounded off); a ball still in the fading picture of a destroyed brick is no overlap.
+  The laser shot (`laser_step`, `bolt_hit`) the same: its top pixel (screen y v − 44) in these rows (before 1 px
+  high: a shot flew on with its top row on a brick's bottom row), and each 4 × 5 bolt (rounded: rows 0 and 4 only
+  the middle 2 px) tests the brick under its middle (row of its top) and, at the 2 of 8 positions where it spans two
+  columns, under its other edge (the row below); before, only under its outer pixel, so a bolt hit with 1 px while
+  3 px flew through the brick beside. 628 shots at bricks in 5 levels: each with a bolt pixel on it, no shot
+  flying on with a pixel on a brick.
 - After a reflection the ball leaves the cell, so a brick is not hit twice in a row. A corner hit reflects only on
   the axis that collided, as the moves are separate; a ball entering a corner exactly gets x first, then y.
 - Brick effects as before (`brick_hit`, was `check_block2`; also used by the laser shot: destroy / multi-hit / indestructible flash / bonus brick starts the
