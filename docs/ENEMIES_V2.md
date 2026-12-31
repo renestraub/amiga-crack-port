@@ -80,8 +80,10 @@ On HARD it lowers the challenge. The random direction also feels arbitrary: noth
 
 ### 3.2 Appearance and rhythm
 - The gate is the stage door: it opens with a creak, the enemy peeks for 0.5 s (half visible, ghost), then comes out.
-- Rhythm instead of chance: the next enemy comes 6 .. 12 s after the last one left or broke (from the level's random
-  sequence, so the tests stay deterministic), the first one 8 s after the ball's launch. On HARD from level 5 of a
+- Rhythm instead of chance: the next enemy comes a gap after the last one left or broke, **NORMAL 55 .. 65 s, HARD
+  30 .. 40 s** (René 2026-12-31; was 6 .. 11 s, an enemy was out about half of the play: too often), from the level's
+  random sequence, so the tests stay deterministic. The first one comes a whole gap after the ball's launch (was 8 s),
+  also after a lost ball. The loop breaker (5.1) brings the next bat forward. On HARD from level 5 of a
   stage a second one may join (at most 2); on EASY / NORMAL one at a time.
 - Leaving: through the gate again or out at a side gate (the field's left / right edge at y 20 .. 40, a small door
   that opens; or simply fading out), never through the bottom.
@@ -270,7 +272,7 @@ so the enemy can be checked by playing and by a flow test.
 New, optional fields in a level of the level JSON (`tools/assets/levels.py`; the stage files ignore them):
 - `"enemies": [{"type": "boulder", "path": "shadow", "always": true}, ...]`: the enemies of this level instead of the
   stage's mix. `type` and `path` by name (the path list of the stage data). `always`: the enemy comes again at once
-  (after 1 s) when it leaves or breaks, instead of the 6 .. 12 s rhythm, so it can be tested without waiting.
+  (after 1 s) when it leaves or breaks, instead of the difficulty's gap, so it can be tested without waiting.
 - `"difficulty": "EASY" | "NORMAL" | "HARD"`: the test level plays at this difficulty whatever the menu says (the casts
   differ per difficulty, section 4).
 - Test levels only: the asset tool rejects both fields in the stage files.
