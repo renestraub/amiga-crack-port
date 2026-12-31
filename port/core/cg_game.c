@@ -29,7 +29,9 @@ enum {
     /* v2 (René 2026-12-11): the paddle 2 px lower than the original's (y 181 instead of 179: a little more time to
      * react; its shadow then ends at y 190, just above the life icons), all paddle heights below + 2 */
     PAD_TOP = 176,                              /* ball top after a paddle hit (the original's y 217 + 2) */
-    PAD_Y0 = 178, PAD_Y1 = 181,                 /* ball top range of a paddle hit, moving down (original y 219..222) */
+    PAD_Y0 = 177, PAD_Y1 = 181,                 /* ball top range of a paddle hit, moving down (original y 219..222;
+                                                 * v2, René 2026-12-31: from 177, the ball's bottom on the paddle's top
+                                                 * row 182; from 178 a ball ended frames 1 px inside the paddle) */
     PAD_Y1_EASY = 183,                          /* v2 EASY: 2 px more (a ball 2 px into the paddle still counts) */
     /* v2 EASY (René 2026-12-21): the paddle pulls towards a ball that would just miss it (pull_step). To tune: how
      * many frames before the landing it looks, the most px it pulls (1 px per frame), the frames per px back */
@@ -1409,6 +1411,7 @@ static void add_balls(CgGame *g, int n)
         int other = g->xballs == 0;
         b->base = free_base(g);
         b->x = g->b.x; b->y = g->b.y; b->slow = g->b.slow > b->base ? g->b.slow : b->base; b->acc = 0;
+        b->dent = 0;
         ball_dir(g, &b->vx, &b->vy, (g->b.vx > 0) == other ? -k : k, 1);
         g->xballs++;
     }
@@ -1645,6 +1648,51 @@ static void low_slow(CgGame *g, CgXBall *b)
     if (s > b->slow) b->slow = (cg_u8)s;
 }
 static void bounced(CgGame *g, CgXBall *b) { loop_turn(g, b); low_slow(g, b); }   /* after a brick reflection (walls: loop_turn) */
+/* v2 (René 2026-12-31): the ball dent (cg_game.h CG_DENT). Light from the top left as the round ball (0 black, 1 $FFF,
+ * 2 $DDD, 3 $CCC, 7 $777: colours that are the same in every level and not changed by the copper); the ellipses are the
+ * round ball less its rows 2, 3 (6 x 4) or its columns 2, 3 (4 x 6), then less row 3 (6 x 5) or column 2 (5 x 6), on the
+ * side of the box that hit */
+const cg_u8 cg_ball_col[CG_DENTS][6][6] = {
+    {{0xff, 2, 1, 1, 2, 0xff}, {2, 1, 1, 2, 3, 7}, {1, 1, 2, 3, 3, 7},
+     {2, 2, 3, 3, 7, 7}, {3, 3, 3, 7, 7, 0}, {0xff, 7, 7, 7, 0, 0xff}},
+    {{0xff, 2, 1, 1, 2, 0xff}, {2, 1, 1, 2, 3, 7}, {3, 3, 3, 7, 7, 0}, {0xff, 7, 7, 7, 0, 0xff},   /* hit on the top: rows 0..3 */
+     {0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, {0xff, 0xff, 0xff, 0xff, 0xff, 0xff}},
+    {{0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, {0xff, 0xff, 0xff, 0xff, 0xff, 0xff},                  /* hit on the bottom: rows 2..5 */
+     {0xff, 2, 1, 1, 2, 0xff}, {2, 1, 1, 2, 3, 7}, {3, 3, 3, 7, 7, 0}, {0xff, 7, 7, 7, 0, 0xff}},
+    {{0xff, 2, 2, 0xff, 0xff, 0xff}, {2, 1, 3, 7, 0xff, 0xff}, {1, 1, 3, 7, 0xff, 0xff},            /* hit on the left: columns 0..3 */
+     {2, 2, 7, 7, 0xff, 0xff}, {3, 3, 7, 0, 0xff, 0xff}, {0xff, 7, 0, 0xff, 0xff, 0xff}},
+    {{0xff, 0xff, 0xff, 2, 2, 0xff}, {0xff, 0xff, 2, 1, 3, 7}, {0xff, 0xff, 1, 1, 3, 7},            /* hit on the right: columns 2..5 */
+     {0xff, 0xff, 2, 2, 7, 7}, {0xff, 0xff, 3, 3, 7, 0}, {0xff, 0xff, 0xff, 7, 0, 0xff}},
+    {{0xff, 2, 1, 1, 2, 0xff}, {2, 1, 1, 2, 3, 7}, {1, 1, 2, 3, 3, 7},                          /* mild, top: rows 0..4 */
+     {3, 3, 3, 7, 7, 0}, {0xff, 7, 7, 7, 0, 0xff}, {0xff, 0xff, 0xff, 0xff, 0xff, 0xff}},
+    {{0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, {0xff, 2, 1, 1, 2, 0xff},                           /* mild, bottom: rows 1..5 */
+     {2, 1, 1, 2, 3, 7}, {1, 1, 2, 3, 3, 7}, {3, 3, 3, 7, 7, 0}, {0xff, 7, 7, 7, 0, 0xff}},
+    {{0xff, 2, 1, 2, 0xff, 0xff}, {2, 1, 2, 3, 7, 0xff}, {1, 1, 3, 3, 7, 0xff},                /* mild, left: columns 0..4 */
+     {2, 2, 3, 7, 7, 0xff}, {3, 3, 7, 7, 0, 0xff}, {0xff, 7, 7, 0, 0xff, 0xff}},
+    {{0xff, 0xff, 2, 1, 2, 0xff}, {0xff, 2, 1, 2, 3, 7}, {0xff, 1, 1, 3, 3, 7},                /* mild, right: columns 1..5 */
+     {0xff, 2, 2, 3, 7, 7}, {0xff, 3, 3, 7, 7, 0}, {0xff, 0xff, 7, 7, 0, 0xff}}};
+/* The drawn position of a dented ball at (x, y), the visible ball's top-left: against the brick it hit. The ball reflects
+ * in a sub-step and moves on in the frame's later ones (up to 7 px), so at the drawing it is away from the brick; the
+ * contact line is a cell edge (rows of 8 px from BRICK_T, columns of 16 px from FIELD_L), so the distance is the
+ * position within the cell (shapes inside their 6 x 6 box, see cg_ball_col). The paddle: its hit puts the ball at
+ * PAD_TOP (check_pad). */
+void cg_ball_dent_at(int shape, int *x, int *y)
+{
+    if (shape == CG_DENT_TOP) *y -= (*y - BRICK_T) & 7;                /* the top at a row's first line */
+    else if (shape == CG_DENT_BOTTOM) {
+        if (*y > PAD_Y0 - 16) *y = PAD_TOP;                             /* the paddle (below the bricks: y < 135) */
+        else *y += (BRICK_T - 6 - *y) & 7;                              /* the bottom (y + 5) at a row's last line */
+    }
+    else if (shape == CG_DENT_LEFT) *x -= (*x - FIELD_L) & 15;         /* the left side at a column's first pixel */
+    else if (shape == CG_DENT_RIGHT) *x += (FIELD_L - 6 - *x) & 15;    /* the right side (x + 5) at its last pixel */
+}
+static void brick_dent(CgXBall *b, cg_s16 vy0)
+{   /* after b's brick reflection in a sub-step that began with vy0: vy turned = the top or the bottom hit, else a side */
+    int side;
+    if ((b->vy < 0) != (vy0 < 0)) side = b->vy > 0 ? CG_DENT_TOP : CG_DENT_BOTTOM;
+    else side = b->vx > 0 ? CG_DENT_LEFT : CG_DENT_RIGHT;
+    b->dent = (cg_u8)((side << 3) | CG_DENT_T);
+}
 /* the ball's leading side from screen pixel (x0, y0) to (x1, y1) entered the bricks there: both cells are hit when
  * the side spans two (the second end only in another cell: a brick is hit once); 1 = the ball reflects. Field
  * coordinates first, so only values >= 0 are shifted; brick_hit rejects right of the field and below the rows. */
@@ -1701,6 +1749,7 @@ static int check_pad(CgGame *g, CgXBall *b)
     if (d > SPIN_MAX) d = SPIN_MAX;
     if (d < -SPIN_MAX) d = -SPIN_MAX;
     b->y = PAD_TOP * CG_FIX;
+    b->dent = (cg_u8)((CG_DENT_BOTTOM << 3) | CG_DENT_T);   /* v2: the ball dent (René 2026-12-31: also on the paddle) */
     k = ball_k(g, b->vx);
     k = min_angle(k - d, d ? -d : k);   /* d > 0 = paddle moving right: turns left */
     ball_dir(g, &b->vx, &b->vy, k, 1);
@@ -1778,7 +1827,9 @@ static int move_ball(CgGame *g, CgXBall *b)
     steps >>= 3;
     for (s = 0; s < steps; s++)
     {
-        BALL_SUB_STEP(g, b, x, y, sfx_at(g, CG_SND_WALL, 2, 1, 180, BX(b) + 3); loop_turn(g, b), side_hit, bounced(g, b),
+        cg_s16 vy0 = b->vy;   /* v2: the ball dent's axis (brick_dent, before loop_turn may turn the ball) */
+        BALL_SUB_STEP(g, b, x, y, sfx_at(g, CG_SND_WALL, 2, 1, 180, BX(b) + 3); loop_turn(g, b), side_hit,
+                      brick_dent(b, vy0); bounced(g, b),
                       if (check_pad(g, b) == 2) break)
 #if CG_ENEMY2
         if (g->foes && FOE_NEAR(g, b)) foe_ball(g, b);   /* v2 enemies */
@@ -1933,6 +1984,12 @@ static void ball_step(CgGame *g, int held)
     if (g->bb_state != 2) brick_box(g);
     if (g->loop_t < 65535) g->loop_t++;   /* the loop breaker's clock (loop_turn) */
     if (g->loop_w) g->loop_w--;
+    {   /* v2: the ball dents end (a hit in this frame shows CG_DENT_T frames, this one included) */
+        CgXBall *d;
+        if ((g->b.dent & 7) != 0) g->b.dent--;
+        for (d = g->xb; d < g->xb + g->xballs; d++)
+            if ((d->dent & 7) != 0) d->dent--;
+    }
     if (!held && move_ball(g, &g->b)) {
         if (!g->xballs) { die(g); return; }
         swap_balls(g, &g->xb[g->xballs - 1]);   /* the last other ball becomes ball 1 (it moves next frame) */
@@ -3503,6 +3560,8 @@ static int view_ok(const CgView *v)
     int i;
     BAD(v->size < 0 || v->size > 5 || v->level_no < 1 || v->level_no > 32 || v->pic_no < 1 || v->pic_no > CG_PICS);
     BAD(v->shot_n > CG_SHOTS || v->xballs > CG_XBALLS || v->door_k < 0 || v->door_k > CG_DOOR_OPEN);
+    BAD(v->bdent >= CG_DENTS);
+    for (i = 0; i < CG_XBALLS; i++) BAD(v->xbdent[i] >= CG_DENTS);
     BAD(v->hole_frame < -1 || v->hole_frame > 10 || v->exp_k < 0 || v->cont_n < 0 || v->cont_n > 9);
 #if CG_ENEMY2
     BAD(v->en_data_on);   /* the original's enemy: not in a v2 build (CG_ENEMY2 0 does not check its type) */
@@ -3529,6 +3588,8 @@ int cg_valid(const CgGame *g, const CgAssets *a)
     for (i = 0; i < g->glint_n; i++) BAD(g->glint_c[i] >= 176);
     BAD(g->mh_i < 0 || g->mh_i > 3 || g->loop_i >= CG_LOOP_RING || g->mark[0] < -1 || g->mark[0] >= 176 || g->mark[1] < -1 || g->mark[1] >= 176);
     BAD(g->xballs > CG_XBALLS || g->shot_n > CG_SHOTS || g->nsnd < 0 || g->nsnd > CG_MAXSND);
+    BAD((g->b.dent >> 3) >= CG_DENT_SIDES || (g->b.dent & 7) > CG_DENT_T);   /* v2: the ball dent (CG_DENT) */
+    for (i = 0; i < CG_XBALLS; i++) BAD((g->xb[i].dent >> 3) >= CG_DENT_SIDES || (g->xb[i].dent & 7) > CG_DENT_T);
     for (i = 0; i < g->nsnd; i++) BAD(g->snd[i].snd >= CG_SND_COUNT || g->snd[i].chan > 3);
     for (i = 0; i < CG_FALLS; i++) BAD((g->fall[i].type && !CG_IS_BONUS(g->fall[i].type)) || g->fall[i].t < 0 || g->fall[i].t > CG_FALL_HALF);
     BAD(g->hole_frame < -1 || g->hole_frame > 10 || g->exp_k < 0 || g->door_k < 0 || g->door_k > CG_DOOR_OPEN);
@@ -3713,6 +3774,12 @@ void cg_view(const CgGame *g, CgView *v)
     v->en_data_on = g->en_data_on; v->en_data_t = g->en_data_t; v->en_data_f = g->en_data_f;
     v->bx = (cg_s16)CG_BALL_X(g); v->by = (cg_s16)CG_BALL_Y(g); v->xballs = g->xballs;
     for (i = 0; i < CG_XBALLS; i++) { v->xbx[i] = (cg_s16)(g->xb[i].x >> 8); v->xby[i] = (cg_s16)(g->xb[i].y >> 8); }
+    v->bdent = (cg_u8)CG_DENT(&g->b);
+    v->dent_at = (cg_u8)(CG_DENT_AT(&g->b) ? 1 : 0);
+    for (i = 0; i < CG_XBALLS; i++) {
+        v->xbdent[i] = (cg_u8)CG_DENT(&g->xb[i]);
+        if (CG_DENT_AT(&g->xb[i])) v->dent_at = (cg_u8)(v->dent_at | (2 << i));
+    }
     v->exp_k = g->exp_k; v->exp_x = g->exp_x; v->lives = g->lives; v->game_paused = g->game_paused;
     v->cur_d0 = g->cur_d0; v->hole_frame = g->hole_frame;
     v->aim_k = (cg_s16)cg_aim(g);
