@@ -78,7 +78,10 @@ open). The full text until then (problems, ideas, earlier tries, measurements):
 ### 4. Ball shadow
 - Done (v2, `feature/ball-shadow`, 2026-12-09): the ball is a bob (EHB-darkened under shadows), with a shadow 2 right
   / 2 down. `cg_render.c draw_ball_at` / `draw_ball_shadow`; Amiga `game.c` ("the ball as a bob": saves and restores
-  the 6 planes under its box).
+  the 6 planes under its box). 2026-12-31: the shadow falls on the picture only, never on a brick (as the bricks'
+  own shadows; on a brick it looked as if the ball had entered it): `cg_render.c on_brick`; Amiga: the shadow blit
+  `A & ~B | C` with B = a brick pattern of the box's two cells (`ball_pat`, built once, chosen in `ball_box`; no B
+  without a brick under the box). Cost per ball: ≈ 0.3 lines below the bricks, ≈ 1 line in the brick area.
 
 ### 5. Rethink the enemies
 - Done (v2, #76 + #78, 2026-12-26): redesigned instead of removed (`docs/ENEMIES_V2.md`): six new enemies with their own

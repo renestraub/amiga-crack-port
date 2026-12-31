@@ -215,7 +215,8 @@ static void draw_bonus(CgRender *r, const CgView *v, int i)
  * shadow bit (René 2026-12-31; before: kept, the ball darkened under brick and paddle shadows, Extra Half Brite, and
  * part of the dent hidden at a brick's underside), and it casts a shadow itself: its
  * shape on the shadow plane, BALL_SHADOW_DX / _DY down right (as bricks and paddle, SHADOW_D),
- * behind the paddles and the balls. Ball and shadow are clipped to the playing field (x 32..207 as the paddle, y from
+ * behind the paddles and the balls, not on a brick (René 2026-12-31, on_brick: before, it looked as if the ball
+ * had entered the brick). Ball and shadow are clipped to the playing field (x 32..207 as the paddle, y from
  * the top of the background picture). The remaining sprites (enemy, laser shot, falling bonus) stay in front.
  * Ball position (v2 ball model): the visible ball's top-left screen pixel; the BALL rows are the original sprite's
  * (the ball in columns 9..14, rows 1..6), so the sprite is at (x - 9, y - 1). */
@@ -234,6 +235,15 @@ static int ball_pixel(int x, int y, int s, int px, int py)
     return cg_ball_col[s][k][c] != 0xff;
 }
 static int in_field(int px, int py) { return px >= FIELD_X0 && px < FIELD_X1 && py >= FIELD_Y0 && py < H; }
+/* v2 (René 2026-12-31): is screen pixel (px, py) on a brick (also one still fading out)? A ball's shadow falls on the
+ * picture only, as the bricks' own shadows (the ball flies at brick height: its shadow lies under the brick) */
+static int on_brick(const CgView *v, int px, int py)
+{
+    int i;
+    if (py < 7 || py >= 7 + 16 * 8 || px < 32 || px >= 32 + 11 * 16) return 0;
+    i = ((py - 7) >> 3) * 11 + ((px - 32) >> 4);
+    return (v->z[i] & 31) != 0 || v->fade[i] != 0;
+}
 /* the balls as drawn (n of them, ball 1 first): position (v2 ball dent: on the hit's frame against the brick,
  * cg_ball_dent_at) and shape */
 typedef struct { int n, x[1 + CG_XBALLS], y[1 + CG_XBALLS], s[1 + CG_XBALLS]; } Balls;
@@ -259,6 +269,7 @@ static void draw_ball_shadow(CgRender *r, const CgView *v, const Balls *b, int i
             int px = sx + c;
             if (cg_ball_col[s][k][c] == 0xff || !in_field(px, py)) continue;
             if (paddle_covers(r, x0, v->size, px, py)) continue;
+            if (on_brick(v, px, py)) continue;
             on = 0;
             for (n = 0; n < b->n && !on; n++) on = ball_pixel(b->x[n], b->y[n], b->s[n], px, py);
             if (on) continue;
