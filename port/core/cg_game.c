@@ -2478,7 +2478,10 @@ static void foe_ball(CgGame *g, CgXBall *b)
 static int foe_shot(CgGame *g, cg_s32 h, cg_s32 v)
 {
     int i;
-    cg_s32 sx = (2 * h - 129) << 4, sy = (v - 44 + 2) << 4;   /* the bolts at x + 1..3 and + 13..15, 5 rows */
+    /* v2 (René 2026-12-31): the bolts at x + 0..3 and + 12..15 (as drawn, bolt_hit), 5 rows: their middles x + 1.5
+     * and + 13.5, 1.5 px to each side; before, the 3 px bolts of before 2026-12-24 (x + 1..3, + 13..15: x + 2, + 14,
+     * 1 px). Rows 0 and 4 have only the middle 2 px: not tested (under 1 px against a round body) */
+    cg_s32 sx = (2 * h - 129) << 4, sy = (v - 44 + 2) << 4;
     for (i = 0; i < CG_FOE_N; i++) {
         CgFoe *f = &g->foe[i];
         const cg_u8 *t;
@@ -2486,7 +2489,7 @@ static int foe_shot(CgGame *g, cg_s32 h, cg_s32 v)
         if (!foe_solid(f) || !(t = cg_foe_type(g, f->type)) || !FT_HP(t)) continue;   /* an unbreakable one: through it */
         w = (FT_E(t) + FT_R(t)) << 4;
         if (absi(sy - f->y) > (FT_R(t) + 3) << 4) continue;
-        if (absi(sx + 32 - f->x) > w + 16 && absi(sx + 224 - f->x) > w + 16) continue;
+        if (absi(sx + 24 - f->x) > w + 24 && absi(sx + 216 - f->x) > w + 24) continue;
         foe_hit(g, f);
         return 1;
     }
