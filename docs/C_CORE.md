@@ -142,6 +142,10 @@ machine68k (68000 emulator, `.buildtools/venv`) for the emulator test below.
   (desktop, iOS, later web; data `build/assets/<screen>/bin/<screen>.bin` from the generators, the "CGFX" container of
   `assetlib.py`, not in the HTML manifests); v2: intro 2 without its copyright line (René 2026-12-25). The Amiga screens
   (`port/amiga/game/*.c`) feed the input and draw from the modules' state with copper, blitter and sprites.
+  Sprite x: the renderers draw a sprite of the original's h at screen x 2 h − 129; on the Amiga (display window from
+  `$81`) a sprite shows at x = HSTART − 128, so the game and the menu set HSTART = x + `SPR_X0` (128, `hw.h`; the
+  laser shot HSTART 2 h − 1). Until 2026-12-31 x + 129: every sprite (laser shot, aim pointer, falling coin, enemies,
+  menu pointer) showed 1 px right of the playfield (vAmiga snapshots against the bobs). Intro 2 has its own offsets.
 - The platform keeps its input conversion: the menu is chosen by pointer position (Rust, HTML behaviour) or by the
   mouse counter zones (Amiga, `cg_menu_select`, the original); the hall of fame takes logical keys (the Amiga maps
   its raw codes through `CodeTabelle`) and whole mouse counts (the Rust wrapper accumulates mouse / drag / wheel

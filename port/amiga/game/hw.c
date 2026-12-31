@@ -119,7 +119,7 @@ cg_u16 *cop_wait(cg_u16 *p, cg_u16 vh)
     return p + 2;
 }
 
-/* sprite control words: vstart v, hstart byte h (screen x = 2h - 129), rows; rows 0 = off */
+/* sprite control words: vstart v, hstart byte h (screen x = 2 h - SPR_X0, H0 = 0), rows; rows 0 = off */
 void spr_pos(cg_u16 *s, cg_s32 v, cg_s32 h, cg_s32 rows)
 {
     cg_s32 e = v + rows;

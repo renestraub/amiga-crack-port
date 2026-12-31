@@ -104,6 +104,11 @@ void cop_begin(cg_u16 *list, int n);
 cg_u16 *cmove(cg_u16 *p, cg_u16 reg, cg_u16 val);
 cg_u16 *cop_wait(cg_u16 *p, cg_u16 vh);  /* WAIT: vh = the first word (line << 8 | horizontal position | 1) */
 void spr_pos(cg_u16 *s, cg_s32 v, cg_s32 h, cg_s32 rows);   /* sprite control words (rows 0 = off) */
+/* v2 (René 2026-12-31): the 9-bit sprite HSTART of screen x 0 (lores) with the display window from $81 (DIWSTRT
+ * $2c81: game, menu, hall of fame): HSTART = x + SPR_X0. Before, x + 129 (the host renderers' 2 h - 129 for the
+ * original's sprite h): every sprite showed 1 px right of the playfield (vAmiga snapshots: the laser bolts against
+ * the paddle bob, the aim dots against the ball bob) */
+#define SPR_X0 128
 extern cg_u16 spr_null[4];
 void set_copper(cg_u16 *list);          /* copper list on (and display DMA) */
 void screen_black(void);                /* the black copper list (no bitplanes, empty sprites) */
