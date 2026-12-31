@@ -244,6 +244,44 @@ static void low_ball_slowed(void)
     CHECK(f >= 51 && f <= 52 && !g.b.slow, "EASY: a ball turned high is not slowed (%d frames, slow %d)", f, g.b.slow);
 }
 
+/* v2 (René 2026-12-30/31): a grazing hit does not count. A ball steeper than 10 deg (angle step < 4) meeting a brick's
+ * side only reflects; from 10 deg on the brick breaks */
+static int graze_try(int k, int from_left, int tt)
+{   /* the ball falling at angle step k beside the brick at column 5, row 8 (screen x 112..127, y 70..77), its leading
+     * side 1 px off the brick and about to cross; 1 = the brick is still there and the ball turned back */
+    CgOptions o = opts();
+    int f;
+    o.difficulty = CG_DIFF_NORMAL;
+    game_new(&o);
+    if (!to_play()) return -1;
+    cg_pointer(&g, 200 * CG_FIX); cg_step(&g);
+    cg_button(&g, 1); cg_button(&g, 0);
+    for (f = 0; f < 5; f++) cg_step(&g);
+    g.launch_n = 0;   /* v2: without the gentle launch (launch_is_gentle) */
+    for (f = 0; f < 176; f++) g.z[14 + f] = 0;
+    g.z[14 + 175] = 1;   /* one far brick keeps the level */
+    g.z[14 + 11 * 8 + 5] = (cg_u8)tt;
+    g.bb_state = 0;   /* z written directly: the brick box from the whole field */
+    g.b.y = 71 * CG_FIX; g.b.vy = g.vel[k][1];
+    if (from_left) { g.b.x = 106 * CG_FIX + 250; g.b.vx = g.vel[k][0]; }
+    else { g.b.x = 128 * CG_FIX + 5; g.b.vx = (cg_s16)-g.vel[k][0]; }
+    cg_step(&g);
+    return g.z[14 + 11 * 8 + 5] == tt && (from_left ? g.b.vx < 0 : g.b.vx > 0);
+}
+static void grazing_hit_does_not_count(void)
+{
+    int k, side;
+    for (side = 0; side <= 1; side++) {
+        for (k = 2; k <= 3; k++) {
+            CHECK(graze_try(k, side, 1) == 1, "angle step %d, from the %s: the ball reflects, the brick stays", k,
+                  side ? "left" : "right");
+            CHECK(graze_try(k, side, 8) == 1 && g.fl_any == 0, "angle step %d: an indestructible brick does not flash", k);
+        }
+        CHECK(graze_try(4, side, 1) == 0 && g.z[14 + 11 * 8 + 5] == 0, "angle step 4, from the %s: the brick breaks",
+              side ? "left" : "right");
+    }
+}
+
 /* relative paddle control (iOS touch): the paddle moves by the finger's movement; overshooting the edge has no dead
  * zone on the way back */
 static void relative_paddle_movement(void)
@@ -3708,6 +3746,7 @@ int main(void)
     T(relative_paddle_movement);
     T(easy_paddle_pull);
     T(low_ball_slowed);
+    T(grazing_hit_does_not_count);
     T(ball_never_steeper_than_5_degrees);
     T(easy_aim_marks_the_brick_hit);
     T(demo_steers_the_angle);

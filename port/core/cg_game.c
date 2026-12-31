@@ -38,6 +38,7 @@ enum {
     BALL_LOST = 200,                            /* ball top at which it is lost (below the picture) */
     LAUNCH_K = 13,                              /* launch: 32.5 deg right of vertical (the original's dx 1, dy -3) */
     K_MIN = 2,                                  /* v2: never steeper than 5 deg from vertical (min_angle) */
+    GRAZE_K = 4,                                /* v2: a side hit steeper than 10 deg only reflects (BALL_SUB_STEP) */
     AIM_MAX = 20,                               /* start aim: up to 50 deg either side of vertical */
     AIM_RATE = 2,                               /* start aim: frames per 2.5 deg step (a side to side swing 1.6 s) */
     WAIT_AUTO = 750,                            /* start: the ball leaves by itself after 15 s without paddle movement
@@ -1655,6 +1656,18 @@ static int side_hit(CgGame *g, cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)
     if ((x0 >> 4) != (x1 >> 4) || (y0 >> 3) != (y1 >> 3)) r2 = brick_hit(g, x1 >> 4, y1 >> 3);
     return r == 1 || r2 == 1;
 }
+/* v2 (René 2026-12-30/31): a grazing hit does not count. 1 = a brick at either end of the leading side from screen
+ * pixel (x0, y0) to (x1, y1), as side_hit finds it, but nothing changes (no hit, no effect): BALL_SUB_STEP reflects
+ * the ball as off a wall. */
+static int side_any(const CgGame *g, cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)
+{
+    x0 -= FIELD_L;
+    y0 -= FIELD_T;
+    x1 -= FIELD_L;
+    y1 -= FIELD_T;
+    if (x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0) return 0;   /* never: BALL_SUB_STEP tests the walls first */
+    return brick_ci(g, x0 >> 4, y0 >> 3) != 0 || brick_ci(g, x1 >> 4, y1 >> 3) != 0;
+}
 /* v2 (René 2026-12-11: in vAmiga the ball was sometimes hard to hit): a paddle that moved from screen x p0 to p1
  * since the last frame hits a ball touching any place it swept (a fast paddle no longer jumps over the ball), with
  * PAD_TOL px more at both ends (any touch counts, plus a little). The original: the paddle now, at least 2 px
@@ -1706,7 +1719,11 @@ static int check_pad(CgGame *g, CgXBall *b)
  * aim trace (aim_trace), so that the trace takes exactly the path the ball will take. The hooks: WALL after a wall
  * reflection (axis x or the top); SIDE(g, x0, y0, x1, y1) = the leading side from (x0, y0) to (x1, y1) entered bricks
  * there (1 = the ball reflects); BRICK after a brick reflection; PAD when the ball's top moved on the y axis to the
- * paddle line or below it (PAD_Y0). A block, not a do-while: PAD may break the caller's loop. */
+ * paddle line or below it (PAD_Y0). A block, not a do-while: PAD may break the caller's loop.
+ * v2 (René 2026-12-30/31): a grazing hit does not count. A side hit (axis x) of a ball steeper than angle step GRAZE_K
+ * (|vx| below the table's x component there) only reflects the ball, as a wall does (WALL, no SIDE, no BRICK): no
+ * brick is hit, whatever its type. A top / bottom hit (axis y) always counts: the flattest angle (60 deg) still has
+ * half the speed downwards. */
 #define BALL_SUB_STEP(g, b, x, y, WALL, SIDE, BRICK, PAD) { \
         cg_s32 x0 = x, y0 = y; \
         b->x += b->vx; \
@@ -1714,7 +1731,13 @@ static int check_pad(CgGame *g, CgXBall *b)
         if (x != x0) { \
             cg_s32 px = b->vx > 0 ? x + 5 : x, pc = (px ^ (px - x + x0)) >> 4;   /* another column (FIELD_L = 32: 16-aligned) */ \
             if (x < FIELD_L || x + 5 >= FIELD_R) { b->x -= b->vx; b->vx = (cg_s16)-b->vx; WALL; } \
-            else if (pc && px >= g->bb_x0 && px <= g->bb_x1 && y0 + 5 >= g->bb_y0 && y0 <= g->bb_y1 && SIDE(g, px, y0, px, y0 + 5)) { b->x -= b->vx; b->vx = (cg_s16)-b->vx; BRICK; } \
+            else if (pc && px >= g->bb_x0 && px <= g->bb_x1 && y0 + 5 >= g->bb_y0 && y0 <= g->bb_y1) { \
+                cg_s32 gv = g->vel[GRAZE_K][0]; \
+                if (b->vx < gv && b->vx > -gv) { \
+                    if (side_any(g, px, y0, px, y0 + 5)) { b->x -= b->vx; b->vx = (cg_s16)-b->vx; WALL; }   /* grazing */ \
+                } \
+                else if (SIDE(g, px, y0, px, y0 + 5)) { b->x -= b->vx; b->vx = (cg_s16)-b->vx; BRICK; } \
+            } \
             x = BX(b); \
         } \
         b->y += b->vy; \
