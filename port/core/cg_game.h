@@ -419,8 +419,8 @@ typedef struct {
     cg_u8 keys, key_moved, key_t;   /* key_t: frames held at the start speed (key_paddle) */
     cg_s16 key_v;
     CgFall fall[CG_FALLS];
-    cg_s16 big_n, big_f, big_end;   /* v2 item 60: the timed enlarged paddle: tower steps left (0 = none), frames of
-                                     * this one, frames the empty tower stays after the time is up */
+    cg_s16 big_n, big_f;            /* v2 item 60: the timed enlarged paddle: tower steps left (0 = none), frames of
+                                     * this one */
     cg_s16 duck, duck_hold;         /* v2: the other effects' gain is 256 - duck while a timed bonus ticks; frames it
                                      * stays after the boom before it fades out */
     CgShot shot[CG_SHOTS];         /* v2: the laser shots in flight, oldest (highest) first */
@@ -464,7 +464,7 @@ typedef struct {
     cg_s16 cont_n, cont_f;         /* v2 item 23: the continue countdown digit 9..0, frames left of it */
     cg_s32 score, hi_score, points, pos_score;   /* pos_score: score of place/points (cache) */
     cg_s16 pw_d0;                  /* the band level pw_col shows (power_step cache), -1 = recompute */
-    /* power: v2 only the level change's countdown (CG_PDOWN) fills the tower with it; 0 in play */
+    /* power: v2 the frames of the level end (CG_PDOWN); 0 in play */
     cg_s16 power, pw_col[25], rp_k, rp_next, fade_n, hell_play, exp_k, exp_x, go_wait, black_wait;
     cg_u32 seed, frame;
     cg_s32 hi[100];

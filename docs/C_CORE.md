@@ -770,7 +770,7 @@ intro 2's `disk_idle` switches it off. If the music was read long before intro 1
 | hall of fame start | `hisc.pk` 37.0 KB; `music.pk` when not in memory | `load_block`, `music_load` | `MEM_H_SCREEN` $56800 | no |
 | game start | `game.pk` 99.3 KB, `stage<A..E>.pk` 2.3-2.8 KB | `load_block`, `load_packed` | `MEM_G_TRACK` $54000 | no |
 | game start | `pic<0..11>.pk` 16-22 KB | `load_pic`: starts the load and waits (`bg_start` / `bg_finish`) | `MEM_G_TRACK` | no |
-| **level change** | next `pic<n>.pk` | `bg_start` at the start of the power-tower countdown (`CG_PDOWN`, 15..115 frames, then the 16 frame fade): staged in `MEM_G_NEXT` $58000, `bg_poll` every frame in the logic part; `load_pic` -> `bg_finish` waits for the rest (about 1.2 s + spin-up for 20 KB if the countdown was shorter) and unpacks into `PICBUF`; the old picture stays usable until then | `MEM_G_TRACK` | **yes** |
+| **level change** | next `pic<n>.pk` | `bg_start` at the start of the level end (`CG_PDOWN`, v2: 69 frames, the fanfare's length, then the 16 frame fade): staged in `MEM_G_NEXT` $58000, `bg_poll` every frame in the logic part; `load_pic` -> `bg_finish` waits for the rest (about 1.2 s + spin-up for 20 KB if the countdown was shorter) and unpacks into `PICBUF`; the old picture stays usable until then | `MEM_G_TRACK` | **yes** |
 
 Only these two preloads exist: the music during intro 1 and the next level's picture during a level change. Not
 preloaded: the intro 2 block (intro 1 has 143 KB free: the music's 93 KB + the block's 58 KB + the 12.8 KB buffer do not
@@ -1112,7 +1112,7 @@ Technical:
     the place up from the last one, `position_up`, instead of searching the list from place 1);
   - `power_step` rewrites the 25 tower colours only when the shown level changes (`pw_d0`; every other change of
     `pw_col` resets it);
-  - no 32-bit division at run time: pointer rounding with shifts, `div10()` (x * 205 >> 11, exact up to 1028),
+  - no 32-bit division at run time: pointer rounding with shifts,
     `pic_no & 7`, `home()` with a shift;
   - `enemy_hit`: one mask comparison per ball row instead of a function call per pixel (the enemy always lies
     inside the window horizontally, so only rows are clipped).
