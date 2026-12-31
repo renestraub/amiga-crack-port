@@ -1172,7 +1172,8 @@ static void foe_hawk_swoop_hits_a_ball_flying_away(void)
 }
 /* v2 (René 2026-12-30): the helper (enemies.json "helper"): the wisp comes on EASY / NORMAL only when no more than 5
  * breakable bricks are left (the indestructible ones do not count), 10 s (500 frames of play) after that, and stays;
- * after a lost life (the enemies cleared) it comes back at once; never on HARD */
+ * after a lost life (the enemies cleared) it comes back at once. v2 (René 2026-12-31): on HARD too, with 2 bricks left
+ * and 20 s (1000 frames) after that */
 static int helper_out(void)
 {
     int k;
@@ -1186,28 +1187,25 @@ static void helper_frames(int n)
 }
 static void foe_helper_comes_late(void)
 {
+    static const int BRICKS[3] = {5, 5, 2}, WAIT[3] = {500, 500, 1000};
     int d, i, early;
     for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
         foe_game(d);
         for (i = 0; i < 176; i++) g.z[14 + i] = 0;
-        for (i = 0; i < 6; i++) g.z[14 + i] = 1;        /* row 0: 6 breakable bricks */
-        for (i = 0; i < 11; i++) g.z[14 + 11 + i] = 8;  /* row 1: indestructible, not counted */
+        for (i = 0; i <= BRICKS[d]; i++) g.z[14 + i] = 1;   /* row 0: one breakable brick more than its bricks */
+        for (i = 0; i < 11; i++) g.z[14 + 11 + i] = 8;      /* row 1: indestructible, not counted */
         g.bb_state = 0;
         g.foe_hc = -2;   /* (count again: the bricks were set by hand) */
-        helper_frames(1200);
-        CHECK(!helper_out() && g.foe_hc == (d == CG_DIFF_HARD ? -2 : -1), "%d: 6 bricks: no helper (state %d)", d, g.foe_hc);
-        g.z[14 + 5] = 0;   /* 5 left */
+        helper_frames(WAIT[d] + 700);
+        CHECK(!helper_out() && g.foe_hc == -1, "%d: %d bricks: no helper (state %d)", d, BRICKS[d] + 1, g.foe_hc);
+        g.z[14 + BRICKS[d]] = 0;   /* its bricks left */
         g.bb_state = 0;
         g.foe_hc = -2;
-        helper_frames(495);
+        helper_frames(WAIT[d] - 5);
         early = helper_out();
         helper_frames(10);
-        if (d == CG_DIFF_HARD) {
-            helper_frames(1000);
-            CHECK(!helper_out() && g.foe_help == 0, "HARD: never the helper");
-            continue;
-        }
-        CHECK(!early && helper_out(), "%d: 5 bricks: the helper after 10 s (early %d, out %d)", d, early, helper_out());
+        CHECK(!early && helper_out(), "%d: %d bricks: the helper after %d frames (early %d, out %d)", d, BRICKS[d],
+              WAIT[d], early, helper_out());
         helper_frames(3000);
         CHECK(helper_out(), "%d: it stays (60 s later)", d);
         for (i = 0; i < CG_FOE_N; i++) g.foe[i].on = CG_FOE_OFF;   /* as a lost life (foe_clear) */
@@ -1284,6 +1282,91 @@ static void foe_wisp_pulls_towards_the_brick(void)
               "unbreakable: %d hits, still flying (on %d), no points (%ld)", hits, f->on, (long)(g.score - sc));
     }
 }
+/* v2 (René 2026-12-31): the helper wisp as a magnet (MAGNET): the slot-0 enemy flying the helper's path, its brick not
+ * picked yet (picked in its next frame) */
+static CgFoe *magnet_put(void)
+{
+    CgFoe *f = foe_put(FOE_WISP, 120, 60);
+    f->path = PATH_HELP; f->seg = 0; f->st = 0; f->cell = CG_FOE_NO_CELL; f->left = 30000;
+    return f;
+}
+/* frames with ball 1 held low and far left, rising (no pull, no brick), the paddle where the pointer px puts it;
+ * stops when the wisp sits (stop) */
+static void magnet_frames(CgFoe *f, int px, int n, int stop)
+{
+    int i;
+    cg_pointer(&g, px * CG_FIX);
+    for (i = 0; i < n && !(stop && f->sit); i++) { ball_at(36, 140, -3, 1); g.foe_wait = 30000; cg_step(&g); }
+}
+/* its brick: the lowest row first, in it the brick nearest the paddle; it flies there and sits on it (a circle of 3 px);
+ * a ball goes through it to the brick; when the brick is gone it picks the next one, the paddle's place then */
+static void foe_magnet_sits_on_its_brick(void)
+{
+    CgFoe *f;
+    int i, far = 0, moved = 0, n;
+    cg_s16 x0;
+    foe_game(CG_DIFF_NORMAL);
+    for (i = 0; i < 176; i++) g.z[14 + i] = 0;
+    g.z[14 + 2 * 11 + 1] = 1;                                  /* row 2, column 1 */
+    g.z[14 + 5 * 11 + 2] = 1; g.z[14 + 5 * 11 + 7] = 1; g.z[14 + 5 * 11 + 9] = 1;   /* row 5: columns 2, 7, 9 */
+    g.z[14 + 6 * 11 + 8] = 8;                                  /* row 6: indestructible, never its brick */
+    g.bb_state = 0;
+    f = magnet_put();
+    magnet_frames(f, 300, 400, 1);   /* the paddle right */
+    CHECK(f->cell == 5 * 11 + 9 && f->tx == (40 + 9 * 16) * 16 && f->ty == (7 + 4 + 5 * 8) * 16,
+          "the lowest row, the brick nearest the paddle (cell %d, at %d, %d)", f->cell, f->tx >> 4, f->ty >> 4);
+    CHECK(f->sit == 1, "it sits on its brick (sit %d, at %d, %d)", f->sit, f->x >> 4, f->y >> 4);
+    x0 = f->x;
+    for (i = 0; i < 100; i++) {
+        int dx = f->x - f->tx, dy = f->y - f->ty;
+        magnet_frames(f, 300, 1, 0);
+        dx = f->x - f->tx; dy = f->y - f->ty;
+        if (dx > 3 * 16 || dx < -3 * 16 || dy > 3 * 16 || dy < -3 * 16) far = 1;
+        if (f->x != x0) moved = 1;
+    }
+    CHECK(!far && moved && f->sit == 1, "a small circle on its brick (far %d, moved %d)", far, moved);
+    magnet_frames(f, 0, 30, 0);   /* the paddle left (the wisp stays: its brick is still there) */
+    CHECK(f->cell == 5 * 11 + 9 && f->sit == 1, "it stays on its brick (cell %d)", f->cell);
+    ball_at(40 + 9 * 16 - 2, 80, 0, 1);   /* straight up into the wisp and its brick */
+    for (n = 0; n < 40 && g.z[14 + 5 * 11 + 9] != 0; n++) cg_step(&g);
+    CHECK(g.z[14 + 5 * 11 + 9] == 0 && f->on == CG_FOE_FLY, "the ball went through the wisp to the brick (%d frames)", n);
+    magnet_frames(f, 0, 1, 0);   /* the next brick, from the paddle's place then */
+    CHECK(f->cell == 5 * 11 + 2, "the next: the lowest row, the brick nearest the paddle now (cell %d)", f->cell);
+    g.z[14 + 5 * 11 + 2] = 0; g.z[14 + 5 * 11 + 7] = 0; g.cell_chg = 1; g.bb_state = 0;
+    magnet_frames(f, 0, 1, 0);
+    CHECK(f->cell == 2 * 11 + 1 && f->sit == 0, "row 5 gone: row 2 (cell %d), flying there (sit %d)", f->cell, f->sit);
+}
+/* the magnet's pull: a rising ball left of its brick (rising up-left, away) turns towards it, a step every frame within
+ * 24 px, every 2nd within 48, every 4th within 64, none farther; a falling ball is not pulled. Row 1 above is
+ * indestructible: the ball's path meets it first (a path to a breakable brick would end the pull, path_brick) */
+static void foe_magnet_pulls_stronger_when_nearer(void)
+{
+    static const int D[4] = {20, 40, 60, 72}, STEPS[4] = {16, 8, 4, 0};
+    CgFoe *f;
+    int j, i, n, cx = 40 + 5 * 16, cy = 7 + 4 + 2 * 8;   /* its brick: row 2, column 5 */
+    for (j = 0; j < 4; j++) {
+        foe_game(CG_DIFF_NORMAL);
+        for (i = 0; i < 176; i++) g.z[14 + i] = 0;
+        g.z[14 + 2 * 11 + 5] = 1;
+        for (i = 0; i < 11; i++) g.z[14 + 11 + i] = 8;
+        g.bb_state = 0;
+        f = magnet_put();
+        magnet_frames(f, 120, 600, 1);
+        CHECK(f->sit == 1, "%d: it sits on its brick", D[j]);
+        ball_at(cx - D[j] - 2, cy + 2, -20, 1);
+        for (i = 0, n = 0; i < 16; i++) {
+            cg_s16 vx = g.b.vx, vy = g.b.vy;
+            ball_at(cx - D[j] - 2, cy + 2, 0, 1); g.b.vx = vx; g.b.vy = vy;   /* held there, its direction kept */
+            cg_step(&g);
+            n += g.b.vx != vx;
+        }
+        CHECK(n == STEPS[j], "%d px left: %d steps in 16 frames (%d)", D[j], n, STEPS[j]);
+        if (j == 0) {
+            for (i = 0; i < 16; i++) { ball_at(cx - D[j] - 2, cy + 2, -20, 0); cg_step(&g); }
+            CHECK(g.b.vx == -g.vel[20][0], "a falling ball is not pulled (vx %d)", g.b.vx);
+        }
+    }
+}
 /* the mason beetle (ENEMIES_V2.md 4, HARD): rows 2 and 3 full but one gap; it builds one 1-hit brick in a gap next to
  * bricks (a coloured neighbour's colour) and goes on with its path; none at its limit (3 per level) or with 10 bricks
  * or fewer left; a hit at work breaks it, no brick; no gap with bricks left, right and above (nowhere to stand) */
@@ -1352,7 +1435,7 @@ static void foe_beetle_builds_a_brick(void)
           beetle_bricks());
 }
 /* v2 (René 2026-12-26): a test set (CRACK_TEST_LEVEL=enemies, test_levels/enemies.json) forces an enemy per Stage A
- * level. The test entries are the FOE2 block's last part: a copy of enemy.bin gets this set instead of its own (none):
+ * level. The test entries are the FOE3 block's last part: a copy of enemy.bin gets this set instead of its own (none):
  * A1..A5 one enemy each (always), A6 none but the loop breaker, A7 the hawk, A8 the wisp, A10 the beetle, A9 and A11 not in the set (the cast) */
 static void foe_test_set_per_level(void)
 {
@@ -1378,8 +1461,8 @@ static void foe_test_set_per_level(void)
     CHECK(len + sizeof SET <= sizeof buf, "enemy.bin fits (%u)", len);
     if (len + sizeof SET > sizeof buf) return;
     memcpy(buf, enemy, len);
-    for (i = 0; i + 4 <= len; i++) if (!memcmp(buf + i, "FOE2", 4)) blk = i;   /* the last one */
-    CHECK(blk != 0, "FOE2 block found");
+    for (i = 0; i + 4 <= len; i++) if (!memcmp(buf + i, "FOE3", 4)) blk = i;   /* the last one */
+    CHECK(blk != 0, "FOE3 block found");
     if (!blk) return;
     tofs = (unsigned)(buf[blk + 14] << 8 | buf[blk + 15]);
     CHECK(blk + tofs + 4 == len && buf[blk + tofs + 2] == 0 && buf[blk + tofs + 3] == 0,
@@ -3802,6 +3885,8 @@ int main(void)
     T(foe_hawk_swoop_hits_a_ball_flying_away);
     T(foe_wisp_pulls_towards_the_brick);
     T(foe_wisp_leaves_a_ball_that_hits);
+    T(foe_magnet_sits_on_its_brick);
+    T(foe_magnet_pulls_stronger_when_nearer);
     T(foe_helper_comes_late);
     T(foe_beetle_builds_a_brick);
     T(foe_bounce_never_down);

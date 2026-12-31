@@ -167,10 +167,10 @@ for t in types:
 eb+=fdat
 # v2 enemies (docs/ENEMIES_V2.md, tools/assets/enemies.json): a block after the original's frames (the core finds it at
 # the end of the last type's frames). Big-endian; offsets from the block's start:
-#   'FOE2', ntypes, npaths, types offset, paths offset, casts offset, test offset, the loop breaker's type and path,
-#     the helper's type and path (0xFFFF = none), its bricks (it comes when no more breakable ones are left), wait
-#     (frames of play after that) and difficulties (bit 0 EASY, 1 NORMAL, 2 HARD) (words; v2 2026-12-30: 'FOE1' had
-#     no helper)
+#   'FOE3', ntypes, npaths, types offset, paths offset, casts offset, test offset, the loop breaker's type and path,
+#     the helper's type and path (0xFFFF = none), then for EASY, NORMAL, HARD its bricks (it comes when no more
+#     breakable ones are left; 0 = no helper on that difficulty) and wait (frames of play after that) (words; v2
+#     2026-12-30: 'FOE1' had no helper; v2 2026-12-31: 'FOE3', 'FOE2' had one bricks and wait for a difficulty mask)
 #   type (13 words): w, h, nframes (+ cracks), anim, hp, body e, body r, speed (1/16 px per frame), flags (1 = the
 #     loop breaker, 2 = crack pictures after its frames (a roller, animated only while it moves; all
 #     its pictures three times: straight, looking left, looking right), 4 = poses: frames 0, 1
@@ -178,6 +178,7 @@ eb+=fdat
 #     4, 5 its wide halo while it pulls a ball), 32 = the mason (the beetle: frames 0, 1
 #     walk, 2, 3 work, 4..7 the same facing left; BUILD)), colours 1..3 ($RGB), frames offset; a frame = per 16 px column group h rows of 2 words (A, B)
 #   paths: per path a word offset; a path = nseg, then nseg segments of 14 bytes: op, 0, 6 words (FOE_* in cg_game.c)
+#     (MAGNET: the helper wisp, v2 2026-12-31)
 #   casts: EASY, NORMAL, HARD: n, then n x (type, path) bytes
 #   frames, then (last, so a test can append its own) test: the difficulty (0xFFFF = the menu's; a game started at
 #     Stage A level 1), count, then count entries: Stage A level (1..32), n (0xFFFF = the cast), flags (1 = "loop": the
@@ -186,7 +187,7 @@ eb+=fdat
 def foe_block(tlevel_obj):
     E=load_jsonc(os.path.join(HERE,'enemies.json'))
     tnames=list(E['types']); pnames=list(E['paths'])
-    OPS={'MOVE':1,'ARC':2,'HOVER':3,'PATROL':4,'SHADOW':5,'JUMP':6,'LEAVE':7,'AIM':8,'WISP':9,'BUILD':10}
+    OPS={'MOVE':1,'ARC':2,'HOVER':3,'PATROL':4,'SHADOW':5,'JUMP':6,'LEAVE':7,'AIM':8,'WISP':9,'BUILD':10,'MAGNET':11}
     FIX=16; ATURN=4096; SOLID_Y=134
     def amiga(rgb): return ((rgb[0]+8)//17<<8)|((rgb[1]+8)//17<<4)|((rgb[2]+8)//17)
     types=[]; frames=bytearray()
@@ -238,6 +239,9 @@ def foe_block(tlevel_obj):
         if op=='WISP':   # the wisp: drifts from brick to brick among those left, below px under them, for frames
             fr,below=args; assert fr>0 and 8<=below<=24, where
             return [fr,below*FIX,0,0,0,0]
+        if op=='MAGNET':   # the helper wisp (René 2026-12-31): sits on the lowest brick nearest the paddle and pulls, for frames
+            fr,=args; assert fr>0, where
+            return [fr,0,0,0,0,0]
         if op=='BUILD':   # the mason beetle: to a gap next to bricks, builds a 1-hit brick there in frames
             fr,=args; assert fr>0, where
             return [fr,0,0,0,0,0]
@@ -278,18 +282,19 @@ def foe_block(tlevel_obj):
     H=E.get('helper')
     if H:
         assert H['type'] in tnames and H['path'] in pnames, f'enemies.json helper: {H}'
-        assert 1<=H['bricks']<=176 and 0<=H['wait']<=30000, f'enemies.json helper: bricks 1..176, wait 0..30000 frames'
-        hd=0
-        for d in H['difficulties']:
-            assert d in ('EASY','NORMAL','HARD'), f'enemies.json helper: difficulty {d!r}'
-            hd|=1<<('EASY','NORMAL','HARD').index(d)
-        helper=(tnames.index(H['type']),pnames.index(H['path']),H['bricks'],H['wait'],hd)
-    else: helper=(0xffff,0xffff,0,0,0)
-    o_types=30; o_paths=o_types+26*len(types); o_pdata=o_paths+2*len(pdata)
+        assert all(d in ('EASY','NORMAL','HARD') for d in H['when']), f"enemies.json helper: difficulties {list(H['when'])}"
+        hw=[]
+        for d in ('EASY','NORMAL','HARD'):   # bricks 0: no helper on that difficulty
+            w=H['when'].get(d,{'bricks':0,'wait':0})
+            assert 1<=w['bricks']<=176 and 0<=w['wait']<=30000 or w['bricks']==0, f'enemies.json helper {d}: bricks 1..176, wait 0..30000 frames'
+            hw+=[w['bricks'],w['wait']]
+        helper=(tnames.index(H['type']),pnames.index(H['path']),*hw)
+    else: helper=(0xffff,0xffff,0,0,0,0,0,0)
+    o_types=36; o_paths=o_types+26*len(types); o_pdata=o_paths+2*len(pdata)
     poffs=[]; o=o_pdata
     for b in pdata: poffs.append(o); o+=len(b)
     o_casts=o; o_frames=o_casts+len(casts); o_test=o_frames+len(frames)
-    blk=bytearray(b'FOE2'+struct.pack('>13H',len(types),len(pdata),o_types,o_paths,o_casts,o_test,tnames.index(lt[0]),pnames.index('loop'),*helper))
+    blk=bytearray(b'FOE3'+struct.pack('>16H',len(types),len(pdata),o_types,o_paths,o_casts,o_test,tnames.index(lt[0]),pnames.index('loop'),*helper))
     for n,t,nf,cols,fo in types:
         e,r=t['body']
         blk+=struct.pack('>13H',t['w'],t['h'],nf,t['anim'],t['hp'],e,r,round(t['speed']*FIX),

@@ -146,7 +146,7 @@ static void level_change(CgGame *g, cg_s32 dir, int after_slide);
 static void clear_bonus(CgGame *g);
 static void no_fall(CgGame *g);
 #if CG_ENEMY2
-enum { FOE_MOVE = 1, FOE_ARC, FOE_HOVER, FOE_PATROL, FOE_SHADOW, FOE_JUMP, FOE_LEAVE, FOE_AIM, FOE_WISP, FOE_BUILD };
+enum { FOE_MOVE = 1, FOE_ARC, FOE_HOVER, FOE_PATROL, FOE_SHADOW, FOE_JUMP, FOE_LEAVE, FOE_AIM, FOE_WISP, FOE_BUILD, FOE_MAGNET };
 enum {
     FOE_GATE_X = 120 * 16, FOE_GATE_Y = -6 * 16,   /* where an enemy comes in and leaves (the hole in the top border) */
     FOE_PEEK = 25,                                  /* frames it peeks (a ghost) before it flies */
@@ -2130,7 +2130,7 @@ static cg_u32 foe_bo_of(const cg_u8 *e)
     if (n <= 0) return 0;
     t = ETYPE(e, n - 1);
     b = e + ET_FRAMES(t) + ET_NFRAMES(t) * ET_HEIGHT(t) * 4;
-    return b[0] == 'F' && b[1] == 'O' && b[2] == 'E' && b[3] == '2' ? (cg_u32)(b - e) : 0;   /* v2 2026-12-30: FOE2 (the helper) */
+    return b[0] == 'F' && b[1] == 'O' && b[2] == 'E' && b[3] == '3' ? (cg_u32)(b - e) : 0;   /* v2 2026-12-30: FOE2 (the helper); 2026-12-31: FOE3 (per difficulty) */
 }
 static void foe_find(CgGame *g) { g->foe_bo = foe_bo_of(g->a->enemy); }
 static const cg_u8 *foe_blk(const CgGame *g) { return g->foe_bo ? g->a->enemy + g->foe_bo : 0; }
@@ -2173,7 +2173,7 @@ int cg_enemy_ok(const cg_u8 *e, cg_u32 len)
     if (!IN(o, 4) || !(bo = foe_bo_of(e))) return IN(o, 0);   /* no v2 block (an old file): its frames inside */
     b = e + bo;
     len -= bo;   /* from here: offsets in the block */
-    if (!IN(0, 30)) return 0;
+    if (!IN(0, 36)) return 0;
     nt = (cg_u32)rdu16(b + 4); np = (cg_u32)rdu16(b + 6);
     if (rdu16(b + 20) != 0xffff && ((cg_u32)rdu16(b + 20) >= nt || (cg_u32)rdu16(b + 22) >= np)) return 0;   /* the helper (foe_helper) */
     if ((cg_u32)rdu16(b + 16) >= nt || (cg_u32)rdu16(b + 18) >= np) return 0;   /* the loop breaker (foe_loop) */
@@ -2368,7 +2368,8 @@ static void foe_ball(CgGame *g, CgXBall *b)
          * runs per ball and sub-step (on the 68000 the calls below cost several lines a frame) */
         if (f->on != CG_FOE_FLY || bx < f->bx0 || bx > f->bx1 || by < f->by0 || by > f->by1) continue;
         bi = b == &g->b ? 0 : 1 + (int)(b - g->xb);
-        if (!foe_solid(f) || f->ign[bi] || !(t = cg_foe_type(g, f->type))) continue;
+        /* v2 (René 2026-12-31): the helper wisp sitting on its brick (sit) lets the ball through to the brick */
+        if (!foe_solid(f) || f->sit != 0 || f->ign[bi] || !(t = cg_foe_type(g, f->type))) continue;
         e = FT_E(t) << 4;
         px = bx < f->x - e ? f->x - e : bx > f->x + e ? f->x + e : bx;   /* the nearest point of the body's axis */
         dx = bx - px; dy = by - f->y;
@@ -2415,7 +2416,7 @@ cg_u16 cg_divu16(__reg("d0") cg_u32 n, __reg("d1") cg_u16 d) = "\tdivu.w\td1,d0"
 static int foe_toward(CgFoe *f, cg_s32 tx, cg_s32 ty, cg_s32 sp)
 {
     cg_s32 dx = tx - f->x, dy = ty - f->y, d = oct_dist(dx, dy), qx, qy;
-    if (d <= sp) { f->x = (cg_s16)tx; f->y = (cg_s16)ty; return 1; }
+    if (d <= sp || d <= 0) { f->x = (cg_s16)tx; f->y = (cg_s16)ty; return 1; }   /* (d <= 0: only with damaged data) */
     if (d < 8 * 16 && sp > 8) sp = (sp + 8) >> 1;
     if (d > 0xffff) {
         qx = absi(dx) * sp / d;
@@ -2484,6 +2485,32 @@ static int foe_wisp_to(CgGame *g, CgFoe *f, cg_s32 below)
     f->ty = (cg_s16)(y < 24 * 16 ? 24 * 16 : y > 120 * 16 ? 120 * 16 : y);
     return 1;
 }
+/* v2 (René 2026-12-31): the helper wisp's brick (MAGNET): the lowest row with a breakable brick, in it the brick nearest
+ * to the paddle's centre (of two as near the left one); its cell into cell, its centre into tx, ty (1/16 px). 0 = none
+ * left. No rnd() call; the rows of the brick box from the bottom, a pointer, no multiplication (the 68000) */
+enum { MAG_SIT = 3 * 16, MAG_STEP = 41 };   /* the circle on the brick: 3 px, a turn in 100 frames (2 s) */
+static int foe_magnet_to(CgGame *g, CgFoe *f)
+{
+    const cg_u8 *z, *hit = 0;
+    cg_s32 pc, d, best = 0x7fffffff, x, y = 0;
+    int r, c, t;
+    if (g->bb_state != 2) brick_box(g);   /* (only a cache: ball_step would make the same box) */
+    if (g->bb_t > g->bb_b) return 0;
+    pc = FIELD_L + g->mous_x + (PW[g->size] >> 1);   /* the paddle's centre, screen px */
+    for (r = g->bb_b; r >= g->bb_t && hit == 0; r--) {
+        z = ROW_Z(g, r);
+        for (c = 0, x = 40; c < 11; c++, z++, x += 16) {   /* x: the brick's centre */
+            t = *z & 31;
+            if (t == 0 || t == 8) continue;
+            d = absi(x - pc);
+            if (d < best) { best = d; hit = z; f->tx = (cg_s16)(x << 4); y = BRICK_T + 4 + (r << 3); }
+        }
+    }
+    if (hit == 0) return 0;
+    f->cell = (cg_u8)(hit - (g->z + 14));
+    f->ty = (cg_s16)(y << 4);
+    return 1;
+}
 /* the wisp's pull (section 4): each rising ball within 32 px (above the line, rule 4) turns one step (2.5 deg) towards
  * the brick nearest to it, at most 60 deg from vertical (rule 3: it stays rising); the wide halo shows for 16 frames
  * after a pull (ang). v2 (René 2026-12-28): a step every frame (was every 4th); the nearest brick (a scan of all cells,
@@ -2526,19 +2553,32 @@ static int path_brick(CgGame *g, const CgXBall *ball)
     g->mark[1] = m1;
     return hit;
 }
-static void foe_pull(CgGame *g, CgFoe *f)
+/* v2 (René 2026-12-31): the helper wisp's pull (MAGNET) as a magnet: towards its brick (tx, ty), within MAG_R2, stronger
+ * when nearer (a step every frame within MAG_R0, every 2nd within MAG_R1, every 4th within MAG_R2; 1/16 px) */
+enum { MAG_R0 = 24 * 16, MAG_R1 = 48 * 16, MAG_R2 = 64 * 16 };
+/* magnet 0: the drifting wisp (WISP), towards the brick nearest to the ball; 1: the helper (MAGNET), towards its brick */
+static void foe_pull(CgGame *g, CgFoe *f, int magnet)
 {
     int n, i, scan = !(f->left & 3), fresh;
     if (f->ang) f->ang--;
     if (!foe_solid(f)) return;
     for (n = 0; n <= g->xballs; n++) {
         CgXBall *b = n ? &g->xb[n - 1] : &g->b;
-        cg_s32 bx = (b->x >> 4) + 40, by = (b->y >> 4) + 40, k, kd;
-        if (b->vy >= 0 || by >= CG_FOE_SOLID_Y * 16 || oct_dist(bx - f->x, by - f->y) > 32 * 16) { f->pkd[n] = PULL_NONE; continue; }
+        cg_s32 bx = (b->x >> 4) + 40, by = (b->y >> 4) + 40, k, kd, d;
+        if (b->vy >= 0 || by >= CG_FOE_SOLID_Y * 16) { f->pkd[n] = PULL_NONE; continue; }
+        if (magnet != 0) {
+            d = oct_dist(f->tx - bx, f->ty - by);
+            if (d > MAG_R2) { f->pkd[n] = PULL_NONE; continue; }
+            if (d > MAG_R1 && (f->left & 3) != 0) continue;   /* far: every 4th frame */
+            if (d > MAG_R0 && (f->left & 1) != 0) continue;   /* nearer: every 2nd frame */
+        } else if (oct_dist(bx - f->x, by - f->y) > 32 * 16) { f->pkd[n] = PULL_NONE; continue; }
         fresh = scan || f->pkd[n] == PULL_NONE;
         if (g->cell_chg || g->rub.on) f->pvy[n] = 0;   /* the path below is traced again (a rising ball: vy < 0) */
-        if (fresh) {   /* the cells in order, row by row (no division: the 68000); v2 2026-12-30: only the brick box's
-                        * rows, a pointer (as foe_wisp_to) */
+        if (fresh && magnet != 0) {   /* the angle towards its brick */
+            cg_s32 a = vec_ang(f->tx - bx, f->ty - by);   /* 0 = up, clockwise */
+            f->pkd[n] = (cg_s8)(a <= 72 ? (a > 24 ? 24 : a) : (a < 120 ? -24 : a - 144));
+        } else if (fresh) {   /* the cells in order, row by row (no division: the 68000); v2 2026-12-30: only the brick
+                               * box's rows, a pointer (as foe_wisp_to) */
             cg_s32 cx, cy, d, best = 0x7fffffff, tx = 0, ty = 0, a;
             const cg_u8 *z;
             int c, t;
@@ -2714,6 +2754,10 @@ static void foe_begin(CgGame *g, CgFoe *f)
         f->left = (cg_s16)FS_A(s, 0); f->ang = 0;
         if (!foe_wisp_to(g, f, FS_A(s, 1))) { f->tx = f->x; f->ty = f->y; }
         break;
+    case FOE_MAGNET:
+        f->left = (cg_s16)FS_A(s, 0); f->ang = 0; f->st = 0; f->sit = 0;
+        if (!foe_magnet_to(g, f)) { f->tx = f->x; f->ty = f->y; f->cell = CG_FOE_NO_CELL; }   /* none left: the next segment */
+        break;
     case FOE_BUILD: f->tx = f->x; f->ty = f->y; break;   /* it picks its gap in its first frame (foe_seg) */
     case FOE_AIM: f->tx = f->x; f->ty = f->y; f->ang = f->x; f->left = f->y; break;   /* ang, left: where it starts */
     case FOE_JUMP:
@@ -2785,13 +2829,34 @@ static void foe_seg(CgGame *g, CgFoe *f)
         break;
     case FOE_WISP:   /* the will-o'-wisp: to a spot below a brick, a rest of 0.8 s, the next; the pull meanwhile */
         if (--f->left <= 0) { f->seg++; foe_begin(g, f); break; }
-        foe_pull(g, f);
+        foe_pull(g, f, 0);
         if (f->st == 0) { if (foe_toward(f, f->tx, f->ty, sp)) { f->st = 1; f->t = 40; } break; }
         if (--f->t <= 0) {
             if (!foe_wisp_to(g, f, FS_A(s, 1))) { f->seg++; foe_begin(g, f); break; }
             f->st = 0;
         }
         break;
+    case FOE_MAGNET: {   /* the helper wisp: to its brick, sits on it (a circle) and pulls; the next when it is gone */
+        cg_s32 c;
+        if (--f->left <= 0) { f->sit = 0; f->seg++; foe_begin(g, f); break; }
+        if (f->cell == CG_FOE_NO_CELL || !foe_brick(g, f->cell)) {   /* its brick is gone (or none was left) */
+            f->st = 0;
+            f->sit = 0;
+            if (!foe_magnet_to(g, f)) { f->seg++; foe_begin(g, f); break; }
+        }
+        foe_pull(g, f, 1);
+        if (f->st == 0) {   /* to the circle's start: MAG_SIT right of the brick's centre */
+            if (foe_toward(f, f->tx + MAG_SIT, f->ty, sp)) { f->st = 1; f->sit = 1; f->t = 0; }
+            break;
+        }
+        /* on its brick: a circle of MAG_SIT around its centre, MAG_STEP of 4096 per frame: a turn in 2 s */
+        f->t = (cg_s16)((f->t + MAG_STEP) & 4095);
+        c = sin4096(f->t + 1024);   /* cos */
+        f->x = (cg_s16)(f->tx + ((c + c + c) >> 10));   /* MAG_SIT (3 px = 48) * c / 16384, no multiplication */
+        c = sin4096(f->t);
+        f->y = (cg_s16)(f->ty + ((c + c + c) >> 10));
+        break;
+    }
     case FOE_BUILD:   /* the mason beetle: a gap, down to its row, along it, the scaffold, the brick */
         if (f->st == 0) {
             if (!foe_build_to(g, f)) { f->seg++; foe_begin(g, f); break; }
@@ -2837,7 +2902,7 @@ static void foe_start(CgGame *g, CgFoe *f, int type, int path, int always)
     f->rep = 0; f->loop = 0; f->always = (cg_u8)always; f->st = 0;
     f->x = FOE_GATE_X; f->y = FOE_GATE_Y; f->tx = f->x; f->ty = f->y;
     f->t = 0; f->ang = 0; f->rate = 0; f->left = 0;
-    f->bounce = 0; f->swoop = 0;
+    f->bounce = 0; f->swoop = 0; f->sit = 0; f->cell = CG_FOE_NO_CELL;
     if (g->loch_dir == 0 && g->loch_cnt == 0) g->loch_dir = 1;   /* the gate opens (DrawLoch) */
 }
 static CgFoe *foe_free(CgGame *g)
@@ -2938,10 +3003,11 @@ static int foe_loop(CgGame *g, const CgXBall *bl)
     f->loop = 1; f->tx = (cg_s16)(tx << 4); f->ty = (cg_s16)(ty << 4); f->left = FOE_LOOP_WAIT;
     return 1;
 }
-/* v2 (René 2026-12-30): the helper (enemies.json "helper": the wisp on EASY / NORMAL) comes when no more than its
+/* v2 (René 2026-12-30): the helper (enemies.json "helper": the wisp, MAGNET) comes when no more than its
  * bricks breakable bricks are left (the indestructible ones do not count), after its wait in frames of play, and stays
  * until the level is cleared (its path never leaves). A lost life clears it with the others: it comes back after the
- * next launch. Block words 20 .. 28: type, path, bricks, wait, difficulties. */
+ * next launch. Block words 20 .. 34: type, path, then bricks, wait for EASY, NORMAL, HARD (bricks 0: no helper; v2
+ * 2026-12-31: HARD 2 bricks, 20 s). */
 enum { HELP_COUNT = -2, HELP_MORE = -1 };
 /* no more than max breakable bricks left: the rows of the brick box (all bricks are inside it), stopped at the
  * (max + 1)th (with many left after a few cells) */
@@ -3064,7 +3130,8 @@ static void foe_step(CgGame *g)
     if (g->foe_tloop && !n && !g->kept && !g->foe_lw) { g->loop_t = LOOP_T; g->loop_w = 0; g->foe_lt = 0; }
     if (g->foe_help && g->foe_hc < 0 && (g->foe_hc == HELP_COUNT || g->cell_chg)) {   /* the helper: armed? */
         const cg_u8 *b = foe_blk(g);
-        g->foe_hc = foe_few(g, rdu16(b + 24)) ? (cg_s16)rdu16(b + 26) : HELP_MORE;
+        const cg_u8 *h = b + 24 + (g->opt.difficulty << 2);   /* this difficulty's bricks and wait */
+        g->foe_hc = foe_few(g, rdu16(h)) ? (cg_s16)rdu16(h + 2) : HELP_MORE;
     }
     /* the next one: in play while a ball flies, not at the level's end */
     if (!g->foes || g->kept || g->cleared || g->pending_next) return;
@@ -3113,7 +3180,7 @@ static void foe_level(CgGame *g)
     g->foe_max = (cg_u8)(g->opt.difficulty == CG_DIFF_HARD && g->level_no >= 5 ? 2 : 1);
     g->foe_seed = g->seed ^ ((cg_u32)g->level_no << 16) ^ 0x5eed;
     g->foe_help = (cg_u8)(g->foes && g->foe_force < 0 && rdu16(b + 20) != 0xffff
-                          && ((rdu16(b + 28) >> g->opt.difficulty) & 1) != 0);
+                          && rdu16(b + 24 + (g->opt.difficulty << 2)) != 0);   /* bricks 0: none on it */
     g->foe_hc = HELP_COUNT;
     foe_clear(g);
 }
@@ -3449,6 +3516,8 @@ int cg_valid(const CgGame *g, const CgAssets *a)
     int i;
     BAD(g->opt.difficulty > CG_DIFF_HARD || g->pad_base > 5 || g->size < 0 || g->size > 5);
     BAD(g->ball_sub < 1 || g->ball_sub > 8 || g->demo);
+    /* the scores (/ 10): cg_result and the views give them times 10 (2026-12-31, the edited saves of ios_bridge_test) */
+    BAD(g->score < 0 || g->score > 0x7fffffff / 10 || g->hi_score < 0 || g->hi_score > 0x7fffffff / 10);
     BAD(g->stage < 0 || g->stage >= CG_STAGES || g->level_no < 1 || g->level_no > 32 || g->pic_no < 1 || g->pic_no > CG_PICS);
     BAD(g->phase < CG_PLAY || g->phase > CG_CONTINUE || g->stc < 0 || g->stc > 7 || g->pw_d0 < -1 || g->pw_d0 > 24);
     BAD(g->dirty_n < 0 || g->dirty_n > CG_MAXDIRTY || g->bfade_n > CG_FADE_MAX || g->hit_n > CG_HIT_MAX);

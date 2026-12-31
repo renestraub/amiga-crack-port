@@ -255,6 +255,7 @@ typedef struct {
 #define CG_ENEMY2 1
 #endif
 #define CG_FOE_N 2                 /* enemies at once (CgGame.foe) */
+#define CG_FOE_NO_CELL 255          /* CgFoe.cell: no brick */
 #define CG_FOE_SOLID_Y 134         /* an enemy collides only while its centre is above this row (rule 4) */
 enum { CG_FOE_OFF, CG_FOE_PEEK, CG_FOE_FLY, CG_FOE_LEAVE, CG_FOE_BREAK };   /* CgFoe.on */
 enum { CG_LOOK_NONE, CG_LOOK_SOLID, CG_LOOK_GHOST, CG_LOOK_WHITE };       /* CgView.foe[].look */
@@ -269,6 +270,8 @@ typedef struct {
                                     * a test level's enemy that comes again at once; the segment's sub-state */
     cg_u8 bounce, swoop;           /* the beetle's facing at its scaffold (BUILD); the
                                     * hawk in its swoop (AIM st 1: a ball it reaches counts, even one flying away) */
+    cg_u8 sit, cell;               /* v2 (René 2026-12-31): the helper wisp (MAGNET) sits on its brick (st 1: a ball
+                                    * passes through it); its brick's cell, CG_FOE_NO_CELL = none */
     cg_s16 x, y, tx, ty;           /* the centre and the target, 1/16 screen px */
     cg_s16 t, ang, rate, left;     /* frames; ARC: the angle (4096 per turn) and its step per frame; what is left of
                                     * the segment (frames, or ARC: angle) */
