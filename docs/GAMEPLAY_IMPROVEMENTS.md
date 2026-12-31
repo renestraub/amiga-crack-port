@@ -297,7 +297,10 @@ open). The full text until then (problems, ideas, earlier tries, measurements):
 ### 60. Time limit for the enlarged paddle
 - Done (v2, 2026-12-14 / 15): on NORMAL / HARD it ends after 60 s (`BIG_BAND_F`), the power tower shows the time
   left; in the last 8 s a clock ticks faster, a strike at the end, the other effects quieter (`warn_tick`, `WARN_*`,
-  `art/clock_tick.wav`). The door (item 46) and the laser (item 22) use the same timer.
+  `art/clock_tick.wav`). The door (item 46) and the laser (item 22) use the same timer. The auto paddle (bonus 13,
+  `feature/auto-timed`, René 2026-12-30: else it could play a whole level alone) too, for **30 s on every difficulty**
+  (`AUTO_F`, `auto_n` / `auto_f`): the tower starts half down, the clock ticks, then the paddle glides back under the
+  pointer (`auto_end`); a click or another catch still ends it early. Test `auto_bonus_ends_after_30_s`.
 
 ### 61. The extra life keeps the active bonus
 - Done (v2, 2026-12-14): bonus 10 only adds the life (`catch_bonus`).

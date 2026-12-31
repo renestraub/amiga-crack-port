@@ -1683,6 +1683,40 @@ static void button_in_the_pause_only_resumes(void)
     cg_button(&g, 1); cg_button(&g, 0);   /* a click in the play still ends it */
     CHECK(!g.autop, "a click in the play ends the auto bonus");
 }
+/* v2 (René 2026-12-30): the auto bonus lasts 30 s on every difficulty (else it could play a whole level alone): the
+ * tower starts half down (12 steps), the clock ticks, then the paddle glides back under the pointer */
+static void auto_bonus_ends_after_30_s(void)
+{
+    int d, f, i, fh, end, booms, h0;
+    for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
+        CgOptions o = opts();
+        o.difficulty = (cg_u8)d; o.cheat = 1;
+        game_new(&o);
+        CHECK(to_play(), "%d: level start not reached", d);
+        cg_pointer(&g, 60 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
+        for (i = 0; i < 6; i++) cg_step(&g);
+        CHECK(!g.kept, "%d: ball launched", d);
+        fh = (32 + g.mous_x + 8 + 129) / 2;
+        h0 = g.hand_x;   /* the hand under the pointer (EASY's pull aside) */
+        CHECK(fall_at(13, fh, 220) && g.autop, "%d: the auto bonus caught", d);
+        CHECK(g.auto_n == 12, "%d: the tower starts half down (%d steps left)", d, g.auto_n);
+        for (end = -1, booms = 0, f = 0; f < 1600 && end < 0; f++) {
+            CgSound sv[CG_MAXSND];
+            int k, ns;
+            g.fall[0].type = g.fall[1].type = 0;   /* no other catch: it would end the bonus */
+            cg_step(&g);
+            ns = (int)cg_take_sounds(&g, sv, CG_MAXSND);
+            for (k = 0; k < ns; k++) if (sv[k].snd == CG_SND_CLOCK && sv[k].offset > 2800) booms++;
+            CHECK(g.phase == CG_PLAY, "%d: still in play (frame %d, phase %d)", d, f, g.phase);
+            if (g.phase != CG_PLAY) break;
+            if (!g.autop) end = f;
+        }
+        CHECK(end >= 1495 && end <= 1505 && !g.auto_n && booms == 1, "%d: ended after %d frames, %d booms", d, end, booms);
+        for (f = 0; f < 100; f++) { g.fall[0].type = g.fall[1].type = 0; cg_step(&g); }
+        CHECK(!g.glide && g.hand_x == h0, "%d: the paddle back under the pointer (glide %d, hand %d, was %d)",
+              d, g.glide, g.hand_x, h0);
+    }
+}
 
 static void continue_after_game_over(void)
 {
@@ -3637,6 +3671,7 @@ int main(void)
     T(foe_pairs_same_type);
     T(shine_runs_as_a_wave);
     T(falling_bonus_shows_its_type);
+    T(auto_bonus_ends_after_30_s);
     T(bonus_falls_at_half_the_ball_speed);
     T(continue_after_game_over);
     T(esc_asks_first);

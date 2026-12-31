@@ -63,6 +63,7 @@ enum {
      * is up. To tune: frames per step (136 = 2.7 s, 22 steps = 60 s) */
     BIG_EMPTY = 23, BIG_STEPS = 22, BIG_BAND_F = 136,
     BIG_END_F = 25,                             /* the empty tower stays this long before it refills */
+    AUTO_F = 30 * 50,                           /* v2 (René 2026-12-30): the auto bonus's time, all difficulties */
     /* v2: the last 8 s of a timed bonus tick like a grandfather clock (tick, tock, boom: art/clock_tick.wav, blocks
      * of WARN_BLOCK bytes, the boom at 2 * WARN_BLOCK, cut after WARN_*_F frames) and the boxes still lit blink off for WARN_OFF_F frames
      * with each tick. The ticks come faster and a little higher (WARN_AT / WARN_PER). The other effects get quieter
@@ -589,14 +590,14 @@ static void level_change(CgGame *g, cg_s32 dir, int after_slide)
     g->lv_slide = (cg_u8)after_slide;
     g->phase = CG_PDOWN;
     g->fade_n = 0;
-    g->big_n = 0; g->door_n = 0; g->las_n = 0; g->big_end = 0; g->duck = 0; g->duck_hold = 0;   /* the tower fills with the countdown (tower_show) */
+    g->big_n = 0; g->door_n = 0; g->las_n = 0; g->auto_n = 0; g->big_end = 0; g->duck = 0; g->duck_hold = 0;   /* the tower fills with the countdown (tower_show) */
     sound_level_end(g);
 }
 static void finish_level_change(CgGame *g)
 {
     g->size = g->pad_base; g->ext = 0; g->ex_cnt = 0; g->door = 0; g->door_k = 0; g->smash = 0; g->hold = 0; g->laser = 0; g->autop = 0;
     g->shot_n = 0; g->shot_t = 255; no_fall(g);
-    g->big_n = 0; g->las_n = 0; g->big_end = 0;
+    g->big_n = 0; g->las_n = 0; g->auto_n = 0; g->big_end = 0;
     load_level(g);
     start_ready(g);
     g->pad_x = g->mous_x;
@@ -700,12 +701,14 @@ static void tower_show(CgGame *g, cg_s32 d0)
     for (k = 0; k < 25; k++) g->pw_col[k] = k <= d0 ? GREY : ORG[k];
     g->pw_d0 = d0;
 }
-/* the start of a timed bonus: tower steps left and frames of the first one. A shorter test time (bonus_s) starts
- * partway down the tower, so its end is the same as after 60 s */
-static void timer_start(const CgGame *g, cg_s16 *n, cg_s16 *f)
+/* the start of a timed bonus of `full` frames: tower steps left and frames of the first one. A shorter time (the auto
+ * bonus's 30 s, the test time bonus_s: the shorter one) starts partway down the tower, so its end is the same as
+ * after 60 s */
+static void timer_start(const CgGame *g, cg_s16 *n, cg_s16 *f, cg_s16 full)
 {
     cg_s16 left = (cg_s16)(g->opt.bonus_s * 50), k = 1;
-    if (!left || left >= BIG_STEPS * BIG_BAND_F) { *n = BIG_STEPS; *f = BIG_BAND_F; return; }
+    if (left == 0 || left > full) left = full;
+    if (left >= BIG_STEPS * BIG_BAND_F) { *n = BIG_STEPS; *f = BIG_BAND_F; return; }
     while (left > BIG_BAND_F) { left -= BIG_BAND_F; k++; }
     *n = k; *f = left;
 }
@@ -713,19 +716,19 @@ static void timer_start(const CgGame *g, cg_s16 *n, cg_s16 *f)
 static void enlarge(CgGame *g)
 {
     g->ext = 1;
-    if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->big_n, &g->big_f); g->big_end = 0; }
+    if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->big_n, &g->big_f, BIG_STEPS * BIG_BAND_F); g->big_end = 0; }
 }
 /* bonus 15 (and the L key): open the door, on NORMAL / HARD for the same limited time (again = the full time) */
 static void open_door(CgGame *g)
 {
     g->door = 1;
-    if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->door_n, &g->door_f); g->big_end = 0; }
+    if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->door_n, &g->door_f, BIG_STEPS * BIG_BAND_F); g->big_end = 0; }
 }
 /* bonus 9 (and the cheat's laser key): the laser, cold, on NORMAL / HARD for the same limited time */
 static void laser_on(CgGame *g)
 {
     g->laser = 1; g->las_heat = 0; g->las_half = 0;
-    if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->las_n, &g->las_f); g->big_end = 0; }
+    if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->las_n, &g->las_f, BIG_STEPS * BIG_BAND_F); g->big_end = 0; }
 }
 /* The ticks by the frames left (8 s = 400 on): the pause shrinks from 25 to 9 frames; the Paula period falls from 180
  * (the sample as it is) to 133 (a third higher) */
@@ -736,8 +739,8 @@ static const cg_s16 WARN_PER[WARN_N] = {180, 177, 174, 172, 169, 166, 164, 162, 
 /* frames left of the running timer (the door's ends first, see power_step), -1 = none or more than 3 steps */
 static cg_s32 warn_left(const CgGame *g)
 {
-    cg_s32 n = g->door_n ? g->door_n : g->big_n ? g->big_n : g->las_n,
-           f = g->door_n ? g->door_f : g->big_n ? g->big_f : g->las_f;
+    cg_s32 n = g->door_n ? g->door_n : g->big_n ? g->big_n : g->las_n ? g->las_n : g->auto_n,
+           f = g->door_n ? g->door_f : g->big_n ? g->big_f : g->las_n ? g->las_f : g->auto_f;
     if (n < 1 || n > 3) return -1;   /* WARN_AT[0] <= 2 * BIG_BAND_F + 1 */
     return n == 3 ? 2 * BIG_BAND_F + f : n == 2 ? BIG_BAND_F + f : f;
 }
@@ -762,6 +765,7 @@ static cg_s32 duck_gain(const CgGame *g)
 {
     return g->duck == 128 ? 127 : 256 - g->duck;
 }
+static void auto_end(CgGame *g);
 static void big_step(CgGame *g)
 {
     int i, boom = 0;
@@ -777,6 +781,10 @@ static void big_step(CgGame *g)
     if (g->las_n && !--g->las_f) {
         g->las_f = BIG_BAND_F;
         if (--g->las_n == 0) { g->laser = 0; g->big_end = BIG_END_F; boom = 1; }   /* the laser is off */
+    }
+    if (g->auto_n && !--g->auto_f) {
+        g->auto_f = BIG_BAND_F;
+        if (--g->auto_n == 0) { auto_end(g); g->big_end = BIG_END_F; boom = 1; }   /* the paddle is the player's again */
     }
     i = warn_tick(g, 1);
     if (i >= 0 && g->sound_on)   /* tick, tock, tick ...: the two halves of the sample, at their own pitch */
@@ -801,9 +809,10 @@ static void power_step(CgGame *g)
     }
     /* v2: the door's time (with another one running it ends first: catching the door ends the enlargement and the
      * laser, they can only be caught after it), else the enlarge or the laser time (never both: catching one ends
-     * the other), else full (power 0) */
+     * the other), else the auto bonus's (it ends the enlargement and the laser too), else full (power 0) */
     tower_show(g, g->door_n ? BIG_EMPTY - g->door_n : g->big_n ? BIG_EMPTY - g->big_n :
-                  g->las_n ? BIG_EMPTY - g->las_n : g->big_end ? BIG_EMPTY : div10(g->power));
+                  g->las_n ? BIG_EMPTY - g->las_n : g->auto_n ? BIG_EMPTY - g->auto_n :
+                  g->big_end ? BIG_EMPTY : div10(g->power));
 }
 static void start_restore(CgGame *g, int flash_all)
 {
@@ -1132,9 +1141,10 @@ static void key_paddle(CgGame *g)
     else if (x >= hi) { x = hi; g->key_v = 0; }
     set_raw(g, x);
 }
-/* the auto bonus ends (click or another bonus): with an absolute pointer the paddle glides back under it */
+/* the auto bonus ends (click, another bonus, its time is up): with an absolute pointer the paddle glides back under it */
 static void auto_end(CgGame *g)
 {
+    g->auto_n = 0;
     if (!g->autop) return;
     g->autop = 0;
     if (g->abs_ptr) g->glide = 2;
@@ -1400,7 +1410,10 @@ static void catch_bonus(CgGame *g, int type)
     case 17: if (g->xballs < CG_XBALLS) { keep_laser(g); add_balls(g, 1); } cfall(g); break;   /* v2: one more ball (was the second paddle, item 32) */
     case 10: add_life(g); cfall(g); break;   /* v2 (item 61): the active bonus stays */
     case 12: clear_bonus(g); g->hold = 1; cfall(g); break;
-    case 13: clear_bonus(g); g->autop = 1; if (!g->demo) g->glide = 1; cfall(g); break;   /* v2: glides to the ball */
+    case 13:   /* v2: glides to the ball; for 30 s (René 2026-12-30: else it could play a whole level alone) */
+        clear_bonus(g); g->autop = 1; if (!g->demo) g->glide = 1;
+        timer_start(g, &g->auto_n, &g->auto_f, AUTO_F); g->big_end = 0;
+        cfall(g); break;
     case 9: clear_bonus(g); laser_on(g); cfall(g); break;
     default: clear_bonus(g); cfall(g); break;
     }
@@ -3384,6 +3397,9 @@ int cg_valid(const CgGame *g, const CgAssets *a)
     for (i = 0; i < g->nsnd; i++) BAD(g->snd[i].snd >= CG_SND_COUNT || g->snd[i].chan > 3);
     for (i = 0; i < CG_FALLS; i++) BAD((g->fall[i].type && !CG_IS_BONUS(g->fall[i].type)) || g->fall[i].t < 0 || g->fall[i].t > CG_FALL_HALF);
     BAD(g->hole_frame < -1 || g->hole_frame > 10 || g->exp_k < 0 || g->door_k < 0 || g->door_k > CG_DOOR_OPEN);
+    /* the gate's opening (DrawLoch): the next step makes loch_cnt + loch_dir the hole frame (0..10) */
+    BAD(g->loch_cnt < 0 || g->loch_cnt > 10 || g->loch_dir < -1 || g->loch_dir > 1);
+    BAD((g->loch_dir == -1 && g->loch_cnt == 0) || (g->loch_dir == 1 && g->loch_cnt == 10));
     BAD(g->cont_n < 0 || g->cont_n > 9);
     /* the brick box (brick_box: rows bb_t .. bb_b, bb_t up to bb_b + 1 when none are left; columns bb_l .. bb_r):
      * bricks_left and foe_few index z by its rows */
@@ -3391,6 +3407,7 @@ int cg_valid(const CgGame *g, const CgAssets *a)
         || g->bb_l < 0 || g->bb_l > 10 || g->bb_r < 0 || g->bb_r > 10);
     /* the timed bonuses' tower steps left (timer_start: 1..BIG_STEPS, 0 = none): the band level tower_show indexes */
     BAD(g->door_n < 0 || g->door_n > BIG_STEPS || g->big_n < 0 || g->big_n > BIG_STEPS || g->las_n < 0 || g->las_n > BIG_STEPS);
+    BAD(g->auto_n < 0 || g->auto_n > BIG_STEPS || (g->auto_n != 0 && g->autop == 0));
     for (i = 0; i < 176; i++) {   /* the flash counters (flash_step: 1..8 a flash, 149..156 a shine, SHINE_WAIT.. its wait) */
         int f = g->fl[i];
         BAD(f > 8 && f < 149);
