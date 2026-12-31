@@ -98,7 +98,7 @@ difficulty's types (stage A on HARD: bat + boulder; later stages more), so the s
 |---|---|---|---|---|---|
 | **Bat** | all (EASY: only as loop breaker) | the basic bumper | flutters in loops and figure eights over the bricks | 1 | the loop breaker: when the ball repeats its line, a bat flies into it (5.1) |
 | ~~Shell turtle~~ (removed 2026-12-28) | EASY | the helper: a second chance | walks slowly left / right at y 160, between the bricks and the paddle | none (cannot be broken) | a falling ball that hits its shell bounces back up (rule 3: up only). Comes only after a ball was lost in this level, stays 20 s or 3 saves, then walks out at the side |
-| **Will-o'-wisp** | EASY, NORMAL: the helper (René 2026-12-30: only when ≤ 5 breakable bricks are left, 10 s after that; stays until the level is cleared; not in the random draw) | friendly: helps to finish | drifts slowly in wide curves near the bricks that are left | none (unbreakable, René 2026-12-28; was 2) | a pull **towards the bricks**: a ball within 32 px turns one velocity step (2.5°) towards the nearest brick every frame (René 2026-12-28; was every 4 frames; only up-going balls, so it never turns a ball down; never a ball whose path hits a breakable brick anyway, René 2026-12-30). Shown by its halo (larger while it pulls). Stays 30 s (was 15) |
+| **Will-o'-wisp** | the helper (René 2026-12-30: EASY, NORMAL only when ≤ 5 breakable bricks are left, 10 s after that; René 2026-12-31: HARD too, ≤ 2 bricks, 20 s after that; stays until the level is cleared; not in the random draw). As the helper a **magnet** (René 2026-12-31, segment `MAGNET`, below); A8's wisp (HARD, path `drift`) as before | friendly: helps to finish | the helper: sits on its brick (the lowest row, the one nearest the paddle), a small circle; the drifting wisp: slow wide curves near the bricks that are left | none (unbreakable, René 2026-12-28; was 2) | a pull **towards the bricks**: a ball within 32 px turns one velocity step (2.5°) towards the nearest brick every frame (René 2026-12-28; was every 4 frames; only up-going balls, so it never turns a ball down; never a ball whose path hits a breakable brick anyway, René 2026-12-30). Shown by its halo (larger while it pulls). Stays 30 s (was 15) |
 | **Boulder** (rolling stone head) | HARD | shields the bricks | patrols left / right just below the lowest brick row (above y 134) with stops; shadows the ball's shot (5.1) | 3 | shows cracks after each hit; a deflector in front of the bricks the player must break or aim around |
 | **Hawk** | HARD | a sudden change of direction | hovers high, then a telegraphed swoop across the ball's line | 2 | wind-up 0.6 s (wings up, a flash), then a fast straight swoop (5 px per frame), back up |
 | **Mason beetle** | HARD | pressure: undoes progress | walks along the top of the brick field to an empty cell next to bricks | 1 | builds a 1-hit brick there in 2 s (visible scaffold); hit it before it finishes and the brick is not built. At most 3 per level, only while more than 10 bricks are left (no new "last brick" trouble) |
@@ -109,7 +109,7 @@ Casts:
 |---|---|---|
 | EASY | the bat only as loop breaker (the shell turtle after a lost ball until 2026-12-28); the wisp as the helper at the end of a level (2026-12-30) | no pressure, no points |
 | NORMAL | bat (René 2026-12-30: the wisp no longer in the draw, it is the helper of EASY and NORMAL); the bat also as loop breaker | targets for points, the wisp helps with the last bricks |
-| HARD | bat, boulder, hawk, mason beetle; the bat also as loop breaker | deflection, shields, repairs |
+| HARD | bat, boulder, hawk, mason beetle; the bat also as loop breaker; the wisp as the helper for the last 2 bricks (20 s, René 2026-12-31) | deflection, shields, repairs |
 
 Notes:
 - The hawk's swoop and the wisp's pull are the only effects not at the moment of contact; both are visible before they
@@ -285,7 +285,7 @@ New, optional fields in a level of the level JSON (`tools/assets/levels.py`; the
 | `enemy_hawk` | HARD | hawk, swoop, always | two brick rows at the top, the field empty: the wind-up (0.6 s, the flash), the swoop at the ball's position, never below y 134 |
 | `enemy_beetle` | HARD | mason beetle, always | a brick field with single gaps: the walk to a gap, the scaffold, the new 1-hit brick; a hit during the 2 s stops it; no build once ≤ 10 bricks are left |
 | `enemy_wisp` | NORMAL | will-o'-wisp, always | 6 bricks left in one corner: the pull towards them (only up-going balls), the halo's size |
-| `helper` | NORMAL | the cast (no `"enemies"`): the bats, the wisp as the helper | 8 breakable bricks and a row of indestructible ones: the helper after the 4th brick, 10 s later, stays until the level is cleared (2026-12-30) |
+| `helper` | NORMAL | the cast (no `"enemies"`): the bats, the wisp as the helper | 8 breakable bricks and a row of indestructible ones: the helper after the 4th brick, 10 s later, stays until the level is cleared (2026-12-30); the magnet: on the lowest brick nearest the paddle, the next when it is gone (2026-12-31) |
 | `enemy_bench` | HARD | level 1 two bats (figure eight, zigzag), 2 the boulder (shadow), 3 the mason beetle, 4 the hawk, all always; then the HARD cast | Stage A's bricks (no grid; a test set as `enemies`): the `ENEMY=1` bench, the Amiga's cost with both sprites busy (two narrow or one wide), the scaffold |
 
 **Test set `enemies`** (René 2026-12-26: all in Stage A, walked in cheat mode). `CRACK_TEST_LEVEL=enemies` makes
@@ -386,7 +386,19 @@ Open:
   bounce (never down), the bounce pose 12 frames, a plopp, no points; its hit points (3) count the saves, then it
   walks out at the nearer side. Once per lost ball; a test level's `"lost": true` (test flag 2): from the launch and
   again 1 s after it left.
-- The wisp's segment `WISP frames, below`: it flies to a spot `below` px under a brick picked at random of those left
+- The helper wisp's segment `MAGNET frames` (René 2026-12-31; op 11): it picks a brick, the lowest row with a breakable
+  one first, in it the brick nearest the paddle's centre (of two as near the left one; no `rnd()` call), flies there
+  (solid, at its speed) to 3 px right of the brick's centre and sits on it (`CgFoe.sit`): a circle of 3 px around the
+  centre, a turn in 2 s; a ball passes through it to the brick. When the brick is gone (by any means) it picks the next
+  at once, from the paddle's place then, and flies there; none left: the next segment. The pull aims at the brick's
+  centre: a rising ball (above y 134) within 64 px turns one step towards it, every frame within 24 px, every 2nd within
+  48, every 4th within 64 (`MAG_R0..2`); the angle every 4th frame and when a ball comes into reach; otherwise as the
+  `WISP` pull (at most 60 deg from vertical, through vertical in one step, not a ball whose path hits a breakable brick
+  anyway). No brick scan per pull (one when it picks). The path `help`: `MAGNET 30000`, `JUMP 0 255 255`. The helper's
+  settings per difficulty (`enemies.json` `"helper"` `"when"`: bricks, wait; the block `FOE3`, header words 24..34):
+  EASY, NORMAL 5 bricks, 500 frames; HARD 2 bricks, 1000 frames. Flow tests `foe_magnet_sits_on_its_brick`,
+  `foe_magnet_pulls_stronger_when_nearer`, `foe_helper_comes_late`.
+- The wisp's segment `WISP frames, below` (A8's drifting wisp, path `drift`): it flies to a spot `below` px under a brick picked at random of those left
   (not the indestructible ones; y 24..120), rests 0.8 s, picks the next; when none is left it goes on with its path.
   The pull (René 2026-12-28: every frame, was every 4th): a rising ball within 32 px (above y 134) turns one step
   towards the brick nearest to it (at most 60 deg from vertical, so it stays rising; through vertical in one step,
