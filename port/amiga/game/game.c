@@ -864,8 +864,8 @@ static void bob_restore(int x0, int y, int rows)
 
 /* ---------------------------------------------------------------- v2: the ball as a bob (not in the original) */
 /* The ball(s) in the playfield instead of sprites 0/1 (René 2026-12-09; as draw_ball_at / draw_ball_shadow of
- * port/core/cg_render.c): v2 colours BALLCOL (0..7, shaded; before: the sprite colours 17 / 18), the shadow bit
- * under it is kept (darker in brick and paddle shadows); its shadow lies BALL_SH_DX / _DY down right on plane 6 (the
+ * port/core/cg_render.c): v2 colours BALLCOL (0..7, shaded; before: the sprite colours 17 / 18), plane 6
+ * cleared under it after all shadows (René 2026-12-31: never darker in a brick's, the paddle's or a ball's shadow); its shadow lies BALL_SH_DX / _DY down right on plane 6 (the
  * shape moved, minus the ball itself), behind the paddles (bob_blit clears plane 6 under the paddle). One display
  * buffer: each ball saves the 6 planes under its box (9 rows x 2 words) before anything of it is drawn and puts them
  * back first thing in the next frame, before the bricks change. Box clipped at the frame (word 13) and at line 200. */
@@ -978,7 +978,8 @@ static void ball_shadow_blit(int i)
     REG(BLTSIZE) = ball_sz[i];
 }
 
-/* ball i on planes 1..5: cookie cut D = A&B | ~A&C (A mask, B colour plane), plane 6 untouched */
+/* ball i on planes 1..5: cookie cut D = A&B | ~A&C (A mask, B colour plane); plane 6 := 0 under the mask (D = ~A & C,
+ * René 2026-12-31: the ball never darkened). After all ball shadows and the paddle, so no shadow lies on a ball. */
 static void ball_blit(int i)
 {
     cg_u8 *d = ball_d[i];
@@ -994,6 +995,11 @@ static void ball_blit(int i)
         bptr(BLTAPTH, mask); bptr(BLTBPTH, img); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
         REG(BLTSIZE) = sz;
     }
+    /* d is plane 6 now; masks, shift and the A, C, D modulos stay (B is not used) */
+    BWAIT();
+    REG(BLTCON0) = (cg_u16)(ball_sh[i] | 0x0b0a);
+    bptr(BLTAPTH, mask); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
+    REG(BLTSIZE) = sz;
 }
 
 /* v2 item 46: the gate in the right bamboo (cg_game.h CG_DOOR_*; draw_gate of cg_render.c). Only word 13

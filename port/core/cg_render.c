@@ -211,8 +211,9 @@ static void draw_bonus(CgRender *r, const CgView *v, int i)
 }
 
 /* v2 (not in the original, René 2026-12-09): the ball is a bob instead of hardware sprite 0/1, so it lies in the
- * playfield like the paddle: its pixels (colour 16 + A + 2B = 17..19, the registers the sprite used) keep the shadow
- * bit, i.e. it is darkened under brick and paddle shadows (Extra Half Brite), and it casts a shadow itself: its
+ * playfield like the paddle: its pixels (colour 16 + A + 2B = 17..19, the registers the sprite used) clear the
+ * shadow bit (René 2026-12-31; before: kept, the ball darkened under brick and paddle shadows, Extra Half Brite, and
+ * part of the dent hidden at a brick's underside), and it casts a shadow itself: its
  * shape on the shadow plane, BALL_SHADOW_DX / _DY down right (as bricks and paddle, SHADOW_D),
  * behind the paddles and the balls. Ball and shadow are clipped to the playing field (x 32..207 as the paddle, y from
  * the top of the background picture). The remaining sprites (enemy, laser shot, falling bonus) stay in front.
@@ -272,7 +273,7 @@ static void draw_ball_at(CgRender *r, int x, int y, int s)
         for (c = 0; c < 6; c++) {
             int px = x + c, py = y + k, col = cg_ball_col[s][k][c];
             if (col != 0xff && in_field(px, py))
-                r->idx[py * W + px] = (cg_u8)((r->idx[py * W + px] & 32) | col);
+                r->idx[py * W + px] = (cg_u8)col;   /* the shadow bit cleared: never darkened */
         }
 }
 
