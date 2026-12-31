@@ -1519,8 +1519,9 @@ static void shot_list(cg_u16 *s)
     const CgShot *t = g.shot;
     int k;
     for (k = g.shot_n; k; k--, t++, s += SHOT_SLOT) {   /* as spr_pos(s, v, h, 5): v 54..226, the end below 256 */
-        s[0] = (cg_u16)((t->v << 8) | (t->h & 255));
-        s[1] = (cg_u16)((t->v + 5) << 8);
+        /* v2 (René 2026-12-31): at screen x 2 h - 129 (the logic's bolts, cg_render.c): HSTART 2 h - 1 = (h - 1, H0 1) */
+        s[0] = (cg_u16)((t->v << 8) | ((t->h - 1) & 255));
+        s[1] = (cg_u16)(((t->v + 5) << 8) | 1);
     }
     s[0] = 0; s[1] = 0;   /* the end */
 }
@@ -1544,7 +1545,7 @@ static void aim_image(cg_u16 *s, cg_s32 k)
 /* the aim pointer's sprite at the ball (top-left x bx; sprite x 1-pixel exact: H0 in word 1) */
 static void aim_place(cg_u16 *ss, cg_s32 aim, cg_s32 bx)
 {
-    cg_s32 hx = bx + 3 - (aim < 0 ? 15 : 1) + 129;
+    cg_s32 hx = bx + 3 - (aim < 0 ? 15 : 1) + SPR_X0;
     SPR_SET(ss, CG_BALL_Y(&g) + 3 - 19 + 44, hx >> 1, 16);
     ss[1] |= (cg_u16)(hx & 1);
 }
@@ -1561,7 +1562,7 @@ static void fall_sprite(int b, int i, int on)
         return;
     }
     spr_fall_off[b][i] = 0;
-    hx = CG_FALL_X(f->h) + 129;
+    hx = CG_FALL_X(f->h) + SPR_X0;
     pic = cg_fall_pic(f);
     if (pic != spr_bonus_k[b][i]) {
         const cg_u16 *s = GDW(GD_BONUS) + pic * (4 * CG_FALL_H);
@@ -1612,7 +1613,7 @@ static void foe_sprite(cg_u16 *sp, cg_s32 *kp, cg_u8 *off, const CgFoe *f, const
         d[0] = 0; d[1] = 0;   /* the end words */
         *kp = key;
     }
-    hx = sx + 129;
+    hx = sx + SPR_X0;
     SPR_SET(sp, sy + r0 + 44, hx >> 1, h - r0);
     sp[1] |= (cg_u16)(hx & 1);
     *off = 0;

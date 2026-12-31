@@ -105,11 +105,11 @@ static void ptr_init(void)
     s[0] = s[1] = t[0] = t[1] = 0;
     s[2 + 2 * PTR_H] = s[3 + 2 * PTR_H] = t[2 + 2 * PTR_H] = t[3 + 2 * PTR_H] = 0;
 }
-/* the pointer's hot spot at menu pixel (x, y) (as the game's sprites: h = x + 129, half pixel in word 1), both sprites
+/* the pointer's hot spot at menu pixel (x, y) (as the game's sprites: HSTART = x + SPR_X0, half pixel in word 1), both sprites
  * of the pair at the same place, the odd one attached; rows 0 = hidden */
 static void ptr_place(int x, int y, int rows)
 {
-    cg_s32 hx = x - PTR_HX + 129;
+    cg_s32 hx = x - PTR_HX + SPR_X0;
     cg_u16 *s = MEM_M_PTR, *t = MEM_M_PTR + PTR_WORDS;
     spr_pos(s, y - PTR_HY + 0x2c, hx >> 1, rows);
     if (rows) s[1] |= (cg_u16)(hx & 1);
