@@ -248,7 +248,7 @@ static void low_ball_slowed(void)
 /* v2 (René 2026-12-30/31): a grazing hit does not count. A ball steeper than 10 deg (angle step < 4) meeting a brick's
  * side only reflects; from 10 deg on the brick breaks */
 static int graze_try(int k, int from_left, int tt)
-{   /* the ball falling at angle step k beside the brick at column 5, row 8 (screen x 112..127, y 70..77), its leading
+{   /* the ball falling at angle step k beside the brick at column 5, row 8 (screen x 112..127, y 71..78), its leading
      * side 1 px off the brick and about to cross; 1 = the brick is still there and the ball turned back */
     CgOptions o = opts();
     int f;
@@ -269,9 +269,37 @@ static int graze_try(int k, int from_left, int tt)
     cg_step(&g);
     return g.z[14 + 11 * 8 + 5] == tt && (from_left ? g.b.vx < 0 : g.b.vx > 0);
 }
+/* v2 (René 2026-12-31): the grazing test at the brick's top and bottom edge (rows from y 7, BRICK_T): the ball at angle
+ * step 2 from the left, its leading side about to enter column 5 with its top at screen y `y` (flying away from the
+ * brick: up above it, down below it); 1 = it turned back (the brick of row 8 is drawn at y 71..78) */
+static int graze_edge(int y)
+{
+    CgOptions o = opts();
+    int f;
+    o.difficulty = CG_DIFF_NORMAL;
+    game_new(&o);
+    if (!to_play()) return -1;
+    cg_pointer(&g, 200 * CG_FIX); cg_step(&g);
+    cg_button(&g, 1); cg_button(&g, 0);
+    for (f = 0; f < 5; f++) cg_step(&g);
+    g.launch_n = 0;
+    for (f = 0; f < 176; f++) g.z[14 + f] = 0;
+    g.z[14 + 175] = 1;
+    g.z[14 + 11 * 8 + 5] = 1;
+    g.bb_state = 0;
+    g.b.y = y * CG_FIX;
+    g.b.vy = y < 71 ? (cg_s16)-g.vel[2][1] : g.vel[2][1];
+    g.b.x = 106 * CG_FIX + 250; g.b.vx = g.vel[2][0];
+    cg_step(&g);
+    return g.b.vx < 0;
+}
 static void grazing_hit_does_not_count(void)
 {
     int k, side;
+    CHECK(graze_edge(65) == 0, "grazing: a ball 1 px above the brick passes (%d)", graze_edge(65));
+    CHECK(graze_edge(66) == 1, "grazing: a ball on the brick's top row turns (%d)", graze_edge(66));
+    CHECK(graze_edge(78) == 1, "grazing: a ball on the brick's bottom row turns (%d)", graze_edge(78));
+    CHECK(graze_edge(79) == 0, "grazing: a ball 1 px below the brick passes (%d)", graze_edge(79));
     for (side = 0; side <= 1; side++) {
         for (k = 2; k <= 3; k++) {
             CHECK(graze_try(k, side, 1) == 1, "angle step %d, from the %s: the ball reflects, the brick stays", k,

@@ -1668,10 +1668,12 @@ static int side_hit(CgGame *g, cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)
 static int side_any(const CgGame *g, cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)
 {
     x0 -= FIELD_L;
-    y0 -= FIELD_T;
+    y0 -= BRICK_T;   /* v2 (René 2026-12-31): the brick rows from y 7, as side_hit (before: FIELD_T, 1 px high) */
     x1 -= FIELD_L;
-    y1 -= FIELD_T;
-    if (x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0) return 0;   /* never: BALL_SUB_STEP tests the walls first */
+    y1 -= BRICK_T;
+    if (x0 < 0 || x1 < 0) return 0;   /* never: BALL_SUB_STEP tests the walls first */
+    if (y1 < 0) return 0;             /* above the bricks (y 6, at the top wall) */
+    if (y0 < 0) y0 = 0;               /* a side from y 6: its top end above the bricks, the other end in row 0 */
     return brick_ci(g, x0 >> 4, y0 >> 3) != 0 || brick_ci(g, x1 >> 4, y1 >> 3) != 0;
 }
 /* v2 (René 2026-12-11: in vAmiga the ball was sometimes hard to hit): a paddle that moved from screen x p0 to p1
