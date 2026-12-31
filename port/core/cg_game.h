@@ -118,7 +118,27 @@ typedef struct {
     cg_s16 vx, vy;                 /* velocity per sub-step (CgGame.ball_sub sub-steps per frame) */
     cg_u8 slow, acc, base;         /* v2: slowed by slow / 8 sub-steps per frame (acc: the eighths carried over), never
                                     * below base (several balls: 90 / 80 / 70 % speed, add_balls); low_slow in cg_game.c */
+    cg_u8 dent;                    /* v2: the ball dent: the side that last hit a brick or the paddle (CG_DENT_*) << 3 |
+                                    * the frames it still shows (one byte: the struct stays 16 bytes, pointer differences
+                                    * shifts) */
 } CgXBall;
+/* v2 (René 2026-12-31): the ball dent, a spring. A ball reflected by a brick or the paddle (not walls or enemies) is drawn
+ * squeezed for CG_DENT_T frames: 2 px, an ellipse 6 x 4 (hit on the top / bottom) or 4 x 6 (left / right), on the hit's
+ * frame against the brick / paddle (CG_DENT_AT; only within its frame the contact is known), then where it is, moving
+ * off; its last CG_DENT_MILD_T frames 1 px (6 x 5 / 5 x 6, shape side + CG_DENT_MILD); then round. The ellipses are the round ball less rows / columns. Only
+ * drawn: nothing in the logic reads it. cg_ball_col: the ball's colours per shape (CG_DENT: 0 round, sides 1..4 the
+ * squeeze, 5..8 the mild one), rows and columns from the visible ball's top-left pixel, 0xff = not the ball; cg_render.c
+ * and the Amiga's game.c draw it, at cg_ball_dent_at */
+enum { CG_DENT_NONE, CG_DENT_TOP, CG_DENT_BOTTOM, CG_DENT_LEFT, CG_DENT_RIGHT, CG_DENT_SIDES };
+#define CG_DENT_MILD 4
+#define CG_DENTS (CG_DENT_SIDES + CG_DENT_MILD)
+#define CG_DENT_T 7        /* frames in all (at most 7: 3 bits) */
+#define CG_DENT_MILD_T 4   /* the last ones of them: 1 px, the spring back */
+#define CG_DENT(b) (((b)->dent & 7) == 0 ? CG_DENT_NONE : ((b)->dent & 7) > CG_DENT_MILD_T ? (b)->dent >> 3 : \
+                    ((b)->dent >> 3) + CG_DENT_MILD)
+#define CG_DENT_AT(b) (((b)->dent & 7) == CG_DENT_T)   /* the frame of the hit: drawn against the brick / paddle */
+extern const cg_u8 cg_ball_col[CG_DENTS][6][6];
+void cg_ball_dent_at(int shape, int *x, int *y);   /* a dented ball's drawn position (shape != CG_DENT_NONE) */
 /* v2 (René 2026-12-23): more than one laser shot in flight. Held button: a shot every CG_SHOT_GAP frames; a shot flies
  * 6 px per frame from v 226 to 52 (30 frames), so up to CG_SHOTS at once, oldest (highest) first. The Amiga shows them
  * all with sprite 6, one control word pair each down the screen (at least one line between them: 60 px here).
@@ -308,6 +328,8 @@ typedef struct {
     struct { cg_s16 h, v, pic; } fall[CG_FALLS];   /* the falling bonuses, h = 0: none */
     cg_s16 en_v, en_h, en_t, en_data_t, en_data_f, bx, by, exp_k,   /* ball 1: screen pixels, top-left */ exp_x, lives, cur_d0, hole_frame;
     cg_s16 xbx[CG_XBALLS], xby[CG_XBALLS];   /* the other balls (xballs of them), as bx, by */
+    cg_u8 bdent, xbdent[CG_XBALLS];          /* v2: the balls' shapes (CG_DENT, cg_ball_col) */
+    cg_u8 dent_at;                           /* v2: bit n: ball n (0 = ball 1, then xb) against its brick (CG_DENT_AT) */
     cg_s16 level_no, pic_no;
     cg_u8 lv_slide, en_on, en_data_on, xballs, game_paused;
     cg_s16 aim_k;                  /* v2: the start aim pointer's angle index (cg_aim_dots), CG_AIM_OFF = none */

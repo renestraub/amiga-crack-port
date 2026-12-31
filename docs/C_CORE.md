@@ -992,7 +992,7 @@ Runs at 50 Hz on vAmiga, confirmed by René.
 - Input: mouse counter JOY0DAT (2 counts = 1 paddle pixel, `cg_pointer_rel`), left button CIA-A PRA bit 6 (right
   button POTINP bit 10: ends the demo, like the left one).
   Keyboard without the OS: CIA-A serial register (ICR bit 3), handshake KDAT low for 3 raster lines (CRA bit 6),
-  raw code = ~byte rotated right; keys as in the other ports: Esc (v2: pause and ask, again: end), P (v2: pause; was Space), Space / Return / Enter, v2 also cursor up / W (the left mouse button, held), v2 cursor left / right and A / D (the paddle, accelerating: `cg_keys`), C, S; in cheat mode only (v2) X, Y/Z, M, F, O, H, B (lose a life; was D), E/N, 0-5, L, K, R.
+  raw code = ~byte rotated right; keys as in the other ports: Esc (v2: pause and ask, again: end), P (v2: pause; was Space), Space / Return / Enter, v2 also cursor up / W (the left mouse button, held), v2 cursor left / right and A / D (the paddle, accelerating: `cg_keys`), C, S; in cheat mode only (v2) X, Y/Z, M, F, O, H, B (lose a life; was D), E/N, 0-5, L, K, R, `.` (v2 frame step: stops the game, then one step per press; P runs it again).
 - Time measurement (like `IFD TIME`), key T: the border is red while the frame's work runs and the POINTS field
   shows the most raster lines one frame needed during the last second. Off at the start (POINTS = the points). v2:
   the field is labelled NEXT and sits third, below the LEVEL / place row (SCORE on top).

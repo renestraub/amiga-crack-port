@@ -218,7 +218,9 @@ const cg_u32 *cg_flow_frame_at(CgFlow *f, int a, int *w, int *h, int *xdiv)
     case S_INTRO2: cg_intro2_render(&f->i2, f->d.intro2, &f->i2r, f->fb); break;
     case S_MENU: cg_menu_render(&f->menu, f->d.menu, f->fb); break;
     case S_INFO: cg_info_render(&f->info, f->d.menu, f->fb); break;
-    case S_GAME: cg_render_at(&f->gr, &f->game, a, f->fb); break;   /* item 40: blended (the other screens: not yet) */
+    case S_GAME:   /* item 40: blended (the other screens: not yet); v2 frame step: stopped, the last step as it is */
+        cg_render_at(&f->gr, &f->game, f->fstop != 0 ? 256 : a, f->fb);
+        break;
     case S_HISCORE: cg_hiscore_render(&f->hi, f->d.hiscore, &f->hir, f->fb); break;
     default: for (i = 0; i < f->fb_w * f->fb_h; i++) f->fb[i] = 0; break;
     }
@@ -272,6 +274,7 @@ static void new_game(CgFlow *f, int demo)
     }
     cg_init(&f->game, &f->ga, &o);
     f->kheld = 0;
+    f->fstop = 0; f->fgo = 0;
     cg_render_init(&f->gr, f->d.gfx, f->d.gfx_len);
 }
 
@@ -498,6 +501,10 @@ void cg_flow_step(CgFlow *f)
     case S_GAME: {
         cg_s32 score, hl;
         int fin, end;
+        if (f->fstop != 0) {   /* v2 frame step: no step (sounds, music events, the end) until key . asks for one */
+            if (f->fgo == 0) break;
+            f->fgo = 0;
+        }
         cg_step(&f->game);
         take_game_sounds(f);
         end = cg_result(&f->game, &score, &fin, &hl);
@@ -643,9 +650,18 @@ static void game_key(CgFlow *f, int k, int ch, int down, int repeat)
     /* P or Esc pause (Esc asks, cg_game.h) */
     if (!down || repeat) return;
     if (k != CG_FK_ESCAPE && cg_box_key(&f->game)) return;   /* v2: any other key ends the pause / continues */
-    if (k == CG_FK_ESCAPE) key = CG_KEY_QUIT;
+    if (k == CG_FK_ESCAPE) { key = CG_KEY_QUIT; f->fstop = 0; }   /* (v2 frame step: runs again, the pause box shows) */
     else if (k == CG_FK_CHAR) {
         if (ch >= 'A' && ch <= 'Z') ch += 32;
+        /* v2 frame step (René 2026-12-31, cheat mode): . stops the game, then each . is one step; P runs it again */
+        if (ch == '.') {
+            if (f->game.cheat != 0 && f->game.demo == 0) {
+                if (f->fstop == 0) f->fstop = 1;
+                else f->fgo = 1;
+            }
+            return;
+        }
+        if (ch == 'p' && f->fstop != 0) { f->fstop = 0; f->fgo = 0; return; }
         switch (ch) {
         case 's': key = CG_KEY_SOUND; break;
         case 'c': key = CG_KEY_CHEAT; break;

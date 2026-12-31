@@ -86,6 +86,7 @@ typedef struct {
     double vw, vh, ls, lx, ly;               /* viewport; layout: scale, offset x, y */
     int has_cursor; double cx, cy;           /* the last pointer position (viewport) */
     int kheld;                               /* v2 keyboard play: the game keys held (cg_flow.c KB_*) */
+    int fstop, fgo;                          /* v2 frame step (cheat mode, key . / P): the game stopped, one step due */
     CgSound snd[CG_FLOW_MAXSND]; int nsnd;
     CgFlowMusic mus[CG_FLOW_MAXMUS]; int nmus;
     int music_on;                            /* a song plays (v2: song B plays on between menu and hall of fame) */

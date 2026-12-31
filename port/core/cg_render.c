@@ -11,14 +11,10 @@
 #define H CG_H
 enum { S_FRAME, S_BACKPIC, S_PAL, S_INIT, S_EVENTS, S_CYCLE, S_TILES, S_FLASH, S_DROPS, S_PADDLE, S_ICON, S_EXPL, S_BONUS,
        S_HOLE, S_FONT, S_PADMAG };
-static const cg_u16 BALL[7][2] = {{0, 0}, {0x38, 0x04}, {0x7C, 0x02}, {0x78, 0x06}, {0x78, 0x06}, {0x70, 0x0E}, {0x00, 0x3C}};
 /* v2 (René 2026-12-11): the ball's colours, shaded with light from the top left, in colours that are the same in every
- * level and not changed by the copper (0 black, 1 $FFF, 2 $DDD, 3 $CCC, 7 $777; the original's sprite colours 17 / 18
- * were mid-greys, hard to see). Rows 1..6, columns 9..14 of the shape BALL (same pixels; 0xff = not the ball); the
- * Amiga draws the same table (game.c BALLCOL). */
-static const cg_u8 BALLCOL[6][6] = {
-    {0xff, 2, 1, 1, 2, 0xff}, {2, 1, 1, 2, 3, 7}, {1, 1, 2, 3, 3, 7},
-    {2, 2, 3, 3, 7, 7}, {3, 3, 3, 7, 7, 0}, {0xff, 7, 7, 7, 0, 0xff}};
+ * level and not changed by the copper (the original's sprite colours 17 / 18 were mid-greys, hard to see): cg_ball_col
+ * of cg_game.c, one table per shape (v2 ball dent, René 2026-12-31: the round ball and four with a flat side); the
+ * Amiga draws the same table (game.c ball_build). */
 
 static cg_u32 rd32(const cg_u8 *p) { return (cg_u32)p[0] << 24 | (cg_u32)p[1] << 16 | (cg_u32)p[2] << 8 | p[3]; }
 static cg_s32 rdu16(const cg_u8 *p) { return (p[0] << 8) | p[1]; }
@@ -229,40 +225,54 @@ static int paddle_covers(CgRender *r, int x0, int ps, int px, int py)
     int c = px - x0, rr = py - PADDLE_Y;
     return c >= 0 && c < 48 && rr >= 0 && rr < 8 && mask[rr * 48 + c];
 }
-/* does a ball at (x, y) cover screen pixel (px, py) */
-static int ball_pixel(int x, int y, int px, int py)
+/* does a ball of shape s (CG_DENT) at (x, y) cover screen pixel (px, py) */
+static int ball_pixel(int x, int y, int s, int px, int py)
 {
-    int c = px - (x - 9), k = py - (y - 1);
-    if (c < 0 || c >= 16 || k < 0 || k >= 7) return 0;
-    return ((BALL[k][0] | BALL[k][1]) >> (15 - c)) & 1;
+    int c = px - x, k = py - y;
+    if (c < 0 || c >= 6 || k < 0 || k >= 6) return 0;
+    return cg_ball_col[s][k][c] != 0xff;
 }
 static int in_field(int px, int py) { return px >= FIELD_X0 && px < FIELD_X1 && py >= FIELD_Y0 && py < H; }
-static void draw_ball_shadow(CgRender *r, const CgView *v, int x, int y)
+/* the balls as drawn (n of them, ball 1 first): position (v2 ball dent: on the hit's frame against the brick,
+ * cg_ball_dent_at) and shape */
+typedef struct { int n, x[1 + CG_XBALLS], y[1 + CG_XBALLS], s[1 + CG_XBALLS]; } Balls;
+static void balls_at(const CgView *v, Balls *b)
 {
-    int sx = x - 9 + BALL_SHADOW_DX, sy = y - 1 + BALL_SHADOW_DY, k, c;
+    int n;
+    b->n = 1 + v->xballs;
+    for (n = 0; n < b->n; n++) {
+        b->x[n] = n == 0 ? v->bx : v->xbx[n - 1];
+        b->y[n] = n == 0 ? v->by : v->xby[n - 1];
+        b->s[n] = n == 0 ? v->bdent : v->xbdent[n - 1];
+        if (b->s[n] != CG_DENT_NONE && ((v->dent_at >> n) & 1) != 0) cg_ball_dent_at(b->s[n], &b->x[n], &b->y[n]);
+    }
+}
+static void draw_ball_shadow(CgRender *r, const CgView *v, const Balls *b, int i)
+{
+    int x = b->x[i], y = b->y[i], s = b->s[i];
+    int sx = x + BALL_SHADOW_DX, sy = y + BALL_SHADOW_DY, k, c;
     int x0 = 32 + v->pad_x, n, on;
-    for (k = 0; k < 7; k++) {
-        cg_u16 bits = (cg_u16)(BALL[k][0] | BALL[k][1]);
+    for (k = 0; k < 6; k++) {
         int py = sy + k;
-        for (c = 0; c < 16; c++) {
+        for (c = 0; c < 6; c++) {
             int px = sx + c;
-            if (!((bits >> (15 - c)) & 1) || !in_field(px, py)) continue;
+            if (cg_ball_col[s][k][c] == 0xff || !in_field(px, py)) continue;
             if (paddle_covers(r, x0, v->size, px, py)) continue;
-            on = ball_pixel(v->bx, v->by, px, py);
-            for (n = 0; n < v->xballs && !on; n++) on = ball_pixel(v->xbx[n], v->xby[n], px, py);
+            on = 0;
+            for (n = 0; n < b->n && !on; n++) on = ball_pixel(b->x[n], b->y[n], b->s[n], px, py);
             if (on) continue;
             r->idx[py * W + px] |= 32;
         }
     }
 }
-static void draw_ball_at(CgRender *r, int x, int y)
+static void draw_ball_at(CgRender *r, int x, int y, int s)
 {
-    int sx = x - 9, sy = y - 1, k, c;
-    for (k = 0; k < 7; k++)
-        for (c = 0; c < 16; c++) {
-            int px = sx + c, py = sy + k;
-            if (ball_pixel(x, y, px, py) && in_field(px, py))
-                r->idx[py * W + px] = (cg_u8)((r->idx[py * W + px] & 32) | BALLCOL[k - 1][c - 9]);
+    int k, c;
+    for (k = 0; k < 6; k++)
+        for (c = 0; c < 6; c++) {
+            int px = x + c, py = y + k, col = cg_ball_col[s][k][c];
+            if (col != 0xff && in_field(px, py))
+                r->idx[py * W + px] = (cg_u8)((r->idx[py * W + px] & 32) | col);
         }
 }
 
@@ -472,10 +482,10 @@ static void compose(CgRender *r, const CgGame *g, const CgView *v)
              * paddle leaves through the door (René 2026-12-20: they hung frozen in the field) */
             if (!sl) {
                 int n;
-                draw_ball_shadow(r, v, v->bx, v->by);
-                for (n = 0; n < v->xballs; n++) draw_ball_shadow(r, v, v->xbx[n], v->xby[n]);
-                draw_ball_at(r, v->bx, v->by);
-                for (n = 0; n < v->xballs; n++) draw_ball_at(r, v->xbx[n], v->xby[n]);
+                Balls bl;
+                balls_at(v, &bl);
+                for (n = 0; n < bl.n; n++) draw_ball_shadow(r, v, &bl, n);
+                for (n = 0; n < bl.n; n++) draw_ball_at(r, bl.x[n], bl.y[n], bl.s[n]);
             }
             if (v->aim_k != CG_AIM_OFF) {   /* v2 start aim pointer: as the laser shot, colour 31 (the Amiga: the shot's sprite 6) */
                 cg_s16 dx[CG_AIM_DOTS], dy[CG_AIM_DOTS];
@@ -584,6 +594,11 @@ static const CgView *blend_view(const CgGame *g, int a, CgView *o)
     if (a < 0) a = 0;
     *o = *c;
     if (!c->kept && !p->kept) { o->bx = (cg_s16)lerp(p->bx, c->bx, a, 8); o->by = (cg_s16)lerp(p->by, c->by, a, 8); }
+    if (a < 128) {   /* v2 ball dent: the shapes of the nearer step (a = 0: the step before, as it was drawn) */
+        int n;
+        o->bdent = p->bdent; o->dent_at = p->dent_at;
+        for (n = 0; n < CG_XBALLS; n++) o->xbdent[n] = p->xbdent[n];
+    }
     {   /* v2: the other balls (a slot taken by another ball jumps: shown as it is, see lerp) */
         int n;
         for (n = 0; n < c->xballs && n < p->xballs; n++) {

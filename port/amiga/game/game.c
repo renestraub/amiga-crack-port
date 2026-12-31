@@ -112,11 +112,6 @@ static cg_s16 sc_cell = -1;        /* the scaffold on the screen: cell (-1 none)
 static cg_u8 sc_stage;
 #endif
 static void shot_image(cg_u16 *s);
-static const cg_u16 BALLROWS[7][2] = {{0, 0}, {0x38, 0x04}, {0x7C, 0x02}, {0x78, 0x06}, {0x78, 0x06}, {0x70, 0x0E}, {0x00, 0x3C}};
-/* v2: the ball's colours (as cg_render.c BALLCOL): rows 1..6, columns 9..14 of BALLROWS, 0xff = not the ball */
-static const cg_u8 BALLCOL[6][6] = {
-    {0xff, 2, 1, 1, 2, 0xff}, {2, 1, 1, 2, 3, 7}, {1, 1, 2, 3, 3, 7},
-    {2, 2, 3, 3, 7, 7}, {3, 3, 3, 7, 7, 0}, {0xff, 7, 7, 7, 0, 0xff}};
 static void ball_build(void);   /* v2: the ball as a bob (below) */
 
 static void build_copper(void)
@@ -879,7 +874,9 @@ static void bob_restore(int x0, int y, int rows)
 #define BALL_ROWS (7 + BALL_SH_DY)
 #define BALL_LSH 2   /* the image BALL_LSH columns left of the sprite's (cols 7..12 instead of 9..14): room for the
                         shadow's right edge in the same word; the box is BALL_LSH pixels further right */
-static cg_u16 ball_img[5][7], ball_mask[7], ball_shadow[BALL_ROWS];   /* one word per row (the sprite's word) */
+/* one word per row (the sprite's word), per shape (v2 ball dent, cg_ball_col: round, four with a flat side) */
+typedef struct { cg_u16 img[5][7], mask[7], shadow[BALL_ROWS]; } BallShape;
+static BallShape ball_shape[CG_DENTS];
 #define NBALL (1 + CG_XBALLS)   /* v2: up to three balls */
 static cg_u16 ball_save[NBALL][6 * BALL_ROWS * 2];
 static int ball_on[NBALL];
@@ -888,24 +885,33 @@ static int ball_on[NBALL];
 static cg_u8 *ball_d[NBALL];
 static cg_u8 ball_low[NBALL];   /* the drawn box reaches picture rows 191..199 */
 static cg_u16 ball_sh[NBALL], ball_cdmod[NBALL], ball_amod[NBALL], ball_lwm[NBALL], ball_sz[NBALL], ball_isz[NBALL];
+static const BallShape *ball_ps[NBALL];      /* the shape of each ball (ball_box) */
+static const BallShape *ball_sp[CG_DENTS];   /* &ball_shape[s] (indexed by a shift, no mulu per frame) */
 
 static void ball_build(void)   /* once at start: multiplications and indexing do not matter here */
 {
-    int k, c, p;
-    for (k = 0; k < 7; k++) {
-        ball_mask[k] = (cg_u16)((BALLROWS[k][0] | BALLROWS[k][1]) << BALL_LSH);
-        for (p = 0; p < 5; p++) ball_img[p][k] = 0;
-        if (k > 0)
-            for (c = 0; c < 6; c++) {
-                int col = BALLCOL[k - 1][c];
-                if (col == 0xff) continue;
-                for (p = 0; p < 5; p++)
-                    if ((col >> p) & 1) ball_img[p][k] |= (cg_u16)((0x8000u >> (9 + c)) << BALL_LSH);
-            }
-    }
-    for (k = 0; k < BALL_ROWS; k++) {
-        cg_u16 sh = k >= BALL_SH_DY ? (cg_u16)(ball_mask[k - BALL_SH_DY] >> BALL_SH_DX) : 0;
-        ball_shadow[k] = (cg_u16)(sh & ~(k < 7 ? ball_mask[k] : 0));
+    int s, k, c, p;
+    for (s = 0; s < CG_DENTS; s++) {
+        BallShape *bs = &ball_shape[s];
+        cg_u16 *mask = bs->mask;
+        ball_sp[s] = bs;
+        for (k = 0; k < 7; k++) {   /* row 0 of the sprite's image is empty: the ball in rows 1..6, columns 9..14 */
+            mask[k] = 0;
+            for (p = 0; p < 5; p++) bs->img[p][k] = 0;
+            if (k > 0)
+                for (c = 0; c < 6; c++) {
+                    int col = cg_ball_col[s][k - 1][c];
+                    cg_u16 bit = (cg_u16)((0x8000u >> (9 + c)) << BALL_LSH);
+                    if (col == 0xff) continue;
+                    mask[k] |= bit;
+                    for (p = 0; p < 5; p++)
+                        if ((col >> p) & 1) bs->img[p][k] |= bit;
+                }
+        }
+        for (k = 0; k < BALL_ROWS; k++) {
+            cg_u16 sh = k >= BALL_SH_DY ? (cg_u16)(mask[k - BALL_SH_DY] >> BALL_SH_DX) : 0;
+            bs->shadow[k] = (cg_u16)(sh & ~(k < 7 ? mask[k] : 0));
+        }
     }
 }
 
@@ -913,10 +919,16 @@ static void ball_build(void)   /* once at start: multiplications and indexing do
  * original sprite's: the ball in columns 9..14, rows 1..6, so the sprite is at (bx - 9, by - 1)); 0 = nothing visible */
 /* A 1-word-per-row source at the box: 2 words wide (one word read too many, source modulo -2, masked by BLTALWM 0),
  * at the frame 1 word whose bits shifted out are masked (else the shifter carries them into the next row). */
-static int ball_box(int i, int bx, int by)
+static int ball_box(int i, int bx, int by, int shape, int at)
 {
-    int x = bx - 9 + BALL_LSH, y = by - 1, w0 = x >> 4, s = x & 15, nw = w0 + 1 > 12 ? 1 : 2;
-    int rows = 200 - y < BALL_ROWS ? 200 - y : BALL_ROWS;
+    int x, y, w0, s, nw, rows;
+    if (at) {   /* v2 ball dent, the hit's frame: against the brick (copies: bx / by stay in registers) */
+        int dx = bx, dy = by;
+        cg_ball_dent_at(shape, &dx, &dy);
+        bx = dx; by = dy;
+    }
+    x = bx - 9 + BALL_LSH; y = by - 1; w0 = x >> 4; s = x & 15; nw = w0 + 1 > 12 ? 1 : 2;
+    rows = 200 - y < BALL_ROWS ? 200 - y : BALL_ROWS;
     if (rows <= 0 || y < 0 || w0 < 1 || w0 > 12) return 0;
     ball_low[i] = y + rows > 191;   /* reaches rows 191..199 (start_line) */
     ball_d[i] = SCREEN + Y40(y) + w0 * 2;
@@ -926,6 +938,7 @@ static int ball_box(int i, int bx, int by)
     ball_lwm[i] = (cg_u16)(nw == 2 ? 0 : (0xffff << s) & 0xffff);
     ball_sz[i] = (cg_u16)((rows << 6) | nw);
     ball_isz[i] = (cg_u16)(((rows < 7 ? rows : 7) << 6) | nw);
+    ball_ps[i] = ball_sp[shape];
     return 1;
 }
 
@@ -961,7 +974,7 @@ static void ball_shadow_blit(int i)
     REG(BLTCON0) = (cg_u16)(ball_sh[i] | 0x0bfa); REG(BLTCON1) = 0;
     REG(BLTAFWM) = 0xffff; REG(BLTALWM) = ball_lwm[i];
     REG(BLTAMOD) = ball_amod[i]; REG(BLTCMOD) = ball_cdmod[i]; REG(BLTDMOD) = ball_cdmod[i];
-    bptr(BLTAPTH, ball_shadow); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
+    bptr(BLTAPTH, ball_ps[i]->shadow); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
     REG(BLTSIZE) = ball_sz[i];
 }
 
@@ -969,7 +982,7 @@ static void ball_shadow_blit(int i)
 static void ball_blit(int i)
 {
     cg_u8 *d = ball_d[i];
-    const cg_u16 *img = ball_img[0];
+    const cg_u16 *img = ball_ps[i]->img[0], *mask = ball_ps[i]->mask;
     cg_u16 sz = ball_isz[i];
     int p;
     BWAIT();
@@ -978,7 +991,7 @@ static void ball_blit(int i)
     REG(BLTAMOD) = ball_amod[i]; REG(BLTBMOD) = ball_amod[i]; REG(BLTCMOD) = ball_cdmod[i]; REG(BLTDMOD) = ball_cdmod[i];
     for (p = 0; p < 5; p++, d += PLANE, img += 7) {
         BWAIT();
-        bptr(BLTAPTH, ball_mask); bptr(BLTBPTH, img); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
+        bptr(BLTAPTH, mask); bptr(BLTBPTH, img); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
         REG(BLTSIZE) = sz;
     }
 }
@@ -1458,9 +1471,9 @@ static void update_display(cg_s32 lines)
     /* v2: the balls' boxes saved (all before any drawing), their shadows behind the paddles; no balls while the paddle
      * leaves through the door (CG_SLIDE), as cg_render.c */
     if (g.phase == CG_PLAY) {
-        if (ball_box(0, ball0_x(), CG_BALL_Y(&g))) nb = 1;
-        if (g.xballs && ball_box(nb, (int)(g.xb[0].x >> 8), (int)(g.xb[0].y >> 8))) nb++;
-        if (g.xballs > 1 && ball_box(nb, (int)(g.xb[1].x >> 8), (int)(g.xb[1].y >> 8))) nb++;
+        if (ball_box(0, ball0_x(), CG_BALL_Y(&g), CG_DENT(&g.b), CG_DENT_AT(&g.b))) nb = 1;
+        if (g.xballs && ball_box(nb, (int)(g.xb[0].x >> 8), (int)(g.xb[0].y >> 8), CG_DENT(&g.xb[0]), CG_DENT_AT(&g.xb[0]))) nb++;
+        if (g.xballs > 1 && ball_box(nb, (int)(g.xb[1].x >> 8), (int)(g.xb[1].y >> 8), CG_DENT(&g.xb[1]), CG_DENT_AT(&g.xb[1]))) nb++;
         for (i = 0; i < nb; i++) { ball_copy(i, 0); ball_on[i] = 1; }
 #ifdef BENCH
         if (nb == NBALL) ++*(volatile cg_u32 *)0x1b8;   /* the bench: frames with all three balls drawn */
@@ -1806,6 +1819,7 @@ static void snd_frame(void)
  * while down, together with the mouse's), as the desktop's; v2 (2026-12-24) keyboard play: cursor left / right and A / D
  * the paddle keys (cg_keys). A bit per key, set on its down code, cleared on its up code (k | $80). */
 static int key_button, key_pad;
+static int fstop, fgo;   /* v2 frame step (cheat mode, key . / P; as cg_flow.c): the game stopped, one step due */
 static void key_button_track(int k)
 {
     int c = k & 0x7f, bit = 0, pad = 0;
@@ -1832,11 +1846,19 @@ static void game_key(int k)
     switch (k) {
     case 0x45: case 0x19: case 0x33: case 0x21: case 0x14:
     case 0x0b: case 0x0c: case 0x4a: case 0x5e: break;   /* Esc P C S T, the volume keys: always */
+    case 0x39: if (g.cheat == 0 || g.demo != 0) return; break;   /* . (frame step): cheat mode, not the demo */
     default: if (!g.cheat) return;
     }
     switch (k) {
-    case 0x45: cg_key(&g, CG_KEY_QUIT); break;        /* Esc: v2 pause with "ESC TO QUIT", again: end the game */
-    case 0x19: cg_key(&g, CG_KEY_PAUSE); break;       /* P: v2 the pause (was Space; Space, Return, Enter: the button, key_button) */
+    case 0x45: cg_key(&g, CG_KEY_QUIT); fstop = 0; break;   /* Esc: v2 pause with "ESC TO QUIT", again: end the game */
+    case 0x19:   /* P: v2 the pause (was Space; Space, Return, Enter: the button, key_button); stopped: runs again */
+        if (fstop != 0) { fstop = 0; fgo = 0; }
+        else cg_key(&g, CG_KEY_PAUSE);
+        break;
+    case 0x39:   /* .: v2 frame step (René 2026-12-31): stops the game, then each . is one step */
+        if (fstop == 0) fstop = 1;
+        else fgo = 1;
+        break;
     case 0x33: cg_key(&g, CG_KEY_CHEAT); break;       /* C */
     case 0x32: cg_key(&g, CG_KEY_NEXTLEVEL); break;   /* X */
     case 0x15: case 0x31: cg_key(&g, CG_KEY_PREVLEVEL); break;   /* Y / Z (QWERTZ) */
@@ -2111,6 +2133,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
     oldx = REG(JOY0DAT) & 0xff;
     key_button = 0;   /* v2: no key held from the screen before */
     key_pad = 0;
+    fstop = 0; fgo = 0;
     btn = mouse_left(); btn2 = mouse_right();
     if (btn) cg_button(&g, 1);
     /* v2 (René 2026-12-09): first the screen of the last step, then input and logic for the next one. One display
@@ -2181,6 +2204,12 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         cg_keys(&g, ((key_pad & 3) ? CG_KEYS_LEFT : 0) | ((key_pad & 12) ? CG_KEYS_RIGHT : 0));   /* v2 keyboard play */
         if (g.demo && b2 && !btn2) { cg_button(&g, 1); cg_button(&g, 0); }   /* demo: any mouse button ends it */
         btn2 = b2;
+#endif
+#ifndef BENCH
+        if (fstop != 0) {   /* v2 frame step: no step, no sound, no drawing until key . asks for one */
+            if (fgo == 0) { pending = 0; continue; }
+            fgo = 0; catchup = 0;
+        }
 #endif
 #ifdef RUBBLE
         rub_logic();
