@@ -422,9 +422,14 @@ typedef struct {
                                                    * paddle's speed (CG_FIX per frame) */
     /* v2 (three balls on the Amiga): the box around the remaining bricks, screen pixels (bb_y0 > bb_y1: none; move_ball,
      * bricks_left), from rows bb_t..bb_b and columns bb_l..bb_r; bb_state 0 = from the whole field again (a new level,
-     * dirty_all; code writing z directly sets it), 1 = shrink (a cell changed: dirty), 2 = right */
+     * code writing z directly sets it: nbrk counted anew too), 1 = shrink (a cell changed: dirty), 2 = right, 3 = from
+     * the whole field, nbrk right (v2 2026-12-31: a dirty_all, a built brick) */
     cg_s16 bb_x0, bb_x1, bb_y0, bb_y1, bb_t, bb_b, bb_l, bb_r;
     cg_u8 bb_state;
+    /* v2 (René 2026-12-31): the cells with a brick that can go (z != 0, type not 8; a waiting cell of the rubble row,
+     * z = 1, counts), kept by every write of the core to z (cell_put), counted anew with the brick box from the whole
+     * field (bb_state 0): bricks_left and foe_few without a scan */
+    cg_u8 nbrk;
     /* v2 (René 2026-12-23): after the pause box the game stands still (only the paddle moves) for resume_t frames, then
      * the balls speed up from a quarter of their speed over wake_n frames: wake = the slowing every ball has at least */
     cg_u8 was_paused, resume_t, wake_n, wake;

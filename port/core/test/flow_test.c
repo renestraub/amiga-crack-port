@@ -17,6 +17,23 @@ static const char *cur;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d (%s): %s: ", __FILE__, __LINE__, cur, #c); \
     printf(__VA_ARGS__); printf("\n"); } } while (0)
 
+/* v2 (2026-12-31): after every step of every test, the count of the bricks that can go (CgGame.nbrk) against the field
+ * itself (not while bb_state is 0: then the next brick box counts it anew, as after the tests' own writes to z) */
+static long nbrk_steps;
+static void nbrk_check(const CgGame *x)
+{
+    int i, n = 0;
+    nbrk_steps++;
+    if (x->bb_state == 0) return;
+    for (i = 14; i < 190; i++) if (x->z[i] != 0 && (x->z[i] & 31) != 8) n++;
+    if (n != x->nbrk) CHECK(n == x->nbrk, "nbrk %d, the field %d (level %d, phase %d)", x->nbrk, n, x->level_no,
+                            x->phase);
+}
+static void step_checked(CgGame *x) { cg_step(x); nbrk_check(x); }
+static void flow_step_checked(CgFlow *x) { cg_flow_step(x); nbrk_check(&x->game); }
+#define cg_step(x) step_checked(x)
+#define cg_flow_step(x) flow_step_checked(x)
+
 /* ---------------------------------------------------------------- data */
 static CgAssets ga;
 static cg_s32 hi_scores[100];
@@ -626,6 +643,7 @@ static void bonus_bricks_glint_in_turn(void)
         glint_level(10);
         glint_run(480 + 47 * k);
         for (i = 0; i < 176; i++) if (i != 2 * k && i != 2 * ((k * 3 + 1) % 10) && CG_IS_BONUS(g.z[14 + i] & 31)) g.z[14 + i] = 0;
+        g.bb_state = 0;   /* z written directly: the brick box (and its count) from the whole field */
         {   int n0 = gl_starts, a0[64], c0[64], m = 0, w;
             for (i = 0; i < n0; i++) { a0[i] = gl_at[i]; c0[i] = gl_cell[i]; }
             glint_run(2000);
@@ -645,9 +663,11 @@ static void bonus_bricks_glint_in_turn(void)
     for (i = 0; i < 200 && !g.glint_k; i++) glint_run(1);
     k = g.glint_c[g.glint_i];
     g.z[14 + k] = 0;
+    g.bb_state = 0;   /* z written directly: the brick box (and its count) from the whole field */
     glint_run(1);
     CHECK(!g.glint_k && !g.fkeep[k] && g.glint_n == 2, "the glint ends with its brick: step %d, %d left", g.glint_k, g.glint_n);
     for (i = 0; i < 176; i++) if (CG_IS_BONUS(g.z[14 + i] & 31)) g.z[14 + i] = 0;
+    g.bb_state = 0;   /* z written directly: the brick box (and its count) from the whole field */
     glint_run(600);
     CHECK(gl_starts == 0 && g.glint_n == 0, "no brick: %d glints, %d in the list", gl_starts, g.glint_n);
 }
@@ -752,6 +772,7 @@ static void laser_fires_several_shots(void)
         game_new(&o);
         CHECK(to_play(), "%d: level start not reached", d);
         for (i = 2 * 11; i < 176; i++) g.z[14 + i] = 0;   /* only the top two rows: the shots fly far (as test level laser) */
+        g.bb_state = 0;   /* z written directly: the brick box (and its count) from the whole field */
         cg_pointer(&g, 120 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
         for (i = 0; i < 6; i++) cg_step(&g);
         CHECK(!g.kept, "%d: ball launched", d);
@@ -790,6 +811,7 @@ static void laser_fires_several_shots(void)
             g.b.y = 150 * CG_FIX; g.b.vx = 0; g.b.vy = 0;
             for (i = 0; i < 176; i++) g.z[14 + i] = 0;
             for (i = 0; i < 11; i++) g.z[14 + i] = 3;
+            g.bb_state = 0;   /* z written directly: the brick box (and its count) from the whole field */
             g.shot_n = 1; g.shot[0].v = 226; g.shot[0].h = 120;
             for (f = 0; f < 40 && g.shot_n; f++) cg_step(&g);
             for (i = 0; i < 11; i++) left += (g.z[14 + i] & 31) != 0;
@@ -797,6 +819,7 @@ static void laser_fires_several_shots(void)
             /* the paddle at its right stop, the button held: the top row's right columns go (column 0 keeps the level) */
             for (i = 0; i < 11; i++) g.z[14 + i] = 0;
             g.z[14] = 4; g.z[14 + 8] = 4; g.z[14 + 9] = 4; g.z[14 + 10] = 4;
+            g.bb_state = 0;   /* z written directly: the brick box (and its count) from the whole field */
             cg_pointer(&g, 400 * CG_FIX);
             cg_button(&g, 1);
             for (f = 0; f < 100; f++) cg_step(&g);
@@ -1249,6 +1272,7 @@ static void foe_wisp_pulls_towards_the_brick(void)
     foe_game(CG_DIFF_NORMAL);
     for (i = 0; i < 176; i++) g.z[14 + i] = 0;
     g.z[14 + 2 * 11 + 10] = 1;   /* row 2, column 10: centre (200, 26) */
+    g.bb_state = 0;   /* z written directly: the brick box (and its count) from the whole field */
     f = foe_put(FOE_WISP, 100, 80);
     f->path = PATH_DRIFT; f->seg = 1; f->st = 1; f->t = 30000; f->left = 1000;   /* resting in its WISP */
     ball_at(96, 92, -6, 1);
@@ -1376,6 +1400,7 @@ static CgFoe *beetle_at_work(int frames)   /* the beetle's first BUILD from (120
     CgFoe *f;
     int i;
     for (i = 0; i < 176; i++) g.z[14 + i] = (cg_u8)(i >= 22 && i < 44 && i != 38 ? 3 : 0);   /* rows 2, 3; gap (3, 5) */
+    g.bb_state = 0;   /* z written directly: the brick box (and its count) from the whole field */
     f = foe_put(FOE_BEETLE, 120, 20);
     f->path = PATH_BUILD; f->seg = 0; f->st = 0;
     f->on = CG_FOE_PEEK; f->t = 24;   /* the last frame of its peek: the path starts as in the game (foe_begin) */
@@ -1408,6 +1433,7 @@ static void foe_beetle_builds_a_brick(void)
     CHECK(beetle_bricks() == 21 && f->seg == 1, "none past the limit (%d bricks, seg %d)", beetle_bricks(), f->seg);
     g.foe_built = 0;
     for (i = 0; i < 176; i++) g.z[14 + i] = (cg_u8)(i >= 22 && i < 32 ? 3 : 0);   /* 10 bricks left */
+    g.bb_state = 0;   /* z written directly: the brick box (and its count) from the whole field */
     f = foe_put(FOE_BEETLE, 120, 20);
     f->path = PATH_BUILD; f->seg = 0; f->st = 0;
     for (i = 0; i < 20; i++) { ball_at(36, 170, 6, 1); cg_step(&g); }
@@ -1415,6 +1441,7 @@ static void foe_beetle_builds_a_brick(void)
     {   /* René 2026-12-28: the only gap closed on three sides (left, right, above): not chosen, no brick, it goes on */
         g.foe_built = 0;
         for (i = 0; i < 176; i++) g.z[14 + i] = (cg_u8)(i != 38 ? 3 : 0);   /* all full but (3, 5) */
+        g.bb_state = 0;   /* z written directly: the brick box (and its count) from the whole field */
         f = foe_put(FOE_BEETLE, 120, 20);
         f->path = PATH_BUILD; f->seg = 0; f->st = 0;
         f->on = CG_FOE_PEEK; f->t = 24;
@@ -3935,6 +3962,7 @@ int main(void)
     T(crt_colours);
     T(data_lengths_checked);
     T(data_contents_checked);
+    cur = "nbrk"; CHECK(nbrk_steps > 100000, "the brick count checked after %ld steps", nbrk_steps);
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "all ok", checks, fails);
     return fails != 0;
 }
