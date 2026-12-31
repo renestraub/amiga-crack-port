@@ -182,7 +182,26 @@ static void dirty(CgGame *g, int cell)
     g->cell_chg = 1;
     if (g->bb_state == 2) g->bb_state = 1;   /* the brick box: shrink it (ball_step) */
     if (g->dirty_n < CG_MAXDIRTY) g->dirty[g->dirty_n++] = (cg_s16)cell;
-    else { g->dirty_all = 1; g->bb_state = 0; }
+    else { g->dirty_all = 1; if (g->bb_state != 0) g->bb_state = 3; }   /* (3: nbrk right; 0 stays: a count is due) */
+}
+/* v2 (René 2026-12-31): a cell value with a brick that can go (CgGame.nbrk counts them: type 8 is indestructible) */
+#define CAN_GO(v) ((v) != 0 && ((v) & 31) != 8)
+/* every write of the core to a cell (z: g->z + 14 + the cell) goes through here: nbrk stays right */
+static void cell_put(CgGame *g, cg_u8 *z, cg_u8 v)
+{
+    if (CAN_GO(*z)) g->nbrk--;
+    if (CAN_GO(v)) g->nbrk++;
+    *z = v;
+}
+/* the bricks that can go in rows t..b (brick_box from the whole field, cg_valid) */
+static int brick_count(const CgGame *g, cg_s32 t, cg_s32 b)
+{
+    const cg_u8 *z, *e;
+    int n = 0;
+    if (t > b) return 0;
+    e = g->z + 14 + (b << 3) + (b << 1) + b + 11;
+    for (z = g->z + 14 + (t << 3) + (t << 1) + t; z < e; z++) if (CAN_GO(*z)) n++;
+    return n;
 }
 
 /* ---------------------------------------------------------------- helpers */
@@ -383,7 +402,7 @@ int cg_row_clear(CgGame *g, int row, int col)
         *nx = (cg_u8)n;
         if (c < col) n -= 2; else n += 2;
         if (v == 0 || v == 8) *st = CG_RUB_GONE;
-        else { *st = CG_RUB_WAIT; *z = 1; }   /* neutral: no glint, no bonus, no hits */
+        else { *st = CG_RUB_WAIT; cell_put(g, z, 1); }   /* neutral: no glint, no bonus, no hits */
     }
     for (c = CG_RUB_N, p = r->p; c; c--, p++) { p->live = 0; p->n = 0; }
     return 1;
@@ -415,7 +434,7 @@ static void row_break(CgGame *g, int c)
     CgRubble *r = &g->rub;
     CgPiece *p = r->p + c * CG_RUB_PER;
     int n, ci = 14 + (r->row << 3) + (r->row << 1) + r->row + c, y = 7 + (r->row << 3);
-    g->z[ci] = 0;
+    cell_put(g, g->z + ci, 0);
     g->fkeep[ci - 14] = 0;
     r->air += CG_RUB_PER;
     for (n = 0; n < CG_RUB_PER; n++, p++) {
@@ -1519,14 +1538,14 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
         /* a second row during the effect: at once, as the original */
         for (k = 0; k < 11; k++) {
             cg_s32 j = ci - col + k;
-            if (g->z[j] != 8 && g->z[j] != 0) { g->z[j] = 0; dirty(g, j - 14); }
+            if (g->z[j] != 8 && g->z[j] != 0) { cell_put(g, g->z + j, 0); dirty(g, j - 14); }
         }
         g->bricks_dirty = 1;
         destroy = 1;
     } else if (tt >= 9 && tt <= 17) { begin(g, col, row, tt); destroy = 1; }
     else if (tt == 7) {
         cg_s32 v = (cell - 32) & 255;
-        g->z[ci] = (cg_u8)v;
+        cell_put(g, g->z + ci, (cg_u8)v);   /* (a grey brick stays type 7: the count stays) */
         dirty(g, ci - 14);
         if (v == 7) { g->z[ci + 352] = (cg_u8)(crack_base(g, col, row) + CG_CRACK_STAGES); destroy = 1; }   /* it fades as the last stage */
         else {   /* v2: the crack stage by the share of the hits taken (z[ci + 176]), and the white flash */
@@ -1539,7 +1558,7 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
     if (tt != 8) loop_reset(g);   /* a brick changed (not an indestructible one): no loop */
     if (destroy) {
         if (tt != 14) fade_start(g, ci, tt);   /* v2: the brick fades out (a cleared row: the rubble) */
-        g->z[ci] = 0;
+        cell_put(g, g->z + ci, 0);
         dirty(g, ci - 14);
         add_score(g, 5);
         g->bricks_dirty = 1;
@@ -1974,10 +1993,11 @@ cg_s32 cg_aim_mark(const CgGame *g, int i)
  * ball 1 (the held one) and ball 1 flies on in its place (before: the game stopped with ball 2 frozen in the air); the
  * balls after it wait for the next frame. A lost ball is gone; the last one costs a life */
 /* v2 (René 2026-12-23, three balls on the Amiga): the box around the remaining bricks (bb_*), so that move_ball tests
- * no bricks outside it and bricks_left starts at its top row. Before the balls move, after a change: the edges move
- * in while their row / column is empty (bricks only go during play: exact); from the whole field after a new level or
- * a dirty_all. A brick destroyed later in the frame leaves it too big until the next frame: more tests, the same
- * result. Rows: the 11 cells OR-ed; columns: a pointer down the rows (vbcc: no index arithmetic) */
+ * no bricks outside it (v2 2026-12-31: from the whole field at bb_state 0 it counts nbrk too). Before the balls move,
+ * after a change: the edges move in while their row / column is empty (bricks only go during play: exact); from the
+ * whole field after a new level or a dirty_all. A brick destroyed later in the frame leaves it too big until the next
+ * frame: more tests, the same result. Rows: the 11 cells OR-ed; columns: a pointer down the rows (vbcc: no index
+ * arithmetic) */
 static int row_empty(const CgGame *g, cg_s32 r)
 {
     const cg_u8 *z = g->z + 14 + (r << 3) + (r << 1) + r;
@@ -1991,9 +2011,13 @@ static int col_empty(const CgGame *g, cg_s32 c)
 }
 static void brick_box(CgGame *g)
 {
-    if (g->bb_state == 0) { g->bb_t = 0; g->bb_b = BRICK_ROWS - 1; g->bb_l = 0; g->bb_r = 10; }
+    int whole = g->bb_state == 0 || g->bb_state == 3;
+    if (whole) { g->bb_t = 0; g->bb_b = BRICK_ROWS - 1; g->bb_l = 0; g->bb_r = 10; }
     while (g->bb_t <= g->bb_b && row_empty(g, g->bb_t)) g->bb_t++;
     while (g->bb_b >= g->bb_t && row_empty(g, g->bb_b)) g->bb_b--;
+    /* v2 (René 2026-12-31): bb_state 0 (a new level, z written directly) the count too, in the box's rows (every
+     * brick is in them); 3 (the core's own changes, through cell_put) only the box */
+    if (g->bb_state == 0) g->nbrk = (cg_u8)brick_count(g, g->bb_t, g->bb_b);
     if (g->bb_t > g->bb_b) { g->bb_y0 = 1; g->bb_y1 = 0; g->bb_x0 = 1; g->bb_x1 = 0; g->bb_state = 2; return; }   /* none */
     while (g->bb_l < g->bb_r && col_empty(g, g->bb_l)) g->bb_l++;
     while (g->bb_r > g->bb_l && col_empty(g, g->bb_r)) g->bb_r--;
@@ -2811,10 +2835,11 @@ static void foe_build(CgGame *g, int i)
         t = g->z[14 + j] & 31;
         if (t >= 1 && t <= 6) { col = t; break; }
     }
-    g->z[14 + i] = (cg_u8)col;
+    cell_put(g, g->z + 14 + i, (cg_u8)col);
     g->fl[i] = 0; g->fkeep[i] = 0;
     dirty(g, i);
-    g->bb_state = 0; g->bricks_dirty = 1;
+    if (g->bb_state != 0) g->bb_state = 3;   /* the box may grow: from the whole field (nbrk: cell_put; 0 stays) */
+    g->bricks_dirty = 1;
     g->foe_built++;
     sfx_at(g, CG_SND_PLOPP, 10, 2, 240, 40 + (cell_col(i) << 4));
 }
@@ -3102,23 +3127,13 @@ static int foe_loop(CgGame *g, const CgXBall *bl)
  * next launch. Block words 20 .. 34: type, path, then bricks, wait for EASY, NORMAL, HARD (bricks 0: no helper; v2
  * 2026-12-31: HARD 2 bricks, 20 s). */
 enum { HELP_COUNT = -2, HELP_MORE = -1 };
-/* no more than max breakable bricks left: the rows of the brick box (all bricks are inside it), stopped at the
- * (max + 1)th (with many left after a few cells) */
+/* no more than max breakable bricks left (a waiting cell of a row being cleared counts); v2 (René 2026-12-31): the
+ * count nbrk, before a scan of the brick box's rows */
 static int foe_few(CgGame *g, int max)
 {
-    const cg_u8 *z, *e;
-    int n = 0;
-    if (g->bb_state != 2) brick_box(g);   /* (only a cache: ball_step would make the same box) */
-    if (g->bb_t > g->bb_b) return 1;      /* none left */
-    e = ROW_Z(g, g->bb_b) + 11;
-    for (z = ROW_Z(g, g->bb_t); z < e; z++) {
-        int t = *z & 31;
-        if (t != 0 && t != 8) {
-            n++;
-            if (n > max) return 0;
-        }
-    }
-    return 1;
+    if (g->bb_state == 0) brick_box(g);   /* a count due (z written directly); else nbrk is right. (Before, the box
+                                           * here whenever it was not right: a second one in a frame with hits) */
+    return g->nbrk <= max;
 }
 static void foe_helper(CgGame *g, const cg_u8 *b)
 {
@@ -3326,18 +3341,18 @@ static void drops(CgGame *g)
     g->cur_d0 = d0;
     compose(g);
 }
-static int bricks_left(const CgGame *g)
+/* v2 (René 2026-12-31): from the count (nbrk) instead of a scan of the field; a row being cleared does not count, its
+ * cells still waiting (z = 1 until they break, row_break) are taken off */
+static int bricks_left(CgGame *g)
 {
-    int i, r = -1;
-    if (g->rub.on) r = 14 + (g->rub.row << 3) + (g->rub.row << 1) + g->rub.row;   /* v2: a row being cleared does not count */
-    i = 14;
-    if (g->bb_state) i += (g->bb_t << 3) + (g->bb_t << 1) + g->bb_t;   /* v2: from the brick box's top row */
-    for (; i < 190; i++) {
-        if (g->z[i] == 0 || (g->z[i] & 31) == 8) continue;
-        if (r >= 0 && i >= r && i < r + 11 && g->rub.st[i - r] != CG_RUB_GONE) continue;
-        return 1;
+    int n;
+    if (g->bb_state == 0) brick_box(g);   /* a count due (z written directly); else nbrk is right */
+    n = g->nbrk;
+    if (g->rub.on) {
+        const cg_u8 *z = ROW_Z(g, g->rub.row), *st = g->rub.st, *e = z + 11;
+        for (; z < e; z++, st++) if (CAN_GO(*z) && *st != CG_RUB_GONE) n--;
     }
-    return 0;
+    return n > 0;
 }
 
 /* ---------------------------------------------------------------- one 50 Hz frame */
@@ -3625,6 +3640,8 @@ int cg_valid(const CgGame *g, const CgAssets *a)
     BAD(g->score < 0 || g->score > 0x7fffffff / 10 || g->hi_score < 0 || g->hi_score > 0x7fffffff / 10);
     BAD(g->stage < 0 || g->stage >= CG_STAGES || g->level_no < 1 || g->level_no > 32 || g->pic_no < 1 || g->pic_no > CG_PICS);
     BAD(g->phase < CG_PLAY || g->phase > CG_CONTINUE || g->stc < 0 || g->stc > 7 || g->pw_d0 < -1 || g->pw_d0 > 24);
+    /* v2 (René 2026-12-31): the count of the bricks that can go (counted anew while bb_state is 0) */
+    BAD(g->bb_state != 0 && g->nbrk != brick_count(g, 0, BRICK_ROWS - 1));
     BAD(g->dirty_n < 0 || g->dirty_n > CG_MAXDIRTY || g->bfade_n > CG_FADE_MAX || g->hit_n > CG_HIT_MAX);
     for (i = 0; i < g->dirty_n; i++) BAD(g->dirty[i] < 0 || g->dirty[i] >= 176);
     for (i = 0; i < g->bfade_n; i++) BAD(g->fade_c[i] >= 176);
@@ -3645,7 +3662,7 @@ int cg_valid(const CgGame *g, const CgAssets *a)
     BAD(g->cont_n < 0 || g->cont_n > 9);
     /* the brick box (brick_box: rows bb_t .. bb_b, bb_t up to bb_b + 1 when none are left; columns bb_l .. bb_r):
      * bricks_left and foe_few index z by its rows */
-    BAD(g->bb_state > 2 || g->bb_t < 0 || g->bb_t > BRICK_ROWS || g->bb_b < -1 || g->bb_b >= BRICK_ROWS
+    BAD(g->bb_state > 3 || g->bb_t < 0 || g->bb_t > BRICK_ROWS || g->bb_b < -1 || g->bb_b >= BRICK_ROWS
         || g->bb_l < 0 || g->bb_l > 10 || g->bb_r < 0 || g->bb_r > 10);
     /* the timed bonuses' tower steps left (timer_start: 1..BIG_STEPS, 0 = none): the band level tower_show indexes */
     BAD(g->door_n < 0 || g->door_n > BIG_STEPS || g->big_n < 0 || g->big_n > BIG_STEPS || g->las_n < 0 || g->las_n > BIG_STEPS);
