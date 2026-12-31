@@ -919,14 +919,14 @@ static void ball_build(void)   /* once at start: multiplications and indexing do
  * original sprite's: the ball in columns 9..14, rows 1..6, so the sprite is at (bx - 9, by - 1)); 0 = nothing visible */
 /* A 1-word-per-row source at the box: 2 words wide (one word read too many, source modulo -2, masked by BLTALWM 0),
  * at the frame 1 word whose bits shifted out are masked (else the shifter carries them into the next row). */
-static int ball_box(int i, int bx, int by, int shape, int at)
+/* dent: the ball's dent byte (cg_game.h CG_DENT_HIT: frames left << 4 | the shape drawn now); on the hit's frame
+ * (CG_DENT_AT_OF, one per hit) ball_box_at moves the box against the brick and comes back with the shape alone, so
+ * this path neither keeps bx / by nor takes an address (vbcc keeps x in a register) */
+static int ball_box_at(int i, int bx, int by, int dent);
+static int ball_box(int i, int bx, int by, int dent)
 {
     int x, y, w0, s, nw, rows;
-    if (at) {   /* v2 ball dent, the hit's frame: against the brick (copies: bx / by stay in registers) */
-        int dx = bx, dy = by;
-        cg_ball_dent_at(shape, &dx, &dy);
-        bx = dx; by = dy;
-    }
+    if (CG_DENT_AT_OF(dent)) return ball_box_at(i, bx, by, dent);
     x = bx - 9 + BALL_LSH; y = by - 1; w0 = x >> 4; s = x & 15; nw = w0 + 1 > 12 ? 1 : 2;
     rows = 200 - y < BALL_ROWS ? 200 - y : BALL_ROWS;
     if (rows <= 0 || y < 0 || w0 < 1 || w0 > 12) return 0;
@@ -938,8 +938,14 @@ static int ball_box(int i, int bx, int by, int shape, int at)
     ball_lwm[i] = (cg_u16)(nw == 2 ? 0 : (0xffff << s) & 0xffff);
     ball_sz[i] = (cg_u16)((rows << 6) | nw);
     ball_isz[i] = (cg_u16)(((rows < 7 ? rows : 7) << 6) | nw);
-    ball_ps[i] = ball_sp[shape];
+    ball_ps[i] = ball_sp[CG_DENT_OF(dent)];
     return 1;
+}
+static int ball_box_at(int i, int bx, int by, int dent)
+{   /* v2 ball dent, the hit's frame: the box against the brick / paddle (cg_ball_dent_at), the shape alone */
+    int dx = bx, dy = by, shape = CG_DENT_OF(dent);
+    cg_ball_dent_at(shape, &dx, &dy);
+    return ball_box(i, dx, dy, shape);
 }
 
 /* save (to = 0) or put back (to = 1) the 6 planes under ball i's box (the buffer: plane after plane, no gaps) */
@@ -1477,9 +1483,9 @@ static void update_display(cg_s32 lines)
     /* v2: the balls' boxes saved (all before any drawing), their shadows behind the paddles; no balls while the paddle
      * leaves through the door (CG_SLIDE), as cg_render.c */
     if (g.phase == CG_PLAY) {
-        if (ball_box(0, ball0_x(), CG_BALL_Y(&g), CG_DENT(&g.b), CG_DENT_AT(&g.b))) nb = 1;
-        if (g.xballs && ball_box(nb, (int)(g.xb[0].x >> 8), (int)(g.xb[0].y >> 8), CG_DENT(&g.xb[0]), CG_DENT_AT(&g.xb[0]))) nb++;
-        if (g.xballs > 1 && ball_box(nb, (int)(g.xb[1].x >> 8), (int)(g.xb[1].y >> 8), CG_DENT(&g.xb[1]), CG_DENT_AT(&g.xb[1]))) nb++;
+        if (ball_box(0, ball0_x(), CG_BALL_Y(&g), g.b.dent)) nb = 1;
+        if (g.xballs && ball_box(nb, (int)(g.xb[0].x >> 8), (int)(g.xb[0].y >> 8), g.xb[0].dent)) nb++;
+        if (g.xballs > 1 && ball_box(nb, (int)(g.xb[1].x >> 8), (int)(g.xb[1].y >> 8), g.xb[1].dent)) nb++;
         for (i = 0; i < nb; i++) { ball_copy(i, 0); ball_on[i] = 1; }
 #ifdef BENCH
         if (nb == NBALL) ++*(volatile cg_u32 *)0x1b8;   /* the bench: frames with all three balls drawn */
