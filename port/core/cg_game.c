@@ -20,8 +20,12 @@ static const cg_s16 VEL85[25][2] = {
     {92, 198}, {101, 193}, {109, 189}, {117, 184}, {125, 179}, {133, 173}, {140, 167}, {147, 161}, {154, 154},
     {161, 147}, {167, 140}, {173, 133}, {179, 125}, {184, 117}, {189, 109}};
 enum {
-    FIELD_L = 32, FIELD_R = 208, FIELD_T = 6,   /* walls: the field x 32..207, top of the picture (brick row 0) */
-    BRICK_ROWS = 16,                            /* bricks: 11 columns of 16 px from x 32, 16 rows of 8 px from y 6 */
+    FIELD_L = 32, FIELD_R = 208, FIELD_T = 6,   /* walls: the field x 32..207, the top wall at y 6 (top of the picture) */
+    /* bricks: 11 columns of 16 px from x 32, 16 rows of 8 px from y BRICK_T. v2 (René 2026-12-31): y 7, where every
+     * target draws them (cg_render.c, the Amiga game.c); before, the logic's rows started at y 6, 1 px above the
+     * drawn bricks: a ball from below turned with its top row on the brick's bottom row, a ball from above 1 px
+     * early, and a side hit counted 1 px above the brick and missed its bottom row */
+    BRICK_T = 7, BRICK_ROWS = 16,
     /* v2 (René 2026-12-11): the paddle 2 px lower than the original's (y 181 instead of 179: a little more time to
      * react; its shadow then ends at y 190, just above the life icons), all paddle heights below + 2 */
     PAD_TOP = 176,                              /* ball top after a paddle hit (the original's y 217 + 2) */
@@ -976,11 +980,11 @@ static cg_s32 ball_turn(const CgGame *g, cg_s32 fx, cg_s32 fy)
     cg_s32 x = g->b.x + (3 << 8), y = g->b.y, q = udiv((fx < 0 ? -fx : fx) << 11, fy), r;
     const cg_s32 lo = (FIELD_L + 3) << 8, hi = (FIELD_R - 3) << 8;
     if (fx < 0) q = -q;                            /* x per row */
-    for (r = ((y >> 8) - FIELD_T) >> 3; r > 0; r--) {
+    for (r = ((y >> 8) - BRICK_T) >> 3; r > 0; r--) {
         x += q;
         if (x < lo) { x = lo + lo - x; q = -q; } else if (x > hi) { x = hi + hi - x; q = -q; }
         if (r <= 16 && g->z[14 + ((r - 1) << 3) + ((r - 1) << 1) + (r - 1) + (((x >> 8) - FIELD_L) >> 4)])
-            return (cg_s32)(FIELD_T + (r << 3)) << 8;   /* the bottom of row r - 1 */
+            return (cg_s32)(BRICK_T + (r << 3)) << 8;   /* just below row r - 1 */
     }
     return (cg_s32)FIELD_T << 8;
 }
@@ -1002,7 +1006,7 @@ static int demo_bonus(const CgGame *g, cg_s32 off, cg_s32 t, cg_s32 lx, cg_s32 *
     n = tgt - g->raw_x;
     if ((n < 0 ? -n : n) > at_vbonus(tb)) return 0;
     for (r = 15, z = g->z + 14 + 165; r >= 0 && !low; r--, z -= 11)   /* the bottom of the lowest brick row */
-        for (c = 0; c < 11; c++) if (z[c]) { low = FIELD_T + (r << 3) + 8; break; }
+        for (c = 0; c < 11; c++) if (z[c]) { low = BRICK_T + (r << 3) + 8; break; }
     low <<= 8;
     if (t >= 0 && g->b.y >= low) { n = lx + off - tgt; need = n < 0 ? -n : n; }
     else {
@@ -1647,10 +1651,12 @@ static int side_hit(CgGame *g, cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)
 {
     int r, r2 = 0;
     x0 -= FIELD_L;
-    y0 -= FIELD_T;
+    y0 -= BRICK_T;
     x1 -= FIELD_L;
-    y1 -= FIELD_T;
-    if (x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0) return 0;   /* never: BALL_SUB_STEP tests the walls first */
+    y1 -= BRICK_T;
+    if (x0 < 0 || x1 < 0) return 0;   /* never: BALL_SUB_STEP tests the walls first */
+    if (y1 < 0) return 0;             /* above the bricks (y 6, at the top wall) */
+    if (y0 < 0) y0 = 0;               /* a side from y 6: its top end above the bricks, the other end in row 0 */
     r = brick_hit(g, x0 >> 4, y0 >> 3);
     if ((x0 >> 4) != (x1 >> 4) || (y0 >> 3) != (y1 >> 3)) r2 = brick_hit(g, x1 >> 4, y1 >> 3);
     return r == 1 || r2 == 1;
@@ -1720,7 +1726,7 @@ static int check_pad(CgGame *g, CgXBall *b)
         b->y += b->vy; \
         y = BY(b); \
         if (y != y0) { \
-            cg_s32 py = b->vy > 0 ? y + 5 : y, pr = ((py - FIELD_T) ^ (py - y + y0 - FIELD_T)) >> 3;   /* another row */ \
+            cg_s32 py = b->vy > 0 ? y + 5 : y, pr = ((py - BRICK_T) ^ (py - y + y0 - BRICK_T)) >> 3;   /* another row */ \
             if (y < FIELD_T) { b->y -= b->vy; b->vy = (cg_s16)-b->vy; WALL; } \
             else if (pr && py >= g->bb_y0 && py <= g->bb_y1 && x + 5 >= g->bb_x0 && x <= g->bb_x1 && SIDE(g, x, py, x + 5, py)) { b->y -= b->vy; b->vy = (cg_s16)-b->vy; BRICK; } \
             else if (y >= PAD_Y0) { PAD; }   /* (check_pad's first test: no call above the paddle) */ \
@@ -1770,8 +1776,8 @@ static void brick_box(CgGame *g);
 static cg_s32 cell_ci(const CgGame *g, cg_s32 x, cg_s32 y)
 {   /* the brick at screen pixel (x, y), its index in z (0: none); brick_ci rejects right of the field and below the rows */
     x -= FIELD_L;
-    y -= FIELD_T;
-    if (x < 0 || y < 0) return 0;
+    y -= BRICK_T;
+    if (x < 0 || y < 0) return 0;   /* y < 0: above the bricks (y 6, at the top wall) */
     return brick_ci(g, x >> 4, y >> 3);
 }
 static int trace_side(CgGame *g, cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)
@@ -1791,7 +1797,11 @@ static int trace_side(CgGame *g, cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)
 }
 static int cells_empty(const CgGame *g, cg_s32 x0, cg_s32 y0, cg_s32 x1, cg_s32 y1)
 {   /* no brick a ball could meet in the pixel box (x0, y0) .. (x1, y1), inside the walls (at most 2 x 3 cells) */
-    cg_s32 r = (y0 - FIELD_T) >> 3, r1 = (y1 - FIELD_T) >> 3, c, c0 = (x0 - FIELD_L) >> 4, c1 = (x1 - FIELD_L) >> 4;
+    cg_s32 r, r1, c, c0 = (x0 - FIELD_L) >> 4, c1 = (x1 - FIELD_L) >> 4;
+    if (y1 < BRICK_T) return 1;       /* above the bricks */
+    if (y0 < BRICK_T) y0 = BRICK_T;   /* from y 6 (the top wall): row 0 */
+    r = (y0 - BRICK_T) >> 3;
+    r1 = (y1 - BRICK_T) >> 3;
     if (r1 >= BRICK_ROWS) r1 = BRICK_ROWS - 1;
     for (; r <= r1; r++)
         for (c = c0; c <= c1; c++) if (brick_ci(g, c, r)) return 0;
@@ -1877,7 +1887,7 @@ static void brick_box(CgGame *g)
     if (g->bb_t > g->bb_b) { g->bb_y0 = 1; g->bb_y1 = 0; g->bb_x0 = 1; g->bb_x1 = 0; g->bb_state = 2; return; }   /* none */
     while (g->bb_l < g->bb_r && col_empty(g, g->bb_l)) g->bb_l++;
     while (g->bb_r > g->bb_l && col_empty(g, g->bb_r)) g->bb_r--;
-    g->bb_y0 = (cg_s16)(FIELD_T + (g->bb_t << 3)); g->bb_y1 = (cg_s16)(FIELD_T + (g->bb_b << 3) + 7);
+    g->bb_y0 = (cg_s16)(BRICK_T + (g->bb_t << 3)); g->bb_y1 = (cg_s16)(BRICK_T + (g->bb_b << 3) + 7);
     g->bb_x0 = (cg_s16)(FIELD_L + (g->bb_l << 4)); g->bb_x1 = (cg_s16)(FIELD_L + (g->bb_r << 4) + 15);
     g->bb_state = 2;
 }
@@ -1913,6 +1923,18 @@ static void ball_step(CgGame *g, int held)
 }
 
 /* ---------------------------------------------------------------- laser (DoLaser + MoveShoot) */
+/* v2 (René 2026-12-31): a 4 x 5 px bolt of a laser shot (rows 0 and 4 only its 2 middle pixels): its middle in
+ * column cm (never over two columns: the bolts start at odd screen x, the columns at even ones) from brick row `row`,
+ * its edges from the row below, row1; at 2 of 8 positions an edge is over the next column, ce (else ce = cm). 1 = it
+ * hit a brick (the shot ends); a brick destroyed under smash (2): on to the other column. */
+static int bolt_hit(CgGame *g, cg_s32 cm, cg_s32 ce, cg_s32 row, cg_s32 row1)
+{
+    if (brick_hit(g, cm, row) == 1) return 1;
+    if (ce != cm && brick_hit(g, ce, row1) == 1) return 1;
+    return 0;
+}
+/* the column under bolt pixel a or b (the bolt's edges), whichever is not cm (the middle) */
+static cg_s32 bolt_edge(cg_s32 cm, cg_s32 a, cg_s32 b) { return a != cm ? a : b; }
 /* v2 (René 2026-12-23): the paddle keeps its width (the original: the 28 px laser paddle, size 5, narrower than EASY's
  * and NORMAL's); its ends show the laser (cg_laser_flash). Up to CG_SHOTS shots fly at once: held button, one every
  * CG_SHOT_GAP frames (the original: one shot, a new one when it was gone, about every 29 frames; +5 power each, v2:
@@ -1941,12 +1963,18 @@ static void laser_step(CgGame *g)
      * return 0 without doing anything (the Amiga: most shots fly in the empty field, two calls a shot cost) */
     low = g->bb_state != 2 ? BRICK_ROWS - 1 : g->bb_t > g->bb_b ? -1 : g->bb_b;
     for (e = s + g->shot_n; s < e; s++) {   /* oldest first; the ones left stay in order (pointers: vbcc) */
-        cg_s16 v = (cg_s16)(s->v - 6), row = (cg_s16)((v - 50) >> 3);
-        /* v2 (René 2026-12-24): dropped above row 0's top (50), not at 54 as the original: from v 226 (+ 2) the shots
-         * pass 58 (row 1) and 52, which the 54 dropped untested (the top row stayed) */
-        if (v < 50) continue;
-        /* the original's units (sprite x, y), its two bolts; a brick destroyed under smash (2): on to the other one */
-        if (row <= low && (brick_hit(g, (s->h - 73) >> 3, row) == 1 || brick_hit(g, (s->h - 81) >> 3, row) == 1)) continue;
+        cg_s16 v = (cg_s16)(s->v - 6), row = (cg_s16)((v - 51) >> 3), row1 = (cg_s16)((v - 50) >> 3), h = s->h;
+        /* v2 (René 2026-12-24): dropped above row 0's top, not at 54 as the original: from v 226 (+ 2) the shots
+         * pass 58 and 52 (both row 0), which the 54 dropped untested (the top row stayed). v2 (René 2026-12-31): the
+         * shot's top pixel (screen y v - 44) in the drawn brick rows (from y 7, BRICK_T: v 51); before, the rows from
+         * y 6, 1 px high: a shot flew on with its top row on a brick's bottom row */
+        if (v < 51) continue;
+        /* the original's units (sprite x, y), its two bolts, the right one first (screen x 2 h - 129 + 12 .. 15 and
+         * 2 h - 129 .. + 3). v2 (René 2026-12-31): each bolt tests the brick under its middle and, over two columns,
+         * under its other edge (before only under its outer pixel, (h - 73) >> 3 and (h - 81) >> 3: a bolt over two
+         * columns hit with 1 px while 3 px flew through the brick beside) */
+        if (row <= low && (bolt_hit(g, (h - 74) >> 3, bolt_edge((h - 74) >> 3, (h - 75) >> 3, (h - 73) >> 3), row, row1) == 1 ||
+                           bolt_hit(g, (h - 80) >> 3, bolt_edge((h - 80) >> 3, (h - 81) >> 3, (h - 79) >> 3), row, row1) == 1)) continue;
 #if CG_ENEMY2
         if (g->foes && foe_shot(g, s->h, v)) continue;   /* v2 enemies: a hit point */
 #endif
@@ -2532,7 +2560,7 @@ static int cell_col(int i) { while (i >= 11) i -= 11; return i; }
 static int foe_ball_in(const CgGame *g, int c, int r)
 {
     int n;
-    cg_s32 x0 = (32 + (c << 4) - 3) * 16, y0 = (6 + (r << 3) - 3) * 16;
+    cg_s32 x0 = (32 + (c << 4) - 3) * 16, y0 = (BRICK_T + (r << 3) - 3) * 16;
     for (n = 0; n <= g->xballs; n++) {
         const CgXBall *b = n ? &g->xb[n - 1] : &g->b;
         cg_s32 bx = (b->x >> 4) + 40, by = (b->y >> 4) + 40;
@@ -2548,7 +2576,7 @@ static FoeBallCells *foe_ball_cells(const CgGame *g, FoeBallCells *e)
     const CgXBall *b = &g->b;
     int n;
     for (n = 0; n <= g->xballs; n++, e++) {
-        cg_s32 u = (b->x >> 4) + 40 - 464 + 4096, v = (b->y >> 4) + 40 - 48 + 4096;   /* x0 = 464 + 256 c, y0 = 48 + 128 r */
+        cg_s32 u = (b->x >> 4) + 40 - 464 + 4096, v = (b->y >> 4) + 40 - 64 + 4096;   /* x0 = 464 + 256 c, y0 = 64 + 128 r */
         e->c1 = (cg_s16)((u >> 8) - 16);
         e->c0 = (cg_s16)(((u - 22 * 16) >> 8) - 15);
         e->r1 = (cg_s16)((v >> 7) - 32);
