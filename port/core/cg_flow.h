@@ -108,7 +108,7 @@ typedef struct {
  * (re)start, an explosion, a level change, the game over's wait or the continue prompt: not the end's fade, nor any
  * other screen (intros, menu, hall of fame incl. the name entry, the black pauses). */
 #define CG_SNAP_MAGIC 0x43475356u   /* "CGSV" */
-#define CG_SNAP_VERSION 1u
+#define CG_SNAP_VERSION 2u   /* 2 (2026-12-31): CgXBall.dent frames << 4 | the shape (was side << 3 | frames) */
 #define CG_SNAP_BUILD 64            /* the host's build text, 0-terminated (longer: cut) */
 typedef struct {
     cg_u32 magic, version, size, layout, sum;   /* sum: FNV-1a over the bytes from build to the end */

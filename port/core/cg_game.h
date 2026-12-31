@@ -118,9 +118,9 @@ typedef struct {
     cg_s16 vx, vy;                 /* velocity per sub-step (CgGame.ball_sub sub-steps per frame) */
     cg_u8 slow, acc, base;         /* v2: slowed by slow / 8 sub-steps per frame (acc: the eighths carried over), never
                                     * below base (several balls: 90 / 80 / 70 % speed, add_balls); low_slow in cg_game.c */
-    cg_u8 dent;                    /* v2: the ball dent: the side that last hit a brick or the paddle (CG_DENT_*) << 3 |
-                                    * the frames it still shows (one byte: the struct stays 16 bytes, pointer differences
-                                    * shifts) */
+    cg_u8 dent;                    /* v2: the ball dent: the frames it still shows << 4 | the shape drawn now (CG_DENT;
+                                    * ready for the Amiga's drawing: one AND, no per-frame choice). One byte: the struct
+                                    * stays 16 bytes, pointer differences shifts */
 } CgXBall;
 /* v2 (René 2026-12-31): the ball dent, a spring. A ball reflected by a brick or the paddle (not walls or enemies) is drawn
  * squeezed for CG_DENT_T frames: 2 px, an ellipse 6 x 4 (hit on the top / bottom) or 4 x 6 (left / right), on the hit's
@@ -132,11 +132,15 @@ typedef struct {
 enum { CG_DENT_NONE, CG_DENT_TOP, CG_DENT_BOTTOM, CG_DENT_LEFT, CG_DENT_RIGHT, CG_DENT_SIDES };
 #define CG_DENT_MILD 4
 #define CG_DENTS (CG_DENT_SIDES + CG_DENT_MILD)
-#define CG_DENT_T 7        /* frames in all (at most 7: 3 bits) */
+#define CG_DENT_T 7        /* frames in all (at most 15: 4 bits) */
 #define CG_DENT_MILD_T 4   /* the last ones of them: 1 px, the spring back */
-#define CG_DENT(b) (((b)->dent & 7) == 0 ? CG_DENT_NONE : ((b)->dent & 7) > CG_DENT_MILD_T ? (b)->dent >> 3 : \
-                    ((b)->dent >> 3) + CG_DENT_MILD)
-#define CG_DENT_AT(b) (((b)->dent & 7) == CG_DENT_T)   /* the frame of the hit: drawn against the brick / paddle */
+/* the dent byte (CgXBall.dent): frames left << 4 | the shape; a hit sets CG_DENT_HIT(side), the frame's end counts
+ * down and switches the shape (cg_game.c, dent_tick): side + CG_DENT_MILD at CG_DENT_MILD_T frames left, 0 at none */
+#define CG_DENT_HIT(side) ((CG_DENT_T << 4) | (side))
+#define CG_DENT_OF(d) ((d) & 15)                     /* the shape of a dent byte */
+#define CG_DENT_AT_OF(d) ((d) >= (CG_DENT_T << 4))   /* the hit's frame: drawn against the brick / paddle */
+#define CG_DENT(b) CG_DENT_OF((b)->dent)
+#define CG_DENT_AT(b) CG_DENT_AT_OF((b)->dent)
 extern const cg_u8 cg_ball_col[CG_DENTS][6][6];
 void cg_ball_dent_at(int shape, int *x, int *y);   /* a dented ball's drawn position (shape != CG_DENT_NONE) */
 /* v2 (René 2026-12-23): more than one laser shot in flight. Held button: a shot every CG_SHOT_GAP frames; a shot flies

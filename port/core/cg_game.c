@@ -1691,7 +1691,17 @@ static void brick_dent(CgXBall *b, cg_s16 vy0)
     int side;
     if ((b->vy < 0) != (vy0 < 0)) side = b->vy > 0 ? CG_DENT_TOP : CG_DENT_BOTTOM;
     else side = b->vx > 0 ? CG_DENT_LEFT : CG_DENT_RIGHT;
-    b->dent = (cg_u8)((side << 3) | CG_DENT_T);
+    b->dent = (cg_u8)CG_DENT_HIT(side);
+}
+/* v2: one frame of a ball dent less (cg_game.h CG_DENT_HIT): the shape switches to the mild one, then to round */
+static void dent_tick(CgXBall *b)
+{
+    int d = b->dent;
+    if (d == 0) return;
+    d -= 16;
+    if (d < 16) d = 0;
+    else if ((d >> 4) == CG_DENT_MILD_T) d += CG_DENT_MILD;
+    b->dent = (cg_u8)d;
 }
 /* the ball's leading side from screen pixel (x0, y0) to (x1, y1) entered the bricks there: both cells are hit when
  * the side spans two (the second end only in another cell: a brick is hit once); 1 = the ball reflects. Field
@@ -1749,7 +1759,7 @@ static int check_pad(CgGame *g, CgXBall *b)
     if (d > SPIN_MAX) d = SPIN_MAX;
     if (d < -SPIN_MAX) d = -SPIN_MAX;
     b->y = PAD_TOP * CG_FIX;
-    b->dent = (cg_u8)((CG_DENT_BOTTOM << 3) | CG_DENT_T);   /* v2: the ball dent (René 2026-12-31: also on the paddle) */
+    b->dent = (cg_u8)CG_DENT_HIT(CG_DENT_BOTTOM);   /* v2: the ball dent (René 2026-12-31: also on the paddle) */
     k = ball_k(g, b->vx);
     k = min_angle(k - d, d ? -d : k);   /* d > 0 = paddle moving right: turns left */
     ball_dir(g, &b->vx, &b->vy, k, 1);
@@ -1986,9 +1996,8 @@ static void ball_step(CgGame *g, int held)
     if (g->loop_w) g->loop_w--;
     {   /* v2: the ball dents end (a hit in this frame shows CG_DENT_T frames, this one included) */
         CgXBall *d;
-        if ((g->b.dent & 7) != 0) g->b.dent--;
-        for (d = g->xb; d < g->xb + g->xballs; d++)
-            if ((d->dent & 7) != 0) d->dent--;
+        dent_tick(&g->b);
+        for (d = g->xb; d < g->xb + g->xballs; d++) dent_tick(d);
     }
     if (!held && move_ball(g, &g->b)) {
         if (!g->xballs) { die(g); return; }
@@ -3532,6 +3541,16 @@ void cg_relink(CgGame *g, const CgAssets *a)
  * ranges: a snapshot passed its checksum, but the checksum can be made again for an edited file. Brick cells and
  * the rubble are checked in the game and in its picture (the renderer reads them as they are) */
 #define BAD(c) do { if (c) return 0; } while (0)
+/* a dent byte that no hit and countdown can make (CG_DENT_HIT, dent_tick): frames 0 with a shape, more than CG_DENT_T,
+ * or a shape that does not fit the frames left (the squeeze before CG_DENT_MILD_T, the mild one from it on) */
+static int dent_bad(int d)
+{
+    int t = d >> 4, s = d & 15;
+    if (t == 0) return s != CG_DENT_NONE;
+    if (t > CG_DENT_T) return 1;
+    if (t > CG_DENT_MILD_T) return s == CG_DENT_NONE || s >= CG_DENT_SIDES;
+    return s < CG_DENT_SIDES || s >= CG_DENTS;
+}
 static int cells_ok(const cg_u8 *z, const cg_u8 *fkeep, const cg_u8 *fade, const cg_u8 *fade_t)
 {
     int i;
@@ -3588,8 +3607,8 @@ int cg_valid(const CgGame *g, const CgAssets *a)
     for (i = 0; i < g->glint_n; i++) BAD(g->glint_c[i] >= 176);
     BAD(g->mh_i < 0 || g->mh_i > 3 || g->loop_i >= CG_LOOP_RING || g->mark[0] < -1 || g->mark[0] >= 176 || g->mark[1] < -1 || g->mark[1] >= 176);
     BAD(g->xballs > CG_XBALLS || g->shot_n > CG_SHOTS || g->nsnd < 0 || g->nsnd > CG_MAXSND);
-    BAD((g->b.dent >> 3) >= CG_DENT_SIDES || (g->b.dent & 7) > CG_DENT_T);   /* v2: the ball dent (CG_DENT) */
-    for (i = 0; i < CG_XBALLS; i++) BAD((g->xb[i].dent >> 3) >= CG_DENT_SIDES || (g->xb[i].dent & 7) > CG_DENT_T);
+    BAD(dent_bad(g->b.dent));   /* v2: the ball dent (CG_DENT_HIT) */
+    for (i = 0; i < CG_XBALLS; i++) BAD(dent_bad(g->xb[i].dent));
     for (i = 0; i < g->nsnd; i++) BAD(g->snd[i].snd >= CG_SND_COUNT || g->snd[i].chan > 3);
     for (i = 0; i < CG_FALLS; i++) BAD((g->fall[i].type && !CG_IS_BONUS(g->fall[i].type)) || g->fall[i].t < 0 || g->fall[i].t > CG_FALL_HALF);
     BAD(g->hole_frame < -1 || g->hole_frame > 10 || g->exp_k < 0 || g->door_k < 0 || g->door_k > CG_DOOR_OPEN);

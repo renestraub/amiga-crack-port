@@ -6,7 +6,7 @@ git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (release flow
 ## Current status
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
-- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `31730b6` (#125), local `v2` the same. New
+- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `8dbc5ac` (#128), local `v2` the same. New
   work: `feature/<name>` from `origin/v2`, one PR each, base `v2` (squash merge). **No commit / push / PR without
   René's OK.** Before a push: the full check sequence of CLAUDE.md. Merged branches deleted (local and remote,
   2026-12-31); left: `feature/level-bot` and this handoff's branch.
@@ -16,6 +16,10 @@ git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (release flow
   `BRICK_T`. Checked on `31730b6`: `make test` (88,466 flow, 983 bridge checks), `emu_compare.py --steps` identical
   (script 0 / 2, demo), `make amiga-build`; pixel probes: no ball pixel on a live brick in 30,000 frames, 628 laser
   hits all touching.
+- **Then merged:** #126 handoff; #127 the helper wisp as a magnet; #128 ball dent (a brick / paddle hit squeezes the
+  ball, `CG_DENT`), frame step key `.`, paddle hit from y 177. **Open:** #129 `feature/ball-shadow-cut` (the ball never
+  darkened by a shadow; Amiga +0.4 lines per ball); `feature/ball-dent-cost` (the dent byte holds the drawn shape,
+  `CG_SNAP_VERSION` 2; Amiga −0.6 lines, the dent's drawing now costs nothing measurable).
 - **`feature/level-bot`** = `753dcf9` (2026-12-31 08:23), one commit on `ca0c241` (#117), 8 behind `v2`, **local
   only, not pushed, no PR** (ask René first). Contents: level bot + `make level-report` (`docs/LEVELS.md`), input-only
   recordings (`--record` / `--replay`, desktop `REC=1`), `replay.c`, `fit_player.py` + `make fit-player` (replays each
@@ -55,4 +59,5 @@ git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (release flow
    per-level times (A1 < 1 min for a normal player; A2 = the limit for easy levels).
 2. `make level-report HUMAN="$(cat build/work/play/human.txt)"` and compare with `docs/LEVELS.md`.
 3. Then the Stage A redesign (bands, static checks, bot checks; goals in `TODO.md` "Levels"). Other open items:
-   `TODO.md` "Open" (laser vs enemies bolt width, bonus introductions, ball dent, wisp magnet).
+   `TODO.md` "Open" (laser vs enemies bolt width, bonus introductions, wisp magnet). Ball dent done: #128, the ball
+   never in a shadow (#129), the Amiga's dent drawing cost trimmed (`feature/ball-dent-cost`).

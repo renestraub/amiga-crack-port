@@ -20,7 +20,9 @@ the original's typical 3.6); walls at the field edges; a leading side on two bri
 ### State
 - Each ball is a `CgXBall` (`cg_game.h`): ball 1 is `g->b`, the others (v2: up to two more) `g->xb[]` (`xballs` of
   them). Position `x, y`: the visible ball's top-left pixel in screen coordinates, in 1/256 px (`CG_FIX`, `cg_s32`);
-  velocity `vx, vy`: 1/256 px per sub-step (`cg_s16`, at most 256); `slow`, `acc`, `base`: the slowing (below).
+  velocity `vx, vy`: 1/256 px per sub-step (`cg_s16`, at most 256); `slow`, `acc`, `base`: the slowing (below);
+  v2 `dent`: the ball dent, drawing only (frames left << 4 | the shape drawn now, `CG_DENT_HIT`; the end of the frame
+  counts down and switches the shape, so the Amiga's drawing reads it with one AND, 2026-12-31). 16 bytes in all.
   `move_ball` and its helpers take the ball as a pointer (2026-12-24, #50; before, every other ball was swapped into
   ball 1's fields and back each frame); `swap_balls` only where a ball becomes ball 1 (ball 1 lost, the magnet catches
   another ball). `g->mb` = the ball being moved, for the falling coin's speed (`begin`).
