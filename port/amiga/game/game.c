@@ -866,7 +866,7 @@ static void bob_restore(int x0, int y, int rows)
 /* The ball(s) in the playfield instead of sprites 0/1 (René 2026-12-09; as draw_ball_at / draw_ball_shadow of
  * port/core/cg_render.c): v2 colours BALLCOL (0..7, shaded; before: the sprite colours 17 / 18), plane 6
  * cleared under it after all shadows (René 2026-12-31: never darker in a brick's, the paddle's or a ball's shadow); its shadow lies BALL_SH_DX / _DY down right on plane 6 (the
- * shape moved, minus the ball itself), behind the paddles (bob_blit clears plane 6 under the paddle). One display
+ * shape moved, minus the ball itself), not on a brick (ball_pat, René 2026-12-31), behind the paddles (bob_blit clears plane 6 under the paddle). One display
  * buffer: each ball saves the 6 planes under its box (9 rows x 2 words) before anything of it is drawn and puts them
  * back first thing in the next frame, before the bricks change. Box clipped at the frame (word 13) and at line 200. */
 #define BALL_SH_DX 2
@@ -887,6 +887,18 @@ static cg_u8 ball_low[NBALL];   /* the drawn box reaches picture rows 191..199 *
 static cg_u16 ball_sh[NBALL], ball_cdmod[NBALL], ball_amod[NBALL], ball_lwm[NBALL], ball_sz[NBALL], ball_isz[NBALL];
 static const BallShape *ball_ps[NBALL];      /* the shape of each ball (ball_box) */
 static const BallShape *ball_sp[CG_DENTS];   /* &ball_shape[s] (indexed by a shift, no mulu per frame) */
+/* v2 (René 2026-12-31): the bricks under a ball's box, channel B of its shadow blit, which leaves them out: a long
+ * word a row (the box's 2 words, 0xffff = a brick on the screen in the cell under that word, drawn_t; also one
+ * fading out). The brick cells are word aligned (column c = screen word c + 2, 8 lines each), so B is not shifted,
+ * and the 9 rows of a box lie in at most 2 cell rows: the first 8 - (l & 7) rows (l = the box's line in the brick
+ * area) in cell row l >> 3, the others in the one below. ball_pat[k], k = 4 * upper + lower (each 2 * left + right
+ * brick): 8 rows of the upper value, then 9 of the lower one; the box starts at its row l & 7 (built once, no work
+ * per frame). ball_bk[i] = 0: no brick under the box, the shadow blit without B (as before). */
+static cg_u32 ball_pat_data[16][8 + BALL_ROWS];
+static const cg_u32 *ball_pat[16];   /* ball_pat_data[k] */
+static const cg_u32 *ball_bmp[NBALL];   /* the B source of ball i: ball_pat[k] + (l & 7) */
+static cg_u16 ball_bmod[NBALL];   /* B modulo: 0 for a 2-word box, 2 for a 1-word one */
+static cg_u8 ball_bk[NBALL];
 
 static void ball_build(void)   /* once at start: multiplications and indexing do not matter here */
 {
@@ -913,6 +925,14 @@ static void ball_build(void)   /* once at start: multiplications and indexing do
             bs->shadow[k] = (cg_u16)(sh & ~(k < 7 ? mask[k] : 0));
         }
     }
+    for (s = 0; s < 16; s++) {   /* the brick patterns (ball_pat): s = 4 * upper + lower, each 2 * left + right */
+        cg_u32 *pt = ball_pat_data[s];
+        for (k = 0; k < 8 + BALL_ROWS; k++) {
+            int v = k < 8 ? s >> 2 : s & 3;
+            pt[k] = ((v & 2) != 0 ? 0xffff0000u : 0) | ((v & 1) != 0 ? 0xffffu : 0);
+        }
+        ball_pat[s] = pt;
+    }
 }
 
 /* the box of ball i at screen pixel (bx, by), the visible ball's top-left (v2 ball model; the image rows are the
@@ -925,7 +945,7 @@ static void ball_build(void)   /* once at start: multiplications and indexing do
 static int ball_box_at(int i, int bx, int by, int dent);
 static int ball_box(int i, int bx, int by, int dent)
 {
-    int x, y, w0, s, nw, rows;
+    int x, y, w0, s, nw, rows, l;
     if (CG_DENT_AT_OF(dent)) return ball_box_at(i, bx, by, dent);
     x = bx - 9 + BALL_LSH; y = by - 1; w0 = x >> 4; s = x & 15; nw = w0 + 1 > 12 ? 1 : 2;
     rows = 200 - y < BALL_ROWS ? 200 - y : BALL_ROWS;
@@ -939,6 +959,27 @@ static int ball_box(int i, int bx, int by, int dent)
     ball_sz[i] = (cg_u16)((rows << 6) | nw);
     ball_isz[i] = (cg_u16)(((rows < 7 ? rows : 7) << 6) | nw);
     ball_ps[i] = ball_sp[CG_DENT_OF(dent)];
+    ball_bk[i] = 0;
+    l = y - 7;   /* the box's line in the brick area (ball_pat), -1..-7 above it */
+    if (l < 16 * 8) {
+        int r = l >> 3, k = 0;   /* r: the upper cell row, -1 above the brick area */
+        const cg_u8 *t = drawn_t + (r << 3) + (r << 1) + r + w0 - 2;   /* its cell under word w0: r * 11 + w0 - 2 */
+        if (r >= 0) {
+            if (t[0] != 0) k = 8;
+            if (t[1] != 0) k += 4;
+        }
+        if (r < 15) {
+            if (t[11] != 0) k += 2;
+            if (t[12] != 0) k += 1;
+        }
+        if (w0 == 1) k &= 5;   /* the left word on the frame */
+        else if (w0 == 12) k &= 10;   /* a 1-word box: no right word */
+        if (k != 0) {
+            ball_bk[i] = 1;
+            ball_bmp[i] = ball_pat[k] + (l & 7);
+            ball_bmod[i] = (cg_u16)(nw == 2 ? 0 : 2);
+        }
+    }
     return 1;
 }
 static int ball_box_at(int i, int bx, int by, int dent)
@@ -972,15 +1013,16 @@ static void ball_copy(int i, int back)
         }
 }
 
-/* the shadow of ball i: D = A | C on plane 6 */
+/* the shadow of ball i: D = A | C on plane 6; with bricks under the box D = A & ~B | C (B = ball_bmp: not on a brick,
+ * René 2026-12-31; B not shifted) */
 static void ball_shadow_blit(int i)
 {
     cg_u8 *d = ball_d[i] + 5 * PLANE;
     BWAIT();
-    REG(BLTCON0) = (cg_u16)(ball_sh[i] | 0x0bfa); REG(BLTCON1) = 0;
+    REG(BLTCON0) = (cg_u16)(ball_sh[i] | (ball_bk[i] != 0 ? 0x0fba : 0x0bfa)); REG(BLTCON1) = 0;
     REG(BLTAFWM) = 0xffff; REG(BLTALWM) = ball_lwm[i];
-    REG(BLTAMOD) = ball_amod[i]; REG(BLTCMOD) = ball_cdmod[i]; REG(BLTDMOD) = ball_cdmod[i];
-    bptr(BLTAPTH, ball_ps[i]->shadow); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
+    REG(BLTAMOD) = ball_amod[i]; REG(BLTBMOD) = ball_bmod[i]; REG(BLTCMOD) = ball_cdmod[i]; REG(BLTDMOD) = ball_cdmod[i];
+    bptr(BLTAPTH, ball_ps[i]->shadow); bptr(BLTBPTH, ball_bmp[i]); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
     REG(BLTSIZE) = ball_sz[i];
 }
 
