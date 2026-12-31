@@ -96,6 +96,13 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
   the axis that collided, as the moves are separate; a ball entering a corner exactly gets x first, then y.
 - Brick effects as before (`brick_hit`, was `check_block2`; also used by the laser shot: destroy / multi-hit / indestructible flash / bonus brick starts the
   falling bonus / row clear, score, sounds), without the original's reflection side effects.
+- A grazing hit does not count (René 2026-12-30/31): a side hit (step 1) of a ball steeper than angle step
+  `GRAZE_K` = 4 (10° from vertical: `|vx|` below `vel[4][0]`, i.e. steps 2 and 3) only reflects the ball, as a wall
+  does (wall sound, `loop_turn`; no `low_slow`): no `brick_hit`, so no break, score, flash or loop progress, for every
+  brick type. Top / bottom hits (step 2) always count: at the flattest angle (60°) the ball still moves down at half
+  its speed. In `BALL_SUB_STEP` (`side_any` finds the brick without changing anything), so the EASY aim mark and the
+  wisp's `path_brick` follow the same rule: their trace goes on past a grazed brick. Test
+  `grazing_hit_does_not_count`; 68000 logic cost unchanged (one compare when the side enters a column in the brick box).
 - Removed: the random pushes (and their `rnd()` calls), the extra pixel down after a hit, the two-probe scheme, the
   column 11/12 aliasing, the 8-bit wraps.
 
