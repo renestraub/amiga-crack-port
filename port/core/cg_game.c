@@ -1563,11 +1563,28 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
  * paddle hit that sent the ball off at another angle than the last one (the player aimed), a start. A turn: 1..a angle
  * steps (2.5 deg each), left or right at random, a = 1 growing every 4 turns since the progress up to NUDGE_MAX; never
  * at the paddle (the player's aim stays). One rnd() call per turn, none otherwise. */
+/* the ring emptied. 68000 (vbcc -O=1): an indexed loop costs ~70 cycles per entry (32-bit index arithmetic) and *p++
+ * becomes move + addq (vbcc makes no (An)+); 4 entries per pass at constant offsets ~23 (CG_LOOP_RING a multiple of 4) */
+#if (CG_LOOP_RING & 3) != 0
+#error "CG_LOOP_RING: a multiple of 4 (loop_clear, loop_seen)"
+#endif
+static void loop_clear(CgGame *g)
+{
+    cg_u32 *p = g->loop_h;
+    cg_u32 *e = p + CG_LOOP_RING;
+    cg_u32 z = 0;   /* in a register: move.l d0,(4,a1) */
+    do {
+        p[0] = z;
+        p[1] = z;
+        p[2] = z;
+        p[3] = z;
+        p += 4;
+    } while (p < e);
+}
 static void loop_reset(CgGame *g)
 {
-    int i;
     g->loop_t = 0; g->loop_w = 0; g->loop_n = 0; g->loop_i = 0;
-    for (i = 0; i < CG_LOOP_RING; i++) g->loop_h[i] = 0;
+    loop_clear(g);
 #if CG_ENEMY2
     g->foe_lw = 0; g->foe_lt = 0;   /* a new loop may call the bat again */
 #endif
@@ -1581,17 +1598,24 @@ static cg_u32 loop_hash(const CgXBall *b)
 }
 /* the state h was seen at one of the last CG_LOOP_RING reflections (loop_turn, the aim trace) */
 static int loop_seen(const CgGame *g, cg_u32 h)
-{
-    int i, seen = 0;
-    for (i = 0; i < CG_LOOP_RING; i++) if (g->loop_h[i] == h) seen = 1;
-    return seen;
+{   /* 4 entries per pass at constant offsets, out at the first match (as loop_clear: ~35 cycles per entry, was ~80) */
+    const cg_u32 *p = g->loop_h;
+    const cg_u32 *e = p + CG_LOOP_RING;
+    do {
+        if (p[0] == h) return 1;
+        if (p[1] == h) return 1;
+        if (p[2] == h) return 1;
+        if (p[3] == h) return 1;
+        p += 4;
+    } while (p < e);
+    return 0;
 }
 /* after a wall / brick reflection (the component negated) */
 static void loop_turn(CgGame *g, CgXBall *b)
 {
     cg_s32 k, a, r;
     cg_u32 h = loop_hash(b);
-    int i, turn = loop_seen(g, h);
+    int turn = loop_seen(g, h);
     if (!turn && g->loop_t >= LOOP_T && g->loop_w == 0) { turn = 1; g->loop_w = LOOP_GAP; }
     if (!turn) {
 #if CG_ENEMY2
@@ -1612,7 +1636,7 @@ static void loop_turn(CgGame *g, CgXBall *b)
     if (g->foe_lw) return;
     if (!g->foe_lt && foe_loop(g, b)) { g->foe_lt = 1; g->foe_lw = FOE_LOOP_WAIT; return; }
 #endif
-    for (i = 0; i < CG_LOOP_RING; i++) g->loop_h[i] = 0;   /* a new path: watch it anew */
+    loop_clear(g);   /* a new path: watch it anew */
     a = 1 + (g->loop_n >> 2);   /* the largest step: 1, growing by 1 every 4 turns, NUDGE_MAX */
     if (a > NUDGE_MAX) a = NUDGE_MAX;
     if (g->loop_n < 255) g->loop_n++;
