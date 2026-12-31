@@ -735,7 +735,7 @@ static void laser_fires_several_shots(void)
                  * laser fires on at the slowest rate, the paddle does not blow up; on NORMAL / HARD it ends with its
                  * timer (the tower shows it, the gong), on EASY it never heats and never ends, the tower stays full */
                 int lives = g.lives, top = 0, hot = 0, last = -1, gap0 = 0, gapn = 0, worse = 0, end = -1,
-                    grey = 0, booms = 0, k;
+                    lit = 0, booms = 0, k;
                 g.las_heat = CG_LASER_WARM - 10; g.las_half = 0;
                 if (d != CG_DIFF_EASY) { g.las_n = 1; g.las_f = 1200; }   /* the last tower step: 24 s left */
                 cg_button(&g, 1);
@@ -757,18 +757,18 @@ static void laser_fires_several_shots(void)
                     if (g.las_heat > top) top = g.las_heat;
                     if (end < 0 && !g.laser) end = f;
                     if (g.power) bad++;
-                    if (g.laser) for (k = 1; k < 24; k++) grey += g.pw_col[k] == 0xa9b;
+                    if (g.laser) for (k = 1; k < 24; k++) lit += g.pw_col[k] != 0xa9b;
                 }
                 cg_button(&g, 0);
                 CHECK(g.phase == CG_PLAY && g.lives == lives && !bad, "%d: lives %d -> %d, power not 0 in %d frames", d, lives, g.lives, bad);
                 if (d == CG_DIFF_EASY) {
-                    CHECK(g.laser && top == CG_LASER_WARM - 10 && gapn == CG_SHOT_GAP && !grey && !booms,
-                          "%d: EASY: on, heat %d, gap %d, %d grey bands, %d gongs", d, top, gapn, grey, booms);
+                    CHECK(g.laser && top == CG_LASER_WARM - 10 && gapn == CG_SHOT_GAP && !lit && !booms,
+                          "%d: EASY: on, heat %d, gap %d, %d lit bands (the tower stays empty), %d gongs", d, top, gapn, lit, booms);
                 } else {
                     CHECK(top == CG_LASER_HOT && hot > 5, "%d: the laser overheats (heat %d) and fires on (%d shots hot)", d, top, hot);
                     CHECK(gap0 == CG_SHOT_GAP && !worse && gapn == CG_SHOT_GAP + 18,
                           "%d: the fire rate drops gradually: gap %d first, %d last, %d steps wrong", d, gap0, gapn, worse);
-                    CHECK(end >= 1195 && end <= 1201 && !g.laser && grey && booms == 1,
+                    CHECK(end >= 1195 && end <= 1201 && !g.laser && lit && booms == 1,
                           "%d: then the laser ends with its timer (frame %d, last shot %d, %d gongs)", d, end, last, booms);
                 }
                 g.laser = 1;   /* on for the checks below */
@@ -1557,7 +1557,8 @@ static void difficulty_settings(void)
             cg_step(&g);
             if (g.phase == CG_PLAY && !g.kept) launched++;   /* frames the timer runs */
             for (k = 1; k < 25; k++) m += g.pw_col[k] == 0xa9b;
-            if (g.big_n && g.pw_col[23] == 0xa9b) { if (!off) blinks++; off = 1; }   /* the lit boxes off */
+            /* the lit boxes off (v2: past the tower's fill at the catch, from empty) */
+            if (launched > 100 && g.big_n && g.pw_col[23] == 0xa9b) { if (!off) blinks++; off = 1; }
             else { if (!off) CHECK(n - m <= 1, "%d: the tower jumped from %d to %d grey bands", d, n, m); off = 0; }
             if (launched == 1500 && d != CG_DIFF_EASY)
                 CHECK(g.size == 0 && g.pw_col[12] == 0xa9b && g.pw_col[14] != 0xa9b, "%d: half time, size %d", d, g.size);
@@ -1716,6 +1717,71 @@ static void auto_bonus_ends_after_30_s(void)
         CHECK(!g.glide && g.hand_x == h0, "%d: the paddle back under the pointer (glide %d, hand %d, was %d)",
               d, g.glide, g.hand_x, h0);
     }
+}
+/* the lit boxes of the power tower (bands 1..23; 0 is not shown, 24 shares the last box) */
+static int tower_lit(void)
+{
+    int k, n = 0;
+    for (k = 1; k < 24; k++) n += g.pw_col[k] != 0xa9b;
+    return n;
+}
+/* steps n frames (no other catch, the ball kept in the air); the strokes of the fill sound; 1 = the lit boxes never
+ * grew by more than one a frame */
+static int tower_steps(int n, int *strokes)
+{
+    int f, k, ok = 1;
+    for (f = 0; f < n; f++) {
+        CgSound sv[CG_MAXSND];
+        int ns, lit = tower_lit();
+        g.fall[0].type = g.fall[1].type = 0;
+        if (g.b.y > 150 * CG_FIX && g.b.vy > 0) g.b.vy = (cg_s16)-g.b.vy;
+        cg_step(&g);
+        ns = (int)cg_take_sounds(&g, sv, CG_MAXSND);
+        for (k = 0; k < ns; k++) *strokes += sv[k].snd == CG_SND_SCORE && sv[k].chan == 3;
+        if (tower_lit() > lit + 1) ok = 0;
+    }
+    return ok;
+}
+/* v2 (René 2026-12-31): the power tower is empty at rest; a catch fills it, a box per frame with the fill sound, to
+ * the time it gives (60 s full, the auto bonus's 30 s half); the level end fills it up (the level's 1,150 points
+ * meanwhile), holds it until the fanfare ends, then fades; a new level and a lost life start empty */
+static void power_tower_empty_at_rest(void)
+{
+    int fh, strokes = 0, f;
+    cg_s32 sc;
+    CgOptions o = opts();
+    o.cheat = 1;
+    game_new(&o);
+    CHECK(to_play(), "level start not reached");
+    CHECK(tower_lit() == 0, "empty at the start (%d lit)", tower_lit());
+    cg_pointer(&g, 60 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
+    for (f = 0; f < 6; f++) cg_step(&g);
+    CHECK(tower_steps(100, &strokes) && tower_lit() == 0 && strokes == 0, "empty in play (%d lit, %d strokes)", tower_lit(), strokes);
+    fh = (32 + g.mous_x + 8 + 129) / 2;
+    CHECK(fall_at(11, fh, 220) && g.big_n == 22, "enlarge caught (%d steps)", g.big_n);
+    CHECK(tower_steps(30, &strokes), "the enlarge fill: a box per frame");
+    CHECK(tower_lit() == 22 && strokes == 11, "filled for 60 s: %d lit, %d strokes of the fill sound", tower_lit(), strokes);
+    fh = (32 + g.mous_x + 8 + 129) / 2;
+    CHECK(fall_at(13, fh, 220) && g.auto_n == 12, "auto caught (%d steps)", g.auto_n);
+    strokes = 0;
+    /* 30 s = 11 steps of 136 frames and a first one of 4: after 30 frames 11 boxes; down from 22: no fill sound */
+    CHECK(tower_steps(30, &strokes) && tower_lit() == 11 && strokes == 0, "the auto bonus: half (%d lit, %d strokes)", tower_lit(), strokes);
+    cg_key(&g, CG_KEY_LOSELIFE);
+    for (f = 0; f < 500 && !(g.phase == CG_PLAY && g.kept); f++) cg_step(&g);
+    CHECK(g.phase == CG_PLAY && tower_lit() == 0, "empty after a lost life (%d lit)", tower_lit());
+    /* the level end */
+    sc = g.score;
+    cg_key(&g, CG_KEY_NEXTLEVEL);
+    for (f = 0; f < 500 && g.phase != CG_PDOWN; f++) cg_step(&g);   /* (the paddle slides out through the gate first) */
+    CHECK(g.phase == CG_PDOWN, "the level end (phase %d)", g.phase);
+    sc = g.score;
+    for (f = 0; f < 200 && g.phase == CG_PDOWN; f++) {
+        int lit = tower_lit();
+        cg_step(&g);
+        CHECK(tower_lit() <= lit + 1, "the level end's fill: a box per frame (frame %d)", f);
+    }
+    CHECK(f == 69 && tower_lit() == 23 && g.score - sc == 115, "the level end: %d frames, %d lit, +%d", f, tower_lit(), (int)(g.score - sc));
+    CHECK(to_play() && g.level_no == 2 && tower_lit() == 0, "the next level starts empty (level %d, %d lit)", g.level_no, tower_lit());
 }
 
 static void continue_after_game_over(void)
@@ -3672,6 +3738,7 @@ int main(void)
     T(shine_runs_as_a_wave);
     T(falling_bonus_shows_its_type);
     T(auto_bonus_ends_after_30_s);
+    T(power_tower_empty_at_rest);
     T(bonus_falls_at_half_the_ball_speed);
     T(continue_after_game_over);
     T(esc_asks_first);

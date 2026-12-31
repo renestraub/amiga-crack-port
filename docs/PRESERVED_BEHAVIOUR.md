@@ -17,7 +17,7 @@ Moved from `CLAUDE.md` (2026-12-30), which keeps the short form.
 - Division on the Amiga: `runtime.s __divs` is one `divu.w` (~270 cycles with the call and checks) when the divisor and
   quotient fit 16 bits, else a 32-step loop (~1,000). Per-frame code with operands known to fit uses `cg_divu16` (one
   inline `divu.w`, the reason the operands fit stated); none in the drawing; measure logic changes with
-  `emu_compare.py --steps` (not the bench: another build plays another game). `div10 = x*205>>11` stays for the tower.
+  `emu_compare.py --steps` (not the bench: another build plays another game). The tower's `div10` went with the v2 tower (empty at rest, 2026-12-31).
   Core state 16-bit where possible.
 - Display semantics: colour index bit 32 = EHB shadow plane (bricks `ShadowAll`, paddle shadow 3 right / 3 down; v2: both
   2 / 2 as balls and life icons);
@@ -30,7 +30,8 @@ Moved from `CLAUDE.md` (2026-12-30), which keeps the short form.
   the ball bob uses the fixed colours 0–7, `BALLCOL`).
 - Ball–enemy collision = emulated `CLXDAT` bit 9 in software (`enemy_hit`, frame just shown) — independent of how the
   ball is drawn.
-- Level change: fanfare + power-tower countdown (+2 power / +1 score per frame until > 230), 16-frame Dunk fade,
+- Level change: fanfare + power-tower countdown (+2 power / +1 score per frame until > 230; v2, René 2026-12-31: the
+  tower fills up a box per frame, +5 score for 23 frames, held until the fanfare ends, 69 frames), 16-frame Dunk fade,
   coconut game every 3rd level change (`LGameCnt`) when the menu switch is on (v2: removed, René 2026-12-10;
   the HTML reference keeps it); `FlashAll` only after a lost life
   (observed; v2: only the brown bricks, which also shine once at each game / level start, René 2026-12-23; v2: as a wave, one

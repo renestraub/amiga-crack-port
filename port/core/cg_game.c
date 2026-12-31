@@ -62,7 +62,13 @@ enum {
      * power level that greys the last box (the bottom two boxes share it), reached in BIG_STEPS steps when the time
      * is up. To tune: frames per step (136 = 2.7 s, 22 steps = 60 s) */
     BIG_EMPTY = 23, BIG_STEPS = 22, BIG_BAND_F = 136,
-    BIG_END_F = 25,                             /* the empty tower stays this long before it refills */
+    LEVEL_END_F = 69,                           /* v2 (René 2026-12-31): the level end, as long as the fanfare
+                                                 * (Harve 26978 bytes at period 180: 1.37 s), then the fade */
+    LEVEL_SCORE_F = 23, LEVEL_SCORE = 5,        /* the level's bonus: 5 a frame while the tower fills (115 = 1,150
+                                                 * points, as the original's 115 frames of 1) */
+    FILL_PER0 = 214, FILL_PER_STEP = 3,         /* the fill sound: ScoreSound, one stroke per 2 boxes, its period
+                                                 * 214 - 3 * boxes lit (higher as it fills; 180 = the sample) */
+    FILL_GAIN = 160, FILL_F = 2,                /* its gain (256 = 1.0) and frames per stroke */
     AUTO_F = 30 * 50,                           /* v2 (René 2026-12-30): the auto bonus's time, all difficulties */
     /* v2: the last 8 s of a timed bonus tick like a grandfather clock (tick, tock, boom: art/clock_tick.wav, blocks
      * of WARN_BLOCK bytes, the boom at 2 * WARN_BLOCK, cut after WARN_*_F frames) and the boxes still lit blink off for WARN_OFF_F frames
@@ -87,8 +93,6 @@ static cg_s32 rd16(const cg_u8 *p) { return (cg_s16)((p[0] << 8) | p[1]); }
 static cg_s32 rdu16(const cg_u8 *p) { return (p[0] << 8) | p[1]; }
 /* round half away from zero (f64::round of the Rust core) for CG_FIX values */
 static cg_s32 fround(cg_s32 v) { return v >= 0 ? (v + CG_FIX / 2) >> 8 : -((-v + CG_FIX / 2) >> 8); }   /* CG_FIX = 256 */
-/* x / 10 without a division for the power tower (0..1028 exact: x * 205 >> 11), else the normal division */
-static cg_s32 div10(cg_s32 x) { return x >= 0 && x <= 1028 ? (x * 205) >> 11 : x / 10; }
 
 /* ---- enemy data (enemy.bin) */
 #define ETYPE(e, t) ((e) + 2 + 32 + 128 + 20 * (t))   /* type t's 20 bytes */
@@ -591,14 +595,14 @@ static void level_change(CgGame *g, cg_s32 dir, int after_slide)
     g->lv_slide = (cg_u8)after_slide;
     g->phase = CG_PDOWN;
     g->fade_n = 0;
-    g->big_n = 0; g->door_n = 0; g->las_n = 0; g->auto_n = 0; g->big_end = 0; g->duck = 0; g->duck_hold = 0;   /* the tower fills with the countdown (tower_show) */
+    g->big_n = 0; g->door_n = 0; g->las_n = 0; g->auto_n = 0; g->duck = 0; g->duck_hold = 0;   /* the tower fills with the countdown (tower_show) */
     sound_level_end(g);
 }
 static void finish_level_change(CgGame *g)
 {
     g->size = g->pad_base; g->ext = 0; g->ex_cnt = 0; g->door = 0; g->door_k = 0; g->smash = 0; g->hold = 0; g->laser = 0; g->autop = 0;
     g->shot_n = 0; g->shot_t = 255; no_fall(g);
-    g->big_n = 0; g->las_n = 0; g->auto_n = 0; g->big_end = 0;
+    g->big_n = 0; g->las_n = 0; g->auto_n = 0;
     load_level(g);
     start_ready(g);
     g->pad_x = g->mous_x;
@@ -635,15 +639,15 @@ static void restart(CgGame *g)
     g->pending_next = 0;
     g->lives = start_lives(g);
     g->score = 0; g->frozen = 0; g->power = 0; g->demo_t = 0;
-    for (k = 0; k < 25; k++) g->pw_col[k] = ORG[k];
-    g->pw_d0 = -1;
+    for (k = 0; k < 25; k++) g->pw_col[k] = k <= BIG_EMPTY ? GREY : ORG[k];   /* v2: empty (tower_empty) */
+    g->pw_d0 = BIG_EMPTY;
     no_fall(g);
     g->door = 0; g->door_k = 0; g->door_n = 0;
     load_level(g);
     start_ready(g);
     /* v2 (René 2026-12-18): a game starts with the fade in of a level change (CG_HELL, 16 frames; then straight into the
      * play: the tower and the field are fresh) */
-    g->phase = CG_HELL; g->fade_n = 16; g->hell_play = 1; g->game_paused = 0; g->size = g->pad_base; g->ext = 0; g->big_n = 0; g->big_end = 0;
+    g->phase = CG_HELL; g->fade_n = 16; g->hell_play = 1; g->game_paused = 0; g->size = g->pad_base; g->ext = 0; g->big_n = 0;
     g->duck = 0; g->duck_hold = 0;
     g->hi_score = g->hi[0];
     compose(g);
@@ -689,9 +693,10 @@ static void update_score(CgGame *g)
 }
 
 /* ---------------------------------------------------------------- power tower */
-/* v2 (René 2026-12-24): the tower shows only the time left of a timed bonus (enlarge, door, laser on NORMAL / HARD:
- * the clock in the last 8 s, the gong at the end); nothing fills it in play (the original: the enemy touch and the
- * laser, past 240 the paddle blew up), only the level change's countdown. On EASY it stays full.
+/* v2 (René 2026-12-24): the tower shows only the time left of a timed bonus (enlarge, door, laser on NORMAL / HARD, the
+ * auto paddle everywhere: the clock in the last 8 s, the gong at the end); nothing else fills it in play (the original:
+ * the enemy touch and the laser, past 240 the paddle blew up). v2 (René 2026-12-31): empty (all grey) at rest; a catch
+ * fills it to the time it gives, one box per frame with the fill sound; the level end fills it up.
  * Bands 0..d0 grey (used up), the others in their colours; called every frame. v2 item 60: fewer grey bands than
  * shown come back one band per frame (the enlarge time ends or starts: no jump) */
 static void tower_show(CgGame *g, cg_s32 d0)
@@ -702,6 +707,7 @@ static void tower_show(CgGame *g, cg_s32 d0)
     for (k = 0; k < 25; k++) g->pw_col[k] = k <= d0 ? GREY : ORG[k];
     g->pw_d0 = d0;
 }
+static void tower_empty(CgGame *g) { g->pw_d0 = -1; tower_show(g, BIG_EMPTY); }   /* at once */
 /* the start of a timed bonus of `full` frames: tower steps left and frames of the first one. A shorter time (the auto
  * bonus's 30 s, the test time bonus_s: the shorter one) starts partway down the tower, so its end is the same as
  * after 60 s */
@@ -717,19 +723,19 @@ static void timer_start(const CgGame *g, cg_s16 *n, cg_s16 *f, cg_s16 full)
 static void enlarge(CgGame *g)
 {
     g->ext = 1;
-    if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->big_n, &g->big_f, BIG_STEPS * BIG_BAND_F); g->big_end = 0; }
+    if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->big_n, &g->big_f, BIG_STEPS * BIG_BAND_F); }
 }
 /* bonus 15 (and the L key): open the door, on NORMAL / HARD for the same limited time (again = the full time) */
 static void open_door(CgGame *g)
 {
     g->door = 1;
-    if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->door_n, &g->door_f, BIG_STEPS * BIG_BAND_F); g->big_end = 0; }
+    if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->door_n, &g->door_f, BIG_STEPS * BIG_BAND_F); }
 }
 /* bonus 9 (and the cheat's laser key): the laser, cold, on NORMAL / HARD for the same limited time */
 static void laser_on(CgGame *g)
 {
     g->laser = 1; g->las_heat = 0; g->las_half = 0;
-    if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->las_n, &g->las_f, BIG_STEPS * BIG_BAND_F); g->big_end = 0; }
+    if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->las_n, &g->las_f, BIG_STEPS * BIG_BAND_F); }
 }
 /* The ticks by the frames left (8 s = 400 on): the pause shrinks from 25 to 9 frames; the Paula period falls from 180
  * (the sample as it is) to 133 (a third higher) */
@@ -770,22 +776,21 @@ static void auto_end(CgGame *g);
 static void big_step(CgGame *g)
 {
     int i, boom = 0;
-    if (g->big_end) g->big_end--;
     if (g->big_n && !--g->big_f) {
         g->big_f = BIG_BAND_F;
-        if (--g->big_n == 0) { g->ext = -1; g->big_end = BIG_END_F; boom = 1; }   /* time is up: shrink back to the normal size */
+        if (--g->big_n == 0) { g->ext = -1; boom = 1; }   /* time is up: shrink back to the normal size */
     }
     if (g->door_n && !--g->door_f) {
         g->door_f = BIG_BAND_F;
-        if (--g->door_n == 0) { g->door = 0; g->big_end = BIG_END_F; boom = 1; }   /* time is up: the gate closes */
+        if (--g->door_n == 0) { g->door = 0; boom = 1; }   /* time is up: the gate closes */
     }
     if (g->las_n && !--g->las_f) {
         g->las_f = BIG_BAND_F;
-        if (--g->las_n == 0) { g->laser = 0; g->big_end = BIG_END_F; boom = 1; }   /* the laser is off */
+        if (--g->las_n == 0) { g->laser = 0; boom = 1; }   /* the laser is off */
     }
     if (g->auto_n && !--g->auto_f) {
         g->auto_f = BIG_BAND_F;
-        if (--g->auto_n == 0) { auto_end(g); g->big_end = BIG_END_F; boom = 1; }   /* the paddle is the player's again */
+        if (--g->auto_n == 0) { auto_end(g); boom = 1; }   /* the paddle is the player's again */
     }
     i = warn_tick(g, 1);
     if (i >= 0 && g->sound_on)   /* tick, tock, tick ...: the two halves of the sample, at their own pitch */
@@ -802,6 +807,7 @@ static void big_step(CgGame *g)
 }
 static void power_step(CgGame *g)
 {
+    cg_s32 d0 = g->pw_d0;
     if (warn_tick(g, WARN_OFF_F) >= 0) {   /* v2: the boxes still lit blink off with each tick */
         int k;
         for (k = 0; k < 25; k++) g->pw_col[k] = GREY;
@@ -810,14 +816,16 @@ static void power_step(CgGame *g)
     }
     /* v2: the door's time (with another one running it ends first: catching the door ends the enlargement and the
      * laser, they can only be caught after it), else the enlarge or the laser time (never both: catching one ends
-     * the other), else the auto bonus's (it ends the enlargement and the laser too), else full (power 0) */
+     * the other), else the auto bonus's (it ends the enlargement and the laser too), else empty */
     tower_show(g, g->door_n ? BIG_EMPTY - g->door_n : g->big_n ? BIG_EMPTY - g->big_n :
-                  g->las_n ? BIG_EMPTY - g->las_n : g->auto_n ? BIG_EMPTY - g->auto_n :
-                  g->big_end ? BIG_EMPTY : div10(g->power));
+                  g->las_n ? BIG_EMPTY - g->las_n : g->auto_n ? BIG_EMPTY - g->auto_n : BIG_EMPTY);
+    if (g->pw_d0 < d0 && (g->pw_d0 & 1) == 0 && g->sound_on)   /* a box more: the fill sound, every second one */
+        sound(g, CG_SND_SCORE, FILL_F, 3, 0, FILL_GAIN, FILL_PER0 - FILL_PER_STEP * (BIG_EMPTY - g->pw_d0), -1);
 }
 static void start_restore(CgGame *g, int flash_all)
 {
     g->power = 0; g->phase = CG_PRESTORE; g->rp_k = 0; g->rp_next = flash_all;
+    tower_empty(g);   /* v2 (René 2026-12-31): a new level or life starts with an empty tower */
     g->mark[0] = -1;   /* v2 item 71: the paddle may move meanwhile (no trace before the next ready_step) */
     g->mark[1] = -1;
     g->mk_ok = 0;
@@ -1350,7 +1358,7 @@ static void begin(CgGame *g, cg_s32 col, cg_s32 row, cg_s32 tt)
 static void clear_bonus(CgGame *g)
 {   /* v2 (René 2026-12-23): the balls in play stay (the original: ball 2 was gone) */
     g->smash = 0; g->hold = 0; g->ext = -1; g->laser = 0;   /* v2 (item 46): an open door stays */ auto_end(g);
-    g->big_n = 0; g->las_n = 0; g->big_end = 0;
+    g->big_n = 0; g->las_n = 0;
 }
 /* v2 (René 2026-12-23): the multi-ball bonuses end the other bonuses, not the laser */
 static void keep_laser(CgGame *g)
@@ -1413,7 +1421,7 @@ static void catch_bonus(CgGame *g, int type)
     case 12: clear_bonus(g); g->hold = 1; cfall(g); break;
     case 13:   /* v2: glides to the ball; for 30 s (René 2026-12-30: else it could play a whole level alone) */
         clear_bonus(g); g->autop = 1; if (!g->demo) g->glide = 1;
-        timer_start(g, &g->auto_n, &g->auto_f, AUTO_F); g->big_end = 0;
+        timer_start(g, &g->auto_n, &g->auto_f, AUTO_F);
         cfall(g); break;
     case 9: clear_bonus(g); laser_on(g); cfall(g); break;
     default: clear_bonus(g); cfall(g); break;
@@ -3221,20 +3229,17 @@ void cg_step(CgGame *g)
             start_ready(g);
         }
         break;
-    case CG_PDOWN:
-        g->power += 2;
-        add_score(g, 1);
-        if (g->power <= 230) tower_show(g, div10(g->power));
+    case CG_PDOWN:   /* v2 (René 2026-12-31): the tower fills up (one box per frame), held until the fanfare ends */
+        if (g->power < LEVEL_SCORE_F) add_score(g, LEVEL_SCORE);
+        tower_show(g, -1);
         compose(g);
-        if (g->power > 230) { g->phase = CG_LFADE; g->fade_n = 0; }
+        if (++g->power >= LEVEL_END_F) { g->phase = CG_LFADE; g->fade_n = 0; }
         break;
     case CG_PRESTORE:
         g->pad_x = g->mous_x;
         if (g->kept) { g->b.x = rest_x(g); g->b.y = BALL_REST * CG_FIX; }
-        g->pw_col[23 - g->rp_k] = ORG[23 - g->rp_k];
-        g->pw_d0 = -1;
         compose(g);
-        if (++g->rp_k >= 24) {
+        if (++g->rp_k >= 24) {   /* the original refilled the tower here, a box per frame (v2: it stays empty) */
             if (g->rp_next == 1) start_flash_all(g);
             else { g->phase = CG_PLAY; g->pad_x = g->mous_x; create_flash(g); }   /* v2: a level's start: the brown bricks shine */
         }
@@ -3326,8 +3331,8 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     g->lives = start_lives(g);
     g->life_move = 0;
     g->hi_score = g->hi[0];
-    for (i = 0; i < 25; i++) g->pw_col[i] = ORG[i];
-    g->pw_d0 = -1;
+    for (i = 0; i < 25; i++) g->pw_col[i] = i <= BIG_EMPTY ? GREY : ORG[i];   /* v2: empty (tower_empty) */
+    g->pw_d0 = BIG_EMPTY;
     g->pos_score = -1;
     g->seed = o->seed;
     g->sound_on = 1;
@@ -3531,7 +3536,7 @@ void cg_key(CgGame *g, int k)
         break;
     case CG_KEY_LOSELIFE: die(g); break;
     case CG_KEY_ENLARGE: enlarge(g); break;
-    case CG_KEY_NORMAL: g->ext = -1; g->big_n = 0; g->big_end = 0; break;
+    case CG_KEY_NORMAL: g->ext = -1; g->big_n = 0; break;
     case CG_KEY_RESTART: restart(g); break;
     case CG_KEY_SOUND: g->sound_on = !g->sound_on; score_sound(g, 0); break;
     case CG_KEY_DOOR: if (g->door) { g->door = 0; g->door_n = 0; } else open_door(g); break;
@@ -3557,7 +3562,7 @@ void cg_key(CgGame *g, int k)
         }
         break;
     default:
-        if (k >= CG_KEY_SIZE0 && k <= CG_KEY_SIZE5) { g->size = k - CG_KEY_SIZE0; g->ext = 0; g->big_n = 0; g->big_end = 0; set_raw(g, g->raw_x); }
+        if (k >= CG_KEY_SIZE0 && k <= CG_KEY_SIZE5) { g->size = k - CG_KEY_SIZE0; g->ext = 0; g->big_n = 0; set_raw(g, g->raw_x); }
         break;
     }
 }

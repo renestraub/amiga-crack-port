@@ -157,6 +157,13 @@ open). The full text until then (problems, ideas, earlier tries, measurements):
 - Done differently (v2, PR #46, 2026-12-24): the power no longer blows up the paddle; the tower shows the time left of
   a timed bonus (enlarge, door, laser; 60 s on NORMAL / HARD, item 60), with the clock's tick in the last 8 s. The
   laser heats up (`las_heat`). EASY: no time limits. The demo ends after 120 s.
+- v2 (`feature/power-tower`, René 2026-12-31): the tower is **empty (all grey) at rest**. A catch of a timed bonus
+  fills it, a box per frame (22 frames for 60 s, the auto bonus's 30 s half), with the fill sound (ScoreSound on
+  channel 3, a stroke every second box, rising pitch: `FILL_*`); no refill after a time is up (`big_end` removed). The
+  level end fills it up (+5 score for 23 frames: the same 1,150 points), holds it until the fanfare ends (69 frames,
+  `LEVEL_END_F`; was 115 frames of countdown), then fades; no fill sound there (the fanfare plays on all 4 channels).
+  A new level and a lost life start empty (`tower_empty`; `CG_PRESTORE` keeps its 24 frames, without the refill).
+  Test `power_tower_empty_at_rest`.
 
 ### 23. Continue after game over
 - Done (v2, #19, 2026-12-13; 2026-12-23): on EASY and NORMAL "CONTINUE 9" counts down 10 s; a click goes on at the
