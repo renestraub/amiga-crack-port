@@ -141,8 +141,9 @@ enum {
     FOE_GATE_X = 120 * 16, FOE_GATE_Y = -6 * 16,   /* where an enemy comes in and leaves (the hole in the top border) */
     FOE_PEEK = 25,                                  /* frames it peeks (a ghost) before it flies */
     FOE_IGNORE = 8,                                 /* frames a ball ignores an enemy it hit */
-    FOE_FIRST = 400, FOE_AGAIN = 50,                /* the first one 8 s after the launch; a test level's again after 1 s */
-    FOE_NEXT = 300, FOE_NEXT_R = 255,               /* the next one 6 .. 11 s after the last one left */
+    FOE_AGAIN = 50,                                 /* a test level's next one after 1 s */
+    FOE_GAP_N = 2750, FOE_GAP_H = 1500,             /* the gap (René 2026-12-31): NORMAL 55 .. 65 s, HARD 30 .. 40 s, */
+                                                    /* + foe_rnd * 2 (0 .. 510); also the first one after the launch */
     FOE_LOOP_WAIT = 200,                            /* the loop breaker: frames the nudge waits for the bat (4 s) */
     FOE_FLASH = 4, FOE_BREAK_F = 12,                /* the white flash after a hit, the break */
     FOE_SHADOW_T = 8, FOE_SHADOW_STOP = 25, FOE_SHADOW_NEAR = 24 * 16,   /* the boulder's guard (5.1) */
@@ -2226,10 +2227,17 @@ static void foe_bounce(CgGame *g, CgXBall *b, cg_s32 dx, cg_s32 dy)
     }
     ball_dir(g, &b->vx, &b->vy, k, 1);
 }
+/* the frames until the next enemy: the difficulty's gap (FOE_GAP_N / _H) or a test level's FOE_AGAIN */
+static cg_s16 foe_next_wait(CgGame *g, int again)
+{
+    cg_s32 base = g->opt.difficulty == CG_DIFF_HARD ? FOE_GAP_H : FOE_GAP_N;
+    if (again) return FOE_AGAIN;
+    return (cg_s16)(base + (foe_rnd(g) << 1));
+}
 static void foe_gone(CgGame *g, CgFoe *f)
 {
     f->on = CG_FOE_OFF;
-    g->foe_wait = (cg_s16)(f->always ? FOE_AGAIN : FOE_NEXT + (foe_rnd(g) & FOE_NEXT_R));
+    g->foe_wait = foe_next_wait(g, f->always);
 }
 /* a hit by a ball or a laser shot: a hit point, +50 (shown 500); the last one breaks it, +250 */
 static void foe_hit(CgGame *g, CgFoe *f)
@@ -2991,7 +2999,7 @@ static void foe_step(CgGame *g)
     if (g->foe_wait > 0) { g->foe_wait--; return; }
     if (n < (g->foe_force >= 0 ? g->foe_force : g->foe_max)) {
         foe_spawn(g);
-        g->foe_wait = (cg_s16)(g->foe_force >= 0 ? FOE_AGAIN : FOE_NEXT + (foe_rnd(g) & FOE_NEXT_R));
+        g->foe_wait = foe_next_wait(g, g->foe_force >= 0);
     }
 }
 static void foe_clear(CgGame *g)
@@ -2999,7 +3007,7 @@ static void foe_clear(CgGame *g)
     int i;
     for (i = 0; i < CG_FOE_N; i++) g->foe[i].on = CG_FOE_OFF;
     foe_union(g);
-    g->foe_wait = (cg_s16)(g->foe_force >= 0 ? FOE_AGAIN : FOE_FIRST);
+    g->foe_wait = foe_next_wait(g, g->foe_force >= 0);   /* the first one: a whole gap (René 2026-12-31; was 8 s) */
     g->foe_lw = 0; g->foe_lt = 0; g->foe_tnew = 0;
 }
 /* a test level / test set (CRACK_TEST_LEVEL): this Stage A level's entry in the v2 block b (foe_level; cg_valid) */
