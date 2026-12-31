@@ -427,6 +427,7 @@ typedef struct {
     cg_u8 shot_n, shot_t;          /* shots in flight; frames since the last one was fired (255: long ago) */
     cg_s16 las_heat, las_n, las_f; /* v2: the laser's heat (0..CG_LASER_HOT); its timer as big_n / big_f */
     cg_u8 las_half;                /* v2: from CG_LASER_WARM every second shot adds heat (toggles per shot) */
+    cg_s16 auto_n, auto_f;         /* v2: the auto bonus's timer as big_n / big_f (30 s, all difficulties) */
     /* enemies */
     cg_u8 away, en_on, en_data_on, en_col_on;
     cg_s16 loch_cnt, loch_dir, hole_frame, f2cnt, old_shap, en_data_t, en_data_f, en_c1, en_c2;
