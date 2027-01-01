@@ -10,7 +10,7 @@ enum {
     GD_INIT,     /* 32 colours: base palette of the game screen */
     GD_EVENTS,   /* count, then (line, register, kind, value) words: copper colour changes */
     GD_CYCLE,    /* len1, end1, len2, end2, list1+list2 (len1 words), list2 (len2 words) */
-    GD_TILES,    /* 50 brick tiles (10 + 3 cracks + 9 bonus symbols + 4 x 7 crack stages) x 5 planes x 8 words */
+    GD_TILES,    /* 51 brick tiles (10 + 3 cracks + 10 bonus symbols + 4 x 7 crack stages) x 5 planes x 8 words */
     GD_FLASH,    /* 7 + 7 brick flash frames, same layout */
     GD_PADDLE,   /* 6 sizes x (5 colour planes + mask + shadow) x 8 rows x 3 words */
     GD_FONT,     /* 8 x 10 font from ' ', 10 bytes per character */
@@ -18,7 +18,7 @@ enum {
     GD_BAHN,
     GD_ENEMY,
     GD_HISCORE,  /* 100 scores (score / 10) */
-    GD_BONUS,    /* v2: the falling bonus, 48 pictures (cg_fall_pic) x 2 attached sprites x 16 rows x 2 words */
+    GD_BONUS,    /* v2: the falling bonus, 53 pictures (cg_fall_pic) x 2 attached sprites x 16 rows x 2 words */
     GD_ICON,     /* life icon (v2): 5 planes, mask, shadow, each 9 rows x 2 words (32x9) */
     GD_EXPL,     /* 18 explosion frames, each its used rows only (table of 18 x (first row, rows, data offset) words, then 5 colour planes + mask x rows x 3 words) */
     GD_HOLE,     /* 11 enemy hole frames x 5 planes x 7 rows x 3 words */

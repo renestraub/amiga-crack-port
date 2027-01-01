@@ -82,9 +82,9 @@ for L in 'ABCDEFGHIJKLMNO':
             assert os.path.isfile(tpath), f'CRACK_TEST_LEVEL={tlevel}: no {tpath}'
             for n,lb in levels.test_levels(tpath):
                 if lb is not None: sb[(n-1)*190:n*190]=lb
-    if L=='A' and tbonus:   # CRACK_TEST_BONUS="col:type,..." puts bonus bricks into the lowest brick row (row 5) of Stage A level 1 ("all" = types 9..17 in columns 1..9)
+    if L=='A' and tbonus:   # CRACK_TEST_BONUS="col:type,..." puts bonus bricks into the lowest brick row (row 5) of Stage A level 1 ("all" = types 9..18 in columns 1..10)
         assert list(sb[14+5*11:14+6*11])==[3]*11 and all(v==0 for v in sb[14+6*11:14+176])
-        cells=[(1+k,9+k) for k in range(9)] if tbonus=='all' else [tuple(map(int,x.split(':'))) for x in tbonus.split(',')]
+        cells=[(1+k,9+k) for k in range(10)] if tbonus=='all' else [tuple(map(int,x.split(':'))) for x in tbonus.split(',')]
         for bcol,btype in cells: sb[14+5*11+bcol]=btype
     P.bin('stages.'+L,bytes(sb),f'Stage_{L}.raw','stages')
 # v2: the demo level (art/demo_level.json, René 2026-12-23) -> stages/Demo.raw, 190 bytes as one level of a stage file
@@ -323,11 +323,11 @@ P.png('frame_index',open(src('data/frame_index.png'),'rb').read(),'frame_index.p
 # (16-bit), then the 32-bit offsets of the sections; words big-endian, pixels as colour indices (one byte each):
 #  0 frame picture 320x200 | 1 background pictures 12 x 208x194 | 2 their palettes 12 x 32 words | 3 initial colours
 #  32 words | 4 copper events: count, then line (word), register, tag (0, 1 = c1, 2 = c2), tag index, 0, value (word)
-#  | 5 colour cycling: n1, end1, n2, end2, list1, list2 (words) | 6 brick tiles 50 x 16x8 (10 + 3 crack tiles of the grey brick + 9 bonus symbols + 4 x 7 crack stages) | 7 flash frames 7 + 7 x 16x8
+#  | 5 colour cycling: n1, end1, n2, end2, list1, list2 (words) | 6 brick tiles 51 x 16x8 (10 + 3 crack tiles of the grey brick + 10 bonus symbols + 4 x 7 crack stages) | 7 flash frames 7 + 7 x 16x8
 #  (6, 7: v2 widened, bricks.json)
 #  | 8 drops: mask right 15, left 14 words, textures right, left 5 planes x 47 words (v2: unused) | 9 paddles: colours, masks,
 #  shadows 6 sizes x 48x8 each | 10 life icon (v2 lives.json): colours, mask, shadow 32x9 | 11 explosion 18 x (colours, mask 48x16) | 12 falling
-#  bonus (v2: the symbol coins, bonus_coin.json) 48 pictures x 2 sprites x 16 rows x 2 words | 13 enemy hole 11 x 48x7 | 14 font (10 bytes per character from ' ') | 15 v2
+#  bonus (v2: the symbol coins, bonus_coin.json) 53 pictures x 2 sprites x 16 rows x 2 words | 13 enemy hole 11 x 48x7 | 14 font (10 bytes per character from ' ') | 15 v2
 #  magnet paddles: colours 6 sizes x 48x8 (masks, shadows: section 9)
 fd=json.load(open(src('data/frame_data.json')))
 assert all(t[r*16]==0 for t in fd['tiles'] for r in range(8))
@@ -354,11 +354,11 @@ for k in range(3):
     for pts in CRACK[:k+1]:
         for r,c in pts: t[r*16+c]=7
     bricks['tiles'].append(t)
-# v2 (René 2026-12-20, items 37 / 38): the bonus bricks (types 9..17) show their bonus: tiles 13..21 = type + 4, a symbol of
+# v2 (René 2026-12-20, items 37 / 38): the bonus bricks (types 9..18) show their bonus: tiles 13..22 = type + 4, a symbol of
 # 12 x 6 pixels in colour 7 on the light face (colour 3); both are the same in every level palette. The glint that runs over
 # them is drawn by the core / the Amiga (cg_glint_mask). Tile 9 (the original's brick with the cycling bar) is for the HTML page.
 for sy in BONUS_SYM: bricks['tiles'].append(bonus_tile(sy))   # tools/assets/bonus_sym.py
-# v2 (René 2026-12-22): a crack step per hit, and not the same crack on every grey brick: tiles 22..49 = CRACK_PATS
+# v2 (René 2026-12-22): a crack step per hit, and not the same crack on every grey brick: tiles 23..50 = CRACK_PATS
 # patterns x CRACK_STAGES stages (cg_game.h CG_CRACK_TILE), each = tile 7 with a crack of colour 7 that grows from its
 # point of impact: 3..4 rays walking out to the face's edge, two short branches late (no 2 x 2 blob). The pixels in the
 # order they grew; stage s shows the first CRACK_FR[s] of them. Made from a fixed seed (the first that gives a crack
@@ -402,13 +402,13 @@ for cx,cy in CRACK_IMP:
         t=list(bricks['tiles'][7])
         for r,c in o[:max(2,round(len(o)*f))]: t[r*16+c]=7
         bricks['tiles'].append(t)
-assert len(bricks['tiles'])==22+CRACK_PATS*CRACK_STAGES
+assert len(bricks['tiles'])==13+len(BONUS_SYM)+CRACK_PATS*CRACK_STAGES
 P.json('bricks',bricks)
 # v2 (item 7): the falling bonus shows its type: a round 16 x 16 coin with the brick's symbol ('bonus', the original's coin,
 # is now for the HTML page only), which turns all the time: pictures of 16, 14 .. 2 px width, the symbol squeezed with the
 # coin (cg_game.c cg_fall_pic). 15 colours = two attached hardware sprites on the Amiga (4 / 5): pixel = colour - 16. Colours: 30 outline and
 # symbol (dark in every level palette), 17 face (the same in every level), 31 the ring (the copper's colour cycling).
-# bonus_coin.json = the sprites' words: 48 pictures (types 9..17 x widths 16, 14, 12, 10, 8, then for all types 6, 4 and 2 px) x (16 rows x planes 0, 1 for
+# bonus_coin.json = the sprites' words: 53 pictures (types 9..18 x widths 16, 14, 12, 10, 8, then for all types 6, 4 and 2 px) x (16 rows x planes 0, 1 for
 # the even sprite, 16 rows x planes 2, 3 for the odd one)
 assert all(p_[17]==pals[0][17] for p_ in pals)
 def squeeze(row,n):   # a symbol row of 12 pixels in n: a pixel is set when at least 40 % of it is covered
@@ -428,7 +428,7 @@ def bonus_coin(w,sy=None):
         return 30-16 if sy and 5<=y<11 and 8-n//2<=x<8+n//2 and sq[y-5][x-8+n//2] else 17-16
     return [sum((pix(x,y)>>pl&1)<<(15-x) for x in range(16)) for p0 in (0,2) for y in range(16) for pl in (p0,p0+1)]
 bcoin=[bonus_coin(w,sy) for sy in BONUS_SYM for w in (16,14,12,10,8)]+[bonus_coin(w) for w in (6,4,2)]
-assert len(bcoin)==48
+assert len(bcoin)==5*len(BONUS_SYM)+3
 P.json('bonus_coin',bcoin)
 fi=art_png('game_frame.png',320,200)   # v2 frame (art/)
 bio=io.BytesIO(); Image.fromarray(fi,'L').save(bio,'PNG',optimize=True)
@@ -480,6 +480,6 @@ secs=[fi.tobytes(), np.vstack(pics).astype(np.uint8).tobytes(), w16(v for p_ in 
       bytes(v for k in ('col','mask','shadow') for sz in pad[k] for v in sz), bytes(lives['col']+lives['mask']+lives['shadow']),
       bytes(v for e in expl for v in e['col']+e['mask']), w16(v for t in bcoin for v in t),
       bytes(v for fr in hole for v in fr), FONT, bytes(v for sz in padmag for v in sz)]
-assert len(secs[1])==PICS*194*208 and len(secs[6])==50*128 and len(secs[13])==11*336
+assert len(secs[1])==PICS*194*208 and len(secs[6])==51*128 and len(secs[13])==11*336
 P._w('bin','gfx.bin',cgfx(secs))   # not in the manifest: the HTML page draws itself
 print(P.write())

@@ -212,6 +212,9 @@ Per frame and ball, the move is split into `g->ball_sub` sub-steps of at most 1 
 ### Other users of the ball
 - Enemy collision (`enemy_hit`, `CLXDAT` emulation) unchanged, in pixel coordinates; the "shake" after an enemy
   hit picks random `VEL` entries and directions (`rnd()` calls as before: one per ball).
+- Slow-ball bonus (v2, René 2027-01-01, bonus 18, `docs/BONUS_STATUS.md`): every ball at least `g->slo` eighths
+  slower (30 %, `ball_base(g, 2)`), a floor next to `slow` and `wake` in `move_ball`; the EASY pull and the demo's
+  landing predictions use it too (`BALL_SLOW`). 30 s (EASY 60 s), then an eighth every 12 frames back to full speed.
 - Multi-ball bonus (v2, GAMEPLAY_IMPROVEMENTS.md item 11; the original's 16: one second ball, mirrored x, random
   `VEL` entry): 16 adds two balls, 17 one, up to three in all (`add_balls`). They start at ball 1's place, upward,
   10..47.5° from vertical, the first to the other side than ball 1, the second to its side. With more than one ball

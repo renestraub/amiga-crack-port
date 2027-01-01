@@ -460,14 +460,14 @@ static void draw_level_number(void)   /* HUD level number: 2 digits at bytes 30/
 
 /* bricks: what is on the screen per cell (type 1..9, 0 = picture) and flash frame */
 static cg_u8 drawn_t[176];
-static cg_u16 drawn_k[176];   /* (a fade's fk holds its tile * 8: up to 49 * 8 + 7) */
+static cg_u16 drawn_k[176];   /* (a fade's fk holds its tile * 8: up to 50 * 8 + 7) */
 
 /* tt 65..69 (v2): a destroyed brick fading out (cg_game.h CG_FADE_F), dither level f = tt - 64, fk = the row shift + 8 * its tile: the tile
  * merged into the picture with the mask of level f (as cg_render.c build_layer), one blit per plane: A = mask, B = tile,
  * C = picture, D = screen = (picture & ~mask) | (tile & mask) (minterm $CA). With the CPU a cell took 23 lines, two at
  * once broke the 112-line limit.
- * tt 13..21 (v2): a bonus symbol, fk = the step of the glint over it (cg_glint_mask, white = colour 1): A = mask, B = tile,
- * plane 1 = A | B, the others = ~A & B. The same for a grey brick (tt 7, 22..49) while its hit flashes (fk = the step of
+ * tt 13..22 (v2): a bonus symbol, fk = the step of the glint over it (cg_glint_mask, white = colour 1): A = mask, B = tile,
+ * plane 1 = A | B, the others = ~A & B. The same for a grey brick (tt 7, 23..50) while its hit flashes (fk = the step of
  * cg_hit_mask); without the flash it is a plain tile. */
 static void draw_cell(int r, int c, int tt, int fk)
 {
@@ -475,9 +475,9 @@ static void draw_cell(int r, int c, int tt, int fk)
     cg_u16 *d;
     if (tt == 0) { restore(7 + r * 8, 15 + r * 8, 2 + c, 2 + c); return; }
     d = (cg_u16 *)(SCREEN + Y40(7 + r * 8)) + 2 + c;
-    if ((tt > 12 && tt < 22) || (fk && tt < 64 && (tt == 7 || tt >= CG_CRACK_TILE))) {
+    if ((tt > 12 && tt < CG_CRACK_TILE) || (fk && tt < 64 && (tt == 7 || tt >= CG_CRACK_TILE))) {
         const cg_u8 *t = gd(GD_TILES) + (tt << 6) + (tt << 4);
-        const cg_u16 *m = tt > 12 && tt < 22 ? cg_glint_mask[fk] : cg_hit_mask[fk];
+        const cg_u16 *m = tt > 12 && tt < CG_CRACK_TILE ? cg_glint_mask[fk] : cg_hit_mask[fk];
         cg_u16 con = 0x0dfc;
         BWAIT();
         REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
@@ -606,9 +606,9 @@ static void shade_all(void)
 static int brick_cell(int i, int shade)
 {
     int tt = g.z[14 + i] & 31, fk = g.fkeep[i];
-    if (CG_IS_BONUS(tt)) tt += CG_BONUS_TILE;   /* v2: the bonus symbols are tiles 13..21, fk = the glint */
+    if (CG_IS_BONUS(tt)) tt += CG_BONUS_TILE;   /* v2: the bonus symbols are tiles 13..22, fk = the glint */
     else if (tt > 8) tt = 9;
-    else if (tt == 7) tt = g.z[366 + i];   /* v2: the grey brick's tile (7, cracks 22..49), fk = its hit flash */
+    else if (tt == 7) tt = g.z[366 + i];   /* v2: the grey brick's tile (7, cracks 23..50), fk = its hit flash */
     if (tt == 0) { fk = 0; if (g.z[542 + i]) { tt = 64 + ((g.z[542 + i] + 1) >> 1); fk = (i & 7) | (g.z[366 + i] << 3); } }   /* v2: fading out = 65..69, fk = row shift + 8 * tile */
     int moved;
     if (g.rub.on && cell_r[i] == g.rub.row && g.rub.st[cell_c[i]] != CG_RUB_GONE) return 0;   /* v2 item 39: drawn by rub_draw */
@@ -2013,8 +2013,8 @@ void game_profile(void)
 static int game_data_ok(void)
 {
     static const cg_u32 min[GD_COUNT] = {
-        0, CG_PICS * 64, 64, 0, 8, 50 * 80, 14 * 80, 6 * 7 * 48, 59 * 10, 0, 1,   /* .. bahn */
-        0, 400, 48 * 2 * 16 * 4, 7 * 36, 108, 11 * 5 * 42, 6 * 5 * 48, 190 };      /* enemy .. demo */
+        0, CG_PICS * 64, 64, 0, 8, (CG_CRACK_TILE + CG_CRACK_PATS * CG_CRACK_STAGES) * 80, 14 * 80, 6 * 7 * 48, 59 * 10, 0, 1,   /* .. bahn */
+        0, 400, ((CG_BONUS_LAST - 8) * 5 + 3) * 2 * 16 * 4, 7 * 36, 108, 11 * 5 * 42, 6 * 5 * 48, 190 };      /* enemy .. demo */
     const cg_u16 *e = GDW(GD_EVENTS), *c = GDW(GD_CYCLE), *x = GDW(GD_EXPL);
     cg_u32 n, i;
     if (!block_sizes_ok(GDATA, min, GD_COUNT)) return 0;

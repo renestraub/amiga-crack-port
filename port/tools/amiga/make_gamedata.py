@@ -125,7 +125,7 @@ def game_block():
     mem1 = fd['list1'] + fd['list2']
     e['cycle'] = words([len(mem1), fd['end1'], len(fd['list2']), fd['end2']]) + words(mem1) + words(fd['list2'])
     bk = json.load(open(f'{A}/data/bricks.json'))   # v2: bricks without the black column (make_game.py)
-    e['tiles'] = b''.join(cell_planes(t, 16, 8, 5) for t in bk['tiles'])                         # 50 x 80 bytes
+    e['tiles'] = b''.join(cell_planes(t, 16, 8, 5) for t in bk['tiles'])                         # 51 x 80 bytes
     e['flash'] = b''.join(cell_planes(t, 16, 8, 5) for t in bk['flash'])                          # 7 + 7 x 80 bytes
     pd = json.load(open(f'{A}/data/paddle.json'))
     # v2: the shadow 2 down right (as cg_render.c draw_paddle; the sheet's shadow is the one for 3): the mask shifted 2
@@ -145,7 +145,7 @@ def game_block():
     e['enemy'] = open(f'{A}/bin/enemy.bin', 'rb').read()
     e['demo'] = open(f'{A}/stages/Demo.raw', 'rb').read()   # v2: the demo's level (190 bytes)
     e['hiscore'] = b''.join(struct.pack('>i', x[1]) for x in json.load(open(f'{A}/data/hiscore_default.json')))
-    e['bonus'] = b''.join(words(t) for t in json.load(open(f'{A}/data/bonus_coin.json')))   # v2: 48 x 2 x 16 x 2 words
+    e['bonus'] = b''.join(words(t) for t in json.load(open(f'{A}/data/bonus_coin.json')))   # v2: 53 x 2 x 16 x 2 words
     ic = json.load(open(f'{A}/data/lives.json'))   # v2: 32x9 cell with a drop shadow (make_game.py)
     e['icon'] = (cell_planes(ic['col'], 32, 9, 5) + cell_planes(ic['mask'], 32, 9, 1) +
                  cell_planes(ic['shadow'], 32, 9, 1))   # 7 x 9 rows x 2 words

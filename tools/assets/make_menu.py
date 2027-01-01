@@ -167,7 +167,7 @@ for k, v in pcop.items(): P._w('bin', f'copper_{k}.bin', v)
 # texts, and 14, 15, 16 per enemy row its own three colours (exact; the rows of two enemies do not overlap; René
 # 2026-12-27; colours 20, 30, 31 are the mouse pointer's). The other pictures take the nearest of the fixed colours:
 # the picture's 0..12, 19, 21..25 (not 13: the gradient) and 17 / 18. Order (cg_info.h CG_PP_*): the bonus bricks
-# 9..17, the enemies bat, wisp, boulder, hawk, beetle, the paddle (NORMAL, 30 px), the ball.
+# 9..18, the enemies bat, wisp, boulder, hawk, beetle, the paddle (NORMAL, 30 px), the ball.
 from bonus_sym import BONUS_SYM, bonus_tile
 GAMEPAL = json.load(open(src('data/frame_data.json')))['init'][:32]   # the game's colours 0..7 are the same in every level
 PAGE_COL = {17: 0xDDD, 18: 0xFFF}
@@ -195,7 +195,7 @@ def picture(rows, foe=False):
     if len(rec) & 1: rec += b'\0'
     return rec + bytes(0 if c is None else cols.index(c) + 1 for r in rows for c in r)
 pics = []
-for sy in BONUS_SYM:   # 9..17
+for sy in BONUS_SYM:   # 9..18
     t = bonus_tile(sy); pics.append(picture([[GAMEPAL[t[r * 16 + c]] for c in range(16)] for r in range(8)]))
 FOES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'enemies.json')))['types']
 for name in ('bat', 'wisp', 'boulder', 'hawk', 'beetle'):   # frame 0, colour 0 = transparent
@@ -223,7 +223,7 @@ BIG, SMALL, PIC, PATH, ARROW, BUTTON = range(6)            # CG_II_*
 LABEL, VALUE, BRIGHT = range(3)                            # CG_IC_*
 LEFT, CENTRE, RIGHT, AFTER = range(4)                      # CG_IA_*
 NOHIT, H_BACK, H_PREV, H_NEXT = -1, 0, 1, 2                # CG_IH_*
-PP_BONUS, PP_BAT, PP_WISP, PP_BOULDER, PP_HAWK, PP_BEETLE, PP_PADDLE, PP_BALL = 0, 9, 10, 11, 12, 13, 14, 15
+PP_BONUS, PP_BAT, PP_WISP, PP_BOULDER, PP_HAWK, PP_BEETLE, PP_PADDLE, PP_BALL = 0, 10, 11, 12, 13, 14, 15, 16
 L, CX, R, TY, BACK_Y = 68, 167, 264, 35, 163               # CG_INFO_L, _CX, _R, _TITLE_Y, _BACK_Y
 BTN_Y = BACK_Y - 2                                         # CG_INFO_BTN_Y (CG_MENU_BTN_UP 2)
 def it(kind, col=LABEL, align=LEFT, arg=0, hit=NOHIT, x=0, y=0, x1=0, y1=0, text=None, flags=0):
@@ -262,6 +262,7 @@ HOWTO2 = [title('BONUSES'), text(L, 53, 'BREAK A BONUS BRICK, CATCH THE COIN:'),
           *bonus(3, L, 107, 'MAGNET'), *bonus(4, L, 120, 'AUTO PADDLE'),
           *bonus(6, L + 102, 68, 'EXIT DOOR *'), *bonus(7, L + 102, 81, 'TWO MORE BALLS'),
           *bonus(8, L + 102, 94, 'ONE MORE BALL'), *bonus(5, L + 102, 107, 'CLEARS ITS ROW'),
+          *bonus(9, L + 102, 120, 'SLOW BALL'),
           text(L, 135, '* 60 SECONDS ON MID AND HARD.'), text(L, 146, 'MAGNET: HOLD THE BUTTON TO CATCH.')] + BOTTOM
 # page 3: the enemies, one row each (16 rows apart): picture, name, what it does, difficulty (docs/ENEMIES_V2.md 4)
 def foe(k, pic, name, what, diff):

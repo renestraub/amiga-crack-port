@@ -74,7 +74,7 @@ enum { CG_DIFF_EASY, CG_DIFF_NORMAL, CG_DIFF_HARD };
  * Every hit that leaves it shows a white flash, CG_HIT_N steps of CG_HIT_F frames: the step 1..CG_HIT_N (0 = none) is in
  * fkeep[cell], the pixels of cg_hit_mask[step][y] (bit 15 - x) are colour 1 (white), as the glint of the bonus bricks. The
  * next step waits for a step in which no other brick changed (as the fade: one redraw per frame, never on top of a hit). */
-#define CG_CRACK_TILE 22
+#define CG_CRACK_TILE 23   /* v2 2027-01-01: 23 (was 22) with the 10th bonus symbol (18, the slow ball) */
 #define CG_CRACK_PATS 4
 #define CG_CRACK_STAGES 7
 #define CG_HIT_N 3
@@ -88,13 +88,14 @@ extern const cg_u16 cg_hit_mask[CG_HIT_N + 1][8];
 #define CG_FADE_F 10
 #define CG_FADE_MAX 8     /* bricks fading at the same time; one more vanishes at once */
 extern const cg_u16 cg_fade_mask[5][8];
-/* v2 (René 2026-12-20, items 37 / 38): the bonus bricks (types 9..17) show a symbol (tile type + CG_BONUS_TILE), and a white glint
+/* v2 (René 2026-12-20, items 37 / 38): the bonus bricks (types 9..18) show a symbol (tile type + CG_BONUS_TILE), and a white glint
  * runs over one of them at a time, in the order of the cells: every brick once in CG_GLINT_PERIOD frames, the bricks spread
  * evenly, but a new glint at most every CG_GLINT_MIN frames (more than 10 bricks: the round takes longer). Its step
  * 1..CG_GLINT_N (0 = none, CG_GLINT_F frames each) is in fkeep[cell]: the pixels of cg_glint_mask[step][y] (bit 15 - x) are colour 1
  * (white). */
 #define CG_BONUS_TILE 4
-#define CG_IS_BONUS(t) ((t) >= 9 && (t) <= 17)
+#define CG_BONUS_LAST 18   /* v2 (René 2027-01-01): 18 = the slow ball (was 17) */
+#define CG_IS_BONUS(t) ((t) >= 9 && (t) <= CG_BONUS_LAST)
 /* v2 (item 7): the falling bonus is a round coin, 16 x CG_FALL_H, with the brick's symbol: its left screen pixel (exactly over
  * the brick; the original's coin 1 px further right), its top is v - 44. It turns evenly, half a turn in CG_FALL_HALF
  * frames, from the face on (cg_fall_pic); the symbol is on both sides */
@@ -462,6 +463,9 @@ typedef struct {
     cg_s16 las_heat, las_n, las_f; /* v2: the laser's heat (0..CG_LASER_HOT); its timer as big_n / big_f */
     cg_u8 las_half;                /* v2: from CG_LASER_WARM every second shot adds heat (toggles per shot) */
     cg_s16 auto_n, auto_f;         /* v2: the auto bonus's timer as big_n / big_f (30 s, all difficulties) */
+    cg_s16 slo_n, slo_f;           /* v2 (René 2027-01-01): the slow ball's timer as big_n / big_f (30 s, EASY 60 s); slo_n 0:
+                                    * slo_f counts the frames to the next step of the speeding up */
+    cg_u8 slo;                     /* v2: the slow ball: the slowing in eighths every ball has at least (as wake) */
     /* enemies */
     cg_u8 away, en_on, en_data_on, en_col_on;
     cg_s16 loch_cnt, loch_dir, hole_frame, f2cnt, old_shap, en_data_t, en_data_f, en_c1, en_c2;
@@ -558,7 +562,7 @@ int cg_row_clear(CgGame *g, int row, int col);    /* v2 item 39: starts the rubb
  * colour whose components are multiples of 17 (a 12-bit colour as the software renderers have it). */
 int cg_fade_comp(int c, int up, int down);
 cg_u32 cg_fade_rgb(cg_u32 rgb, int up, int down);
-int cg_fall_pic(const CgFall *f);   /* v2: the falling bonus' picture: (type - 9) * 5 + 0..4 = 16 .. 8 px wide, 45..47 = 6, 4, 2 px (all types) */
+int cg_fall_pic(const CgFall *f);   /* v2: the falling bonus' picture: (type - 9) * 5 + 0..4 = 16 .. 8 px wide, 50..52 = 6, 4, 2 px (all types) */
 int cg_result(const CgGame *g, cg_s32 *score, int *finished, cg_s32 *hi_level);   /* CG_END_* */
 cg_s32 cg_take_sounds(CgGame *g, CgSound *out, cg_s32 max);
 /* v2 start aim pointer: CG_AIM_DOTS dots of 2 x 2 pixels; dot i's top-left = (centre x + dx[i] - 1, centre y - dy[i] - 1)

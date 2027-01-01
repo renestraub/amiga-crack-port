@@ -41,8 +41,8 @@ enum { CG_IK_ESC, CG_IK_LEFT, CG_IK_RIGHT, CG_IK_ENTER };        /* keys */
 #define CG_INFO_COL_END 175
 
 /* the pictures of menu.bin section 8 (make_menu.py) */
-enum { CG_PP_BONUS = 0,          /* + 0..8: the bonus bricks 9..17 */
-       CG_PP_BAT = 9, CG_PP_WISP, CG_PP_BOULDER, CG_PP_HAWK, CG_PP_BEETLE,
+enum { CG_PP_BONUS = 0,          /* + 0..9: the bonus bricks 9..18 (18: the slow ball, v2 2027-01-01) */
+       CG_PP_BAT = 10, CG_PP_WISP, CG_PP_BOULDER, CG_PP_HAWK, CG_PP_BEETLE,
        CG_PP_PADDLE, CG_PP_BALL, CG_PP_COUNT };
 
 /* a draw item. Texts: x is the pen position (align LEFT), the middle (CENTRE), the right end of the letters (RIGHT),

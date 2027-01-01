@@ -16,7 +16,8 @@ empty), cells separated by spaces:
     1..6   a coloured brick (the colours 1..6)
     X      indestructible (type 8)
     G<n>   grey stone with n hits, 1..8 (type 7, the hits in bits 5..7, 8 = 0; EASY halves the hits)
-    B<n>   bonus brick of type n, 9..17 (11 = enlarge the paddle, the only bonus the demo catches)
+    B<n>   bonus brick of type n, 9..18 (11 = enlarge the paddle, the only bonus the demo catches; 18 = the slow ball,
+           v2 2027-01-01)
     #hh    any other byte (hex; none in the original stages)
 Test levels only (v2, docs/ENEMIES_V2.md 7.1; read by make_game.py, not part of the 190 bytes): "difficulty": "EASY" |
 "NORMAL" | "HARD" (played at it whatever the menu says) and "enemies": [{"type": "bat", "path": "eight", "always": true},
@@ -43,7 +44,7 @@ def cell_text(v):
     if 1 <= v <= 6: return str(v)
     if v == 8: return 'X'
     if t == 7: return f'G{h or 8}'
-    if 9 <= v <= 17: return f'B{v}'
+    if 9 <= v <= 18: return f'B{v}'
     return f'#{v:02x}'
 
 
@@ -53,7 +54,7 @@ def cell_byte(c, where):
     if c in ('1', '2', '3', '4', '5', '6'): return int(c)
     if c == 'X': return 8
     if c[0] == 'G' and c[1:].isdigit() and 1 <= int(c[1:]) <= 8: return 7 + ((int(c[1:]) & 7) << 5)
-    if c[0] == 'B' and c[1:].isdigit() and 9 <= int(c[1:]) <= 17: return int(c[1:])
+    if c[0] == 'B' and c[1:].isdigit() and 9 <= int(c[1:]) <= 18: return int(c[1:])
     if c[0] == '#' and len(c) == 3:
         try: return int(c[1:], 16)
         except ValueError: pass
