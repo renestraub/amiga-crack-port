@@ -764,8 +764,8 @@ static void shine_runs_as_a_wave(void)
     CHECK(brown > 30 && most <= 8 && !missing, "%d brown bricks: at most %d at a time, %d never shone", brown, most, missing);
 }
 /* v2 (René 2026-12-23): the laser keeps the paddle's width on every difficulty; with the button held it fires a shot
- * every CG_SHOT_GAP frames, several in flight at once (oldest highest, at least the gap apart), +2 heat each (EASY:
- * none); the shots hit bricks; it ends the magnet, a multi-ball bonus keeps it */
+ * every CG_SHOT_GAP frames, several in flight at once (oldest highest, at least the gap apart), + CG_LASER_SHOT
+ * heat each (EASY: none); the shots hit bricks; it ends the magnet, a multi-ball bonus keeps it */
 static void laser_fires_several_shots(void)
 {
     int d, f, i, fh, most, fired, hits, bad;
@@ -795,7 +795,7 @@ static void laser_fires_several_shots(void)
             cg_step(&g);
             if (g.shot_t == 0) {
                 fired++;
-                if (t0 < CG_SHOT_GAP - 1 || g.las_heat != (d == CG_DIFF_EASY ? 0 : (p0 > 0 ? p0 - 1 : 0) + CG_LASER_SHOT)) bad++;
+                if (t0 < CG_SHOT_GAP - 1 || g.las_heat != (d == CG_DIFF_EASY ? 0 : p0 + CG_LASER_SHOT)) bad++;
             }
             if (g.shot_n > most) most = g.shot_n;
             for (i = 1; i < g.shot_n; i++) if (g.shot[i].v - g.shot[i - 1].v < 6 * CG_SHOT_GAP - 6) bad++;
@@ -831,13 +831,13 @@ static void laser_fires_several_shots(void)
             for (f = 0; f < 40; f++) cg_step(&g);
             CHECK(g.laser && g.z[14] && !g.z[14 + 9] && !g.z[14 + 10], "%d: from the right stop the shots clear the top row's columns 9 / 10 (%d %d)",
                   d, g.z[14 + 9], g.z[14 + 10]);
-            {   /* René 2027-01-01: fired nonstop the laser reaches CG_LASER_HOT after about 12.5 s, then stops until it
-                 * cooled below CG_LASER_COOL (2 s) and fires at the full rate again; the paddle does not blow up; on
-                 * NORMAL / HARD it ends with its timer (the tower shows it, the gong), on EASY it never heats and never
-                 * ends, the tower stays full */
-                int lives = g.lives, top = 0, last = -1, gap0 = 0, gapn = 0, worse = 0, end = -1, first_hot = -1,
-                    locks = 0, lit = 0, booms = 0, k;
-                g.las_heat = 0; g.las_hot = 0;
+            {   /* René 2027-01-01: fired nonstop the laser keeps the full rate for 10 s (temperature CG_LASER_KNEE), then
+                 * the gap grows step by step (never shrinks, no stop) to about 1.5 s at 255; the paddle does not blow
+                 * up; on NORMAL / HARD it ends with its timer (the tower shows it, the gong), on EASY it never heats and
+                 * never ends, the tower stays full. Released, it cools from 255 to 0 in 500 frames */
+                int lives = g.lives, top = 0, last = -1, gap0 = 0, gapn = 0, worse = 0, end = -1, first_slow = -1,
+                    lit = 0, booms = 0, k;
+                g.las_heat = 0;
                 if (d != CG_DIFF_EASY) { g.las_n = 1; g.las_f = 1200; }   /* the last tower step: 24 s left */
                 cg_button(&g, 1);
                 for (f = 0; f < 1300; f++) {
@@ -849,12 +849,11 @@ static void laser_fires_several_shots(void)
                     if (g.shot_t == 0) {
                         if (last >= 0) {
                             if (!gap0) gap0 = f - last;
+                            if (f - last < gapn || f - last > CG_LASER_GAP_MAX) worse++;   /* it only slows down */
                             gapn = f - last;
-                            if (gapn == CG_LASER_HOT - CG_LASER_COOL + 1) locks++;   /* the cooling: 101 frames */
-                            else if (gapn != CG_SHOT_GAP) worse++;                   /* else the full rate */
+                            if (first_slow < 0 && gapn > CG_SHOT_GAP) first_slow = f;
                         }
                         last = f;
-                        if (first_hot < 0 && g.las_hot) first_hot = f;
                     }
                     if (g.las_heat > top) top = g.las_heat;
                     if (end < 0 && !g.laser) end = f;
@@ -867,13 +866,22 @@ static void laser_fires_several_shots(void)
                     CHECK(g.laser && top == 0 && gapn == CG_SHOT_GAP && !worse && !lit && !booms,
                           "%d: EASY: on, heat %d, gap %d, %d lit bands (the tower stays empty), %d gongs", d, top, gapn, lit, booms);
                 } else {
-                    CHECK(top == CG_LASER_HOT && first_hot >= 575 && first_hot <= 675,
-                          "%d: the laser overheats after about 12.5 s (heat %d, frame %d)", d, top, first_hot);
-                    CHECK(gap0 == CG_SHOT_GAP && !worse && locks == 2,
-                          "%d: full rate, stops to cool: gap %d first, %d cool stops, %d gaps wrong", d, gap0, locks, worse);
+                    CHECK(gap0 == CG_SHOT_GAP && first_slow >= 490 && first_slow <= 520 && !worse,
+                          "%d: full rate for about 10 s (gap %d first, slower from frame %d, %d gaps wrong)", d, gap0, first_slow, worse);
+                    CHECK(top == CG_LASER_MAX && gapn >= CG_LASER_GAP_MAX - 5,
+                          "%d: the laser reaches 255 (heat %d), the gap about 1.5 s (%d)", d, top, gapn);
                     CHECK(end >= 1195 && end <= 1201 && !g.laser && lit && booms == 1,
                           "%d: then the laser ends with its timer (frame %d, last shot %d, %d gongs)", d, end, last, booms);
                 }
+                /* released right after a shot at 255: the gap (CG_LASER_GAP_MAX) first, then it cools to 0 in 10 s */
+                g.las_heat = CG_LASER_MAX; g.shot_t = 0;
+                for (f = 0; f < CG_LASER_GAP_MAX - 1; f++) cg_step(&g);
+                k = g.las_heat;
+                for (f = 0; f < 490; f++) cg_step(&g);
+                top = g.las_heat;
+                for (f = 0; f < 10; f++) cg_step(&g);
+                CHECK(k == CG_LASER_MAX && top > 0 && g.las_heat == 0, "%d: cooled from 255: %d after the gap, %d 490 frames later, %d after 500",
+                      d, k, top, g.las_heat);
                 g.laser = 1;   /* on for the checks below */
             }
             g.b.y = by; g.b.vx = bvx; g.b.vy = bvy;

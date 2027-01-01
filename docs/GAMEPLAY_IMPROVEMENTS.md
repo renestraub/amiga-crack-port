@@ -162,7 +162,8 @@ open). The full text until then (problems, ideas, earlier tries, measurements):
 ### 22. Power tower warning
 - Done differently (v2, PR #46, 2026-12-24): the power no longer blows up the paddle; the tower shows the time left of
   a timed bonus (enlarge, door, laser; 60 s on NORMAL / HARD, item 60), with the clock's tick in the last 8 s. The
-  laser heats up (`las_heat`). EASY: no time limits. The demo ends after 120 s.
+  laser heats up (`las_heat`; René 2027-01-01: full rate 10 s, then slower to 1 shot every 1.5 s, cools in 10 s:
+  `cg_game.h` `CG_LASER_*`). EASY: no time limits. The demo ends after 120 s.
 - v2 (`feature/power-tower`, René 2026-12-31): the tower is **empty (all grey) at rest**. A catch of a timed bonus
   fills it, a box per frame (22 frames for 60 s, the auto bonus's 30 s half), with the fill sound (ScoreSound on
   channel 3, a stroke every second box, rising pitch: `FILL_*`); no refill after a time is up (`big_end` removed). The

@@ -779,7 +779,7 @@ static void open_door(CgGame *g)
 /* bonus 9 (and the cheat's laser key): the laser, cold, on NORMAL / HARD for the same limited time */
 static void laser_on(CgGame *g)
 {
-    g->laser = 1; g->las_heat = 0; g->las_hot = 0;
+    g->laser = 1; g->las_heat = 0;
     if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->las_n, &g->las_f, BIG_STEPS * BIG_BAND_F); }
 }
 /* v2 (René 2027-01-01): the slow ball's time is up, or another bonus ends it: back to full speed, an eighth of slowing
@@ -2129,31 +2129,40 @@ static int bolt_hit(CgGame *g, cg_s32 cm, cg_s32 ce, cg_s32 row, cg_s32 row1)
 }
 /* the column under bolt pixel a or b (the bolt's edges), whichever is not cm (the middle) */
 static cg_s32 bolt_edge(cg_s32 cm, cg_s32 a, cg_s32 b) { return a != cm ? a : b; }
+/* v2 (René 2027-01-01): the frames from shot to shot: CG_SHOT_GAP below CG_LASER_KNEE, then linear in the temperature
+ * (d 0..63: + d + (d + 1) >> 5, shifts only: vbcc) up to CG_LASER_GAP_MAX at 255 */
+static cg_s16 laser_gap(const CgGame *g)
+{
+    cg_s16 d = (cg_s16)((g->las_heat >> 8) - CG_LASER_KNEE);
+    if (d < 0) return CG_SHOT_GAP;
+    return (cg_s16)(CG_SHOT_GAP + d + ((d + 1) >> 5));
+}
 /* v2 (René 2026-12-23): the paddle keeps its width (the original: the 28 px laser paddle, size 5, narrower than EASY's
  * and NORMAL's); its ends show the laser (cg_laser_flash). Up to CG_SHOTS shots fly at once: held button, one every
- * CG_SHOT_GAP frames (the original: one shot, a new one when it was gone, about every 29 frames; +5 power each, v2:
- * the temperature, CG_LASER_HOT). Each shot as the original's: its two bolts test the brick under
+ * laser_gap frames (the original: one shot, a new one when it was gone, about every 29 frames; +5 power each, v2:
+ * the temperature). Each shot as the original's: its two bolts test the brick under
  * each, the first hit ends it */
 static void laser_step(CgGame *g)
 {
     CgShot *s = g->shot, *d = g->shot, *e;
-    cg_s16 low;
+    cg_s16 low, gap = laser_gap(g);
     if (g->shot_t < 255) g->shot_t++;
-    /* v2 (René 2027-01-01): it cools by 1 a frame; overheated it fires again once below CG_LASER_COOL */
-    if (g->las_heat > 0) g->las_heat--;
-    if (g->las_hot != 0 && g->las_heat < CG_LASER_COOL) g->las_hot = 0;
-    if (g->laser && g->btn && g->las_hot == 0 && g->shot_n < CG_SHOTS && g->shot_t >= CG_SHOT_GAP) {
+    if (g->laser && g->btn && g->shot_n < CG_SHOTS && g->shot_t >= gap) {
         CgShot *n = g->shot + g->shot_n;
         n->v = 226;   /* v2: + 2, the paddle 2 px lower */
         n->h = (cg_s16)((((g->mous_x & 255) >> 1) + 84) & 255);
         g->shot_n++;
         g->shot_t = 0;
-        /* v2 (René 2027-01-01): each shot heats it, at CG_LASER_HOT it stops; EASY: no heat */
+        /* v2 (René 2027-01-01): each shot heats it (up to 255); EASY: no heat */
         if (g->opt.difficulty != CG_DIFF_EASY) {
-            g->las_heat = (cg_s16)(g->las_heat + CG_LASER_SHOT);
-            if (g->las_heat >= CG_LASER_HOT) { g->las_heat = CG_LASER_HOT; g->las_hot = 1; }
+            if (g->las_heat < CG_LASER_MAX - CG_LASER_SHOT) g->las_heat = (cg_u16)(g->las_heat + CG_LASER_SHOT);
+            else g->las_heat = CG_LASER_MAX;
         }
         sfx_at(g, CG_SND_SHOT, 13, 3, 180, PAD_MID(g));
+    } else if (g->shot_t >= gap) {
+        /* v2 (René 2027-01-01): ready but no shot: it cools (255 to 0 in 10 s); the wait for a shot does not */
+        if (g->las_heat > CG_LASER_COOL) g->las_heat = (cg_u16)(g->las_heat - CG_LASER_COOL);
+        else g->las_heat = 0;
     }
     /* the lowest brick row: below it every cell is empty (the brick box only shrinks in a level), brick_hit would
      * return 0 without doing anything (the Amiga: most shots fly in the empty field, two calls a shot cost) */
@@ -3753,7 +3762,7 @@ int cg_valid(const CgGame *g, const CgAssets *a)
     /* the timed bonuses' tower steps left (timer_start: 1..BIG_STEPS, 0 = none): the band level tower_show indexes */
     BAD(g->door_n < 0 || g->door_n > BIG_STEPS || g->big_n < 0 || g->big_n > BIG_STEPS || g->las_n < 0 || g->las_n > BIG_STEPS);
     BAD(g->auto_n < 0 || g->auto_n > BIG_STEPS || (g->auto_n != 0 && g->autop == 0));
-    BAD(g->las_heat < 0 || g->las_heat > CG_LASER_HOT || g->las_hot > 1);   /* the laser's temperature (laser_step) */
+    BAD(g->las_heat > CG_LASER_MAX);   /* the laser's temperature (laser_step) */
     /* the slow ball (slow_on, big_step): its tower steps, the frames of the step (or of the speeding up), the floor */
     BAD(g->slo_n < 0 || g->slo_n > BIG_STEPS || g->slo_f < 0 || g->slo_f > BIG_BAND_F || g->slo > ball_base(g, 2)
         || (g->slo_n != 0 && g->slo != ball_base(g, 2)));

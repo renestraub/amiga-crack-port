@@ -244,7 +244,8 @@ Another level as level 1: `CRACK_TEST_LEVEL=15 make amiga-run` plays Stage A lev
 `CRACK_TEST_BONUS`; export it for every command of the test run, as the bonus row). `CRACK_TEST_LEVEL=<name>` plays
 the test level `tools/assets/test_levels/<name>.json` (level JSON, as the stages and `art/demo_level.json`:
 `tools/assets/levels.py`) instead, e.g. `laser` (indestructible top row, grey stones of 8 hits below, a low row of
-single bricks: the shots fly far and keep hitting, up to three in flight; `make amiga-bench LASER=1` uses it; `enemy_bench`: `make amiga-bench ENEMY=1`). In cheat mode
+single bricks: the shots fly far and keep hitting, up to three in flight; `make amiga-bench LASER=1` uses it; `enemy_bench`: `make amiga-bench ENEMY=1`; `laser_heat`: 8-hit stones and three laser bonuses, to feel the laser's
+heat on NORMAL). In cheat mode
 (C) key F turns the laser bonus on (as M the magnet, O three balls); `.` stops the game and then steps it one frame per
 press, P runs it again (all ports).
 The desktop and iOS apps embed the assets, so rebuild them afterwards (`make desktop-build`, `make ios-build`).
