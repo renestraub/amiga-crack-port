@@ -2340,20 +2340,24 @@ const cg_u8 *cg_foe_type(const CgGame *g, int type)
  * tables (make_game.py foe_block), each inside the file; the indices in them are checked where they are read
  * (cg_foe_type, foe_segp) */
 /* (the Amiga too, after loading its game block: game.c game_data_ok, code review L20) */
+/* IN: n bytes from offset o inside; FITS: n bytes from the start (IN(0, n)); INSIDE: offset o at most the end (IN(o,
+ * 0)). Separate, as IN with a 0 compares an unsigned value with 0, always true (GCC -Wtype-limits) */
 #define IN(o, n) ((cg_u32)(o) <= len && len - (cg_u32)(o) >= (cg_u32)(n))
+#define FITS(n) (len >= (cg_u32)(n))
+#define INSIDE(o) ((cg_u32)(o) <= len)
 int cg_enemy_ok(const cg_u8 *e, cg_u32 len)
 {
     const cg_u8 *t, *b;
     cg_u32 n, bo, nt, np, i, k, o;
     if (!e || len < 2) return 0;
     n = (cg_u32)rdu16(e);
-    if (!n || !IN(0, 2 + 32 + 128 + 20 * n)) return 0;
+    if (!n || !FITS(2 + 32 + 128 + 20 * n)) return 0;
     t = ETYPE(e, n - 1);
     o = (cg_u32)ET_FRAMES(t) + (cg_u32)ET_NFRAMES(t) * (cg_u32)ET_HEIGHT(t) * 4;
-    if (!IN(o, 4) || !(bo = foe_bo_of(e))) return IN(o, 0);   /* no v2 block (an old file): its frames inside */
+    if (!IN(o, 4) || !(bo = foe_bo_of(e))) return INSIDE(o);   /* no v2 block (an old file): its frames inside */
     b = e + bo;
     len -= bo;   /* from here: offsets in the block */
-    if (!IN(0, 36)) return 0;
+    if (!FITS(36)) return 0;
     nt = (cg_u32)rdu16(b + 4); np = (cg_u32)rdu16(b + 6);
     if (rdu16(b + 20) != 0xffff && ((cg_u32)rdu16(b + 20) >= nt || (cg_u32)rdu16(b + 22) >= np)) return 0;   /* the helper (foe_helper) */
     if ((cg_u32)rdu16(b + 16) >= nt || (cg_u32)rdu16(b + 18) >= np) return 0;   /* the loop breaker (foe_loop) */
@@ -2378,11 +2382,13 @@ int cg_enemy_ok(const cg_u8 *e, cg_u32 len)
         if (!IN(o, 6)) return 0;
         ne = (cg_u32)rdu16(b + o + 2);
         o += 6 + (ne == 0xffff ? 0 : 4 * ne);
-        if (!IN(o, 0)) return 0;
+        if (!INSIDE(o)) return 0;
     }
     return 1;
 }
 #undef IN
+#undef FITS
+#undef INSIDE
 const cg_u8 *cg_foe_pic(const CgGame *g, int type, int pic)
 {
     const cg_u8 *b = foe_blk(g), *t = cg_foe_type(g, type);

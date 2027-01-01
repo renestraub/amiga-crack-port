@@ -16,6 +16,7 @@ which the GitHub workflow `.github/workflows/build.yml` calls as well (macOS run
 `make test`, `make check-assets`, then `make converted` must leave `converted/` unchanged; it runs for version tags,
 pushes to `main` / `v2` that change a tool script or the workflow, and by hand; pull requests get the Linux jobs only.
 The results — Amiga disk, web build, macOS desktop app — can be downloaded from the run's page for 14 days).
+The host C builds stop at any warning (`-Werror`; René 2027-01-01): GCC on Linux reports some the Mac's clang does not.
 
 ## 1. Install (once)
 

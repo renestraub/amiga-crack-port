@@ -51,6 +51,7 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         GCC_C_LANGUAGE_STANDARD: c99
+        GCC_TREAT_WARNINGS_AS_ERRORS: YES # a C warning stops the build, as -Werror in the other host builds
         OTHER_CFLAGS: -ffp-contract=off # the same floating point results as the desktop and web builds
         HEADER_SEARCH_PATHS: $(SRCROOT)/../core $(SRCROOT)/../host $(SRCROOT)/CrackCore
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/CrackCore # module.modulemap: import CrackCore
