@@ -45,7 +45,7 @@ static int selftest(const char *path, unsigned seed, cg_u32 steps)
     in.opt.stage = 'A'; in.opt.level = 1; in.opt.pic = 1; in.opt.seed = seed; in.opt.difficulty = CG_DIFF_NORMAL;
     in.start = CG_START_GAME;
     flow_data_embedded(&d);
-    if (!cg_flow_init(&flow, &d, &in.opt, in.start, 0, 0)) return 2;
+    if (!cg_flow_init(&flow, &d, &in.opt, in.start, 0, 0)) { fclose(fp); return 2; }
     pr_begin(&w, fp, "{\"build\": \"selftest\"}", &in);
     pr_doubles(&w, PR_VIEWPORT, 1280.0, 800.0, 2);
     cg_flow_set_viewport(&flow, 1280.0, 800.0);
