@@ -1634,13 +1634,14 @@ static void falling_bonus_shows_its_type(void)
     static CgRender r;
     CgOptions o = opts();
     int t, u, i, x, y;
-    static cg_u8 seen[9][16 * CG_FALL_H];
+    static cg_u8 seen[CG_BONUS_LAST - 8][16 * CG_FALL_H];
+    enum { NARROW = (CG_BONUS_LAST - 8) * 5 };   /* the 6, 4, 2 px pictures, shared by all types */
     static cg_u32 out[CG_W * CG_H];
     CHECK(cg_render_init(&r, asset_data[A_GFX], asset_len[A_GFX]), "gfx.bin");
     game_new(&o);
     CHECK(to_play(), "level start not reached");
     CHECK(CG_FALL_X(81) == 32 && CG_FALL_X(10 * 8 + 81) + 16 == 208, "over the bricks of columns 0 and 10");
-    for (t = 9; t <= 17; t++) {
+    for (t = 9; t <= CG_BONUS_LAST; t++) {
         int face = 0, sym = 0;
         put_fall(0, t, 5 * 8 + 81, 44 + 140);
         cg_view(&g, &g.view);
@@ -1661,14 +1662,14 @@ static void falling_bonus_shows_its_type(void)
      * no picture for more than 9 frames (the face: 5 before and 4 after the start of a half turn). The background picture
      * may have the outline's colour 30 there: black in the measured row */
     for (x = 0; x < 16; x++) r.base[(140 + 8) * CG_W + CG_FALL_X(5 * 8 + 81) + x] = r.layer[(140 + 8) * CG_W + CG_FALL_X(5 * 8 + 81) + x] = 0;
-    for (t = 9; t <= 17; t++) {
+    for (t = 9; t <= CG_BONUS_LAST; t++) {
         int last = -1, same = 0, w0 = 16;
         put_fall(0, t, 5 * 8 + 81, 44 + 140);
         for (i = 0; i < 3 * CG_FALL_HALF; i++) {
             int lo = 16, hi = -1, w, pic;
             g.fall[0].t = (cg_s16)(i % CG_FALL_HALF);
             pic = cg_fall_pic(&g.fall[0]);
-            CHECK(pic >= 0 && pic < 48 && (pic >= 45 || pic / 5 == t - 9), "type %d frame %d: picture %d", t, i, pic);
+            CHECK(pic >= 0 && pic < NARROW + 3 && (pic >= NARROW || pic / 5 == t - 9), "type %d frame %d: picture %d", t, i, pic);
             same = pic == last ? same + 1 : 1; last = pic;
             CHECK(same <= 9, "type %d frame %d: stands still", t, i);
             cg_view(&g, &g.view);
@@ -1678,7 +1679,7 @@ static void falling_bonus_shows_its_type(void)
                 if (c == 30 || c == 31) { if (x < lo) lo = x; hi = x; }
             }
             w = hi - lo + 1;
-            CHECK(w >= w0 - 2 && w <= w0 + 2 && w == 16 - 2 * (pic >= 45 ? pic - 40 : pic % 5), "type %d frame %d: %d px wide", t, i, w);
+            CHECK(w >= w0 - 2 && w <= w0 + 2 && w == 16 - 2 * (pic >= NARROW ? pic - NARROW + 5 : pic % 5), "type %d frame %d: %d px wide", t, i, w);
             if (i % CG_FALL_HALF == 0) CHECK(w == 16, "type %d: the face at the start", t);
             if (i % CG_FALL_HALF == CG_FALL_HALF / 2) CHECK(w == 2, "type %d: the edge in the middle", t);
             w0 = w;
@@ -1899,6 +1900,70 @@ static void auto_bonus_ends_after_30_s(void)
         for (f = 0; f < 100; f++) { g.fall[0].type = g.fall[1].type = 0; cg_step(&g); }
         CHECK(!g.glide && g.hand_x == h0, "%d: the paddle back under the pointer (glide %d, hand %d, was %d)",
               d, g.glide, g.hand_x, h0);
+    }
+}
+/* v2 (René 2027-01-01): bonus 18, the slow ball: every ball at 70 % of its speed for 30 s (EASY 60 s, the tower full),
+ * then back to full speed an eighth every 12 frames; another bonus ends it the same way, a multi-ball keeps it, a lost
+ * life ends it at once */
+static int slow_dist(int frames)   /* px ball 1 rises in frames, from (100, 185) nearly straight up (no brick on the way) */
+{
+    int f;
+    cg_s32 y0;
+    ball_at(100, 185, 2, 1);
+    y0 = g.b.y;
+    for (f = 0; f < frames; f++) { g.fall[0].type = g.fall[1].type = 0; cg_step(&g); }
+    return (int)((y0 - g.b.y) >> 8);
+}
+static void slow_ball_bonus(void)
+{
+    int d, f, fh, end, full, slow, want;
+    for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
+        CgOptions o = opts();
+        o.difficulty = (cg_u8)d; o.cheat = 1;
+        game_new(&o);
+        CHECK(to_play(), "%d: level start not reached", d);
+        cg_pointer(&g, 60 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
+        for (f = 0; f < 150; f++) { ball_at(36, 170, 6, 1); cg_step(&g); }   /* past the gentle launch */
+        full = slow_dist(30);
+        fh = (32 + g.mous_x + 8 + 129) / 2;
+        want = d == CG_DIFF_HARD ? 10 : 7;   /* 30 % of the frame's eighths: NORMAL 24 -> 7, HARD 32 -> 10 */
+        CHECK(fall_at(18, fh, 220) && g.slo == want && g.slo_n == (d == CG_DIFF_EASY ? 22 : 12),
+              "%d: the slow ball caught (slowing %d, tower steps %d)", d, g.slo, g.slo_n);
+        slow = slow_dist(30);
+        CHECK(slow * 100 >= full * 66 && slow * 100 <= full * 74, "%d: 70 %% of the speed (%d px against %d in 30 frames)",
+              d, slow, full);
+        for (end = -1, f = 0; f < 3100 && end < 0; f++) {   /* the ball held far from the bricks */
+            g.fall[0].type = g.fall[1].type = 0;
+            ball_at(36, 170, 6, 1);
+            cg_step(&g);
+            if (g.slo_n == 0) end = f;
+        }
+        want = d == CG_DIFF_EASY ? 22 * 136 : 1500;
+        CHECK(end >= want - 40 && end <= want + 5 && g.slo == (d == CG_DIFF_HARD ? 10 : 7),
+              "%d: the time is up after %d frames (about %d), slowing %d", d, end, want, g.slo);
+        for (f = 0; f < 200 && g.slo != 0; f++) { g.fall[0].type = g.fall[1].type = 0; ball_at(36, 170, 6, 1); cg_step(&g); }
+        want = (d == CG_DIFF_HARD ? 10 : 7) * 12;
+        CHECK(g.slo == 0 && f >= want - 13 && f <= want + 1, "%d: back to full speed in %d frames (about %d)", d, f, want);
+    }
+    {   /* NORMAL: another bonus ends it step by step, a multi-ball keeps it, a lost life ends it at once */
+        CgOptions o = opts();
+        o.cheat = 1;
+        game_new(&o);
+        to_play();
+        cg_pointer(&g, 60 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
+        for (f = 0; f < 6; f++) cg_step(&g);
+        fh = (32 + g.mous_x + 8 + 129) / 2;
+        CHECK(fall_at(18, fh, 220) && g.slo == 7, "caught (slowing %d)", g.slo);
+        CHECK(fall_at(17, fh, 220) && g.slo_n != 0 && g.slo == 7 && g.xballs == 1, "one more ball keeps it (steps %d, "
+              "slowing %d, %d balls more)", g.slo_n, g.slo, g.xballs);
+        CHECK(fall_at(11, fh, 220) && g.slo_n == 0 && g.slo == 7 && g.big_n != 0, "enlarge ends it (steps %d, slowing %d)",
+              g.slo_n, g.slo);
+        for (f = 0; f < 90; f++) { g.fall[0].type = g.fall[1].type = 0; ball_at(36, 170, 6, 1); cg_step(&g); }
+        CHECK(g.slo == 0, "then back to full speed (slowing %d)", g.slo);
+        CHECK(fall_at(18, fh, 220) && g.slo == 7, "caught again (slowing %d)", g.slo);
+        cg_key(&g, CG_KEY_LOSELIFE);
+        cg_step(&g);
+        CHECK(g.slo == 0 && g.slo_n == 0, "a lost life ends it at once (slowing %d, steps %d)", g.slo, g.slo_n);
     }
 }
 /* the lit boxes of the power tower (bands 1..23; 0 is not shown, 24 shares the last box) */
@@ -3925,6 +3990,7 @@ int main(void)
     T(shine_runs_as_a_wave);
     T(falling_bonus_shows_its_type);
     T(auto_bonus_ends_after_30_s);
+    T(slow_ball_bonus);
     T(power_tower_empty_at_rest);
     T(bonus_falls_at_half_the_ball_speed);
     T(continue_after_game_over);

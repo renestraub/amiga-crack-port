@@ -3,7 +3,7 @@
 #include "cg_game.h"
 
 static const cg_s32 TAB[6] = {140, 142, 144, 146, 148, 148};   /* tabelle: max MousX per paddle size */
-#define TILES 50   /* brick tiles in the gfx data (make_game.py section 6: 10 + 3 + 9 + 4 x 7) */
+#define TILES (CG_CRACK_TILE + CG_CRACK_PATS * CG_CRACK_STAGES)   /* brick tiles in the gfx data (make_game.py section 6: 10 + 3 + 10 bonus symbols + 4 x 7) */
 static const cg_s32 PW[6] = {36, 34, 32, 30, 28, 28};          /* paddle widths in pixels */
 /* v2 ball model (docs/BALL_MODEL.md): the velocity per sub-step (1/256 px, at most 1 px) for the angle k * 2.5 deg
  * from vertical, k = 0..24 (0..60 deg): {round(256 sin a), round(256 cos a)}; the signs give the direction. The
@@ -77,6 +77,8 @@ enum {
                                                  * 214 - 3 * boxes lit (higher as it fills; 180 = the sample) */
     FILL_GAIN = 160, FILL_F = 2,                /* its gain (256 = 1.0) and frames per stroke */
     AUTO_F = 30 * 50,                           /* v2 (René 2026-12-30): the auto bonus's time, all difficulties */
+    SLOW_F = 30 * 50,                           /* v2 (René 2027-01-01): the slow ball's time (EASY: the tower's 60 s) */
+    SLOW_STEP_F = 12,                           /* then back to full speed: an eighth every 12 frames (NORMAL 1.7 s, HARD 2.4) */
     /* v2: the last 8 s of a timed bonus tick like a grandfather clock (tick, tock, boom: art/clock_tick.wav, blocks
      * of WARN_BLOCK bytes, the boom at 2 * WARN_BLOCK, cut after WARN_*_F frames) and the boxes still lit blink off for WARN_OFF_F frames
      * with each tick. The ticks come faster and a little higher (WARN_AT / WARN_PER). The other effects get quieter
@@ -135,6 +137,8 @@ static void compose_view(CgGame *g)
 #define compose(g)
 #endif
 static void die(CgGame *g);
+/* v2 (René 2027-01-01): ball b's slowing with the slow ball's floor (move_ball; the predictions of demo_land, pull_step) */
+#define BALL_SLOW(g, b) ((b)->slow > (g)->slo ? (cg_s32)(b)->slow : (cg_s32)(g)->slo)
 static void start_slide(CgGame *g);
 static void set_raw(CgGame *g, cg_s32 v);
 static void loop_reset(CgGame *g);
@@ -622,6 +626,7 @@ static void level_change(CgGame *g, cg_s32 dir, int after_slide)
     g->phase = CG_PDOWN;
     g->fade_n = 0;
     g->big_n = 0; g->door_n = 0; g->las_n = 0; g->auto_n = 0; g->duck = 0; g->duck_hold = 0;   /* the tower fills with the countdown (tower_show) */
+    g->slo_n = 0; g->slo_f = 0; g->slo = 0;
     sound_level_end(g);
 }
 static void finish_level_change(CgGame *g)
@@ -629,6 +634,7 @@ static void finish_level_change(CgGame *g)
     g->size = g->pad_base; g->ext = 0; g->ex_cnt = 0; g->door = 0; g->door_k = 0; g->smash = 0; g->hold = 0; g->laser = 0; g->autop = 0;
     g->shot_n = 0; g->shot_t = 255; no_fall(g);
     g->big_n = 0; g->las_n = 0; g->auto_n = 0;
+    g->slo_n = 0; g->slo_f = 0; g->slo = 0;
     load_level(g);
     start_ready(g);
     g->pad_x = g->mous_x;
@@ -763,6 +769,14 @@ static void laser_on(CgGame *g)
     g->laser = 1; g->las_heat = 0; g->las_half = 0;
     if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->las_n, &g->las_f, BIG_STEPS * BIG_BAND_F); }
 }
+/* v2 (René 2027-01-01): the slow ball's time is up, or another bonus ends it: back to full speed, an eighth of slowing
+ * every SLOW_STEP_F frames (big_step) */
+static void slow_end(CgGame *g)
+{
+    if (g->slo_n == 0) return;
+    g->slo_n = 0;
+    g->slo_f = SLOW_STEP_F;
+}
 /* The ticks by the frames left (8 s = 400 on): the pause shrinks from 25 to 9 frames; the Paula period falls from 180
  * (the sample as it is) to 133 (a third higher) */
 static const cg_s16 WARN_AT[WARN_N] = {400, 375, 351, 328, 306, 285, 264, 245, 226, 208, 191, 174, 158, 143, 128, 114,
@@ -772,8 +786,8 @@ static const cg_s16 WARN_PER[WARN_N] = {180, 177, 174, 172, 169, 166, 164, 162, 
 /* frames left of the running timer (the door's ends first, see power_step), -1 = none or more than 3 steps */
 static cg_s32 warn_left(const CgGame *g)
 {
-    cg_s32 n = g->door_n ? g->door_n : g->big_n ? g->big_n : g->las_n ? g->las_n : g->auto_n,
-           f = g->door_n ? g->door_f : g->big_n ? g->big_f : g->las_n ? g->las_f : g->auto_f;
+    cg_s32 n = g->door_n ? g->door_n : g->big_n ? g->big_n : g->las_n ? g->las_n : g->auto_n ? g->auto_n : g->slo_n,
+           f = g->door_n ? g->door_f : g->big_n ? g->big_f : g->las_n ? g->las_f : g->auto_n ? g->auto_f : g->slo_f;
     if (n < 1 || n > 3) return -1;   /* WARN_AT[0] <= 2 * BIG_BAND_F + 1 */
     return n == 3 ? 2 * BIG_BAND_F + f : n == 2 ? BIG_BAND_F + f : f;
 }
@@ -818,6 +832,15 @@ static void big_step(CgGame *g)
         g->auto_f = BIG_BAND_F;
         if (--g->auto_n == 0) { auto_end(g); boom = 1; }   /* the paddle is the player's again */
     }
+    if (g->slo_n != 0) {   /* the slow ball */
+        if (--g->slo_f == 0) {
+            g->slo_f = BIG_BAND_F;
+            if (--g->slo_n == 0) { g->slo_f = SLOW_STEP_F; boom = 1; }   /* time is up: speeding up (below) */
+        }
+    } else if (g->slo != 0 && --g->slo_f == 0) {   /* back to full speed, an eighth a step */
+        g->slo--;
+        g->slo_f = SLOW_STEP_F;
+    }
     i = warn_tick(g, 1);
     if (i >= 0 && g->sound_on)   /* tick, tock, tick ...: the two halves of the sample, at their own pitch */
         sound(g, CG_SND_CLOCK, i & 1 ? WARN_TOCK_F : WARN_TICK_F, 3, i & 1 ? WARN_BLOCK : 0, 256, WARN_PER[i], -1);
@@ -842,9 +865,11 @@ static void power_step(CgGame *g)
     }
     /* v2: the door's time (with another one running it ends first: catching the door ends the enlargement and the
      * laser, they can only be caught after it), else the enlarge or the laser time (never both: catching one ends
-     * the other), else the auto bonus's (it ends the enlargement and the laser too), else empty */
+     * the other), else the auto bonus's (it ends the enlargement and the laser too), else the slow ball's (v2
+     * 2027-01-01; the same), else empty */
     tower_show(g, g->door_n ? BIG_EMPTY - g->door_n : g->big_n ? BIG_EMPTY - g->big_n :
-                  g->las_n ? BIG_EMPTY - g->las_n : g->auto_n ? BIG_EMPTY - g->auto_n : BIG_EMPTY);
+                  g->las_n ? BIG_EMPTY - g->las_n : g->auto_n ? BIG_EMPTY - g->auto_n :
+                  g->slo_n ? BIG_EMPTY - g->slo_n : BIG_EMPTY);
     if (g->pw_d0 < d0 && (g->pw_d0 & 1) == 0 && g->sound_on)   /* a box more: the fill sound, every second one */
         sound(g, CG_SND_SCORE, FILL_F, 3, 0, FILL_GAIN, FILL_PER0 - FILL_PER_STEP * (BIG_EMPTY - g->pw_d0), -1);
 }
@@ -980,7 +1005,7 @@ static cg_s32 demo_land(const CgGame *g, cg_s32 *lx, cg_s32 *lvx)
 {   /* ball 1 falling: the frames until its top reaches PAD_Y0 (-1: not falling); *lx its x then, *lvx its vx then */
     cg_s32 fx, fy, t, u, w = (FIELD_R - 6 - FIELD_L) << 8, vx = g->b.vx;
     if (g->b.vy <= 0) return -1;
-    ball_frame(g, g->b.vx, g->b.vy, g->b.slow, &fx, &fy);
+    ball_frame(g, g->b.vx, g->b.vy, BALL_SLOW(g, &g->b), &fx, &fy);
     if (fy <= 0) return -1;
     t = frames_for((PAD_Y0 << 8) - g->b.y, fy);
     u = g->b.x - (FIELD_L << 8) + times(t, fx);   /* x from the left wall, as if there were no walls */
@@ -1229,9 +1254,9 @@ static void pull_step(CgGame *g)
     const CgXBall *b;
     if (g->opt.difficulty != CG_DIFF_EASY || g->demo || g->autop || g->glide) p = 0;
     else {
-        if (!g->kept) t = pull_ball(g, g->b.x, g->b.y, g->b.vx, g->b.vy, g->b.slow, &need);
+        if (!g->kept) t = pull_ball(g, g->b.x, g->b.y, g->b.vx, g->b.vy, BALL_SLOW(g, &g->b), &need);
         for (b = g->xb; b < g->xb + g->xballs; b++) {   /* the ball that lands first */
-            t2 = pull_ball(g, b->x, b->y, b->vx, b->vy, b->slow, &n2);
+            t2 = pull_ball(g, b->x, b->y, b->vx, b->vy, BALL_SLOW(g, b), &n2);
             if (t2 >= 0 && (t < 0 || t2 < t)) { t = t2; need = n2; }
         }
         if (t >= 0) {   /* a ball coming: pull if it would just miss, else hold */
@@ -1385,14 +1410,16 @@ static void clear_bonus(CgGame *g)
 {   /* v2 (René 2026-12-23): the balls in play stay (the original: ball 2 was gone) */
     g->smash = 0; g->hold = 0; g->ext = -1; g->laser = 0;   /* v2 (item 46): an open door stays */ auto_end(g);
     g->big_n = 0; g->las_n = 0;
+    slow_end(g);   /* v2 (René 2027-01-01): the slow ball too (back to full speed step by step) */
 }
-/* v2 (René 2026-12-23): the multi-ball bonuses end the other bonuses, not the laser */
+/* v2 (René 2026-12-23): the multi-ball bonuses end the other bonuses, not the laser (v2 2027-01-01: nor the slow ball) */
 static void keep_laser(CgGame *g)
 {
-    cg_u8 l = g->laser;
-    cg_s16 n = g->las_n;
+    cg_u8 l = g->laser, so = g->slo;
+    cg_s16 n = g->las_n, sn = g->slo_n, sf = g->slo_f;
     clear_bonus(g);
     g->laser = l; g->las_n = n;
+    g->slo = so; g->slo_n = sn; g->slo_f = sf;
 }
 static void cfall(CgGame *g) { add_score(g, 10); sfx_at(g, CG_SND_FANFARE, 35, 2, 170, PAD_MID(g)); }   /* SoundOn7 */
 /* v2 (René 2026-12-23): n more balls (16: two, 17: one), up to three in all, each at ball 1's place, upward,
@@ -1435,6 +1462,15 @@ static void add_balls(CgGame *g, int n)
         g->xballs++;
     }
 }
+/* v2 (René 2027-01-01): bonus 18, the slow ball: every ball at 70 % of its speed (the slowing ball_base(g, 2) as the
+ * floor in move_ball, as wake; with several balls the slower floor counts) for 30 s, on EASY 60 s (the tower shows
+ * the time, the clock ticks at its end), then back to full speed step by step (slow_end). Another bonus ends it the
+ * same way (clear_bonus; not the extra life, nor the multi-balls: keep_laser), a lost life or the next level at once */
+static void slow_on(CgGame *g)
+{
+    timer_start(g, &g->slo_n, &g->slo_f, g->opt.difficulty == CG_DIFF_EASY ? BIG_STEPS * BIG_BAND_F : SLOW_F);
+    g->slo = ball_base(g, 2);
+}
 /* v2: every catch counts; one without a use (more balls with three in play) changes nothing and only scores (the
  * original: it fell through the paddle) */
 static void catch_bonus(CgGame *g, int type)
@@ -1451,6 +1487,7 @@ static void catch_bonus(CgGame *g, int type)
         timer_start(g, &g->auto_n, &g->auto_f, AUTO_F);
         cfall(g); break;
     case 9: clear_bonus(g); laser_on(g); cfall(g); break;
+    case 18: clear_bonus(g); slow_on(g); cfall(g); break;   /* v2 (René 2027-01-01): the slow ball */
     default: clear_bonus(g); cfall(g); break;
     }
 }
@@ -1479,7 +1516,7 @@ int cg_fall_pic(const CgFall *f)
     int t = f->t, k, n = f->type - 9;
     if (t > CG_FALL_HALF / 2) t = CG_FALL_HALF - t;
     k = LEVEL[t];
-    return k < 5 ? (n << 2) + n + k : 40 + k;
+    return k < 5 ? (n << 2) + n + k : (CG_BONUS_LAST - 9) * 5 + k;   /* the narrow ones after all types' */
 }
 static void move_fspr(CgGame *g)
 {
@@ -1542,7 +1579,7 @@ static int brick_hit(CgGame *g, cg_s32 col, cg_s32 row)
         }
         g->bricks_dirty = 1;
         destroy = 1;
-    } else if (tt >= 9 && tt <= 17) { begin(g, col, row, tt); destroy = 1; }
+    } else if (CG_IS_BONUS(tt)) { begin(g, col, row, tt); destroy = 1; }
     else if (tt == 7) {
         cg_s32 v = (cell - 32) & 255;
         cell_put(g, g->z + ci, (cg_u8)v);   /* (a grey brick stays type 7: the count stays) */
@@ -1874,6 +1911,7 @@ static int move_ball(CgGame *g, CgXBall *b)
     g->mb = b;
     if (b->slow > b->base && b->vy < 0) b->slow--;   /* v2: flying up: back to full speed (low_slow; a new ball: to its own) */
     s = b->slow > g->wake ? b->slow : g->wake;   /* v2: wake after a pause */
+    if (g->slo > s) s = g->slo;                  /* v2: the slow ball (slow_on) */
     if (b == &g->b && g->launch_w > s) s = g->launch_w;   /* v2: the gentle launch (ball 1) */
     steps = (g->ball_sub << 3) - s + b->acc;
     b->acc = (cg_u8)(steps & 7);
@@ -3315,6 +3353,7 @@ static void die(CgGame *g)
     foe_clear(g);
 #endif
     clear_bonus(g);
+    g->slo_n = 0; g->slo_f = 0; g->slo = 0;   /* v2: the slow ball ends at once (the next ball starts at full speed) */
     g->door = 0; g->door_n = 0;   /* a lost life closes the gate */
     g->ext = 0; g->power = 0; g->phase = CG_EXPLODE; g->exp_k = 0; g->exp_x = g->mous_x; g->size = g->pad_base;
 }
@@ -3598,7 +3637,7 @@ static int cells_ok(const cg_u8 *z, const cg_u8 *fkeep, const cg_u8 *fade, const
     int i;
     for (i = 0; i < 176; i++) {
         int t = z[i] & 31, k = fkeep[i];
-        BAD(t > 17 || fade[i] > CG_FADE_F || fade_t[i] >= TILES);
+        BAD(t > CG_BONUS_LAST || fade[i] > CG_FADE_F || fade_t[i] >= TILES);
         if (t == 0) continue;   /* no brick: its fkeep is not read */
         if (t == 7) BAD(k > CG_HIT_N);
         else if (CG_IS_BONUS(t)) BAD(k > CG_GLINT_N);
@@ -3627,7 +3666,7 @@ static int view_ok(const CgView *v)
 #if CG_ENEMY2
     BAD(v->en_data_on);   /* the original's enemy: not in a v2 build (CG_ENEMY2 0 does not check its type) */
 #endif
-    for (i = 0; i < CG_FALLS; i++) BAD(v->fall[i].pic < 0 || v->fall[i].pic > 47);
+    for (i = 0; i < CG_FALLS; i++) BAD(v->fall[i].pic < 0 || v->fall[i].pic > (CG_BONUS_LAST - 8) * 5 + 2);   /* cg_fall_pic */
     return cells_ok(v->z, v->fkeep, v->fade, v->fade_t) && rubble_ok(&v->rub);
 }
 #endif
@@ -3667,6 +3706,9 @@ int cg_valid(const CgGame *g, const CgAssets *a)
     /* the timed bonuses' tower steps left (timer_start: 1..BIG_STEPS, 0 = none): the band level tower_show indexes */
     BAD(g->door_n < 0 || g->door_n > BIG_STEPS || g->big_n < 0 || g->big_n > BIG_STEPS || g->las_n < 0 || g->las_n > BIG_STEPS);
     BAD(g->auto_n < 0 || g->auto_n > BIG_STEPS || (g->auto_n != 0 && g->autop == 0));
+    /* the slow ball (slow_on, big_step): its tower steps, the frames of the step (or of the speeding up), the floor */
+    BAD(g->slo_n < 0 || g->slo_n > BIG_STEPS || g->slo_f < 0 || g->slo_f > BIG_BAND_F || g->slo > ball_base(g, 2)
+        || (g->slo_n != 0 && g->slo != ball_base(g, 2)));
     for (i = 0; i < 176; i++) {   /* the flash counters (flash_step: 1..8 a flash, 149..156 a shine, SHINE_WAIT.. its wait) */
         int f = g->fl[i];
         BAD(f > 8 && f < 149);
