@@ -76,7 +76,8 @@ enum {
     FILL_PER0 = 214, FILL_PER_STEP = 3,         /* the fill sound: ScoreSound, one stroke per 2 boxes, its period
                                                  * 214 - 3 * boxes lit (higher as it fills; 180 = the sample) */
     FILL_GAIN = 160, FILL_F = 2,                /* its gain (256 = 1.0) and frames per stroke */
-    AUTO_F = 30 * 50,                           /* v2 (René 2026-12-30): the auto bonus's time, all difficulties */
+    AUTO_F = 45 * 50,                           /* v2 (René 2026-12-30): the auto bonus's time, all difficulties
+                                                 * (René 2027-01-01: 45 s, was 30 s) */
     SLOW_F = 30 * 50,                           /* v2 (René 2027-01-01): the slow ball's time (EASY: the tower's 60 s) */
     SLOW_STEP_F = 12,                           /* then back to full speed: an eighth every 12 frames (NORMAL 1.7 s, HARD 2.4) */
     /* v2: the last 8 s of a timed bonus tick like a grandfather clock (tick, tock, boom: art/clock_tick.wav, blocks
@@ -766,7 +767,7 @@ static void open_door(CgGame *g)
 /* bonus 9 (and the cheat's laser key): the laser, cold, on NORMAL / HARD for the same limited time */
 static void laser_on(CgGame *g)
 {
-    g->laser = 1; g->las_heat = 0; g->las_half = 0;
+    g->laser = 1; g->las_heat = 0; g->las_hot = 0;
     if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->las_n, &g->las_f, BIG_STEPS * BIG_BAND_F); }
 }
 /* v2 (René 2027-01-01): the slow ball's time is up, or another bonus ends it: back to full speed, an eighth of slowing
@@ -1074,7 +1075,7 @@ static void demo_paddle(CgGame *g)
     cg_s32 tx = g->b.x + off, tv = 0, t, lx = 0, lvx = 0, k, s, vs, i, vd, pv = g->demo_pv, vmax = DEMO_VMAX;
     for (i = 0; i < g->ball_sub; i++) tv += g->b.vx;   /* following: the ball's speed per frame */
     t = demo_land(g, &lx, &lvx);
-    if (demo_bonus(g, off, t, lx, &tx)) { tv = 0; vmax = DEMO_VBONUS; }
+    if (g->demo && demo_bonus(g, off, t, lx, &tx)) { tv = 0; vmax = DEMO_VBONUS; }   /* (the auto bonus: a catch ends it) */
     else if (t >= 1 && t < DEMO_AHEAD) {
         k = ball_k(g, g->b.vx);
         if ((k < 0) != (lvx < 0)) k = -k;          /* the direction it lands with (a side wall on the way) */
@@ -1126,13 +1127,17 @@ static int glide_to(CgGame *g, cg_s32 tx)
     return 0;
 }
 static void auto_paddle(CgGame *g)
-{   /* the paddle centred under the ball (the demo: demo_paddle while the ball flies; the auto bonus: gliding there first) */
+{   /* the paddle centred under the ball (the demo: demo_paddle while the ball flies; the auto bonus: gliding there first,
+     * then as the demo while the ball flies) */
     cg_s32 v = CG_BALL_X(g) + 3 - FIELD_L - (PW[g->size] >> 1);
     if (g->demo && !g->kept) { demo_paddle(g); return; }
     if (g->glide == 1) {
-        if (glide_to(g, (v <= 0 ? 1 : v >= TAB[g->size] ? TAB[g->size] : v) * CG_FIX)) g->glide = 0;
+        if (glide_to(g, (v <= 0 ? 1 : v >= TAB[g->size] ? TAB[g->size] : v) * CG_FIX)) { g->glide = 0; g->demo_pv = 0; }
         return;
     }
+    /* v2 (René 2027-01-01): the auto bonus steers as the demo's paddle (it bends the angle, not only centred under
+     * the ball), without going for the enlarge bonus */
+    if (!g->kept) { demo_paddle(g); return; }
     g->demo_pv = 0;
     g->raw_x = v * CG_FIX;
     g->mous_x = v <= 0 ? 1 : v >= TAB[g->size] ? TAB[g->size] : v;
@@ -2115,25 +2120,27 @@ static cg_s32 bolt_edge(cg_s32 cm, cg_s32 a, cg_s32 b) { return a != cm ? a : b;
 /* v2 (René 2026-12-23): the paddle keeps its width (the original: the 28 px laser paddle, size 5, narrower than EASY's
  * and NORMAL's); its ends show the laser (cg_laser_flash). Up to CG_SHOTS shots fly at once: held button, one every
  * CG_SHOT_GAP frames (the original: one shot, a new one when it was gone, about every 29 frames; +5 power each, v2:
- * +2 heat, CG_LASER_WARM). Each shot as the original's: its two bolts test the brick under
+ * the temperature, CG_LASER_HOT). Each shot as the original's: its two bolts test the brick under
  * each, the first hit ends it */
 static void laser_step(CgGame *g)
 {
     CgShot *s = g->shot, *d = g->shot, *e;
-    cg_s16 low, gap;
+    cg_s16 low;
     if (g->shot_t < 255) g->shot_t++;
-    /* v2 (René 2026-12-24): the fire rate drops from CG_LASER_WARM on, overheated (CG_LASER_HOT) it stays slowest */
-    if (g->las_heat < CG_LASER_WARM) gap = CG_SHOT_GAP;
-    else { gap = (cg_s16)(g->las_heat - CG_LASER_WARM); gap = (cg_s16)(CG_SHOT_GAP + ((gap + (gap << 1)) >> 3)); }   /* 3 / 8 */
-    if (g->laser && g->btn && g->shot_n < CG_SHOTS && g->shot_t >= gap) {
+    /* v2 (René 2027-01-01): it cools by 1 a frame; overheated it fires again once below CG_LASER_COOL */
+    if (g->las_heat > 0) g->las_heat--;
+    if (g->las_hot != 0 && g->las_heat < CG_LASER_COOL) g->las_hot = 0;
+    if (g->laser && g->btn && g->las_hot == 0 && g->shot_n < CG_SHOTS && g->shot_t >= CG_SHOT_GAP) {
         CgShot *n = g->shot + g->shot_n;
         n->v = 226;   /* v2: + 2, the paddle 2 px lower */
         n->h = (cg_s16)((((g->mous_x & 255) >> 1) + 84) & 255);
         g->shot_n++;
         g->shot_t = 0;
-        /* v2 (René 2026-12-24): from CG_LASER_WARM only every second shot adds heat; EASY: no heat */
-        if (g->opt.difficulty != CG_DIFF_EASY && g->las_heat < CG_LASER_HOT &&
-            (g->las_heat < CG_LASER_WARM || (g->las_half ^= 1))) g->las_heat += 2;
+        /* v2 (René 2027-01-01): each shot heats it, at CG_LASER_HOT it stops; EASY: no heat */
+        if (g->opt.difficulty != CG_DIFF_EASY) {
+            g->las_heat = (cg_s16)(g->las_heat + CG_LASER_SHOT);
+            if (g->las_heat >= CG_LASER_HOT) { g->las_heat = CG_LASER_HOT; g->las_hot = 1; }
+        }
         sfx_at(g, CG_SND_SHOT, 13, 3, 180, PAD_MID(g));
     }
     /* the lowest brick row: below it every cell is empty (the brick box only shrinks in a level), brick_hit would
@@ -3731,6 +3738,7 @@ int cg_valid(const CgGame *g, const CgAssets *a)
     /* the timed bonuses' tower steps left (timer_start: 1..BIG_STEPS, 0 = none): the band level tower_show indexes */
     BAD(g->door_n < 0 || g->door_n > BIG_STEPS || g->big_n < 0 || g->big_n > BIG_STEPS || g->las_n < 0 || g->las_n > BIG_STEPS);
     BAD(g->auto_n < 0 || g->auto_n > BIG_STEPS || (g->auto_n != 0 && g->autop == 0));
+    BAD(g->las_heat < 0 || g->las_heat > CG_LASER_HOT || g->las_hot > 1);   /* the laser's temperature (laser_step) */
     /* the slow ball (slow_on, big_step): its tower steps, the frames of the step (or of the speeding up), the floor */
     BAD(g->slo_n < 0 || g->slo_n > BIG_STEPS || g->slo_f < 0 || g->slo_f > BIG_BAND_F || g->slo > ball_base(g, 2)
         || (g->slo_n != 0 && g->slo != ball_base(g, 2)));
@@ -3784,6 +3792,9 @@ void cg_pointer(CgGame *g, cg_s32 gx)
     g->abs_ptr = 1;
     if (g->demo || g->autop) return;   /* demo / Auto: the mouse is ignored */
     g->gx = gx;
+    /* v2 (René 2027-01-01): the pause box holds the paddle (the ball waiting on it stayed where it was and jumped on
+     * after the pause); after it the paddle glides to the pointer as after keys */
+    if (g->game_paused && g->phase == CG_PLAY) { g->key_moved = 0; g->glide = 2; g->glide_v = 0; return; }
     if (g->key_moved) { g->key_moved = 0; g->glide = 2; g->glide_v = 0; }   /* v2: after keys: glides back under it */
     if (g->glide) return;   /* v2: gliding back to it (hand_glide) */
     set_raw(g, home(g));
@@ -3795,6 +3806,7 @@ void cg_pointer_rel(CgGame *g, cg_s32 dx)
     g->abs_ptr = 0;
     g->key_moved = 0;
     if (g->demo || g->autop) return;
+    if (g->game_paused && g->phase == CG_PLAY) return;   /* v2: the pause box holds the paddle (cg_pointer) */
     if (g->glide) { g->glide = 0; g->glide_v = 0; }   /* relative: on from where the paddle is */
     v = g->raw_x + dx;
     v = maxi(-CG_FIX, mini(v, (TAB[g->size] + 1) * CG_FIX));
