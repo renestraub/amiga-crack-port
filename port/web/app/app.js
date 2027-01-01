@@ -2,7 +2,7 @@
 // WebAssembly (port/web/app/crack.c, built by port/tools/web/build_web.py), this page only shows the picture, passes the
 // input and plays the sound (loaded by port/web/app/index.html). The same code as the desktop and iOS apps (checked:
 // port/web/app/test_wasm.py).
-// URL: ?start=intro2|menu|game|demo|hiscore, ?seed=N, ?stage=A..E, ?level=1..32, ?cheat=1
+// URL: ?start=intro2|menu|game|demo|hiscore, ?seed=N, ?stage=A..F, ?level=1..32, ?cheat=1
 'use strict';
 console.info('Crack @CRACK_VERSION@');   // the build version (build_web.py fills it in)
 // the version in the data URLs: after a new deploy (GitHub Pages) the browser cannot mix this page with a cached
@@ -12,7 +12,7 @@ const FILES = [...'ABCDE'].map(c => `game/stages/Stage_${c}.raw`).concat([
   'game/bin/Bahn.raw', 'game/bin/enemy.bin', 'game/bin/gfx.bin', 'intro2/bin/intro2.bin',
   'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin'],
   ['BallStein', 'BallHolz', 'BallStock', 'StockZerfall', 'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp', 'ClockTick'].map(n => `game/sound/${n}.wav`),
-  ['intro2/sound/music.bin', 'game/stages/Demo.raw']);
+  ['intro2/sound/music.bin', 'game/stages/Demo.raw', 'game/stages/Start.raw']);   // v2: Start.raw = Stage F (crack.c)
 const STARTS = ['intro2', 'menu', 'game', 'demo', 'hiscore', 'hiscore-demo'];
 const KEYS = {Escape: 0, Enter: 1, ' ': 2, Backspace: 3, Delete: 3, ArrowUp: 4, ArrowDown: 5, ArrowLeft: 6, ArrowRight: 7,
               PageUp: 8, PageDown: 9, Home: 10, End: 11};

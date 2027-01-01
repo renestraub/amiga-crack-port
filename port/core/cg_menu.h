@@ -4,7 +4,7 @@
  * controls, STAGE): the empty stone picture with all texts drawn by the menu in the menu font (art/menu_stone.png,
  * art/menu_font.png + .json, packed by tools/assets/make_menu.py). Items, top to bottom:
  *   START (the game), HISCORE (the hall of fame), a gap, HOW TO PLAY and ABOUT (v2, René 2026-12-27: the pages of
- *   cg_info.h, on the same picture), a gap, STAGE: A..E, DIFFICULTY: EASY / MID / HARD (the game's paddle size, ball
+ *   cg_info.h, on the same picture), a gap, STAGE: A..F (v2: F = the start stage), DIFFICULTY: EASY / MID / HARD (the game's paddle size, ball
  *   speed, auto launch and enemies: cg_game.h CG_DIFF_*; René 2026-12-27: MID for NORMAL, a shorter word: all texts
  *   10 px further in), MUSIC: ON / OFF, EFFECTS: ON / OFF.
  * The labels in CG_MENU_LABEL_COL, the values in a column of their own in CG_MENU_VALUE_COL; the item under the

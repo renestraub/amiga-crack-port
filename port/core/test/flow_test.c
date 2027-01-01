@@ -1495,8 +1495,16 @@ static void foe_test_set_per_level(void)
     CHECK(blk != 0, "FOE3 block found");
     if (!blk) return;
     tofs = (unsigned)(buf[blk + 14] << 8 | buf[blk + 15]);
-    CHECK(blk + tofs + 4 == len && buf[blk + tofs + 2] == 0 && buf[blk + tofs + 3] == 0,
-          "the test entries last and empty (offset %u of %u)", tofs, len - blk);
+    {   /* v2 (René 2027-01-01): without a test level only the start stage's entries (Stage F: level word 5 << 8 | n) */
+        unsigned o = blk + tofs + 4, cnt = (unsigned)(buf[blk + tofs + 2] << 8 | buf[blk + tofs + 3]), ne, fs = 0;
+        for (i = 0; i < cnt && o + 6 <= len; i++) {
+            fs += buf[o] == CG_STAGES - 1 && buf[o + 1] >= 1 && buf[o + 1] <= 16;
+            ne = (unsigned)(buf[o + 2] << 8 | buf[o + 3]);
+            o += 6 + (ne == 0xffff ? 0 : 4 * ne);
+        }
+        CHECK(o == len && cnt > 0 && fs == cnt, "the test entries last, only Stage F's (%u of %u, end %u of %u)",
+              fs, cnt, o - blk, len - blk);
+    }
     memcpy(buf + blk + tofs, SET, sizeof SET);
     ga.enemy = buf;
     for (lv = 1; lv <= 11; lv++) {
@@ -1530,7 +1538,7 @@ static void foe_test_set_per_level(void)
     }
     ga.enemy = enemy;
 }
-/* v2 (René 2027-01-01): a level's own cast per difficulty (the start stage, test_levels/stage_start.json: "enemies"
+/* v2 (René 2027-01-01): a level's own cast per difficulty (the start stage, art/stages/stage_start.json: "enemies"
  * {"NORMAL": [...], "HARD": [...]}, "first"): an entry for its difficulties only, picked from at random with the gap,
  * the helper kept; "first": the first one after so many s. A1: NORMAL the bat zigzag / swirl after 20 s, HARD the hawk
  * after the gap, EASY the cast; A2 NORMAL an empty cast: none */
@@ -1588,6 +1596,50 @@ static void foe_own_cast_per_difficulty(void)
         }
     }
     ga.enemy = enemy;
+}
+/* v2 (René 2027-01-01): Stage F = the start stage (art/stages/stage_start.json, the new stage form): 16 levels (the
+ * level clamped, the game finished after 16, a snapshot past it refused), its levels' own enemies from enemy.bin (level
+ * 1: HARD its own cast, NORMAL an empty one, EASY the difficulty's cast); Stage A without a test level: the casts */
+static void stage_f_the_start_stage(void)
+{
+    static CgGame keep;
+    CgOptions o = opts();
+    KeyAt next[1] = {{10, CG_KEY_NEXTLEVEL}};
+    cg_s32 score, hl;
+    int fin, r, d;
+    CHECK(cg_stage_levels(ga.stages[0]) == 32 && cg_stage_levels(ga.stages[CG_STAGES - 1]) == 16,
+          "levels: A %d, F %d", cg_stage_levels(ga.stages[0]), cg_stage_levels(ga.stages[CG_STAGES - 1]));
+    o.stage = 'F'; o.level = 20;
+    game_new(&o);
+    CHECK(g.stage == CG_STAGES - 1 && g.level_no == 16, "F level 20: stage %d level %d", (int)g.stage, g.level_no);
+    o.cheat = 1; o.level = 15;
+    game_new(&o);
+    cg_key(&g, CG_KEY_NEXTLEVEL);
+    for (d = 0; d < 2000 && g.level_no == 15; d++) cg_step(&g);
+    CHECK(g.level_no == 16 && !g.finished, "F 15 -> %d, finished %d", g.level_no, g.finished);
+    memcpy(&keep, &g, sizeof keep);
+    CHECK(cg_valid(&keep, &ga), "F level 16: a valid snapshot");
+    keep.level_no = 17;
+    CHECK(!cg_valid(&keep, &ga), "F level 17: refused");
+    o.level = 16;
+    game_new(&o);
+    r = run_until_end(next, 1, &score, &fin, &hl);
+    CHECK(r != CG_END_NONE && fin, "F 16 -> the end of the stage: result %d finished %d", r, fin);
+    o.stage = 'A';
+    game_new(&o);
+    cg_key(&g, CG_KEY_NEXTLEVEL);
+    for (d = 0; d < 2000 && g.level_no == 16; d++) cg_step(&g);
+    CHECK(g.level_no == 17 && !g.finished, "A 16 -> %d, finished %d", g.level_no, g.finished);
+    for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
+        o = opts();
+        o.stage = 'F'; o.difficulty = (cg_u8)d;
+        game_new(&o);
+        if (d == CG_DIFF_EASY) CHECK(g.foe_tofs == 0 && g.foe_force < 0, "F1 EASY: the cast (entry %u)", g.foe_tofs);
+        else CHECK(g.foe_tofs != 0 && g.foe_force < 0, "F1 %d: its own cast (entry %u, force %d)", d, g.foe_tofs, g.foe_force);
+        o.stage = 'A';
+        game_new(&o);
+        CHECK(g.foe_tofs == 0 && g.foe_force < 0, "A1 %d: the cast (entry %u)", d, g.foe_tofs);
+    }
 }
 /* v2 (René 2026-12-23): bonus 16 adds two balls, 17 one, up to three; another catch keeps them */
 static void bonus_adds_balls_up_to_three(void)
@@ -2725,30 +2777,30 @@ static void menu_items_values_and_keys(void)
     CHECK(!m.opt.music && !strcmp(cg_menu_value(&m, CG_MI_MUSIC), "OFF"), "music %d", m.opt.music);
     click_item(&m, CG_MI_EFFECTS, CG_MB_LEFT);
     CHECK(!m.opt.effects, "effects %d", m.opt.effects);
-    /* stage: keys left / right step and stop at A / E, Enter goes round */
+    /* stage: keys left / right step and stop at A / F (CG_STAGE_LAST), Enter goes round */
     cg_menu_select(&m, CG_MI_STAGE);
     cg_menu_key(&m, CG_MK_LEFT);
     CHECK(m.opt.stage == 'A', "stage below A: %c", m.opt.stage);
     for (k = 0; k < 20; k++) cg_menu_key(&m, CG_MK_RIGHT);
-    CHECK(m.opt.stage == 'E' && !strcmp(cg_menu_value(&m, CG_MI_STAGE), "E"), "stage %c", m.opt.stage);
+    CHECK(m.opt.stage == CG_STAGE_LAST && !strcmp(cg_menu_value(&m, CG_MI_STAGE), "F"), "stage %c", m.opt.stage);
     cg_menu_key(&m, CG_MK_ENTER);
-    CHECK(m.opt.stage == 'A', "Enter after E: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'A', "Enter after F: %c", m.opt.stage);
     /* v2 (René 2026-12-21): a click steps at once (left on, right back, going round); held it counts on after 20
-     * frames and stops at A / E */
+     * frames and stops at A / F */
     click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
     CHECK(m.opt.stage == 'B', "a short left click: %c", m.opt.stage);
     click_item(&m, CG_MI_STAGE, CG_MB_RIGHT);
     click_item(&m, CG_MI_STAGE, CG_MB_RIGHT);
-    CHECK(m.opt.stage == 'E', "right click back, round from A: %c", m.opt.stage);
+    CHECK(m.opt.stage == CG_STAGE_LAST, "right click back, round from A: %c", m.opt.stage);
     click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
-    CHECK(m.opt.stage == 'A', "left click round from E: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'A', "left click round from F: %c", m.opt.stage);
     cg_menu_down(&m, CG_MB_LEFT, VALUE_HIT, cg_menu_item_y(CG_MI_STAGE) + 4);
     for (k = 0; k < 19; k++) cg_menu_step(&m);
     CHECK(m.opt.stage == 'B', "held: one step for 19 frames: %c", m.opt.stage);
     cg_menu_step(&m);
     CHECK(m.opt.stage == 'C', "held: on after 20 frames: %c", m.opt.stage);
     for (k = 0; k < 100; k++) cg_menu_step(&m);
-    CHECK(m.opt.stage == 'E', "held: stops at E: %c", m.opt.stage);
+    CHECK(m.opt.stage == CG_STAGE_LAST, "held: stops at F: %c", m.opt.stage);
     cg_menu_up(&m, CG_MB_LEFT); cg_menu_step(&m);
     click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
     CHECK(m.opt.stage == 'A', "the next click goes round: %c", m.opt.stage);
@@ -2783,13 +2835,13 @@ static void menu_stage_and_difficulty_buttons(void)
     CHECK(m.opt.stage == 'B', "next: %c", m.opt.stage);
     click_button(&m, CG_MI_STAGE, -1, CG_MB_LEFT);
     click_button(&m, CG_MI_STAGE, -1, CG_MB_LEFT);
-    CHECK(m.opt.stage == 'E', "previous, round from A: %c", m.opt.stage);
+    CHECK(m.opt.stage == CG_STAGE_LAST, "previous, round from A: %c", m.opt.stage);
     click_button(&m, CG_MI_STAGE, 1, CG_MB_RIGHT);
-    CHECK(m.opt.stage == 'A', "right mouse button on next: on, round from E: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'A', "right mouse button on next: on, round from F: %c", m.opt.stage);
     x = cg_menu_button_x(CG_MI_STAGE, -1) + 2; y = cg_menu_item_y(CG_MI_STAGE);
     cg_menu_down(&m, CG_MB_LEFT, x, y);   /* held on previous with the left mouse button: counts back */
     for (k = 0; k < 20; k++) cg_menu_step(&m);
-    CHECK(m.opt.stage == 'D', "held on previous: E, then D after 20 frames: %c", m.opt.stage);
+    CHECK(m.opt.stage == CG_STAGE_LAST - 1, "held on previous: F, then E after 20 frames: %c", m.opt.stage);
     for (k = 0; k < 100; k++) cg_menu_step(&m);
     CHECK(m.opt.stage == 'A', "held: stops at A: %c", m.opt.stage);
     cg_menu_up(&m, CG_MB_LEFT); cg_menu_step(&m);
@@ -2824,7 +2876,7 @@ static void click_at(CgMenu *m, int x, int y)
 static void menu_values_react_only_on_their_letters(void)
 {
     static CgMenu m;
-    static const char *const stages = "ABCDE";
+    static const char *const stages = "ABCDEF";
     CgMenuOpt o, s;
     CgMenuFont ft;
     const cg_u8 *bin = asset_data[A_MENU];
@@ -3081,10 +3133,10 @@ static void menu_h_hall_of_fame_and_back(void)
     CHECK(n == 1 && mus[0].ev == CG_FM_PLAY && mus[0].song == 1, "the menu's music");
     /* v2 (René 2026-12-23): Space as Enter: a value one step on (going round), START / HISCORE chosen */
     cg_menu_select(&f.menu, CG_MI_STAGE);
-    f.menu.opt.stage = 'E';
+    f.menu.opt.stage = CG_STAGE_LAST;
     key(CG_FK_SPACE, 0);
     steps(1);
-    CHECK(f.menu.opt.stage == 'A', "Space on STAGE: E -> %c", f.menu.opt.stage);
+    CHECK(f.menu.opt.stage == 'A', "Space on STAGE: F -> %c", f.menu.opt.stage);
     cg_menu_select(&f.menu, CG_MI_DIFFICULTY);
     key(CG_FK_SPACE, 0);
     steps(1);   /* (one change per press: the lock lets go at the next frame) */
@@ -4071,6 +4123,7 @@ int main(void)
     T(enemy_on_paddle_does_nothing);
     T(foe_test_set_per_level);
     T(foe_own_cast_per_difficulty);
+    T(stage_f_the_start_stage);
     T(foe_hawk_swoops_at_the_ball);
     T(foe_hawk_swoop_hits_a_ball_flying_away);
     T(foe_wisp_pulls_towards_the_brick);

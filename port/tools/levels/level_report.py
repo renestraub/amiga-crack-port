@@ -11,9 +11,9 @@ Writes build/work/levels/:
   levels.csv         one line per run (levelbot's columns)
   summary.csv        one line per stage, level and difficulty (the rating and its figures)
   report.txt         the overview: ratings per stage, the stuck and the walled-in levels, the slowest, the hardest
-  sheet_<S>.png      per stage the 32 grids with their rating per difficulty (green / yellow / red, grey = stuck)
+  sheet_<S>.png      per stage its grids (32; Stage F 16) with their rating per difficulty (green / yellow / red, grey = stuck)
 
-    .buildtools/venv/bin/python port/tools/levels/level_report.py [--stages ABCDE] [--seeds 10] [--cap 30000]
+    .buildtools/venv/bin/python port/tools/levels/level_report.py [--stages ABCDEF] [--seeds 10] [--cap 30000]
         [--human react=12,...] (levelbot's --human) [--normal-k 1.15]   make level-report [HUMAN=...] [NORMAL_K=...]
 
 Rating of a level and difficulty, from the normal player's runs (cleared = cleared or left through the door):
@@ -126,12 +126,17 @@ def mmss(s): return '-' if s is None else f'{int(s) // 60}:{int(s) % 60:02d}'
 
 
 # ---------------------------------------------------------------- the picture sheets
+def stage_json(s):
+    """the level JSON of the game's stage s (v2 2027-01-01: F = the start stage, art/stages/; cg_game.h CG_STAGES)"""
+    return f'{ROOT}/art/stages/stage_start.json' if s == 'F' else f'{ROOT}/converted/stages/Stage_{s}.json'
+
+
 def sheet(stage, levels, summ, path):
     from PIL import Image, ImageDraw
     CW, CH, PAD, TXT = 16, 8, 8, 46
     gw, gh = 11 * CW, 16 * CH
     bw, bh = gw + 2 * PAD, gh + TXT + 2 * PAD
-    img = Image.new('RGB', (8 * bw, 4 * bh + 24), (24, 24, 28))
+    img = Image.new('RGB', (8 * bw, (len(levels) + 7) // 8 * bh + 24), (24, 24, 28))
     d = ImageDraw.Draw(img)
     d.text((PAD, 6), f'Stage {stage}: normal player cleared / runs, median time, lives lost per run; S = skilled, P = perfect'
                      f' player\'s time; ! = out of control; green / yellow / red / grey = stuck', fill=(220, 220, 220))
@@ -163,7 +168,7 @@ def sheet(stage, levels, summ, path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--stages', default='ABCDE')
+    ap.add_argument('--stages', default='ABCDEF')
     ap.add_argument('--seeds', type=int, default=10)
     ap.add_argument('--cap', type=int, default=30000)
     ap.add_argument('--human', default='')
@@ -185,7 +190,7 @@ def main():
     counts = {}
     stuck, walled, slow, hard, lost_ctl = [], [], [], [], []
     for s in a.stages:
-        levels = json.load(open(f'{ROOT}/converted/stages/Stage_{s}.json'))['levels']
+        levels = json.load(open(stage_json(s)))['levels']
         tlevel = os.environ.get('CRACK_TEST_LEVEL', '')
         if s == 'A' and tlevel and not tlevel.isdigit():   # a test level / set: its grids over Stage A's, as the build does
             for tl in json.load(open(f'{ROOT}/tools/assets/test_levels/{tlevel}.json'))['levels']:
@@ -214,7 +219,7 @@ def main():
                f'difficulty, cap {mmss(a.cap / 50)} of play; rated by the normal player\n'
                f'  skilled: {a.human or "levelbot default"}\n  normal ({a.normal_k} x the skilled one\'s reaction and '
                f'errors): {normal_of(a.human, a.normal_k)}\n')
-    rep.append('Ratings (levels of 32):            green  yellow  red  stuck')
+    rep.append('Ratings (levels of the stage):     green  yellow  red  stuck')
     for s in a.stages:
         for dk, dn in DIFFS:
             c = [counts.get((s, dk, k), 0) for k in ('green', 'yellow', 'red', 'stuck')]

@@ -772,7 +772,7 @@ intro 2's `disk_idle` switches it off. If the music was read long before intro 1
 | intro 2 start | `intro2.pk` 58.4 KB | `load_block` | `MEM_I2_PAGES` | no (does not fit with the music) |
 | menu start | `menu.pk` 34.2 KB; `music.pk` only when it is not in memory (after a game) | `load_block`, `music_load` | `MEM_M_CLEAN` $4F000 | no |
 | hall of fame start | `hisc.pk` 37.0 KB; `music.pk` when not in memory | `load_block`, `music_load` | `MEM_H_SCREEN` $56800 | no |
-| game start | `game.pk` 99.3 KB, `stage<A..E>.pk` 2.3-2.8 KB | `load_block`, `load_packed` | `MEM_G_TRACK` $54000 | no |
+| game start | `game.pk` 99.3 KB, `stage<A..F>.pk` 0.9-2.8 KB | `load_block`, `load_packed` | `MEM_G_TRACK` $54000 | no |
 | game start | `pic<0..11>.pk` 16-22 KB | `load_pic`: starts the load and waits (`bg_start` / `bg_finish`) | `MEM_G_TRACK` | no |
 | **level change** | next `pic<n>.pk` | `bg_start` at the start of the level end (`CG_PDOWN`, v2: 69 frames, the fanfare's length, then the 16 frame fade): staged in `MEM_G_NEXT` $58000, `bg_poll` every frame in the logic part; `load_pic` -> `bg_finish` waits for the rest (about 1.2 s + spin-up for 20 KB if the countdown was shorter) and unpacks into `PICBUF`; the old picture stays usable until then | `MEM_G_TRACK` | **yes** |
 
@@ -998,7 +998,8 @@ Runs at 50 Hz on vAmiga, confirmed by René.
   the field is labelled NEXT and sits third, below the LEVEL / place row (SCORE on top).
 - Data block (120.5 KB, 84 KB packed): the frame is LZ-packed inside the block and unpacked into the screen at a
   level start; the samples of `SoundFX` (66 KB, without NussFangen) are in the block. The stages and pictures are
-  not: the 5 stage files A..E (v2: not F..O; on the released disk copies of one template) are packed files of their own on
+  not: the 6 stage files A..E and F (v2: not the original's F..O, on the released disk copies of one template; F = the
+  start stage, `stages/Start.raw`, 16 levels: `cg_stage_levels`) are packed files of their own on
   the disk (`STAGE_DISK` in `disk.h`), the game loads the chosen one at the start; the 12 background pictures are
   packed files too (`PIC_DISK`, 16-22 KB each, at most 24 KB = `BG_MAX`, 25,220 bytes unpacked), the current one is read at a level start
   with a new picture (`load_pic` in `draw_screen`; the screen is black then; afterwards

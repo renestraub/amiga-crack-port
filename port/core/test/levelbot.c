@@ -19,7 +19,7 @@
  * ball's way up for each sweep it can make (walls mirrored, an indestructible brick turns it once or twice) and takes
  * a sweep whose first brick is a breakable one; with few bricks left only those count.
  *
- *   levelbot [--stages ABCDE] [--levels 1-32] [--diffs 012] [--seeds 10] [--pseeds 3] [--seed0 S] [--bots hp] [--cap FRAMES]
+ *   levelbot [--stages ABCDEF] [--levels 1-32 (up to the stage's levels)] [--diffs 012] [--seeds 10] [--pseeds 3] [--seed0 S] [--bots hp] [--cap FRAMES]
  *            [--human react=12,vmax=8,acc=1.5,gain=0.35,off=3,wall=4,tremor=0.6,sweep=0.5,aim=0.7,lapse=0.015,lapse_sd=20,
  *                     launch_lo=25,launch_hi=100,bonus=0.85,late=20,tail=4] [--normal (the same names)] [--trace FILE]
  *   --bots: h human, n normal, p perfect
@@ -489,7 +489,7 @@ int main(int argc, char **argv)
 {
     static CgAssets a;
     static cg_s32 hi[100];
-    const char *stages = "ABCDE", *bots = "hp", *diffs = "012";
+    const char *stages = "ABCDEF", *bots = "hp", *diffs = "012";
     int lv0 = 1, lv1 = 32, seeds = 10, pseeds = 3, i;
     unsigned seed0 = 1;
     long cap = 30000;   /* 10 minutes of play */
@@ -512,14 +512,15 @@ int main(int argc, char **argv)
         else if (!strcmp(k, "--normal")) { if (player_args(&NORMAL, v, k) != 0) return 2; }
         else { fprintf(stderr, "levelbot: unknown option %s\n", k); return 2; }
     }
-    for (i = 0; i < CG_STAGES; i++) a.stages[i] = asset_data[A_STAGE_A + i];
+    for (i = 0; i < CG_STAGES; i++) a.stages[i] = asset_data[STAGE_ASSET(i)];
     a.bahn = asset_data[A_BAHN]; a.enemy = asset_data[A_ENEMY]; a.hiscore = hi; a.demo = asset_data[A_DEMO];
     printf("stage,level,difficulty,seed,bot,result,frames,lives_lost,bricks0,bricks_left,max_idle,nudges,paddle_hits,"
            "aimed,aim_hits,shots,max_nohit,nohit_long\n");
     for (s = stages; *s; s++) {
-        int lv;
+        int lv, last;
         if (*s < 'A' || *s > CG_STAGE_LAST) { fprintf(stderr, "levelbot: no stage %c\n", *s); return 2; }
-        for (lv = lv0; lv <= lv1; lv++)
+        last = cg_stage_levels(a.stages[*s - 'A']);   /* v2: Stage F has 16 */
+        for (lv = lv0; lv <= lv1 && lv <= last; lv++)
             for (d = diffs; *d; d++)
                 for (b = bots; *b; b++) {
                     const Player *p = *b == 'p' ? &PERFECT : *b == 'n' ? &NORMAL : &HUMAN;

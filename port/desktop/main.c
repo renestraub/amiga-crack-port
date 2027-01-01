@@ -548,7 +548,7 @@ static FILE *rec_open(const char *dir, const PrInit *in, char *json, size_t json
 }
 
 static const char *HELP =
-    "crack [--start intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..E] [--level 1..32] [--pic 1..8] [--seed N] [--difficulty easy|normal|hard] [--cheat] [--timer 1..59] [--mute] [--resethi] [--record DIR] [--replay FILE] [--version]\n"
+    "crack [--start intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..F] [--level 1..32 (F: 1..16)] [--pic 1..8] [--seed N] [--difficulty easy|normal|hard] [--cheat] [--timer 1..59] [--mute] [--resethi] [--record DIR] [--replay FILE] [--version]\n"
     "--record DIR: the input of this run into DIR/<date>_<time>_<stage><level>_<difficulty>.rec (the player model, docs/LEVELS.md); --replay FILE: plays a recording back (made by this build)\n"
     "Intro: click, Esc, Space or Enter skips.\n"
     "Menu: pointer + click, Up/Down + Enter or Space, Left/Right the value, H hall of fame, click bottom right = name entry test, the buttons beside STAGE / DIFFICULTY (or left/right button on STAGE) = next/previous (hold to count), close the window to quit;\n"

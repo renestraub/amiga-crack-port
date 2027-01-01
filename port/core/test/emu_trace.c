@@ -3,7 +3,7 @@
  * big-endian in the file / in the 68000 memory); the records must be identical.
  *
  * Amiga side: the parameters are 32-bit words at PARAMS, written by emu_compare.py:
- *   0..6 stage files (v2: A..E in 0..4, CG_STAGES; 5 and 6 unused, 0), 7 Bahn, 8 enemy.bin, 9 hiscore scores (100 words), 10 seed, 11 stage letter,
+ *   0..6 stage files (v2: A..E in 0..4, F = the start stage in 5, CG_STAGES; 6 unused, 0), 7 Bahn, 8 enemy.bin, 9 hiscore scores (100 words), 10 seed, 11 stage letter,
  *   12 level, 13 frames, 14 script (0 follow, 1 wave, 2 catch, v2 item 71: 3 wait = the paddle waves, no click: the ball
  *   waits, the aim pointer swings; 4 wait with brick row 0 only: the longest aim traces), 15 output buffer (NF words per
  *   frame), 16 demo, 17 the demo level (Demo.raw), 18 difficulty + 1 (0 = NORMAL). MARK: 2 f + 1 while frame f's cg_step runs, 2 f + 2 after it (emu_compare.py --steps) */
@@ -109,7 +109,11 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--out")) out = argv[++i];
         else { fprintf(stderr, "unknown argument %s\n", argv[i]); return 1; }
     }
-    for (i = 0; i < CG_STAGES; i++) { snprintf(path, sizeof path, "build/assets/game/stages/Stage_%c.raw", 'A' + i); e.a.stages[i] = load(path); }
+    for (i = 0; i < CG_STAGES; i++) {   /* v2: F = stages/Start.raw, the start stage */
+        if (i == CG_STAGES - 1) snprintf(path, sizeof path, "build/assets/game/stages/Start.raw");
+        else snprintf(path, sizeof path, "build/assets/game/stages/Stage_%c.raw", 'A' + i);
+        e.a.stages[i] = load(path);
+    }
     e.a.bahn = load("build/assets/game/bin/Bahn.raw");
     e.a.enemy = load("build/assets/game/bin/enemy.bin");
     e.a.demo = load("build/assets/game/stages/Demo.raw");

@@ -20,7 +20,7 @@
 ##                 pyflakes -> build/work/lint/ (tools: port/scripts/lint_tools.sh, by make setup; not in CI)
 ##   level-report  every level played by the level bot (a skilled, a normal and a perfect player, EASY / MID / HARD),
 ##                 the rating per level (by the normal player), control and the walled-in bricks -> build/work/levels/
-##                 (docs/LEVELS.md; STAGES=ABCDE, SEEDS=10, HUMAN="$(cat build/work/play/human.txt)": the skilled
+##                 (docs/LEVELS.md; STAGES=ABCDEF, SEEDS=10, HUMAN="$(cat build/work/play/human.txt)": the skilled
 ##                 player's parameters, NORMAL_K=1.15: the normal player against it)
 ##   fit-player    the player model from the recordings of make desktop-run ... REC=1 (build/work/play/*.rec): your
 ##                 figures, the level bot's human player fitted to them -> build/work/play/report.txt, human.txt

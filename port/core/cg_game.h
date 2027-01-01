@@ -10,9 +10,10 @@
 #ifndef CG_GAME_H
 #define CG_GAME_H
 
-/* v2: stages A..E only; the original's menu offers A..O, but on its disk F..O are copies of one template (the 1995
- * folder's F and G were never shipped; René 2026-12-29) */
-#define CG_STAGES 5
+/* v2: stages A..E of the original only; its menu offers A..O, but on its disk F..O are copies of one template (the 1995
+ * folder's F and G were never shipped; René 2026-12-29). v2 (René 2027-01-01): F = the start stage
+ * (art/stages/stage_start.json, stages/Start.raw), 16 levels with their own enemies */
+#define CG_STAGES 6
 #define CG_STAGE_LAST ('A' + CG_STAGES - 1)
 /* v2: background pictures, shown in turn (the original: 8); tools/assets/make_game.py PICS */
 #define CG_PICS 12
@@ -40,7 +41,7 @@ typedef unsigned int cg_u32;
 
 /* game data, provided by the platform (files of build/assets/game) */
 typedef struct {
-    const cg_u8 *stages[CG_STAGES]; /* Stage_A..E.raw: 32 levels x 190 bytes (+64) */
+    const cg_u8 *stages[CG_STAGES]; /* Stage_A..E.raw, Start.raw: 32 levels x 190 bytes (+64; cg_stage_levels) */
     const cg_u8 *demo;       /* v2: stages/Demo.raw, the level the demo plays (190 bytes; 0 = the stage's level) */
     const cg_u8 *bahn;       /* bin/Bahn.raw: enemy flight paths */
     const cg_u8 *enemy;      /* bin/enemy.bin: enemy types and frames (see make_game.py) */
@@ -49,7 +50,7 @@ typedef struct {
 
 typedef struct {
     char stage;       /* 'A'..CG_STAGE_LAST */
-    cg_s32 level;     /* 1..32 */
+    cg_s32 level;     /* 1..32 (the stage's levels, cg_stage_levels) */
     cg_s32 pic;       /* 1..8 */
     cg_u32 seed;
     cg_u8 cheat, demo;   /* v2: no coconut game (the original: coconut switch, LGameCnt start) */
@@ -524,6 +525,10 @@ typedef struct {
 
 void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o);
 int cg_enemy_ok(const cg_u8 *enemy, cg_u32 len);   /* 1: enemy.bin's tables inside its len bytes (cg_flow_init) */
+/* v2 (René 2027-01-01): the levels of a stage file (6144 bytes): the new stage form has "STG2" and the count (a word,
+ * 1..32) at CG_STG2_AT, where the original's tail is (tools/assets/levels.py); any other file: 32 */
+#define CG_STG2_AT (32 * 190)
+int cg_stage_levels(const cg_u8 *stage);
 /* CG_SNAPSHOT 1: cg_relink and cg_hold for the host apps' save and resume (item 24, cg_flow.h CgFlowSnap); 0 for vbcc on
  * the 68000 (the Amiga version saves no game). -DCG_SNAPSHOT=0/1 overrides it. */
 #ifndef CG_SNAPSHOT

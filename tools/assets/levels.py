@@ -2,14 +2,20 @@
 tools/convert/copy_data.py from amiga/data/Stages), the demo level (art/demo_level.json) and the test levels
 (tools/assets/test_levels/<name>.json). tools/assets/make_game.py turns them back into the bytes the game reads
 (docs/game_analysis.md "Level format"): a level = 190 bytes, the word hits, 6 colour words $0RGB, 16 rows x 11 cells;
-a stage file = 32 levels + 64 bytes after them.
+a stage file = 32 levels + 64 bytes after them (6144 bytes).
 
     {"version": 1, "stage": "A",
      "levels": [{"level": 1, "hits": 4, "colours": ["f44", "fa0", "ff0", "4d4", "4af", "c4f"],
                  "grid": ["X  .  1  1  1  1  1  1  1  .  X", ...]}, ...],
      "tail": "<the 64 bytes after the levels, hex>"}
 
-stage: "A".."O", "demo", or a test level's name; tail: stage files only. hits: the editor's setting, unused by the game
+v2 (René 2027-01-01), the new stage form (art/stages/, the start stage = the game's Stage F): no "tail", 1..32 levels
+(numbered 1..n in order), each with the test levels' "enemies" (the dict per difficulty), "first" and "loop" (not
+"difficulty"). Its stage file has the same 6144 bytes: the n levels, zeros, then at STG2_AT (the old tail's place)
+"STG2" and n (a word), zeros; the levels' enemies go into enemy.bin (make_game.py). The core reads n there
+(cg_game.c stage_levels; a file without "STG2": 32 levels).
+
+stage: "A".."O", "demo", or a test level's name; tail: the converted stage files only. hits: the editor's setting, unused by the game
 (kept: the files give back the original bytes). grid: up to 16 rows of 11 cells, top row first (missing rows are
 empty), cells separated by spaces:
     .      empty
@@ -36,6 +42,7 @@ VERSION = 1
 LEVEL = 190          # bytes of one level
 LEVELS = 32          # levels of a stage file
 TAIL = 64            # bytes after them
+STG2_AT = LEVELS * LEVEL   # v2: the new stage form's "STG2" and level count, where the tail was
 ROWS, COLS = 16, 11
 
 
@@ -103,8 +110,9 @@ def load(path):
 
 
 def stage_bytes(path):
-    """a stage file's JSON -> the stage file (32 levels + the tail)"""
+    """a stage file's JSON -> the stage file (32 levels + the tail; the new form: n levels, zeros, "STG2", n, zeros)"""
     obj = load(path)
+    if 'tail' not in obj: return new_stage_bytes(path, obj)
     if len(obj['levels']) != LEVELS: raise SystemExit(f'{path}: {LEVELS} levels (has {len(obj["levels"])})')
     tail = bytes.fromhex(obj.get('tail', ''))
     if len(tail) != TAIL: raise SystemExit(f'{path}: tail of {TAIL} bytes')
@@ -112,6 +120,21 @@ def stage_bytes(path):
         if 'enemies' in lv or 'difficulty' in lv or 'loop' in lv or 'first' in lv:
             raise SystemExit(f'{path}: level {n + 1}: "enemies" / "difficulty" / "loop" / "first" only in test levels')
     return b''.join(level_bytes(lv, f'{path}: level {n + 1}') for n, lv in enumerate(obj['levels'])) + tail
+
+
+def new_stage_bytes(path, obj):
+    """the new stage form (v2 2027-01-01, no "tail") -> its 6144 bytes"""
+    lvs = obj['levels']
+    if len(lvs) > LEVELS: raise SystemExit(f'{path}: 1..{LEVELS} levels (has {len(lvs)})')
+    for n, lv in enumerate(lvs):
+        if lv.get('level') != n + 1: raise SystemExit(f'{path}: entry {n + 1}: "level" {n + 1} (the levels in order)')
+        if 'difficulty' in lv: raise SystemExit(f'{path}: level {n + 1}: "difficulty" only in test levels')
+        if 'enemies' in lv and not isinstance(lv['enemies'], dict):
+            raise SystemExit(f'{path}: level {n + 1}: "enemies" per difficulty ({{"NORMAL": [...], ...}})')
+    out = bytearray(LEVELS * LEVEL + TAIL)
+    for n, lv in enumerate(lvs): out[n * LEVEL:(n + 1) * LEVEL] = level_bytes(lv, f'{path}: level {n + 1}')
+    out[STG2_AT:STG2_AT + 6] = b'STG2' + len(lvs).to_bytes(2, 'big')
+    return bytes(out)
 
 
 def one_level_bytes(path):

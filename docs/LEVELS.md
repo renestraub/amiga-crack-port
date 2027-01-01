@@ -15,9 +15,9 @@ the same results):
 | `report.txt` | the players' parameters; ratings per stage and difficulty; the stuck, the out-of-control, the walled-in, the slowest and the hardest levels |
 | `summary.csv` | one line per stage, level and difficulty: rating, the normal player's clears, median time, lives lost, the skilled and the perfect player's clears / time, door exits, game overs, time caps, the longest stretch without a brick change, the share of aimed bounces that hit their brick, control (`nohit_s`, `nohit_share`, `no_control`) |
 | `levels.csv` | one line per run (the bot's columns, see `levelbot.c`) |
-| `sheet_<S>.png` | per stage the 32 grids (bricks no ball can reach crossed out in red) with one line per difficulty: rating colour, `!` = out of control, the normal player's cleared / runs, median time, lives lost per run, S = the skilled player's and P = the perfect player's median time |
+| `sheet_<S>.png` | per stage its grids (32; Stage F 16) (bricks no ball can reach crossed out in red) with one line per difficulty: rating colour, `!` = out of control, the normal player's cleared / runs, median time, lives lost per run, S = the skilled player's and P = the perfect player's median time |
 
-Options: `STAGES=ABCDE`, `SEEDS=10` (runs per human player, level and difficulty), `HUMAN="react=12,lapse=0.015,..."`
+Options: `STAGES=ABCDEF` (F = the start stage, 16 levels), `SEEDS=10` (runs per human player, level and difficulty), `HUMAN="react=12,lapse=0.015,..."`
 (the skilled player's parameters, below; the fitted ones: `HUMAN="$(cat build/work/play/human.txt)"`), `NORMAL_K=1.15`
 (the normal player against the skilled one). The bot alone: `build/work/ctools/levelbot --stages A --levels 15 --diffs 1`
 (`--bots hnp`: human, normal, perfect).

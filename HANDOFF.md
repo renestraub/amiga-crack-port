@@ -1,4 +1,4 @@
-# Handoff (2027-01-01 evening: start stage play-test fixes on `feature/level-bot`, uncommitted)
+# Handoff (2027-01-01 evening: the start stage as Stage F on `feature/level-bot`, PR to `v2`)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/`, the done log in `TODO.md` (top folder,
 git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (release flow and earlier findings: `17e4e81`).
@@ -11,23 +11,23 @@ git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (release flow
   OK.** Before a push: the full check sequence of CLAUDE.md (**back up `build/work/play/` first: `make clean` deletes
   it**).
 - **Slow ball** merged (#135, `origin/v2` = `b2985fc`).
-- **`feature/level-bot`** = `b5e9ffb` (3 commits on `b2985fc`, **local only, no PR**; ask René) + **uncommitted** work
-  of 2027-01-01 from René's play test (8 files; commit message draft: "Game: pause holds the paddle, laser temperature,
-  wisp later, auto bonus 45 s steering; start stage levels 4, 5, 6, 10 (v2)"):
-  - Pause bug (the "ball not on the paddle" TODO): in the pause the mouse moved the paddle, the waiting ball stayed and
-    jumped after it. Now `cg_pointer` / `cg_pointer_rel` leave the paddle in the pause (absolute: `glide = 2` after it).
-    Flow test `pause_holds_the_paddle`.
-  - Laser temperature (`CG_LASER_SHOT` 14 a shot, −1 a frame, `CG_LASER_HOT` 250 ≈ 12.5 s nonstop, then `las_hot`
-    until < `CG_LASER_COOL` 150 = 2 s); `las_half` renamed `las_hot`, a `cg_valid` line; EASY no heat.
-  - Wisp helper (`enemies.json`): EASY / NORMAL ≤ 3 bricks, HARD ≤ 1, each 3000 frames.
-  - Auto bonus: `AUTO_F` 45 s; steers with `demo_paddle` while the ball flies (no enlarge chase, `g->demo` check).
-  - `stage_start.json` levels 4 (B18 row 7), 5 (B11 replaces bottom G2), 6 (G3 row 8 gone), 10 (B17 row 8).
-  - Verified: `make build`, `make test` pass; `emu_compare.py` scripts 0 / 2 identical (3000 frames); level bot
-    (`SEEDS=30`) MID 0:45 .. 2:17, all ≥ 25/30, level 16 25/30. `make lint`: only the known `game.c:965` and an old
-    `replay.c:48` leak note. No amiga-bench (logic only).
-- **Start stage** `tools/assets/test_levels/stage_start.json` (16 levels over Stage A 1..16; after 16 the **old** A17..32
-  follow: René's "levels 22, 30, 31" were old ones). Plan (René): stages of 16 levels; these 16 = Stage A; a new Stage B
-  later (**wait**). Diode brick idea (**wait**). Level 16 comment: disregarded.
+- **`feature/level-bot`** (5 commits on `b2985fc`, PR to `v2`; `0bf7830`: pause holds the paddle, laser
+  temperature, wisp later, auto bonus 45 s steering, start stage levels 4, 5, 6, 10); the last commit: the start stage
+  as **Stage F** (René 2027-01-01: the last stage, so A..E, settings and recordings stay; no HARD speed-up in F: it only
+  acts from level 17):
+  - `art/stages/stage_start.json` (moved from `test_levels/`, `"stage": "F"`) → `game/stages/Start.raw`: the new stage
+    form of `levels.py` (no `"tail"`, 1..32 levels, `"enemies"` per difficulty / `"first"` / `"loop"`; 6144 bytes, `STG2`
+    + level count at offset 6080); the converted F..O stay for the HTML reference.
+  - Core: `CG_STAGES` 6, `cg_stage_levels` (end of game, level clamp, `cg_valid`); `foe_entry` matches stage << 8 |
+    level (test levels Stage A = 0, F's entries always in `enemy.bin`). Asset id 22 `A_STAGE_F` (`STAGE_ASSET`, web
+    `wa_file`), so the other ids stay; Amiga `stage5.pk`; emu tools slot 5; level bot / report up to the stage's levels.
+  - Verified: `make build`, `make test` (new flow test `stage_f_the_start_stage`), `emu_compare.py` A / F (5 runs)
+    identical; F renders frame for frame the same as the old test set (`headless`, 40 frames); level report F
+    `SEEDS=30` all 30/30 (the bot's own randomness takes the stage letter, so its runs differ from the test set's);
+    `make check-assets` (`original.sha256` updated: `enemy.bin`, `Start.raw`, manifest); `make lint` only the known two.
+    No amiga-bench (no drawing change), not run on the Amiga by René yet.
+- **Start stage** = Stage F (16 levels). Plan (René): stages of 16 levels; a new stage later (**wait**). Diode brick
+  idea (**wait**). Level 16 comment: disregarded.
 - **René's recordings:** `_backup/play_2027-01-01/` (3 of 2027-01-01, the long one = all 32 levels, replays exactly
   only with build `b5e9ffb`: the pause fix changes it); `_backup/play_2026-12-31/` (13 `.rec`, NORMAL, 2026-12-30 / 31 morning) + the fits of
   2027-01-01 (`human_fit_2027-01-01_std.txt` = the 20 games in the standard window, used for the stage; `_all` = all 25).
@@ -66,8 +66,7 @@ git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (release flow
 - Code style (René): explicit comparisons (`c == 0`), no comma operator, readable steps over compact tricks.
 
 ## Exact next step
-1. René reviews / plays the uncommitted changes (`CRACK_TEST_LEVEL=stage_start make desktop-run START=game`, pause
-   with the ball waiting, laser, auto, wisp); on his OK commit on `feature/level-bot` (draft above).
-2. Then the menu slot for the start stage as Stage A and a PR for `feature/level-bot` (ask; back up `build/work/play/`
-   before the pre-push `make clean`).
-3. Waiting on René: Stage B (16 new levels), the diode brick. Open: the fit method, power tower colours, `TODO.md`.
+1. René plays Stage F (`make desktop-run START=game STAGE=F`, the menu's F, the Amiga `make amiga-run`) and reviews /
+   merges the `feature/level-bot` PR (check it is OPEN before any further push).
+2. After the merge: new work on `feature/<name>` from `origin/v2`.
+3. Waiting on René: the next new stage, the diode brick. Open: the fit method, power tower colours, `TODO.md`.

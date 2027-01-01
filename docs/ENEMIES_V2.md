@@ -276,13 +276,16 @@ New, optional fields in a level of the level JSON (`tools/assets/levels.py`; the
 - `"difficulty": "EASY" | "NORMAL" | "HARD"`: the test level plays at this difficulty whatever the menu says (the casts
   differ per difficulty, section 4).
 - `"enemies": {"NORMAL": [{"type": "bat", "path": "eight"}], "HARD": [...]}` (v2, René 2027-01-01, the start stage
-  `test_levels/stage_start.json`): the level's **own cast** per difficulty instead of the difficulty's, everything
+  `art/stages/stage_start.json` = the game's Stage F): the level's **own cast** per difficulty instead of the difficulty's, everything
   else as with the cast: picked at random, the difficulty's gap and number at once, the helper comes; an empty list: no
   enemies (the loop breaker and the helper stay); a difficulty left out: its cast. `"first": 20`: the first enemy
   after 20 s of play (at the level start and after a lost ball), 0 = the gap (NORMAL 55 .. 65 s, longer than the first
   levels). In the block: one test entry per difficulty, flags 2 (own cast), 16 << difficulty, first << 8
   (`make_game.py` `foe_block`, `cg_game.c` `foe_entry` / `foe_own_cast`; flow test `foe_own_cast_per_difficulty`).
-- Test levels only: the asset tool rejects these fields in the stage files.
+- Test levels and the new stage form only (the start stage, `levels.py`): the asset tool rejects these fields in the
+  converted stage files; a stage file of the new form takes `"enemies"` (the dict), `"first"` and `"loop"`, not
+  `"difficulty"`. A test entry's level word is stage << 8 | level: the test levels' Stage A = 0 (their level number),
+  the start stage's entries (always in `enemy.bin`) Stage F = 5 (flow test `stage_f_the_start_stage`).
 
 | Test level | Difficulty | Enemy | Layout and what to check |
 |---|---|---|---|

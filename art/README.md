@@ -155,6 +155,15 @@ original build (`ORIGINAL=1`), but only by v2 code.
 - Read by `tools/assets/make_game.py` → `game/stages/Demo.raw` (190 bytes, one level of a stage file; asset id 24
   `A_DEMO`, the Amiga's game block `GD_DEMO`); the HTML reference does not use it.
 
+### `stages/stage_start.json` — the start stage, the game's Stage F (v2)
+- Level JSON in the new stage form (René 2027-01-01, `tools/assets/levels.py`): no `"tail"`, 16 levels numbered 1..16,
+  each with its own enemies per difficulty (`"enemies": {"NORMAL": [...], "HARD": [...]}`, a difficulty left out: its
+  cast), `"first"` (the first enemy after so many s); tuned with the level bot (docs/LEVELS.md).
+- Read by `tools/assets/make_game.py` → `game/stages/Start.raw` (6144 bytes like the other stage files: the levels,
+  zeros, `STG2` and the level count where the original's tail is; asset id 22 `A_STAGE_F`, the Amiga's `stage5.pk`)
+  and the levels' enemies into `game/bin/enemy.bin`; after its last level the game ends. The HTML reference does not
+  use it (its F is the converted one).
+
 ### `intro2_pic.png` — intro 2's background with the dithered sky (v2)
 - 320 × 230, indexed, colours 0..31: the picture of `Intro2_Gfx` with the sky's colour-29 pixels dithered between **29**
   and **30** (8 × 8 Bayer, baked in once, 2026-12-13, item 55). `make_intro2.py sky_events` sets the two colours per

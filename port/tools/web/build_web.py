@@ -98,7 +98,8 @@ CORE = ['cg_game', 'cg_render', 'cg_intro2', 'cg_intro2_render', 'cg_menu', 'cg_
 APP_FILES = ([f'game/stages/Stage_{c}.raw' for c in 'ABCDE'] + ['game/bin/Bahn.raw', 'game/bin/enemy.bin',
              'game/bin/gfx.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin']
              + [f'game/sound/{n}.wav' for n in ('BallStein', 'BallHolz', 'BallStock', 'StockZerfall',
-             'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp', 'ClockTick')] + ['intro2/sound/music.bin', 'game/stages/Demo.raw'])   # = FILES of app/app.js
+             'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp', 'ClockTick')] + ['intro2/sound/music.bin', 'game/stages/Demo.raw',
+             'game/stages/Start.raw'])   # = FILES of app/app.js
 
 WASI_VERSION = '34.0'   # = port/scripts/wasi.sh
 

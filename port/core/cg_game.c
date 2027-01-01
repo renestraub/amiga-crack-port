@@ -101,6 +101,16 @@ static cg_s32 mini(cg_s32 a, cg_s32 b) { return a < b ? a : b; }
 static cg_s32 maxi(cg_s32 a, cg_s32 b) { return a > b ? a : b; }
 static cg_s32 rd16(const cg_u8 *p) { return (cg_s16)((p[0] << 8) | p[1]); }
 static cg_s32 rdu16(const cg_u8 *p) { return (p[0] << 8) | p[1]; }
+int cg_stage_levels(const cg_u8 *stage)
+{
+    const cg_u8 *h = stage + CG_STG2_AT;
+    cg_s32 n;
+    if (h[0] != 'S' || h[1] != 'T' || h[2] != 'G' || h[3] != '2') return 32;
+    n = rdu16(h + 4);
+    return n < 1 || n > 32 ? 32 : (int)n;
+}
+/* the levels of the game's stage */
+static cg_s32 stage_levels(const CgGame *g) { return cg_stage_levels(g->a->stages[g->stage]); }
 /* round half away from zero (f64::round of the Rust core) for CG_FIX values */
 static cg_s32 fround(cg_s32 v) { return v >= 0 ? (v + CG_FIX / 2) >> 8 : -((-v + CG_FIX / 2) >> 8); }   /* CG_FIX = 256 */
 
@@ -645,7 +655,7 @@ static void finish_level_change(CgGame *g)
 static void apply_level_change(CgGame *g)
 {
     cg_s32 nl = g->level_no + g->lv_dir;
-    if (g->lv_dir > 0 && nl > 32) { g->phase = CG_BLACK; g->finished = 1; return; }   /* EndGame */
+    if (g->lv_dir > 0 && nl > stage_levels(g)) { g->phase = CG_BLACK; g->finished = 1; return; }   /* EndGame */
     g->level_no = maxi(1, nl);   /* v2: no coconut game (the original: every 3rd change, LGameCnt, the picture stays) */
     g->pic_no = CG_NEXT_PIC(g->pic_no);
     finish_level_change(g);
@@ -666,7 +676,7 @@ static void restart(CgGame *g)
 {
     int k;
     g->quitting = 0; g->hole_frame = -1; g->finished = 0; g->by_lives = 0; g->stc = 0;
-    g->level_no = mini(32, maxi(1, g->opt.level));
+    g->level_no = mini(stage_levels(g), maxi(1, g->opt.level));
     g->pic_no = mini(CG_PICS, maxi(1, g->opt.pic));
     score_sound(g, 0);
     g->pending_next = 0;
@@ -3326,18 +3336,20 @@ static void foe_clear(CgGame *g)
     else g->foe_wait = foe_next_wait(g, g->foe_force >= 0);   /* the first one: a whole gap (René 2026-12-31; was 8 s) */
     g->foe_lw = 0; g->foe_lt = 0; g->foe_tnew = 0;
 }
-/* a test level / test set (CRACK_TEST_LEVEL): this Stage A level's entry in the v2 block b (foe_level; cg_valid), the
- * first one of the level for this difficulty (flags FOE_T_DIFFS: the difficulties it is for, none = all) */
+/* a test level / test set (CRACK_TEST_LEVEL, Stage A) or the start stage (Stage F, v2 2027-01-01): this level's entry
+ * in the v2 block b (foe_level; cg_valid; its level word = stage << 8 | level), the first one of the level for this
+ * difficulty (flags FOE_T_DIFFS: the difficulties it is for, none = all) */
 static void foe_entry(const CgGame *g, const cg_u8 *b, cg_s8 *force, cg_u8 *tloop, cg_u16 *tofs)
 {
     *force = -1; *tloop = 0; *tofs = 0;
-    if (b && g->stage == 0 && !g->demo) {
+    if (b && !g->demo) {
         cg_u16 o = (cg_u16)(rdu16(b + 14) + 4);
         int k, ne, fl, cnt = rdu16(b + rdu16(b + 14) + 2);
+        cg_s32 lw = (g->stage << 8) | g->level_no;
         for (k = 0; k < cnt; k++) {
             ne = rdu16(b + o + 2);
             fl = rdu16(b + o + 4);
-            if (rdu16(b + o) == g->level_no
+            if (rdu16(b + o) == lw
                 && ((fl & FOE_T_DIFFS) == 0 || (fl & (FOE_T_EASY << g->opt.difficulty)) != 0)) {
                 if (ne != 0xffff && (fl & FOE_T_CAST) == 0) *force = (cg_s8)(ne > CG_FOE_N ? CG_FOE_N : ne);
                 *tloop = (cg_u8)(fl & FOE_T_LOOP);
@@ -3618,7 +3630,7 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     for (i = 0; i < 100; i++) g->hi[i] = a->hiscore[i];
     i = (unsigned char)(o->stage - 'A');
     g->stage = i >= CG_STAGES ? CG_STAGES - 1 : (cg_s32)i;
-    g->level_no = mini(32, maxi(1, o->level));
+    g->level_no = mini(stage_levels(g), maxi(1, o->level));
     g->pic_no = mini(CG_PICS, maxi(1, o->pic));
     g->shot_n = 0; g->shot_t = 255;
     g->size = g->pad_base; g->mous_x = 60; g->hand_x = 60; g->raw_x = 60 * CG_FIX; g->gx = 120 * CG_FIX; g->pad_x = 60;
@@ -3709,7 +3721,8 @@ int cg_valid(const CgGame *g, const CgAssets *a)
     BAD(g->ball_sub < 1 || g->ball_sub > 8 || g->demo);
     /* the scores (/ 10): cg_result and the views give them times 10 (2026-12-31, the edited saves of ios_bridge_test) */
     BAD(g->score < 0 || g->score > 0x7fffffff / 10 || g->hi_score < 0 || g->hi_score > 0x7fffffff / 10);
-    BAD(g->stage < 0 || g->stage >= CG_STAGES || g->level_no < 1 || g->level_no > 32 || g->pic_no < 1 || g->pic_no > CG_PICS);
+    BAD(g->stage < 0 || g->stage >= CG_STAGES || g->level_no < 1 || g->level_no > cg_stage_levels(a->stages[g->stage])
+        || g->pic_no < 1 || g->pic_no > CG_PICS);
     BAD(g->phase < CG_PLAY || g->phase > CG_CONTINUE || g->stc < 0 || g->stc > 7 || g->pw_d0 < -1 || g->pw_d0 > 24);
     /* v2 (René 2026-12-31): the count of the bricks that can go (counted anew while bb_state is 0) */
     BAD(g->bb_state != 0 && g->nbrk != brick_count(g, 0, BRICK_ROWS - 1));
