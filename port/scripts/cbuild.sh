@@ -10,14 +10,15 @@ if [[ $(uname -s) == Darwin ]]; then
     ARCH_FLAGS="-arch arm64 -arch x86_64"
     export MACOSX_DEPLOYMENT_TARGET=11.0
 fi
-CFLAGS_HOST="-O2 -std=c99 -ffp-contract=off -Wall -Wextra -Wno-unused-parameter $ARCH_FLAGS"
+# -Werror (René 2027-01-01): a warning stops the build (GCC on Linux sees more than the Mac's clang)
+CFLAGS_HOST="-O2 -std=c99 -ffp-contract=off -Wall -Wextra -Werror -Wno-unused-parameter $ARCH_FLAGS"
 COBJ=../build/work/cobj
 # CBUILD_SANITIZE=1 (make test): AddressSanitizer + UndefinedBehaviorSanitizer, stop at the first report; this
 # machine's architecture only, objects in build/work/cobj-asan (link with $SANITIZE_FLAGS)
 SANITIZE_FLAGS=
 if [[ ${CBUILD_SANITIZE:-} == 1 ]]; then
     SANITIZE_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
-    CFLAGS_HOST="-O1 -g -std=c99 -ffp-contract=off -Wall -Wextra -Wno-unused-parameter $SANITIZE_FLAGS"
+    CFLAGS_HOST="-O1 -g -std=c99 -ffp-contract=off -Wall -Wextra -Werror -Wno-unused-parameter $SANITIZE_FLAGS"
     COBJ=../build/work/cobj-asan
 fi
 

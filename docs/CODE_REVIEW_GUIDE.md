@@ -220,4 +220,5 @@ Rules the core must follow; check each file against them.
 - `make lint` (since 2026-12-29: A5, A14) extended by A4, A7, A8, A9, failing on new hits only (a baseline file for accepted ones).
 - A fuzz harness (libFuzzer on the host) for the data parsers: stage files, CGFX, enemy.bin, music.bin, WAV, the game
   snapshot, hiscore / settings JSON.
-- `-Werror` on the core's host build once A4 is clean.
+- Done (2027-01-01): `-Werror` on the host builds (`cbuild.sh`, the web build, the macOS About panel; iOS
+  `GCC_TREAT_WARNINGS_AS_ERRORS`) with `-Wall -Wextra`; A4's stricter set is not in it.

@@ -28,7 +28,7 @@ if [[ $os == macos ]]; then # the About window (Objective-C, ARC)
     obj=$COBJ/macos_about.o
     if [[ ! -f $obj || desktop/macos_about.m -nt $obj || desktop/macos_about.h -nt $obj ]]; then
         # shellcheck disable=SC2086 # ARCH_FLAGS: a list of flags (or none), split on purpose
-        cc $ARCH_FLAGS -O2 -fobjc-arc -Wall -Wextra -Wno-unused-parameter -c desktop/macos_about.m -o "$obj"
+        cc $ARCH_FLAGS -O2 -fobjc-arc -Wall -Wextra -Werror -Wno-unused-parameter -c desktop/macos_about.m -o "$obj"
     fi
     extra=("$obj")
 fi

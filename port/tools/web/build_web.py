@@ -121,7 +121,7 @@ def app():
     for src in [f'{root}/port/core/{c}.c' for c in CORE] + [f'{SRC}/app/crack.c']:
         o = f'{work}/{os.path.basename(src)[:-2]}.o'
         subprocess.run([cc, '--target=wasm32', '-O2', '-std=c99', '-ffp-contract=off', '-mbulk-memory', '-nostdlib',
-                        '-Wall', '-Wextra', f'-I{root}/port/core', f'-DCRACK_VERSION="{VERSION}"', '-c', src, '-o', o], check=True)
+                        '-Wall', '-Wextra', '-Werror', f'-I{root}/port/core', f'-DCRACK_VERSION="{VERSION}"', '-c', src, '-o', o], check=True)
         objs.append(o)
     subprocess.run([ld, '--no-entry', '-z', 'stack-size=262144', '--initial-memory=8388608', '-o', f'{work}/crack.wasm'] + objs, check=True)
     with open(f'{work}/crack.wasm', 'rb') as h: put('app/crack.wasm', h.read())
