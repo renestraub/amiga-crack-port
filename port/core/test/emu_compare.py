@@ -2,7 +2,8 @@
 """Run the C core as 68000 code (vbcc + vasm + vlink, raw binary at $1000) in the machine68k emulator and compare
 it frame by frame with the same C code compiled for the Mac (port/core/test/emu_trace.c). Also reports the 68000
 cycles per frame (CPU only: no chip RAM or blitter contention); --steps: the cycles of each cg_step (median, 95 / 99 %,
-max; also for the frames with a falling bonus), e.g. --demo --steps for the demo paddle.
+max; also for the frames with a falling bonus), e.g. --demo --steps for the demo paddle; --profile: cycles per core
+function; --profile --worst N: the functions of the N slowest cg_step frames (raster lines).
 
     .buildtools/venv/bin/python port/core/test/emu_compare.py --seed 7 --frames 3000 --script 0
 Needs machine68k (.buildtools/venv) and the Amiga tools in .buildtools/amiga (port/scripts/amiga_tools.sh). Run from the project root."""
@@ -73,6 +74,7 @@ def main():
     a.add_argument('--demo', action='store_true')
     a.add_argument('--profile', action='store_true', help='also sample the program counter: cycles per core function')
     a.add_argument('--opt', default='1', help='vbcc optimisation level (-O=N)')
+    a.add_argument('--worst', type=int, default=0, help='with --profile: the functions of the N slowest cg_step frames')
     a.add_argument('--steps', action='store_true', help='also the cycles of each cg_step (worst frames; with a falling bonus)')
     o = a.parse_args()
     VBCC_OPT[0] = f'-O={o.opt}'
@@ -84,7 +86,8 @@ def main():
     ref = open(host, 'rb').read()
 
     if syms:
-        prof = run_68k(o, hi, f'{W}/prof.bin', syms)
+        prof, per = run_68k(o, hi, f'{W}/prof.bin', syms)
+        if o.worst: report_worst(o, per)
         core = {n: c for n, c in prof.items() if n not in ('_emu_run', '_rot', '_main', 'start')}
         print(f'core: {sum(core.values()) / o.frames:.0f} cycles per frame (test loop excluded)')
         for n, c in sorted(core.items(), key=lambda x: -x[1])[:15]:
@@ -161,11 +164,30 @@ def run_68k(o, hi, binary, syms):
     cpu.w_reg(R.A7, STACK)
     cpu.w_pc(LOAD)
     prof = collections.Counter()
+    per = collections.defaultdict(collections.Counter)   # --worst: per frame, the functions during its cg_step
     while cpu.r_pc() != RET:
         c = cpu.execute(97).cycles
         i = bisect.bisect_right(addrs, cpu.r_pc()) - 1
-        prof[syms[i][1] if i >= 0 else 'start'] += c
-    return prof
+        n = syms[i][1] if i >= 0 else 'start'
+        prof[n] += c
+        if o.worst:
+            k = mem.r32(MARK)
+            if k & 1: per[(k - 1) >> 1][n] += c
+    return prof, per
+
+
+def report_worst(o, per):
+    """The N slowest cg_step frames, each with its functions (454 CPU cycles = 1 raster line, no bitplane DMA)"""
+    import collections
+    tot = {f: sum(c.values()) for f, c in per.items()}
+    worst = sorted(tot, key=lambda f: -tot[f])[:o.worst]
+    for f in worst:
+        top = ', '.join(f'{n[1:]} {c / 454:.0f}' for n, c in per[f].most_common(8))
+        print(f'frame {f}: {tot[f]} cycles ({tot[f] / 454:.0f} lines): {top}')
+    agg = collections.Counter()
+    for f in worst: agg.update(per[f])
+    print(f'the {len(worst)} slowest frames together (lines per frame):')
+    for n, c in agg.most_common(15): print(f'  {n[1:]:24s} {c / 454 / len(worst):6.1f}')
 
 
 if __name__ == '__main__':
