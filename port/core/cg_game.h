@@ -148,17 +148,22 @@ void cg_ball_dent_at(int shape, int *x, int *y);   /* a dented ball's drawn posi
 /* v2 (René 2026-12-23): more than one laser shot in flight. Held button: a shot every CG_SHOT_GAP frames; a shot flies
  * 6 px per frame from v 226 to 52 (30 frames), so up to CG_SHOTS at once, oldest (highest) first. The Amiga shows them
  * all with sprite 6, one control word pair each down the screen (at least one line between them: 60 px here).
- * v2 (René 2027-01-01, was a slower fire rate from a heat on, never cooling): the laser's temperature (las_heat, not
- * shown: the power tower shows only the timed bonuses) rises by CG_LASER_SHOT per shot and falls by 1 every frame of
- * play (50 a second); fired nonstop (+70 a second) it reaches CG_LASER_HOT after about 12.5 s. There it stops (las_hot)
- * until the temperature is below CG_LASER_COOL (2 s), then fires at the full rate again. On NORMAL / HARD the laser is
- * a timed bonus as the enlarged paddle (60 s on the tower, clock, gong); on EASY no time limit and no heat (always 10
- * frames) */
+ * v2 (René 2027-01-01, second version; before: a stop at a heat of 250 until it cooled to 150): the laser's
+ * temperature T (las_heat >> 8: 0 cold .. 255, not shown: the power tower shows only the timed bonuses) rises by
+ * CG_LASER_SHOT / 256 per shot; fired nonstop at the full rate (CG_SHOT_GAP, 5 a second) it reaches CG_LASER_KNEE (192)
+ * after 10 s. From there the gap between shots grows linearly with T, to CG_LASER_GAP_MAX frames at 255 (1 shot every
+ * 1.5 s; laser_gap). Every frame on which it could fire but does not (button released, CG_SHOTS in flight) it cools by
+ * CG_LASER_COOL / 256: from 255 to 0 in 10 s; the wait for the next shot does not cool it. Fired nonstop for 60 s:
+ * about 91 shots (50 in the first 10 s, then 17 while it slows down, 255 after about 23.6 s). On NORMAL / HARD the
+ * laser is a timed bonus as the enlarged paddle (60 s on the tower, clock, gong); on EASY no time limit and no heat
+ * (always 10 frames) */
 #define CG_SHOTS 3
 #define CG_SHOT_GAP 10
-#define CG_LASER_SHOT 14
-#define CG_LASER_HOT 250
-#define CG_LASER_COOL 150
+#define CG_LASER_SHOT 983                  /* 192 * 256 / 50: 192 after 50 shots */
+#define CG_LASER_COOL 131                  /* 255 * 256 / 500: from 255 to 0 in 500 frames */
+#define CG_LASER_KNEE 192
+#define CG_LASER_MAX (255 << 8)
+#define CG_LASER_GAP_MAX (CG_SHOT_GAP + 65)   /* laser_gap at T 255: d 63 + (64 >> 5) */
 typedef struct { cg_s16 v, h; } CgShot;   /* sprite coordinates (the shot's top row, as the original's shot_v / h) */
 #define CG_GLINT_PERIOD 500
 #define CG_GLINT_MIN 50
@@ -464,8 +469,8 @@ typedef struct {
                                      * stays after the boom before it fades out */
     CgShot shot[CG_SHOTS];         /* v2: the laser shots in flight, oldest (highest) first */
     cg_u8 shot_n, shot_t;          /* shots in flight; frames since the last one was fired (255: long ago) */
-    cg_s16 las_heat, las_n, las_f; /* v2: the laser's heat (0..CG_LASER_HOT); its timer as big_n / big_f */
-    cg_u8 las_hot;                 /* v2: overheated: no shot until las_heat is below CG_LASER_COOL */
+    cg_u16 las_heat;               /* v2: the laser's temperature in 1/256 (0..CG_LASER_MAX) */
+    cg_s16 las_n, las_f;           /* v2: the laser's timer as big_n / big_f */
     cg_s16 auto_n, auto_f;         /* v2: the auto bonus's timer as big_n / big_f (30 s, all difficulties) */
     cg_s16 slo_n, slo_f;           /* v2 (René 2027-01-01): the slow ball's timer as big_n / big_f (30 s, EASY 60 s); slo_n 0:
                                     * slo_f counts the frames to the next step of the speeding up */

@@ -2116,7 +2116,7 @@ static void bench_enemy(void)
 static void bench_laser(void)
 {
     volatile cg_u32 *c = (volatile cg_u32 *)0x1a8;
-    if (g.phase == CG_PLAY && !g.game_paused) { g.laser = 1; g.las_heat = 0; g.las_hot = 0; }   /* cold: nonstop fire at the full rate */
+    if (g.phase == CG_PLAY && !g.game_paused) { g.laser = 1; g.las_heat = 0; }   /* cold: nonstop fire at the full rate */
     c[0] = 0xBE4C0005u;
     if (g.shot_t == 0) c[1]++;
     if (g.shot_n == 2) c[2]++;
