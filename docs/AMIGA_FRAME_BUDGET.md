@@ -76,8 +76,13 @@ Colour clocks per call, ball 1's box (2 words × 9 rows), in the border:
   balls; now inside `ball_box`, only the cells its brick lookup has not read). Frames that save every box
   (rubble, pause) pay the extra code without the gain: the `RUBBLE=1` bench draws +2..+4 lines at its 95 % / 99 % /
   max. Checked with a temporary comparison of every free box with the picture (five bench modes, ~56,000 boxes, 0
-  wrong; 220 wrong with the brick test switched off). `ball_box` itself takes ~5 lines a ball (32-bit `int` math, an
-  index computed again per array): the next thing to make cheaper.
+  wrong; 220 wrong with the brick test switched off).
+- **`ball_box` cheaper** (built 2027-01-01): one struct per ball (`BallBox`, fields at `d16(An)`) instead of an array per
+  value, 16-bit math (`cg_u16`, every shift cast back: else vbcc widens to 32 bits), the usual box as constants. Three
+  calls 17.6 → 12.1 lines, the put backs, shadows and balls ~2.5 lines less too. Bench, drawing with three balls: plain
+  84.8 → 74.9 lines, laser + enemies 88.2 → 79.0, one ball −3..−4; `RUBBLE=1` frames over 313 lines during the
+  effect 182 → 112. Same values as before: 36 million positions on the host, 169,000 calls in the emulator. The rest
+  (~1,300 cycles a ball: arguments, saved registers, field writes) needs assembler.
 - **Interleaved screen** (a row's 6 planes one after another: plane offset 40, row stride 240, `BPL1MOD` / `BPL2MOD`
   200; memory: the same 48 KB screen, only the masks ×6): one blit instead of one per plane, −35..−55 % per job,
   ~6 lines per ball, ~18 lines a frame with three balls; plane-6-only jobs (shadow, `clear6`) gain nothing; CPU writes
