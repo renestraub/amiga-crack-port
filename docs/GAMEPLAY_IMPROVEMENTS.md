@@ -151,6 +151,9 @@ open). The full text until then (problems, ideas, earlier tries, measurements):
 - Done (v2, `feature/stages-a-e`, 2026-12-29): only A..E (René 2026-12-29). On the released disk (`Crack.adf`) F..O are all
   the one template; the 1995 folder's F (8 levels of its own, 24 = the template) and G (32 levels of its own) never
   shipped. They stay in `converted/stages/` and `amiga/data/Stages/` as material for the level rework (TODO.md).
+- Done (v2, `feature/level-bot`, 2027-01-01): Stage F = the start stage (`art/stages/stage_start.json`, 16 levels with
+  their own enemies per difficulty; the new stage form of `tools/assets/levels.py`), after A..E so that their levels,
+  the settings and the recordings stay; the HTML reference keeps the converted F.
 
 ### 21. "Last brick" problem
 - Done (v2, PR #9, 2026-12-12; reworked 2026-12-21): the loop nudge turns the ball only when its state repeats (ring

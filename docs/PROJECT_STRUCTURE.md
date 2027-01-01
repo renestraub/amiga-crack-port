@@ -145,7 +145,7 @@ are byte copies of the disk files (packed ones included), except:
 
 | Data | Difference | Used |
 |---|---|---|
-| `Stage_F`, `Stage_G` | the disk has only filler levels (= `Stage_H`) | folder (the HTML reference; v2 plays A..E only) |
+| `Stage_F`, `Stage_G` | the disk has only filler levels (= `Stage_H`) | folder (the HTML reference; v2 plays A..E, its own F = the start stage `art/stages/stage_start.json`) |
 | `Rahmen` (frame) | folder: unpacked with palette, as the 1995 `game.s` loads it, other colour numbers, drops drawn in; disk: packed, the released frame | disk, as `Gfx/Rahmen`; the folder's file kept as `Gfx/Rahmen.1995` (René 2026-12-06 / 12-12) |
 | `CCNGfx` (coconut background) | folder: unpacked, as the 1995 `game.s` loads it; disk: packed, the last 2 bytes differ (7 pixels in row 255, bottom right) | folder (René 2026-12-06) |
 | `Hiscore` | same scores; the folder file has the names replaced by ` CRACK  `, the disk the original ones | folder (the port shows ` CRACK  ` anyway) |

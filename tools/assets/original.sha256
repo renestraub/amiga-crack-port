@@ -8,7 +8,7 @@ f986787469974e2923fe3341b8c989b578ebc8cbd4e1463830d57af3316a8072  ./coconut/img/
 53623200bda53dc88c72b12bbb97722970041906a17d23c5b670b79bb3bdd27d  ./coconut/manifest.json
 af04cb3c18a3d82767a4521cf867f5c7a95d8e3515fbc9cfc45f91550ede420c  ./common/bin/font.bin
 7feb0fed3297f357cb69b2f9913d2ea0e3db4b48e1deb9de7fc0f8f6d955e2e1  ./game/bin/Bahn.raw
-a04d8c5097f4eca2823112e87d7d89ebaf507405531b7836ad5179a4fc9bb97a  ./game/bin/enemy.bin
+ba0ba949507253b3a3ebe1af7b5ed7d336c3dc983cd764d42ee8ca7e5a95999c  ./game/bin/enemy.bin
 91f6f53f971ed9ba704d36393bb0f7b9ab70a58022de863a35adcad6f6a922eb  ./game/bin/gfx.bin
 a533faf7cbfcee0122a4d4cd3be10c849e835176a39f51eadb602ca42207606b  ./game/data/backpic_palettes.json
 3768a6b8e82aa5c6b09d39192401d2a84a196c5eafec0b4f431cb806d33d487b  ./game/data/bonus.json
@@ -27,7 +27,7 @@ a66eec5da12929aeb40afba3b516ddbf1decd1c0824af945da9f84aa0a1dbf18  ./game/data/ma
 fedb97ff9bb8e20459968918178b75daf9326a568e3c591c15803e1b33668d5e  ./game/img/frame_index.png
 9a5b943a2e386d1aeff7349518a513994843eff38d676e5b5c151d9d3ac4d1ea  ./game/img/frame_index_v2.png
 449ceff8e6245d9004d8d9abb030bd79d817490d00508631725dc4bc209bf2f3  ./game/img/game_pics_index.png
-33ae0666f19d537788591d09976b6d7146ae8a6c1ce7f674f855c65929bdb1f0  ./game/manifest.json
+503e9979301f8a81d2d5311dd88ea086fc8d71c78da73c35ecfaaa3df71e197a  ./game/manifest.json
 40f63639df3ba73a1e0f10271a1f4c5b4ff8ca5269b09472df709d678abd289a  ./game/sound/BallHolz.wav
 0bfe964b5bb47c878a27766e3477cec576f9de8dd52efa25501ea3b966b9fd49  ./game/sound/BallStein.wav
 f1cbda91d5c4784284ba5935e13467f0b28f18bf502a772cb184940b133899d6  ./game/sound/BallStock.wav
@@ -53,6 +53,7 @@ e0aa0ed2466a7af5e9002dd9170103e404b19b4d3357615f0e3aea267f08aa3b  ./game/stages/
 825f5335f85625a73815029165238488195b9f2528c6fd8698dc1ae86641699d  ./game/stages/Stage_M.raw
 825f5335f85625a73815029165238488195b9f2528c6fd8698dc1ae86641699d  ./game/stages/Stage_N.raw
 825f5335f85625a73815029165238488195b9f2528c6fd8698dc1ae86641699d  ./game/stages/Stage_O.raw
+6e425c59c38bfba27284139cdc794eb6b0dfeba64dc1db9b2d24310adc0ae585  ./game/stages/Start.raw
 e4938603b5674f67bc590b08e44eeb627cec9cacdc5d9c4b5dd342c1bca8bc97  ./hiscore/bin/HiBobs_0-22.bin
 362807b4587d3c5db6f27534836af7dd7bfbe3d7f32ff274fafd2336a7ade9cb  ./hiscore/bin/hiscore.bin
 0b131e66a6ed644391a9a1a48c61842b6574341dcc53f6eae3bd62e5d59adda4  ./hiscore/data/anim_tables.json

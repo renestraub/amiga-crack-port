@@ -938,7 +938,7 @@ enum Store {
     static let entry = DataFile(name: "entry.json", what: "name entry")
 }
 
-/// Plain popup: stage letters A-E in one row; tapping outside the box cancels.
+/// Plain popup: stage letters A-F in one row (v2: F = the start stage); tapping outside the box cancels.
 private final class StagePicker: UIView {
     var onPick: ((Int) -> Void)?
     var onCancel: (() -> Void)?
@@ -967,7 +967,7 @@ private final class StagePicker: UIView {
         let row = UIStackView()
         row.axis = .horizontal
         row.spacing = 8
-        for n in 0..<5 {   // CG_STAGES
+        for n in 0..<6 {   // CG_STAGES
             var cfg = UIButton.Configuration.filled()
             cfg.title = String(UnicodeScalar(UInt8(65 + n)))
             cfg.baseBackgroundColor = UIColor(white: 0.22, alpha: 1)

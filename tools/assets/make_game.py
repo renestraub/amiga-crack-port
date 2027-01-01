@@ -86,7 +86,13 @@ for L in 'ABCDEFGHIJKLMNO':
         assert list(sb[14+5*11:14+6*11])==[3]*11 and all(v==0 for v in sb[14+6*11:14+176])
         cells=[(1+k,9+k) for k in range(10)] if tbonus=='all' else [tuple(map(int,x.split(':'))) for x in tbonus.split(',')]
         for bcol,btype in cells: sb[14+5*11+bcol]=btype
+    assert sb[levels.STG2_AT:levels.STG2_AT+4]!=b'STG2', f'Stage_{L}: its tail would read as the new stage form'
     P.bin('stages.'+L,bytes(sb),f'Stage_{L}.raw','stages')
+# v2 (René 2027-01-01): the start stage, the game's Stage F (CG_STAGES; the HTML pages keep the converted F) ->
+# stages/Start.raw in the new stage form (16 levels; tools/assets/levels.py), its levels' enemies into enemy.bin
+START_STAGE=os.path.join(HERE,'../../art/stages/stage_start.json')
+START_NO=5   # the stage index of F in the game (cg_game.h CG_STAGES)
+P.bin('stages.Start',levels.stage_bytes(START_STAGE),'Start.raw','stages')
 # v2: the demo level (art/demo_level.json, René 2026-12-23) -> stages/Demo.raw, 190 bytes as one level of a stage file
 P.bin('stages.Demo',levels.one_level_bytes(os.path.join(HERE,'../../art/demo_level.json')),'Demo.raw','stages')
 # --- background pictures (CopyPic of game.s): one gray PNG 208 x (12*194), value = colour index, + 32-colour palette each.
@@ -181,10 +187,15 @@ eb+=fdat
 #     (MAGNET: the helper wisp, v2 2026-12-31)
 #   casts: EASY, NORMAL, HARD: n, then n x (type, path) bytes
 #   frames, then (last, so a test can append its own) test: the difficulty (0xFFFF = the menu's; a game started at
-#     Stage A level 1), count, then count entries: Stage A level (1..32), n (0xFFFF = the cast), flags (1 = "loop": the
-#     loop breaker due from the launch), n x (type, path, always, 0) bytes: CRACK_TEST_LEVEL=<name> with the levels'
-#     "enemies" / "loop" / "difficulty" (test levels and test sets only, tools/assets/levels.py)
-def foe_block(tlevel_obj):
+#     Stage A level 1), count, then count entries: stage << 8 | level (the test levels' Stage A = 0: their level 1..32; v2 2027-01-01
+#     the start stage's levels as well, Stage F = 5), n (0xFFFF = the cast), flags (1 = "loop": the
+#     loop breaker due from the launch; 2 = the level's own cast: picked at random, the difficulty's gap and number at
+#     once, the helper; 16 << difficulty = the entry is for that difficulty only, none = all; bits 8..15: the own cast's
+#     first enemy after so many s, 0 = the gap), n x (type, path, always, 0) bytes: CRACK_TEST_LEVEL=<name> with the
+#     levels' "enemies" (a list: a test list, each at once; v2 2027-01-01, a dict {"NORMAL": [...], "HARD": [...]}: the
+#     own cast per difficulty, with "first") / "loop" / "difficulty" (test levels and test sets only,
+#     tools/assets/levels.py)
+def foe_block(tlevel_obj,start_obj):
     E=load_jsonc(os.path.join(HERE,'enemies.json'))
     tnames=list(E['types']); pnames=list(E['paths'])
     OPS={'MOVE':1,'ARC':2,'HOVER':3,'PATROL':4,'SHADOW':5,'JUMP':6,'LEAVE':7,'AIM':8,'WISP':9,'BUILD':10,'MAGNET':11}
@@ -259,13 +270,31 @@ def foe_block(tlevel_obj):
         return struct.pack('>H',len(lst))+bytes(v for tn,pn in lst for v in (tnames.index(tn),pnames.index(pn)))
     casts=b''.join(cast(E['casts'][d]) for d in ('EASY','NORMAL','HARD'))
     diff=0xffff; entries=b''; count=0
-    for lv in tlevel_obj or []:   # the levels of a test level / test set
-        where=f"test level {lv['level']}"
+    # the levels of a test level / test set (Stage A), then the start stage's (Stage F): the entry's level word =
+    # stage << 8 | level (A = 0: a test entry's number is its level)
+    for si,lv in [(0,lv) for lv in tlevel_obj or []]+[(START_NO,lv) for lv in start_obj]:
+        where=f"test level {lv['level']}" if si==0 else f"start stage level {lv['level']}"
+        lw=si<<8|lv['level']
         d=lv.get('difficulty')
         if d is not None:
             assert d in ('EASY','NORMAL','HARD'), f'{where}: difficulty {d!r}'
             diff=('EASY','NORMAL','HARD').index(d)
         if 'enemies' not in lv and not lv.get('loop'): continue
+        if isinstance(lv.get('enemies'),dict):   # v2 (René 2027-01-01): the level's own cast per difficulty (the start stage)
+            first=lv.get('first',0)   # its first enemy after first s (0: the difficulty's gap)
+            assert isinstance(first,int) and 0<=first<=255, f'{where}: first 0..255 s'
+            for dn,lst in lv['enemies'].items():
+                assert dn in ('EASY','NORMAL','HARD'), f'{where}: enemies of {dn!r}'
+                own=[]
+                for e in lst:
+                    assert set(e)<={'type','path'} and e['type'] in tnames and e['path'] in pnames, f'{where}: enemy {e}'
+                    own.append((tnames.index(e['type']),pnames.index(e['path'])))
+                assert len(own)<=16, f'{where}: at most 16 in a cast'
+                flags=(1 if lv.get('loop') else 0)|2|(16<<('EASY','NORMAL','HARD').index(dn))|(first<<8)
+                entries+=struct.pack('>HHH',lw,len(own),flags)+b''.join(bytes([t,p,0,0]) for t,p in own)
+                count+=1
+            continue
+        assert 'first' not in lv, f'{where}: "first" only with the enemies per difficulty'
         forced=None   # None: the cast; [] (an empty "enemies"): no enemies but the loop breaker
         if 'enemies' in lv:
             forced=[]
@@ -274,7 +303,7 @@ def foe_block(tlevel_obj):
                 forced.append((tnames.index(e['type']),pnames.index(e['path']),1 if e.get('always') else 0))
             assert len(forced)<=2, f'{where}: at most 2 enemies'
         flags=1 if lv.get('loop') else 0
-        entries+=struct.pack('>HHH',lv['level'],0xffff if forced is None else len(forced),flags)+b''.join(bytes([t,p,al,0]) for t,p,al in forced or [])
+        entries+=struct.pack('>HHH',lw,0xffff if forced is None else len(forced),flags)+b''.join(bytes([t,p,al,0]) for t,p,al in forced or [])
         count+=1
     test=struct.pack('>HH',diff,count)+entries
     lt=[n for n in tnames if E['types'][n].get('loop_breaker')]
@@ -311,7 +340,7 @@ tlevel_obj=None
 if tlevel_name and not tlevel_name.isdigit():
     tlevel_obj=levels.load(os.path.join(HERE,'test_levels',tlevel_name+'.json'))['levels']
 assert len(eb)%2==0, 'enemy.bin: the v2 block at an even offset (the Amiga reads it as words)'
-eb+=foe_block(tlevel_obj)
+eb+=foe_block(tlevel_obj,levels.load(START_STAGE)['levels'])
 P.bin('enemy_bin',bytes(eb),'enemy.bin')
 P.bin('bahn',bahn,'Bahn.raw')
 for n in ['BallStein','BallHolz','BallStock','StockZerfall','Harve','Schuss','ScoreSound','SpritePlopp']:   # SoundFX samples used by the ported events (8 bit unsigned WAV, 19705 Hz = period 180)

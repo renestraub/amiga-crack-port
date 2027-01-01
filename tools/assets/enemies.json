@@ -95,5 +95,5 @@
     "HARD": [["bat", "eight"], ["bat", "zigzag"], ["bat", "swirl"], ["boulder", "shadow"], ["hawk", "swoop"], ["beetle", "build"]]
   },
   "helper": {"type": "wisp", "path": "help", "when": {
-    "EASY": {"bricks": 5, "wait": 500}, "NORMAL": {"bricks": 5, "wait": 500}, "HARD": {"bricks": 2, "wait": 1000}}}
+    "EASY": {"bricks": 3, "wait": 3000}, "NORMAL": {"bricks": 3, "wait": 3000}, "HARD": {"bricks": 1, "wait": 3000}}}
 }

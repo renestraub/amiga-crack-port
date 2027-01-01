@@ -18,6 +18,12 @@
 ##                 (edited copies go to custom/, same paths; they replace the converted files)
 ##   lint          static checks (docs/CODE_REVIEW_GUIDE.md A5, A14): clang --analyze, Cppcheck, ShellCheck,
 ##                 pyflakes -> build/work/lint/ (tools: port/scripts/lint_tools.sh, by make setup; not in CI)
+##   level-report  every level played by the level bot (a skilled, a normal and a perfect player, EASY / MID / HARD),
+##                 the rating per level (by the normal player), control and the walled-in bricks -> build/work/levels/
+##                 (docs/LEVELS.md; STAGES=ABCDEF, SEEDS=10, HUMAN="$(cat build/work/play/human.txt)": the skilled
+##                 player's parameters, NORMAL_K=1.15: the normal player against it)
+##   fit-player    the player model from the recordings of make desktop-run ... REC=1 (build/work/play/*.rec): your
+##                 figures, the level bot's human player fitted to them -> build/work/play/report.txt, human.txt
 ##   clean         remove all build output (build/ with the assets, the Xcode project); keeps the tools in
 ##                 .buildtools/ and port/ios/Local.xcconfig
 ##   release       VERSION=2.0.0-beta.1: tag, build + check everything, publish the macOS DMG (signed, notarized)
@@ -36,6 +42,10 @@
 ##   desktop-run   desktop-build, then start it (a running desktop app is closed first)
 ##                   START=intro2|menu|game|demo|hiscore|hiscore-demo   skip the intros
 ##                   TIMER=10         test: the timed bonuses (large paddle, door) last 10 s instead of 60 (1..59)
+##                   STAGE=B LEVEL=7 DIFF=easy|normal|hard   the game's start (with START=game: straight into it)
+##                   REC=1            record the input -> build/work/play/<date>_<time>_<stage><level>_<diff>.rec
+##                                    (the player model: port/tools/levels/fit_player.py, docs/LEVELS.md)
+##                   REPLAY=<file.rec>   play a recording back (made by the same build; saves nothing)
 ##   macos-app     macOS: build/macos/Crack.app and build/macos/crack.dmg (universal, unsigned; make release signs
 ##                 and notarizes, port/scripts/macos_app.sh)
 ##
@@ -83,7 +93,7 @@
 ##                   UPLOAD=1   and upload it to App Store Connect / TestFlight (docs/BUILD.md "Signed iOS app")
 .DEFAULT_GOAL := build
 .PHONY: help setup check-tools build test check-assets converted lint clean desktop-build desktop-run macos-app web-build web-pages web-run \
-	amiga-build amiga-run amiga-bench amiga-loadtest amiga-faulttest ios-build ios-run ios-project ios-release release
+	amiga-build amiga-run amiga-bench amiga-loadtest amiga-faulttest ios-build ios-run ios-project ios-release release level-report fit-player
 
 # ORIGINAL=1: the scripts see CRACK_ORIGINAL=1. The assets are made by the scripts themselves (web.sh --assets in the
 # desktop, iOS, Amiga and test builds), so no target needs another one first.
@@ -95,6 +105,9 @@ endif
 
 START_ARG = $(if $(START),--start $(START))
 TIMER_ARG = $(if $(TIMER),--timer $(TIMER))
+# desktop-run: the game's start, the recording of the input, a replay (port/host/play_rec.h; the app runs in port/)
+PLAY_ARGS = $(if $(STAGE),--stage $(STAGE)) $(if $(LEVEL),--level $(LEVEL)) $(if $(DIFF),--difficulty $(DIFF)) \
+	$(if $(REC),--record $(CURDIR)/build/work/play) $(if $(REPLAY),--replay $(abspath $(REPLAY)))
 
 help:
 	@sed -n 's/^## \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
@@ -123,6 +136,12 @@ check-assets:
 lint:
 	port/scripts/lint.sh
 
+level-report:
+	.buildtools/venv/bin/python -I port/tools/levels/level_report.py $(if $(STAGES),--stages $(STAGES)) $(if $(SEEDS),--seeds $(SEEDS)) $(if $(HUMAN),--human "$(HUMAN)") $(if $(NORMAL_K),--normal-k $(NORMAL_K))
+
+fit-player:
+	.buildtools/venv/bin/python -I port/tools/levels/fit_player.py
+
 converted:
 	port/scripts/converted.sh
 
@@ -136,7 +155,8 @@ desktop-build:
 	port/scripts/desktop.sh
 
 desktop-run:
-	port/scripts/desktop.sh --run $(START_ARG) $(TIMER_ARG)
+	$(if $(REC),mkdir -p build/work/play)
+	port/scripts/desktop.sh --run $(START_ARG) $(TIMER_ARG) $(PLAY_ARGS)
 
 macos-app:
 	port/scripts/macos_app.sh --dmg build/macos/crack.dmg

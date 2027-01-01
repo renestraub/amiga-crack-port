@@ -7,7 +7,7 @@ void flow_data_embedded(CgFlowData *d)
     unsigned char *p = (unsigned char *)d;
     unsigned int i;
     for (i = 0; i < sizeof *d; i++) p[i] = 0;
-    for (i = 0; i < CG_STAGES; i++) { d->stages[i] = asset_data[A_STAGE_A + i]; d->stages_len[i] = asset_len[A_STAGE_A + i]; }
+    for (i = 0; i < CG_STAGES; i++) { d->stages[i] = asset_data[STAGE_ASSET(i)]; d->stages_len[i] = asset_len[STAGE_ASSET(i)]; }
     d->bahn = asset_data[A_BAHN]; d->bahn_len = asset_len[A_BAHN];
     d->enemy = asset_data[A_ENEMY]; d->enemy_len = asset_len[A_ENEMY];
     d->demo = asset_data[A_DEMO]; d->demo_len = asset_len[A_DEMO];

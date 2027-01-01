@@ -43,24 +43,26 @@ EXPORT("wa_alloc") void *wa_alloc(unsigned long n)
     return (void *)p;
 }
 
-/* file id: 0..4 the stages A..E (CG_STAGES), 5 Bahn, 6 enemy.bin, 7 gfx.bin, 8 intro2, 9 menu, 10 hiscore (.bin), 11..19
- * the effect WAVs (CG_SND_* order), 20 the music file (v2: no coconut game, no intro 1), 21 the demo level (v2);
- * the order of FILES in app.js */
+/* file id: 0..4 the stages A..E, 5 Bahn, 6 enemy.bin, 7 gfx.bin, 8 intro2, 9 menu, 10 hiscore (.bin), 11..19
+ * the effect WAVs (CG_SND_* order), 20 the music file (v2: no coconut game, no intro 1), 21 the demo level (v2),
+ * 22 the start stage (v2 2027-01-01: Stage F, CG_STAGES - 1); the order of FILES in app.js */
+enum { WA_STAGES = 5 };   /* the stages A..E; F (CG_STAGES - 1) is the last file */
 EXPORT("wa_file") void wa_file(int id, const cg_u8 *p, cg_u32 len)
 {
-    if (id >= 0 && id < CG_STAGES) { data.stages[id] = p; data.stages_len[id] = len; }
-    else if (id == CG_STAGES) { data.bahn = p; data.bahn_len = len; }
-    else if (id == CG_STAGES + 1) { data.enemy = p; data.enemy_len = len; }
-    else if (id == CG_STAGES + 2) { data.gfx = p; data.gfx_len = len; }
-    else if (id == CG_STAGES + 3) { data.intro2 = p; data.intro2_len = len; }
-    else if (id == CG_STAGES + 4) { data.menu = p; data.menu_len = len; }
-    else if (id == CG_STAGES + 5) { data.hiscore = p; data.hiscore_len = len; }
-    else if (id >= CG_STAGES + 6 && id < CG_STAGES + 6 + CG_SND_COUNT) {
-        wav[id - CG_STAGES - 6] = p;
-        wav_len[id - CG_STAGES - 6] = len;
+    if (id >= 0 && id < WA_STAGES) { data.stages[id] = p; data.stages_len[id] = len; }
+    else if (id == WA_STAGES) { data.bahn = p; data.bahn_len = len; }
+    else if (id == WA_STAGES + 1) { data.enemy = p; data.enemy_len = len; }
+    else if (id == WA_STAGES + 2) { data.gfx = p; data.gfx_len = len; }
+    else if (id == WA_STAGES + 3) { data.intro2 = p; data.intro2_len = len; }
+    else if (id == WA_STAGES + 4) { data.menu = p; data.menu_len = len; }
+    else if (id == WA_STAGES + 5) { data.hiscore = p; data.hiscore_len = len; }
+    else if (id >= WA_STAGES + 6 && id < WA_STAGES + 6 + CG_SND_COUNT) {
+        wav[id - WA_STAGES - 6] = p;
+        wav_len[id - WA_STAGES - 6] = len;
     }
-    else if (id == CG_STAGES + 6 + CG_SND_COUNT) { music = p; music_len = len; }
-    else if (id == CG_STAGES + 7 + CG_SND_COUNT) { data.demo = p; data.demo_len = len; }
+    else if (id == WA_STAGES + 6 + CG_SND_COUNT) { music = p; music_len = len; }
+    else if (id == WA_STAGES + 7 + CG_SND_COUNT) { data.demo = p; data.demo_len = len; }
+    else if (id == WA_STAGES + 8 + CG_SND_COUNT) { data.stages[CG_STAGES - 1] = p; data.stages_len[CG_STAGES - 1] = len; }
     data.version = CRACK_VERSION;   /* v2: for ABOUT (build_web.py: port/scripts/version.sh) */
 }
 

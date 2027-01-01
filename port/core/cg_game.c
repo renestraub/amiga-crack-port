@@ -76,7 +76,8 @@ enum {
     FILL_PER0 = 214, FILL_PER_STEP = 3,         /* the fill sound: ScoreSound, one stroke per 2 boxes, its period
                                                  * 214 - 3 * boxes lit (higher as it fills; 180 = the sample) */
     FILL_GAIN = 160, FILL_F = 2,                /* its gain (256 = 1.0) and frames per stroke */
-    AUTO_F = 30 * 50,                           /* v2 (René 2026-12-30): the auto bonus's time, all difficulties */
+    AUTO_F = 45 * 50,                           /* v2 (René 2026-12-30): the auto bonus's time, all difficulties
+                                                 * (René 2027-01-01: 45 s, was 30 s) */
     SLOW_F = 30 * 50,                           /* v2 (René 2027-01-01): the slow ball's time (EASY: the tower's 60 s) */
     SLOW_STEP_F = 12,                           /* then back to full speed: an eighth every 12 frames (NORMAL 1.7 s, HARD 2.4) */
     /* v2: the last 8 s of a timed bonus tick like a grandfather clock (tick, tock, boom: art/clock_tick.wav, blocks
@@ -100,6 +101,16 @@ static cg_s32 mini(cg_s32 a, cg_s32 b) { return a < b ? a : b; }
 static cg_s32 maxi(cg_s32 a, cg_s32 b) { return a > b ? a : b; }
 static cg_s32 rd16(const cg_u8 *p) { return (cg_s16)((p[0] << 8) | p[1]); }
 static cg_s32 rdu16(const cg_u8 *p) { return (p[0] << 8) | p[1]; }
+int cg_stage_levels(const cg_u8 *stage)
+{
+    const cg_u8 *h = stage + CG_STG2_AT;
+    cg_s32 n;
+    if (h[0] != 'S' || h[1] != 'T' || h[2] != 'G' || h[3] != '2') return 32;
+    n = rdu16(h + 4);
+    return n < 1 || n > 32 ? 32 : (int)n;
+}
+/* the levels of the game's stage */
+static cg_s32 stage_levels(const CgGame *g) { return cg_stage_levels(g->a->stages[g->stage]); }
 /* round half away from zero (f64::round of the Rust core) for CG_FIX values */
 static cg_s32 fround(cg_s32 v) { return v >= 0 ? (v + CG_FIX / 2) >> 8 : -((-v + CG_FIX / 2) >> 8); }   /* CG_FIX = 256 */
 
@@ -644,7 +655,7 @@ static void finish_level_change(CgGame *g)
 static void apply_level_change(CgGame *g)
 {
     cg_s32 nl = g->level_no + g->lv_dir;
-    if (g->lv_dir > 0 && nl > 32) { g->phase = CG_BLACK; g->finished = 1; return; }   /* EndGame */
+    if (g->lv_dir > 0 && nl > stage_levels(g)) { g->phase = CG_BLACK; g->finished = 1; return; }   /* EndGame */
     g->level_no = maxi(1, nl);   /* v2: no coconut game (the original: every 3rd change, LGameCnt, the picture stays) */
     g->pic_no = CG_NEXT_PIC(g->pic_no);
     finish_level_change(g);
@@ -665,7 +676,7 @@ static void restart(CgGame *g)
 {
     int k;
     g->quitting = 0; g->hole_frame = -1; g->finished = 0; g->by_lives = 0; g->stc = 0;
-    g->level_no = mini(32, maxi(1, g->opt.level));
+    g->level_no = mini(stage_levels(g), maxi(1, g->opt.level));
     g->pic_no = mini(CG_PICS, maxi(1, g->opt.pic));
     score_sound(g, 0);
     g->pending_next = 0;
@@ -766,7 +777,7 @@ static void open_door(CgGame *g)
 /* bonus 9 (and the cheat's laser key): the laser, cold, on NORMAL / HARD for the same limited time */
 static void laser_on(CgGame *g)
 {
-    g->laser = 1; g->las_heat = 0; g->las_half = 0;
+    g->laser = 1; g->las_heat = 0; g->las_hot = 0;
     if (g->opt.difficulty != CG_DIFF_EASY) { timer_start(g, &g->las_n, &g->las_f, BIG_STEPS * BIG_BAND_F); }
 }
 /* v2 (René 2027-01-01): the slow ball's time is up, or another bonus ends it: back to full speed, an eighth of slowing
@@ -1074,7 +1085,7 @@ static void demo_paddle(CgGame *g)
     cg_s32 tx = g->b.x + off, tv = 0, t, lx = 0, lvx = 0, k, s, vs, i, vd, pv = g->demo_pv, vmax = DEMO_VMAX;
     for (i = 0; i < g->ball_sub; i++) tv += g->b.vx;   /* following: the ball's speed per frame */
     t = demo_land(g, &lx, &lvx);
-    if (demo_bonus(g, off, t, lx, &tx)) { tv = 0; vmax = DEMO_VBONUS; }
+    if (g->demo && demo_bonus(g, off, t, lx, &tx)) { tv = 0; vmax = DEMO_VBONUS; }   /* (the auto bonus: a catch ends it) */
     else if (t >= 1 && t < DEMO_AHEAD) {
         k = ball_k(g, g->b.vx);
         if ((k < 0) != (lvx < 0)) k = -k;          /* the direction it lands with (a side wall on the way) */
@@ -1126,13 +1137,17 @@ static int glide_to(CgGame *g, cg_s32 tx)
     return 0;
 }
 static void auto_paddle(CgGame *g)
-{   /* the paddle centred under the ball (the demo: demo_paddle while the ball flies; the auto bonus: gliding there first) */
+{   /* the paddle centred under the ball (the demo: demo_paddle while the ball flies; the auto bonus: gliding there first,
+     * then as the demo while the ball flies) */
     cg_s32 v = CG_BALL_X(g) + 3 - FIELD_L - (PW[g->size] >> 1);
     if (g->demo && !g->kept) { demo_paddle(g); return; }
     if (g->glide == 1) {
-        if (glide_to(g, (v <= 0 ? 1 : v >= TAB[g->size] ? TAB[g->size] : v) * CG_FIX)) g->glide = 0;
+        if (glide_to(g, (v <= 0 ? 1 : v >= TAB[g->size] ? TAB[g->size] : v) * CG_FIX)) { g->glide = 0; g->demo_pv = 0; }
         return;
     }
+    /* v2 (René 2027-01-01): the auto bonus steers as the demo's paddle (it bends the angle, not only centred under
+     * the ball), without going for the enlarge bonus */
+    if (!g->kept) { demo_paddle(g); return; }
     g->demo_pv = 0;
     g->raw_x = v * CG_FIX;
     g->mous_x = v <= 0 ? 1 : v >= TAB[g->size] ? TAB[g->size] : v;
@@ -2115,25 +2130,27 @@ static cg_s32 bolt_edge(cg_s32 cm, cg_s32 a, cg_s32 b) { return a != cm ? a : b;
 /* v2 (René 2026-12-23): the paddle keeps its width (the original: the 28 px laser paddle, size 5, narrower than EASY's
  * and NORMAL's); its ends show the laser (cg_laser_flash). Up to CG_SHOTS shots fly at once: held button, one every
  * CG_SHOT_GAP frames (the original: one shot, a new one when it was gone, about every 29 frames; +5 power each, v2:
- * +2 heat, CG_LASER_WARM). Each shot as the original's: its two bolts test the brick under
+ * the temperature, CG_LASER_HOT). Each shot as the original's: its two bolts test the brick under
  * each, the first hit ends it */
 static void laser_step(CgGame *g)
 {
     CgShot *s = g->shot, *d = g->shot, *e;
-    cg_s16 low, gap;
+    cg_s16 low;
     if (g->shot_t < 255) g->shot_t++;
-    /* v2 (René 2026-12-24): the fire rate drops from CG_LASER_WARM on, overheated (CG_LASER_HOT) it stays slowest */
-    if (g->las_heat < CG_LASER_WARM) gap = CG_SHOT_GAP;
-    else { gap = (cg_s16)(g->las_heat - CG_LASER_WARM); gap = (cg_s16)(CG_SHOT_GAP + ((gap + (gap << 1)) >> 3)); }   /* 3 / 8 */
-    if (g->laser && g->btn && g->shot_n < CG_SHOTS && g->shot_t >= gap) {
+    /* v2 (René 2027-01-01): it cools by 1 a frame; overheated it fires again once below CG_LASER_COOL */
+    if (g->las_heat > 0) g->las_heat--;
+    if (g->las_hot != 0 && g->las_heat < CG_LASER_COOL) g->las_hot = 0;
+    if (g->laser && g->btn && g->las_hot == 0 && g->shot_n < CG_SHOTS && g->shot_t >= CG_SHOT_GAP) {
         CgShot *n = g->shot + g->shot_n;
         n->v = 226;   /* v2: + 2, the paddle 2 px lower */
         n->h = (cg_s16)((((g->mous_x & 255) >> 1) + 84) & 255);
         g->shot_n++;
         g->shot_t = 0;
-        /* v2 (René 2026-12-24): from CG_LASER_WARM only every second shot adds heat; EASY: no heat */
-        if (g->opt.difficulty != CG_DIFF_EASY && g->las_heat < CG_LASER_HOT &&
-            (g->las_heat < CG_LASER_WARM || (g->las_half ^= 1))) g->las_heat += 2;
+        /* v2 (René 2027-01-01): each shot heats it, at CG_LASER_HOT it stops; EASY: no heat */
+        if (g->opt.difficulty != CG_DIFF_EASY) {
+            g->las_heat = (cg_s16)(g->las_heat + CG_LASER_SHOT);
+            if (g->las_heat >= CG_LASER_HOT) { g->las_heat = CG_LASER_HOT; g->las_hot = 1; }
+        }
         sfx_at(g, CG_SND_SHOT, 13, 3, 180, PAD_MID(g));
     }
     /* the lowest brick row: below it every cell is empty (the brick box only shrinks in a level), brick_hit would
@@ -3092,13 +3109,25 @@ static int foe_can(const CgGame *g, int type, int *build)
     }
     return foe_pair_t(g, type, t);
 }
+/* a test entry's flags (make_game.py foe_block): the loop breaker due from the launch; the list is the level's own cast
+ * for its difficulties (v2, René 2027-01-01: the start stage; picked at random, the difficulty's gap and number at
+ * once, the helper as with the cast; else a test list: each enemy of it at once, FOE_AGAIN, no helper); the
+ * difficulties it is for (EASY << difficulty; none = all); bits 8..15: its first enemy's wait in seconds (0: the gap) */
+enum { FOE_T_LOOP = 1, FOE_T_CAST = 2, FOE_T_EASY = 16, FOE_T_DIFFS = 0x70 };
+/* the level's own cast (its test entry's count word, then flags and the entries) for this difficulty, else 0 */
+static const cg_u8 *foe_own_cast(const CgGame *g, const cg_u8 *b)
+{
+    if (b == 0 || g->foe_force >= 0 || g->foe_tofs == 0) return 0;
+    if ((rdu16(b + g->foe_tofs - 2) & FOE_T_CAST) == 0) return 0;
+    return b + g->foe_tofs - 4;
+}
 /* the next enemy: a test level's list (the first one not out that can come), or one of the cast (of those that can;
  * which ones: a bit each in can, from the counting pass, for the first 16 of the cast) */
 static void foe_spawn(CgGame *g)
 {
     const cg_u8 *b = foe_blk(g), *c, *s, *e;
     CgFoe *f;
-    int i, j, n, k, build = -1;
+    int i, j, n, k, step, build = -1;
     cg_u16 can = 0, bit;
     if (!b || !(f = foe_free(g))) return;
     if (g->foe_force >= 0) {
@@ -3111,16 +3140,24 @@ static void foe_spawn(CgGame *g)
         }
         return;
     }
-    c = b + rdu16(b + 12);
-    for (i = 0; i < g->opt.difficulty && i < CG_DIFF_HARD; i++) c += 2 + 2 * rdu16(c);
-    s = c + 2;
-    e = s + 2 * rdu16(c);
+    c = foe_own_cast(g, b);
+    if (c != 0) {   /* the level's own cast for this difficulty (a test set): entries of 4 bytes */
+        s = c + 4;
+        e = s + 4 * rdu16(c);
+        step = 4;
+    } else {
+        c = b + rdu16(b + 12);
+        for (i = 0; i < g->opt.difficulty && i < CG_DIFF_HARD; i++) c += 2 + 2 * rdu16(c);
+        s = c + 2;
+        e = s + 2 * rdu16(c);
+        step = 2;
+    }
     n = 0;
-    for (c = s, bit = 1; c < e; c += 2, bit <<= 1)
+    for (c = s, bit = 1; c < e; c += step, bit <<= 1)
         if (foe_can(g, c[0], &build)) { n++; can |= bit; }   /* (bit 0 past the 16th: can stays) */
     if (n <= 0) return;
     k = (int)(foe_rnd(g) % n);
-    for (c = s, bit = 1; c < e; c += 2, bit <<= 1)
+    for (c = s, bit = 1; c < e; c += step, bit <<= 1)
         if ((bit ? (can & bit) != 0 : foe_can(g, c[0], &build)) && k-- == 0) break;
     foe_start(g, f, c[0], c[1], 0);
 }
@@ -3291,24 +3328,31 @@ static void foe_step(CgGame *g)
 }
 static void foe_clear(CgGame *g)
 {
-    int i;
+    const cg_u8 *c = foe_own_cast(g, foe_blk(g));
+    int i, first = c != 0 ? rdu16(c + 2) >> 8 : 0;   /* a level's own cast: its first wait in seconds (0: the gap) */
     for (i = 0; i < CG_FOE_N; i++) g->foe[i].on = CG_FOE_OFF;
     foe_union(g);
-    g->foe_wait = foe_next_wait(g, g->foe_force >= 0);   /* the first one: a whole gap (René 2026-12-31; was 8 s) */
+    if (first != 0) g->foe_wait = (cg_s16)(first * 50);
+    else g->foe_wait = foe_next_wait(g, g->foe_force >= 0);   /* the first one: a whole gap (René 2026-12-31; was 8 s) */
     g->foe_lw = 0; g->foe_lt = 0; g->foe_tnew = 0;
 }
-/* a test level / test set (CRACK_TEST_LEVEL): this Stage A level's entry in the v2 block b (foe_level; cg_valid) */
+/* a test level / test set (CRACK_TEST_LEVEL, Stage A) or the start stage (Stage F, v2 2027-01-01): this level's entry
+ * in the v2 block b (foe_level; cg_valid; its level word = stage << 8 | level), the first one of the level for this
+ * difficulty (flags FOE_T_DIFFS: the difficulties it is for, none = all) */
 static void foe_entry(const CgGame *g, const cg_u8 *b, cg_s8 *force, cg_u8 *tloop, cg_u16 *tofs)
 {
     *force = -1; *tloop = 0; *tofs = 0;
-    if (b && g->stage == 0 && !g->demo) {
+    if (b && !g->demo) {
         cg_u16 o = (cg_u16)(rdu16(b + 14) + 4);
-        int k, ne, cnt = rdu16(b + rdu16(b + 14) + 2);
+        int k, ne, fl, cnt = rdu16(b + rdu16(b + 14) + 2);
+        cg_s32 lw = (g->stage << 8) | g->level_no;
         for (k = 0; k < cnt; k++) {
             ne = rdu16(b + o + 2);
-            if (rdu16(b + o) == g->level_no) {
-                if (ne != 0xffff) *force = (cg_s8)(ne > CG_FOE_N ? CG_FOE_N : ne);
-                *tloop = (cg_u8)(rdu16(b + o + 4) & 1);
+            fl = rdu16(b + o + 4);
+            if (rdu16(b + o) == lw
+                && ((fl & FOE_T_DIFFS) == 0 || (fl & (FOE_T_EASY << g->opt.difficulty)) != 0)) {
+                if (ne != 0xffff && (fl & FOE_T_CAST) == 0) *force = (cg_s8)(ne > CG_FOE_N ? CG_FOE_N : ne);
+                *tloop = (cg_u8)(fl & FOE_T_LOOP);
                 *tofs = (cg_u16)(o + 6);
                 break;
             }
@@ -3586,7 +3630,7 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     for (i = 0; i < 100; i++) g->hi[i] = a->hiscore[i];
     i = (unsigned char)(o->stage - 'A');
     g->stage = i >= CG_STAGES ? CG_STAGES - 1 : (cg_s32)i;
-    g->level_no = mini(32, maxi(1, o->level));
+    g->level_no = mini(stage_levels(g), maxi(1, o->level));
     g->pic_no = mini(CG_PICS, maxi(1, o->pic));
     g->shot_n = 0; g->shot_t = 255;
     g->size = g->pad_base; g->mous_x = 60; g->hand_x = 60; g->raw_x = 60 * CG_FIX; g->gx = 120 * CG_FIX; g->pad_x = 60;
@@ -3677,7 +3721,8 @@ int cg_valid(const CgGame *g, const CgAssets *a)
     BAD(g->ball_sub < 1 || g->ball_sub > 8 || g->demo);
     /* the scores (/ 10): cg_result and the views give them times 10 (2026-12-31, the edited saves of ios_bridge_test) */
     BAD(g->score < 0 || g->score > 0x7fffffff / 10 || g->hi_score < 0 || g->hi_score > 0x7fffffff / 10);
-    BAD(g->stage < 0 || g->stage >= CG_STAGES || g->level_no < 1 || g->level_no > 32 || g->pic_no < 1 || g->pic_no > CG_PICS);
+    BAD(g->stage < 0 || g->stage >= CG_STAGES || g->level_no < 1 || g->level_no > cg_stage_levels(a->stages[g->stage])
+        || g->pic_no < 1 || g->pic_no > CG_PICS);
     BAD(g->phase < CG_PLAY || g->phase > CG_CONTINUE || g->stc < 0 || g->stc > 7 || g->pw_d0 < -1 || g->pw_d0 > 24);
     /* v2 (René 2026-12-31): the count of the bricks that can go (counted anew while bb_state is 0) */
     BAD(g->bb_state != 0 && g->nbrk != brick_count(g, 0, BRICK_ROWS - 1));
@@ -3706,6 +3751,7 @@ int cg_valid(const CgGame *g, const CgAssets *a)
     /* the timed bonuses' tower steps left (timer_start: 1..BIG_STEPS, 0 = none): the band level tower_show indexes */
     BAD(g->door_n < 0 || g->door_n > BIG_STEPS || g->big_n < 0 || g->big_n > BIG_STEPS || g->las_n < 0 || g->las_n > BIG_STEPS);
     BAD(g->auto_n < 0 || g->auto_n > BIG_STEPS || (g->auto_n != 0 && g->autop == 0));
+    BAD(g->las_heat < 0 || g->las_heat > CG_LASER_HOT || g->las_hot > 1);   /* the laser's temperature (laser_step) */
     /* the slow ball (slow_on, big_step): its tower steps, the frames of the step (or of the speeding up), the floor */
     BAD(g->slo_n < 0 || g->slo_n > BIG_STEPS || g->slo_f < 0 || g->slo_f > BIG_BAND_F || g->slo > ball_base(g, 2)
         || (g->slo_n != 0 && g->slo != ball_base(g, 2)));
@@ -3759,6 +3805,9 @@ void cg_pointer(CgGame *g, cg_s32 gx)
     g->abs_ptr = 1;
     if (g->demo || g->autop) return;   /* demo / Auto: the mouse is ignored */
     g->gx = gx;
+    /* v2 (René 2027-01-01): the pause box holds the paddle (the ball waiting on it stayed where it was and jumped on
+     * after the pause); after it the paddle glides to the pointer as after keys */
+    if (g->game_paused && g->phase == CG_PLAY) { g->key_moved = 0; g->glide = 2; g->glide_v = 0; return; }
     if (g->key_moved) { g->key_moved = 0; g->glide = 2; g->glide_v = 0; }   /* v2: after keys: glides back under it */
     if (g->glide) return;   /* v2: gliding back to it (hand_glide) */
     set_raw(g, home(g));
@@ -3770,6 +3819,7 @@ void cg_pointer_rel(CgGame *g, cg_s32 dx)
     g->abs_ptr = 0;
     g->key_moved = 0;
     if (g->demo || g->autop) return;
+    if (g->game_paused && g->phase == CG_PLAY) return;   /* v2: the pause box holds the paddle (cg_pointer) */
     if (g->glide) { g->glide = 0; g->glide_v = 0; }   /* relative: on from where the paddle is */
     v = g->raw_x + dx;
     v = maxi(-CG_FIX, mini(v, (TAB[g->size] + 1) * CG_FIX));

@@ -98,7 +98,7 @@ difficulty's types (stage A on HARD: bat + boulder; later stages more), so the s
 |---|---|---|---|---|---|
 | **Bat** | all (EASY: only as loop breaker) | the basic bumper | flutters in loops and figure eights over the bricks | 1 | the loop breaker: when the ball repeats its line, a bat flies into it (5.1) |
 | ~~Shell turtle~~ (removed 2026-12-28) | EASY | the helper: a second chance | walks slowly left / right at y 160, between the bricks and the paddle | none (cannot be broken) | a falling ball that hits its shell bounces back up (rule 3: up only). Comes only after a ball was lost in this level, stays 20 s or 3 saves, then walks out at the side |
-| **Will-o'-wisp** | the helper (René 2026-12-30: EASY, NORMAL only when ≤ 5 breakable bricks are left, 10 s after that; René 2026-12-31: HARD too, ≤ 2 bricks, 20 s after that; stays until the level is cleared; not in the random draw). As the helper a **magnet** (René 2026-12-31, segment `MAGNET`, below); A8's wisp (HARD, path `drift`) as before | friendly: helps to finish | the helper: sits on its brick (the lowest row, the one nearest the paddle), a small circle; the drifting wisp: slow wide curves near the bricks that are left | none (unbreakable, René 2026-12-28; was 2) | a pull **towards the bricks**: a ball within 32 px turns one velocity step (2.5°) towards the nearest brick every frame (René 2026-12-28; was every 4 frames; only up-going balls, so it never turns a ball down; never a ball whose path hits a breakable brick anyway, René 2026-12-30). Shown by its halo (larger while it pulls). Stays 30 s (was 15) |
+| **Will-o'-wisp** | the helper (René 2026-12-30: EASY, NORMAL only when ≤ 5 breakable bricks are left, 10 s after that; René 2026-12-31: HARD too, ≤ 2 bricks, 20 s after that; René 2027-01-01: EASY, NORMAL ≤ 3 bricks, HARD ≤ 1, each 60 s after that (it disturbed the play); stays until the level is cleared; not in the random draw). As the helper a **magnet** (René 2026-12-31, segment `MAGNET`, below); A8's wisp (HARD, path `drift`) as before | friendly: helps to finish | the helper: sits on its brick (the lowest row, the one nearest the paddle), a small circle; the drifting wisp: slow wide curves near the bricks that are left | none (unbreakable, René 2026-12-28; was 2) | a pull **towards the bricks**: a ball within 32 px turns one velocity step (2.5°) towards the nearest brick every frame (René 2026-12-28; was every 4 frames; only up-going balls, so it never turns a ball down; never a ball whose path hits a breakable brick anyway, René 2026-12-30). Shown by its halo (larger while it pulls). Stays 30 s (was 15) |
 | **Boulder** (rolling stone head) | HARD | shields the bricks | patrols left / right just below the lowest brick row (above y 134) with stops; shadows the ball's shot (5.1) | 3 | shows cracks after each hit; a deflector in front of the bricks the player must break or aim around |
 | **Hawk** | HARD | a sudden change of direction | hovers high, then a telegraphed swoop across the ball's line | 2 | wind-up 0.6 s (wings up, a flash), then a fast straight swoop (5 px per frame), back up |
 | **Mason beetle** | HARD | pressure: undoes progress | walks along the top of the brick field to an empty cell next to bricks | 1 | builds a 1-hit brick there in 2 s (visible scaffold); hit it before it finishes and the brick is not built. At most 3 per level, only while more than 10 bricks are left (no new "last brick" trouble) |
@@ -275,7 +275,17 @@ New, optional fields in a level of the level JSON (`tools/assets/levels.py`; the
   (after 1 s) when it leaves or breaks, instead of the difficulty's gap, so it can be tested without waiting.
 - `"difficulty": "EASY" | "NORMAL" | "HARD"`: the test level plays at this difficulty whatever the menu says (the casts
   differ per difficulty, section 4).
-- Test levels only: the asset tool rejects both fields in the stage files.
+- `"enemies": {"NORMAL": [{"type": "bat", "path": "eight"}], "HARD": [...]}` (v2, René 2027-01-01, the start stage
+  `art/stages/stage_start.json` = the game's Stage F): the level's **own cast** per difficulty instead of the difficulty's, everything
+  else as with the cast: picked at random, the difficulty's gap and number at once, the helper comes; an empty list: no
+  enemies (the loop breaker and the helper stay); a difficulty left out: its cast. `"first": 20`: the first enemy
+  after 20 s of play (at the level start and after a lost ball), 0 = the gap (NORMAL 55 .. 65 s, longer than the first
+  levels). In the block: one test entry per difficulty, flags 2 (own cast), 16 << difficulty, first << 8
+  (`make_game.py` `foe_block`, `cg_game.c` `foe_entry` / `foe_own_cast`; flow test `foe_own_cast_per_difficulty`).
+- Test levels and the new stage form only (the start stage, `levels.py`): the asset tool rejects these fields in the
+  converted stage files; a stage file of the new form takes `"enemies"` (the dict), `"first"` and `"loop"`, not
+  `"difficulty"`. A test entry's level word is stage << 8 | level: the test levels' Stage A = 0 (their level number),
+  the start stage's entries (always in `enemy.bin`) Stage F = 5 (flow test `stage_f_the_start_stage`).
 
 | Test level | Difficulty | Enemy | Layout and what to check |
 |---|---|---|---|
@@ -396,7 +406,7 @@ Open:
   `WISP` pull (at most 60 deg from vertical, through vertical in one step, not a ball whose path hits a breakable brick
   anyway). No brick scan per pull (one when it picks). The path `help`: `MAGNET 30000`, `JUMP 0 255 255`. The helper's
   settings per difficulty (`enemies.json` `"helper"` `"when"`: bricks, wait; the block `FOE3`, header words 24..34):
-  EASY, NORMAL 5 bricks, 500 frames; HARD 2 bricks, 1000 frames. Flow tests `foe_magnet_sits_on_its_brick`,
+  EASY, NORMAL 3 bricks, HARD 1, each 3000 frames (René 2027-01-01; before: 5 / 500, HARD 2 / 1000). Flow tests `foe_magnet_sits_on_its_brick`,
   `foe_magnet_pulls_stronger_when_nearer`, `foe_helper_comes_late`.
 - The wisp's segment `WISP frames, below` (A8's drifting wisp, path `drift`): it flies to a spot `below` px under a brick picked at random of those left
   (not the indestructible ones; y 24..120), rests 0.8 s, picks the next; when none is left it goes on with its path.

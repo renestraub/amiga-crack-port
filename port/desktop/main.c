@@ -34,6 +34,7 @@
 #include "hiscore_json.h"
 #include "settings_json.h"
 #include "version.h"        /* crack_version (port/scripts/version.sh) */
+#include "play_rec.h"       /* v2: --record / --replay, the player model's input recordings */
 
 #define FRAME_MS 20.0   /* 50 Hz like the Amiga (PAL) */
 #define ASPECT_W 320    /* the window keeps the ratio of the screens, 16 : 10 (v2: every screen is 320 x 200, */
@@ -53,6 +54,11 @@ static int tex_w, tex_h, cursor_shown = -1;
  * web, and with the wheel / keys; was captured too while it scrolled by hand) */
 static int captured;
 static double pixel_ratio = 1.0;   /* drawable pixels per window point (Retina: 2) */
+/* v2 (René 2026-12-30): --record DIR writes the input into a recording (play_rec.h), --replay FILE plays one back
+ * (the input then comes only from the file; nothing is saved) */
+static PrWriter rec;
+static PrReader rp;
+static int replaying;
 
 /* ---------------------------------------------------------------- the hall of fame and settings files */
 /* the platform's per-user data folder, as the former Rust app: hiscore.json, the hall of fame (SaveHiScore,
@@ -237,7 +243,9 @@ static void viewport(void)
     SDL_GetRendererOutputSize(ren, &pw, &ph);
     SDL_GetWindowSize(window, &ww, &wh);
     pixel_ratio = ww > 0 ? (double)pw / ww : 1.0;
+    if (replaying) return;   /* the recorded viewport (the pointer coordinates are in it) */
     cg_flow_set_viewport(&flow, pw, ph);   /* in drawable pixels, as the pointer coordinates */
+    pr_doubles(&rec, PR_VIEWPORT, pw, ph, 2);
 }
 
 /* item 40: with vsync every display refresh presents. a = 0..256: how far the display is from the step before to
@@ -269,6 +277,16 @@ static void draw(int new_frame, int a)
     if (fw > 0 && tex) {
         SDL_Rect dst;
         cg_flow_layout(&flow, &s, &ox, &oy);
+        if (replaying) {   /* the flow has the recorded viewport: letterboxed into this window instead */
+            int pw, ph;
+            double sw;
+            SDL_GetRendererOutputSize(ren, &pw, &ph);
+            s = (double)pw / (fw / xd);
+            sw = (double)ph / fh;
+            if (sw < s) s = sw;
+            ox = (pw - (fw / xd) * s) / 2.0;
+            oy = (ph - fh * s) / 2.0;
+        }
         dst.x = (int)(ox < 0 ? 0 : ox + 0.5);
         dst.y = (int)(oy < 0 ? 0 : oy + 0.5);
         dst.w = (int)((double)(fw / xd) * s);
@@ -329,10 +347,15 @@ static int named_key(SDL_Keycode k)
 static int held[SDL_NUM_SCANCODES];   /* the character sent for a pressed key */
 static int pend_sc = -1, pend_ch, pend_rep;
 
+/* the input to the flow, recorded with --record */
+static void in_key(int k, int ch, int down, int repeat) { pr_key(&rec, k, ch, down, repeat); cg_flow_key(&flow, k, ch, down, repeat); }
+static void in_pointer(double x, double y) { pr_doubles(&rec, PR_POINTER, x, y, 2); cg_flow_pointer(&flow, x, y); }
+static void in_motion(double dx, double dy) { pr_doubles(&rec, PR_MOTION, dx, dy, 2); cg_flow_mouse_motion(&flow, dx, dy); }
+
 static void char_down(int sc, int ch, int rep)
 {
     held[sc] = ch;
-    cg_flow_key(&flow, CG_FK_CHAR, ch, 1, rep);
+    in_key(CG_FK_CHAR, ch, 1, rep);
     feed_mixer();
 }
 
@@ -366,31 +389,38 @@ static int pointer_button(int b)
 static int handle(const SDL_Event *e)   /* 0: quit */
 {
     int k, sc;
+    if (replaying && e->type != SDL_QUIT && e->type != SDL_WINDOWEVENT) return 1;   /* the input comes from the file */
     if (e->type != SDL_TEXTINPUT) flush_pending();
     switch (e->type) {
     case SDL_QUIT: return 0;
     case SDL_WINDOWEVENT:
         if (e->window.event == SDL_WINDOWEVENT_RESIZED) fix_aspect();
         if (e->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) viewport();
-        if (e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) cg_flow_release_keys(&flow);   /* no paddle key stays held */
+        if (e->window.event == SDL_WINDOWEVENT_FOCUS_LOST && !replaying) {   /* no paddle key stays held */
+            pr_op(&rec, PR_RELEASE);
+            cg_flow_release_keys(&flow);
+        }
         break;
     case SDL_MOUSEMOTION:
         if (captured) {   /* the paddle (game) */
+            pr_doubles(&rec, PR_MOVE, e->motion.xrel * pixel_ratio, e->motion.yrel * pixel_ratio, 2);
             cg_flow_pointer_move(&flow, e->motion.xrel * pixel_ratio);
             cg_flow_mouse_motion(&flow, e->motion.xrel * pixel_ratio, e->motion.yrel * pixel_ratio);
             break;
         }
-        cg_flow_pointer(&flow, e->motion.x * pixel_ratio, e->motion.y * pixel_ratio);
+        in_pointer(e->motion.x * pixel_ratio, e->motion.y * pixel_ratio);
         /* raw movement: the hall of fame list scrolls with it (JOY0DAT) */
-        cg_flow_mouse_motion(&flow, e->motion.xrel * pixel_ratio, e->motion.yrel * pixel_ratio);
+        in_motion(e->motion.xrel * pixel_ratio, e->motion.yrel * pixel_ratio);
         break;
     case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP:
         if ((k = pointer_button(e->button.button)) < 0) break;
-        if (!captured) cg_flow_pointer(&flow, e->button.x * pixel_ratio, e->button.y * pixel_ratio);
+        if (!captured) in_pointer(e->button.x * pixel_ratio, e->button.y * pixel_ratio);
+        pr_button(&rec, k, e->type == SDL_MOUSEBUTTONDOWN);
         cg_flow_button(&flow, k, e->type == SDL_MOUSEBUTTONDOWN);
         feed_mixer();
         break;
     case SDL_MOUSEWHEEL:   /* browser deltaY: positive = down, about 100 px per wheel notch */
+        pr_doubles(&rec, PR_WHEEL, -(double)e->wheel.preciseY * 100.0, 0.0, 1);
         cg_flow_wheel(&flow, -(double)e->wheel.preciseY * 100.0);
         break;
     case SDL_KEYDOWN: case SDL_KEYUP: {
@@ -398,11 +428,11 @@ static int handle(const SDL_Event *e)   /* 0: quit */
         SDL_Keycode kc = e->key.keysym.sym;
         sc = e->key.keysym.scancode;
         if ((k = named_key(kc)) >= 0) {
-            cg_flow_key(&flow, k, 0, down, e->key.repeat != 0);
+            in_key(k, 0, down, e->key.repeat != 0);
             feed_mixer();
         } else if (!down) {
             if (held[sc]) {
-                cg_flow_key(&flow, CG_FK_CHAR, held[sc], 0, 0);
+                in_key(CG_FK_CHAR, held[sc], 0, 0);
                 held[sc] = 0;
             }
         } else if (kc >= SDLK_KP_1 && kc <= SDLK_KP_0) {   /* keypad digits: the paddle size keys */
@@ -449,26 +479,77 @@ static void fps_count(int steps)
     }
 }
 
-static void step(void)
+static int step(void)   /* 0: the replay is at its end */
 {
     const CgHiEntry *saved;
     const CgSettings *set;
     int show;
+    if (replaying && !pr_next(&rp, &flow)) return 0;
     cg_flow_step(&flow);
+    pr_step(&rec, &flow, (long long)time(NULL));
     feed_mixer();
-    if ((saved = cg_flow_take_saved(&flow))) save_hiscore(saved);
-    if ((set = cg_flow_take_settings(&flow))) save_settings(set);
+    saved = cg_flow_take_saved(&flow);
+    set = cg_flow_take_settings(&flow);
+    if (saved && !replaying) save_hiscore(saved);   /* a replay saves nothing */
+    if (set && !replaying) save_settings(set);
     show = cg_flow_cursor_visible(&flow);
     if (show != cursor_shown) {
         SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE);   /* the system pointer is only used in the menu */
         cursor_shown = show;
     }
-    show = cg_flow_screen(&flow) == CG_FS_GAME && !cg_flow_game_paused(&flow);
+    show = cg_flow_screen(&flow) == CG_FS_GAME && !cg_flow_game_paused(&flow) && !replaying;
     if (show != captured && SDL_SetRelativeMouseMode(show ? SDL_TRUE : SDL_FALSE) == 0) captured = show;
+    return 1;
+}
+
+/* --record DIR: the recording's file DIR/<date>_<time>_<stage><level>_<difficulty>.rec (play_rec.h), its header line
+ * with the build, the local start time, the game's start and the window's scale; 0 = not opened (said why) */
+static FILE *rec_open(const char *dir, const PrInit *in, char *json, size_t json_n)
+{
+    static const char *const DIFF[3] = {"easy", "normal", "hard"};
+    static const char *const START[6] = {"intro2", "menu", "game", "demo", "hiscore", "hiscore-demo"};
+    char path[1200], stamp[32], zone[8];
+    time_t now = time(NULL);
+    struct tm lt;
+    FILE *fp;
+    int d = flow.menu_opt.difficulty <= 2 ? flow.menu_opt.difficulty : 1;
+    int ww, wh, pw, ph;
+    double scale, sh;
+    /* the window at the start (a later resize: the PR_VIEWPORT events): its size in points, in drawable pixels, and
+     * the scale = window points per game pixel (the default window 3; a bigger one gives the mouse more counts per
+     * game pixel) */
+    SDL_GetWindowSize(window, &ww, &wh);
+    SDL_GetRendererOutputSize(ren, &pw, &ph);
+    scale = (double)ww / ASPECT_W;
+    sh = (double)wh / ASPECT_H;
+    if (sh < scale) scale = sh;
+#ifdef _WIN32
+    localtime_s(&lt, &now);
+#else
+    localtime_r(&now, &lt);
+#endif
+    make_dir(dir);   /* one level; make desktop-run REC=1 makes build/work/play */
+    strftime(stamp, sizeof stamp, "%Y-%m-%d_%H%M%S", &lt);
+    snprintf(path, sizeof path, "%s%c%s_%c%02d_%s.rec", dir, SEP, stamp, flow.menu_opt.stage, (int)in->opt.level, DIFF[d]);
+    if (!(fp = fopen(path, "wb"))) {
+        fprintf(stderr, "--record: cannot write %s\n", path);
+        return 0;
+    }
+    strftime(stamp, sizeof stamp, "%Y-%m-%dT%H:%M:%S", &lt);
+    strftime(zone, sizeof zone, "%z", &lt);
+    snprintf(json, json_n, "{\"build\": \"%s\", \"start\": \"%s%s\", \"unix\": %lld, \"stage\": \"%c\", \"level\": %d, "
+             "\"difficulty\": \"%s\", \"seed\": %u, \"screen\": \"%s\", \"cheat\": %d, "
+             "\"window\": [%d, %d], \"pixels\": [%d, %d], \"scale\": %.2f}",
+             crack_version, stamp, zone, (long long)now, flow.menu_opt.stage, (int)in->opt.level, DIFF[d],
+             (unsigned)in->opt.seed, in->start >= 0 && in->start < 6 ? START[in->start] : "?", in->opt.cheat,
+             ww, wh, pw, ph, scale);
+    fprintf(stderr, "recording to %s\n", path);
+    return fp;
 }
 
 static const char *HELP =
-    "crack [--start intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..E] [--level 1..32] [--pic 1..8] [--seed N] [--difficulty easy|normal|hard] [--cheat] [--timer 1..59] [--mute] [--resethi] [--version]\n"
+    "crack [--start intro2|menu|game|demo|hiscore|hiscore-demo] [--stage A..F] [--level 1..32 (F: 1..16)] [--pic 1..8] [--seed N] [--difficulty easy|normal|hard] [--cheat] [--timer 1..59] [--mute] [--resethi] [--record DIR] [--replay FILE] [--version]\n"
+    "--record DIR: the input of this run into DIR/<date>_<time>_<stage><level>_<difficulty>.rec (the player model, docs/LEVELS.md); --replay FILE: plays a recording back (made by this build)\n"
     "Intro: click, Esc, Space or Enter skips.\n"
     "Menu: pointer + click, Up/Down + Enter or Space, Left/Right the value, H hall of fame, click bottom right = name entry test, the buttons beside STAGE / DIFFICULTY (or left/right button on STAGE) = next/previous (hold to count), close the window to quit;\n"
     "idle for 96 s: demo and hall of fame in turns (a click, Enter or Esc ends the demo).\n"
@@ -482,7 +563,9 @@ int main(int argc, char **argv)
     CgFlowData d;
     CgOptions o;
     CgSettings set;
-    int start = CG_START_INTRO2, mute = 0, reset_hi = 0, i, running = 1, has_set, set_stage = 0, set_diff = 0;
+    int start = CG_START_INTRO2, mute = 0, reset_hi = 0, i, running = 1, has_set, has_stored, set_stage = 0, set_diff = 0;
+    const char *rec_dir = 0, *replay_file = 0;
+    static PrInit pin;
     const char *blend_env = getenv("CRACK_BLEND");
     int blend = !blend_env || strcmp(blend_env, "0") != 0;   /* item 40: CRACK_BLEND=0 = off */
     double next, last_present = 0;
@@ -502,6 +585,8 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--timer")) { o.bonus_s = (cg_u8)arg_int(v, 1, 59, 0); i++; }
         else if (!strcmp(a, "--mute")) mute = 1;
         else if (!strcmp(a, "--resethi")) reset_hi = 1;
+        else if (!strcmp(a, "--record")) { rec_dir = v; i++; }
+        else if (!strcmp(a, "--replay")) { replay_file = v; i++; }
         else if (!strcmp(a, "--start")) {
             int k;
             start = CG_START_INTRO2;
@@ -521,11 +606,21 @@ int main(int argc, char **argv)
     has_set = load_settings(&set);   /* v2: --stage and --difficulty win over the stored ones */
     if (has_set && set_stage) set.stage = 0;
     if (has_set && set_diff) set.difficulty = 0xFF;
-    if (!cg_flow_init(&flow, &d, &o, start, load_hiscore(stored) ? stored : 0, has_set ? &set : 0)) {
+    has_stored = load_hiscore(stored);
+    if (replay_file) {   /* the start of the recording instead of the options and the stored files */
+        FILE *fp = fopen(replay_file, "rb");
+        if (!pr_open(&rp, fp, &pin, 0, 0)) {
+            fprintf(stderr, "--replay %s: not a recording of this build's format\n", replay_file);
+            return 1;
+        }
+        replaying = 1;
+        o = pin.opt; start = pin.start; has_set = pin.has_set; set = pin.set; has_stored = pin.has_stored;
+        memcpy(stored, pin.stored, sizeof stored);
+    }
+    if (!cg_flow_init(&flow, &d, &o, start, has_stored ? stored : 0, has_set ? &set : 0)) {
         fprintf(stderr, "the data is not readable\n");
         return 1;
     }
-
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
         fprintf(stderr, "SDL: %s\n", SDL_GetError());
@@ -549,6 +644,16 @@ int main(int argc, char **argv)
     }
     SDL_SetWindowMinimumSize(window, ASPECT_W, ASPECT_H);
     lock_aspect();
+    /* after the window (its scale goes into the header), before viewport(): the first recorded event */
+    if (rec_dir && !replaying) {
+        char json[1024];
+        FILE *fp;
+        memset(&pin, 0, sizeof pin);
+        pin.opt = o; pin.start = start; pin.has_set = has_set; pin.has_stored = has_stored;
+        if (has_set) pin.set = set;
+        if (has_stored) memcpy(pin.stored, stored, sizeof stored);
+        if ((fp = rec_open(rec_dir, &pin, json, sizeof json))) pr_begin(&rec, fp, json, &pin);
+    }
     if (!mute) audio_open();
     viewport();
     feed_mixer();   /* requests made by cg_flow_init (the intro music) */
@@ -568,7 +673,10 @@ int main(int argc, char **argv)
         flush_pending();
         t = now_ms();
         t_st = t;
-        while (t >= next && n < 5) { step(); next += FRAME_MS; n++; }
+        while (t >= next && n < 5) {
+            if (!step()) { running = 0; break; }
+            next += FRAME_MS; n++;
+        }
         if (t >= next) next = t + FRAME_MS;   /* too far behind: skip */
         if (cg_flow_quit_requested(&flow)) break;
         if (fps_log) { fps_ev = t_st - t_ev; fps_st = now_ms() - t_st; }
@@ -593,6 +701,12 @@ int main(int argc, char **argv)
         }
         last_present = t;
         if (fps_log) fps_count(n);
+    }
+    pr_finish(&rec, (long long)time(NULL));
+    if (replaying) {
+        fprintf(stderr, "replay: %u steps, %u checks, %u different%s\n", rp.steps, rp.checks, rp.check_fail,
+                rp.bad ? " (the file is damaged)" : "");
+        fclose(rp.fp);
     }
     if (audio_dev) SDL_CloseAudioDevice(audio_dev);
     SDL_Quit();

@@ -10,9 +10,10 @@
 #ifndef CG_GAME_H
 #define CG_GAME_H
 
-/* v2: stages A..E only; the original's menu offers A..O, but on its disk F..O are copies of one template (the 1995
- * folder's F and G were never shipped; René 2026-12-29) */
-#define CG_STAGES 5
+/* v2: stages A..E of the original only; its menu offers A..O, but on its disk F..O are copies of one template (the 1995
+ * folder's F and G were never shipped; René 2026-12-29). v2 (René 2027-01-01): F = the start stage
+ * (art/stages/stage_start.json, stages/Start.raw), 16 levels with their own enemies */
+#define CG_STAGES 6
 #define CG_STAGE_LAST ('A' + CG_STAGES - 1)
 /* v2: background pictures, shown in turn (the original: 8); tools/assets/make_game.py PICS */
 #define CG_PICS 12
@@ -40,7 +41,7 @@ typedef unsigned int cg_u32;
 
 /* game data, provided by the platform (files of build/assets/game) */
 typedef struct {
-    const cg_u8 *stages[CG_STAGES]; /* Stage_A..E.raw: 32 levels x 190 bytes (+64) */
+    const cg_u8 *stages[CG_STAGES]; /* Stage_A..E.raw, Start.raw: 32 levels x 190 bytes (+64; cg_stage_levels) */
     const cg_u8 *demo;       /* v2: stages/Demo.raw, the level the demo plays (190 bytes; 0 = the stage's level) */
     const cg_u8 *bahn;       /* bin/Bahn.raw: enemy flight paths */
     const cg_u8 *enemy;      /* bin/enemy.bin: enemy types and frames (see make_game.py) */
@@ -49,7 +50,7 @@ typedef struct {
 
 typedef struct {
     char stage;       /* 'A'..CG_STAGE_LAST */
-    cg_s32 level;     /* 1..32 */
+    cg_s32 level;     /* 1..32 (the stage's levels, cg_stage_levels) */
     cg_s32 pic;       /* 1..8 */
     cg_u32 seed;
     cg_u8 cheat, demo;   /* v2: no coconut game (the original: coconut switch, LGameCnt start) */
@@ -147,14 +148,17 @@ void cg_ball_dent_at(int shape, int *x, int *y);   /* a dented ball's drawn posi
 /* v2 (René 2026-12-23): more than one laser shot in flight. Held button: a shot every CG_SHOT_GAP frames; a shot flies
  * 6 px per frame from v 226 to 52 (30 frames), so up to CG_SHOTS at once, oldest (highest) first. The Amiga shows them
  * all with sprite 6, one control word pair each down the screen (at least one line between them: 60 px here).
- * v2 (René 2026-12-24): the laser heats up (las_heat, not shown: the power tower shows only the timed bonuses), +2 per
- * shot; from CG_LASER_WARM only every second shot adds heat and the gap grows by 3 / 8 frame per heat: 10 .. 28 frames;
- * at CG_LASER_HOT (overheated) it fires on at 28 frames. On NORMAL / HARD the laser is a timed bonus as the enlarged
- * paddle (60 s on the tower, clock, gong); on EASY no time limit and no heat (always 10 frames) */
+ * v2 (René 2027-01-01, was a slower fire rate from a heat on, never cooling): the laser's temperature (las_heat, not
+ * shown: the power tower shows only the timed bonuses) rises by CG_LASER_SHOT per shot and falls by 1 every frame of
+ * play (50 a second); fired nonstop (+70 a second) it reaches CG_LASER_HOT after about 12.5 s. There it stops (las_hot)
+ * until the temperature is below CG_LASER_COOL (2 s), then fires at the full rate again. On NORMAL / HARD the laser is
+ * a timed bonus as the enlarged paddle (60 s on the tower, clock, gong); on EASY no time limit and no heat (always 10
+ * frames) */
 #define CG_SHOTS 3
 #define CG_SHOT_GAP 10
-#define CG_LASER_WARM 180
-#define CG_LASER_HOT 230
+#define CG_LASER_SHOT 14
+#define CG_LASER_HOT 250
+#define CG_LASER_COOL 150
 typedef struct { cg_s16 v, h; } CgShot;   /* sprite coordinates (the shot's top row, as the original's shot_v / h) */
 #define CG_GLINT_PERIOD 500
 #define CG_GLINT_MIN 50
@@ -461,7 +465,7 @@ typedef struct {
     CgShot shot[CG_SHOTS];         /* v2: the laser shots in flight, oldest (highest) first */
     cg_u8 shot_n, shot_t;          /* shots in flight; frames since the last one was fired (255: long ago) */
     cg_s16 las_heat, las_n, las_f; /* v2: the laser's heat (0..CG_LASER_HOT); its timer as big_n / big_f */
-    cg_u8 las_half;                /* v2: from CG_LASER_WARM every second shot adds heat (toggles per shot) */
+    cg_u8 las_hot;                 /* v2: overheated: no shot until las_heat is below CG_LASER_COOL */
     cg_s16 auto_n, auto_f;         /* v2: the auto bonus's timer as big_n / big_f (30 s, all difficulties) */
     cg_s16 slo_n, slo_f;           /* v2 (René 2027-01-01): the slow ball's timer as big_n / big_f (30 s, EASY 60 s); slo_n 0:
                                     * slo_f counts the frames to the next step of the speeding up */
@@ -521,6 +525,10 @@ typedef struct {
 
 void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o);
 int cg_enemy_ok(const cg_u8 *enemy, cg_u32 len);   /* 1: enemy.bin's tables inside its len bytes (cg_flow_init) */
+/* v2 (René 2027-01-01): the levels of a stage file (6144 bytes): the new stage form has "STG2" and the count (a word,
+ * 1..32) at CG_STG2_AT, where the original's tail is (tools/assets/levels.py); any other file: 32 */
+#define CG_STG2_AT (32 * 190)
+int cg_stage_levels(const cg_u8 *stage);
 /* CG_SNAPSHOT 1: cg_relink and cg_hold for the host apps' save and resume (item 24, cg_flow.h CgFlowSnap); 0 for vbcc on
  * the 68000 (the Amiga version saves no game). -DCG_SNAPSHOT=0/1 overrides it. */
 #ifndef CG_SNAPSHOT

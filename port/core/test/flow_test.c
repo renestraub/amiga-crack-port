@@ -791,7 +791,7 @@ static void laser_fires_several_shots(void)
             cg_step(&g);
             if (g.shot_t == 0) {
                 fired++;
-                if (t0 < CG_SHOT_GAP - 1 || g.las_heat != (d == CG_DIFF_EASY ? 0 : p0 + 2)) bad++;
+                if (t0 < CG_SHOT_GAP - 1 || g.las_heat != (d == CG_DIFF_EASY ? 0 : (p0 > 0 ? p0 - 1 : 0) + CG_LASER_SHOT)) bad++;
             }
             if (g.shot_n > most) most = g.shot_n;
             for (i = 1; i < g.shot_n; i++) if (g.shot[i].v - g.shot[i - 1].v < 6 * CG_SHOT_GAP - 6) bad++;
@@ -827,12 +827,13 @@ static void laser_fires_several_shots(void)
             for (f = 0; f < 40; f++) cg_step(&g);
             CHECK(g.laser && g.z[14] && !g.z[14 + 9] && !g.z[14 + 10], "%d: from the right stop the shots clear the top row's columns 9 / 10 (%d %d)",
                   d, g.z[14 + 9], g.z[14 + 10]);
-            {   /* René 2026-12-24: from CG_LASER_WARM the fire rate drops gradually; overheated (CG_LASER_HOT) the
-                 * laser fires on at the slowest rate, the paddle does not blow up; on NORMAL / HARD it ends with its
-                 * timer (the tower shows it, the gong), on EASY it never heats and never ends, the tower stays full */
-                int lives = g.lives, top = 0, hot = 0, last = -1, gap0 = 0, gapn = 0, worse = 0, end = -1,
-                    lit = 0, booms = 0, k;
-                g.las_heat = CG_LASER_WARM - 10; g.las_half = 0;
+            {   /* René 2027-01-01: fired nonstop the laser reaches CG_LASER_HOT after about 12.5 s, then stops until it
+                 * cooled below CG_LASER_COOL (2 s) and fires at the full rate again; the paddle does not blow up; on
+                 * NORMAL / HARD it ends with its timer (the tower shows it, the gong), on EASY it never heats and never
+                 * ends, the tower stays full */
+                int lives = g.lives, top = 0, last = -1, gap0 = 0, gapn = 0, worse = 0, end = -1, first_hot = -1,
+                    locks = 0, lit = 0, booms = 0, k;
+                g.las_heat = 0; g.las_hot = 0;
                 if (d != CG_DIFF_EASY) { g.las_n = 1; g.las_f = 1200; }   /* the last tower step: 24 s left */
                 cg_button(&g, 1);
                 for (f = 0; f < 1300; f++) {
@@ -844,11 +845,12 @@ static void laser_fires_several_shots(void)
                     if (g.shot_t == 0) {
                         if (last >= 0) {
                             if (!gap0) gap0 = f - last;
-                            if (f - last < gapn || f - last > gapn + 2) worse += gapn != 0;   /* never shorter, no jump */
                             gapn = f - last;
+                            if (gapn == CG_LASER_HOT - CG_LASER_COOL + 1) locks++;   /* the cooling: 101 frames */
+                            else if (gapn != CG_SHOT_GAP) worse++;                   /* else the full rate */
                         }
                         last = f;
-                        if (g.las_heat >= CG_LASER_HOT) hot++;
+                        if (first_hot < 0 && g.las_hot) first_hot = f;
                     }
                     if (g.las_heat > top) top = g.las_heat;
                     if (end < 0 && !g.laser) end = f;
@@ -858,12 +860,13 @@ static void laser_fires_several_shots(void)
                 cg_button(&g, 0);
                 CHECK(g.phase == CG_PLAY && g.lives == lives && !bad, "%d: lives %d -> %d, power not 0 in %d frames", d, lives, g.lives, bad);
                 if (d == CG_DIFF_EASY) {
-                    CHECK(g.laser && top == CG_LASER_WARM - 10 && gapn == CG_SHOT_GAP && !lit && !booms,
+                    CHECK(g.laser && top == 0 && gapn == CG_SHOT_GAP && !worse && !lit && !booms,
                           "%d: EASY: on, heat %d, gap %d, %d lit bands (the tower stays empty), %d gongs", d, top, gapn, lit, booms);
                 } else {
-                    CHECK(top == CG_LASER_HOT && hot > 5, "%d: the laser overheats (heat %d) and fires on (%d shots hot)", d, top, hot);
-                    CHECK(gap0 == CG_SHOT_GAP && !worse && gapn == CG_SHOT_GAP + 18,
-                          "%d: the fire rate drops gradually: gap %d first, %d last, %d steps wrong", d, gap0, gapn, worse);
+                    CHECK(top == CG_LASER_HOT && first_hot >= 575 && first_hot <= 675,
+                          "%d: the laser overheats after about 12.5 s (heat %d, frame %d)", d, top, first_hot);
+                    CHECK(gap0 == CG_SHOT_GAP && !worse && locks == 2,
+                          "%d: full rate, stops to cool: gap %d first, %d cool stops, %d gaps wrong", d, gap0, locks, worse);
                     CHECK(end >= 1195 && end <= 1201 && !g.laser && lit && booms == 1,
                           "%d: then the laser ends with its timer (frame %d, last shot %d, %d gongs)", d, end, last, booms);
                 }
@@ -1196,7 +1199,7 @@ static void foe_hawk_swoop_hits_a_ball_flying_away(void)
 /* v2 (René 2026-12-30): the helper (enemies.json "helper"): the wisp comes on EASY / NORMAL only when no more than 5
  * breakable bricks are left (the indestructible ones do not count), 10 s (500 frames of play) after that, and stays;
  * after a lost life (the enemies cleared) it comes back at once. v2 (René 2026-12-31): on HARD too, with 2 bricks left
- * and 20 s (1000 frames) after that */
+ * and 20 s (1000 frames) after that. v2 (René 2027-01-01): EASY / NORMAL 3 bricks, HARD 1, each 60 s (3000 frames) */
 static int helper_out(void)
 {
     int k;
@@ -1210,7 +1213,7 @@ static void helper_frames(int n)
 }
 static void foe_helper_comes_late(void)
 {
-    static const int BRICKS[3] = {5, 5, 2}, WAIT[3] = {500, 500, 1000};
+    static const int BRICKS[3] = {3, 3, 1}, WAIT[3] = {3000, 3000, 3000};
     int d, i, early;
     for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
         foe_game(d);
@@ -1492,8 +1495,16 @@ static void foe_test_set_per_level(void)
     CHECK(blk != 0, "FOE3 block found");
     if (!blk) return;
     tofs = (unsigned)(buf[blk + 14] << 8 | buf[blk + 15]);
-    CHECK(blk + tofs + 4 == len && buf[blk + tofs + 2] == 0 && buf[blk + tofs + 3] == 0,
-          "the test entries last and empty (offset %u of %u)", tofs, len - blk);
+    {   /* v2 (René 2027-01-01): without a test level only the start stage's entries (Stage F: level word 5 << 8 | n) */
+        unsigned o = blk + tofs + 4, cnt = (unsigned)(buf[blk + tofs + 2] << 8 | buf[blk + tofs + 3]), ne, fs = 0;
+        for (i = 0; i < cnt && o + 6 <= len; i++) {
+            fs += buf[o] == CG_STAGES - 1 && buf[o + 1] >= 1 && buf[o + 1] <= 16;
+            ne = (unsigned)(buf[o + 2] << 8 | buf[o + 3]);
+            o += 6 + (ne == 0xffff ? 0 : 4 * ne);
+        }
+        CHECK(o == len && cnt > 0 && fs == cnt, "the test entries last, only Stage F's (%u of %u, end %u of %u)",
+              fs, cnt, o - blk, len - blk);
+    }
     memcpy(buf + blk + tofs, SET, sizeof SET);
     ga.enemy = buf;
     for (lv = 1; lv <= 11; lv++) {
@@ -1526,6 +1537,109 @@ static void foe_test_set_per_level(void)
         }
     }
     ga.enemy = enemy;
+}
+/* v2 (René 2027-01-01): a level's own cast per difficulty (the start stage, art/stages/stage_start.json: "enemies"
+ * {"NORMAL": [...], "HARD": [...]}, "first"): an entry for its difficulties only, picked from at random with the gap,
+ * the helper kept; "first": the first one after so many s. A1: NORMAL the bat zigzag / swirl after 20 s, HARD the hawk
+ * after the gap, EASY the cast; A2 NORMAL an empty cast: none */
+static void foe_own_cast_per_difficulty(void)
+{
+    static cg_u8 buf[65536];
+    static const cg_u8 SET[] = {
+        0xff, 0xff, 0, 3,                                                    /* the menu's difficulty, 3 entries */
+        0, 1, 0, 2, 0x14, 0x22, FOE_BAT, PATH_ZIGZAG, 0, 0, FOE_BAT, PATH_SWIRL, 0, 0,   /* NORMAL, own cast, first 20 s */
+        0, 1, 0, 1, 0x00, 0x42, FOE_HAWK, PATH_SWOOP, 0, 0,                  /* HARD, own cast */
+        0, 2, 0, 0, 0x00, 0x22 };                                            /* NORMAL, an empty cast */
+    const cg_u8 *enemy = ga.enemy;
+    unsigned len = asset_len[A_ENEMY], i, blk = 0, tofs;
+    int d, lv, f, first;
+    CHECK(len + sizeof SET <= sizeof buf, "enemy.bin fits (%u)", len);
+    if (len + sizeof SET > sizeof buf) return;
+    memcpy(buf, enemy, len);
+    for (i = 0; i + 4 <= len; i++) if (!memcmp(buf + i, "FOE3", 4)) blk = i;   /* the last one */
+    if (!blk) { CHECK(0, "FOE3 block found"); return; }
+    tofs = (unsigned)(buf[blk + 14] << 8 | buf[blk + 15]);
+    memcpy(buf + blk + tofs, SET, sizeof SET);
+    ga.enemy = buf;
+    for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
+        for (lv = 1; lv <= 2; lv++) {
+            CgOptions o = opts();
+            o.level = (cg_u8)lv; o.difficulty = (cg_u8)d;
+            game_new(&o);
+            to_play();
+            cg_pointer(&g, 120 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
+            for (f = 0, first = -1; f < 3500 && first < 0; f++) {   /* the ball held in play, far from the bricks */
+                int j;
+                ball_at(36, 170, 6, 1);
+                cg_step(&g);
+                for (j = 0; j < CG_FOE_N; j++)
+                    if (g.foe[j].on) first = j;
+            }
+            if (d == CG_DIFF_EASY) {
+                CHECK(g.foe_tofs == 0 && first < 0, "EASY A%d: the cast (entry %u), none out (%d)", lv, g.foe_tofs, first);
+            } else if (d == CG_DIFF_NORMAL && lv == 1) {
+                CHECK(g.foe_force < 0 && g.foe_tofs != 0 && g.foe_help == 1, "NORMAL A1: own cast, helper kept (force %d, "
+                      "entry %u, helper %d)", g.foe_force, g.foe_tofs, g.foe_help);
+                CHECK(first >= 0 && g.foe[first].type == FOE_BAT && (g.foe[first].path == PATH_ZIGZAG ||
+                      g.foe[first].path == PATH_SWIRL) && g.foe[first].always == 0 && f >= 990 && f <= 1010,
+                      "NORMAL A1: a bat of its cast after 20 s (type %d path %d, frame %d)",
+                      first >= 0 ? g.foe[first].type : -1, first >= 0 ? g.foe[first].path : -1, f);
+            } else if (d == CG_DIFF_NORMAL) {
+                CHECK(g.foe_tofs != 0 && g.foe_help == 1 && first < 0, "NORMAL A2: an empty cast, none out (%d), helper %d",
+                      first, g.foe_help);
+            } else if (lv == 1) {
+                CHECK(first >= 0 && g.foe[first].type == FOE_HAWK && f >= 1500, "HARD A1: the hawk after the gap "
+                      "(type %d, frame %d)", first >= 0 ? g.foe[first].type : -1, f);
+            } else {
+                CHECK(g.foe_tofs == 0 && first >= 0, "HARD A2: the cast (entry %u, one out: %d)", g.foe_tofs, first);
+            }
+        }
+    }
+    ga.enemy = enemy;
+}
+/* v2 (René 2027-01-01): Stage F = the start stage (art/stages/stage_start.json, the new stage form): 16 levels (the
+ * level clamped, the game finished after 16, a snapshot past it refused), its levels' own enemies from enemy.bin (level
+ * 1: HARD its own cast, NORMAL an empty one, EASY the difficulty's cast); Stage A without a test level: the casts */
+static void stage_f_the_start_stage(void)
+{
+    static CgGame keep;
+    CgOptions o = opts();
+    KeyAt next[1] = {{10, CG_KEY_NEXTLEVEL}};
+    cg_s32 score, hl;
+    int fin, r, d;
+    CHECK(cg_stage_levels(ga.stages[0]) == 32 && cg_stage_levels(ga.stages[CG_STAGES - 1]) == 16,
+          "levels: A %d, F %d", cg_stage_levels(ga.stages[0]), cg_stage_levels(ga.stages[CG_STAGES - 1]));
+    o.stage = 'F'; o.level = 20;
+    game_new(&o);
+    CHECK(g.stage == CG_STAGES - 1 && g.level_no == 16, "F level 20: stage %d level %d", (int)g.stage, g.level_no);
+    o.cheat = 1; o.level = 15;
+    game_new(&o);
+    cg_key(&g, CG_KEY_NEXTLEVEL);
+    for (d = 0; d < 2000 && g.level_no == 15; d++) cg_step(&g);
+    CHECK(g.level_no == 16 && !g.finished, "F 15 -> %d, finished %d", g.level_no, g.finished);
+    memcpy(&keep, &g, sizeof keep);
+    CHECK(cg_valid(&keep, &ga), "F level 16: a valid snapshot");
+    keep.level_no = 17;
+    CHECK(!cg_valid(&keep, &ga), "F level 17: refused");
+    o.level = 16;
+    game_new(&o);
+    r = run_until_end(next, 1, &score, &fin, &hl);
+    CHECK(r != CG_END_NONE && fin, "F 16 -> the end of the stage: result %d finished %d", r, fin);
+    o.stage = 'A';
+    game_new(&o);
+    cg_key(&g, CG_KEY_NEXTLEVEL);
+    for (d = 0; d < 2000 && g.level_no == 16; d++) cg_step(&g);
+    CHECK(g.level_no == 17 && !g.finished, "A 16 -> %d, finished %d", g.level_no, g.finished);
+    for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
+        o = opts();
+        o.stage = 'F'; o.difficulty = (cg_u8)d;
+        game_new(&o);
+        if (d == CG_DIFF_EASY) CHECK(g.foe_tofs == 0 && g.foe_force < 0, "F1 EASY: the cast (entry %u)", g.foe_tofs);
+        else CHECK(g.foe_tofs != 0 && g.foe_force < 0, "F1 %d: its own cast (entry %u, force %d)", d, g.foe_tofs, g.foe_force);
+        o.stage = 'A';
+        game_new(&o);
+        CHECK(g.foe_tofs == 0 && g.foe_force < 0, "A1 %d: the cast (entry %u)", d, g.foe_tofs);
+    }
 }
 /* v2 (René 2026-12-23): bonus 16 adds two balls, 17 one, up to three; another catch keeps them */
 static void bonus_adds_balls_up_to_three(void)
@@ -1869,10 +1983,11 @@ static void button_in_the_pause_only_resumes(void)
     CHECK(!g.autop, "a click in the play ends the auto bonus");
 }
 /* v2 (René 2026-12-30): the auto bonus lasts 30 s on every difficulty (else it could play a whole level alone): the
- * tower starts half down (12 steps), the clock ticks, then the paddle glides back under the pointer */
-static void auto_bonus_ends_after_30_s(void)
+ * tower starts half down (12 steps), the clock ticks, then the paddle glides back under the pointer. René 2027-01-01:
+ * 45 s (17 steps), steering as the demo's paddle: the ball is never lost, the paddle hits change its angle */
+static void auto_bonus_ends_after_45_s(void)
 {
-    int d, f, i, fh, end, booms, h0;
+    int d, f, i, fh, end, booms, h0, kinds, k0;
     for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
         CgOptions o = opts();
         o.difficulty = (cg_u8)d; o.cheat = 1;
@@ -1884,8 +1999,8 @@ static void auto_bonus_ends_after_30_s(void)
         fh = (32 + g.mous_x + 8 + 129) / 2;
         h0 = g.hand_x;   /* the hand under the pointer (EASY's pull aside) */
         CHECK(fall_at(13, fh, 220) && g.autop, "%d: the auto bonus caught", d);
-        CHECK(g.auto_n == 12, "%d: the tower starts half down (%d steps left)", d, g.auto_n);
-        for (end = -1, booms = 0, f = 0; f < 1600 && end < 0; f++) {
+        CHECK(g.auto_n == 17, "%d: the tower starts a quarter down (%d steps left)", d, g.auto_n);
+        for (end = -1, booms = 0, kinds = 0, k0 = g.b.vx < 0 ? -g.b.vx : g.b.vx, f = 0; f < 2400 && end < 0; f++) {
             CgSound sv[CG_MAXSND];
             int k, ns;
             g.fall[0].type = g.fall[1].type = 0;   /* no other catch: it would end the bonus */
@@ -1895,8 +2010,10 @@ static void auto_bonus_ends_after_30_s(void)
             CHECK(g.phase == CG_PLAY, "%d: still in play (frame %d, phase %d)", d, f, g.phase);
             if (g.phase != CG_PLAY) break;
             if (!g.autop) end = f;
+            if ((g.b.vx < 0 ? -g.b.vx : g.b.vx) != k0) { kinds++; k0 = g.b.vx < 0 ? -g.b.vx : g.b.vx; }   /* |vx|: the angle */
         }
-        CHECK(end >= 1495 && end <= 1505 && !g.auto_n && booms == 1, "%d: ended after %d frames, %d booms", d, end, booms);
+        CHECK(end >= 2245 && end <= 2255 && !g.auto_n && booms == 1, "%d: ended after %d frames, %d booms", d, end, booms);
+        CHECK(kinds >= 4, "%d: the auto paddle changed the ball's angle %d times", d, kinds);
         for (f = 0; f < 100; f++) { g.fall[0].type = g.fall[1].type = 0; cg_step(&g); }
         CHECK(!g.glide && g.hand_x == h0, "%d: the paddle back under the pointer (glide %d, hand %d, was %d)",
               d, g.glide, g.hand_x, h0);
@@ -1991,7 +2108,7 @@ static int tower_steps(int n, int *strokes)
     return ok;
 }
 /* v2 (René 2026-12-31): the power tower is empty at rest; a catch fills it, a box per frame with the fill sound, to
- * the time it gives (60 s full, the auto bonus's 30 s half); the level end fills it up (the level's 1,150 points
+ * the time it gives (60 s full, the auto bonus's 45 s three quarters, René 2027-01-01); the level end fills it up (the level's 1,150 points
  * meanwhile), holds it until the fanfare ends, then fades; a new level and a lost life start empty */
 static void power_tower_empty_at_rest(void)
 {
@@ -2010,10 +2127,10 @@ static void power_tower_empty_at_rest(void)
     CHECK(tower_steps(30, &strokes), "the enlarge fill: a box per frame");
     CHECK(tower_lit() == 22 && strokes == 11, "filled for 60 s: %d lit, %d strokes of the fill sound", tower_lit(), strokes);
     fh = (32 + g.mous_x + 8 + 129) / 2;
-    CHECK(fall_at(13, fh, 220) && g.auto_n == 12, "auto caught (%d steps)", g.auto_n);
+    CHECK(fall_at(13, fh, 220) && g.auto_n == 17, "auto caught (%d steps)", g.auto_n);
     strokes = 0;
-    /* 30 s = 11 steps of 136 frames and a first one of 4: after 30 frames 11 boxes; down from 22: no fill sound */
-    CHECK(tower_steps(30, &strokes) && tower_lit() == 11 && strokes == 0, "the auto bonus: half (%d lit, %d strokes)", tower_lit(), strokes);
+    /* 45 s = 16 steps of 136 frames and a first one of 74: after 30 frames still 17 boxes; down from 22: no fill sound */
+    CHECK(tower_steps(30, &strokes) && tower_lit() == 17 && strokes == 0, "the auto bonus: three quarters (%d lit, %d strokes)", tower_lit(), strokes);
     cg_key(&g, CG_KEY_LOSELIFE);
     for (f = 0; f < 500 && !(g.phase == CG_PLAY && g.kept); f++) cg_step(&g);
     CHECK(g.phase == CG_PLAY && tower_lit() == 0, "empty after a lost life (%d lit)", tower_lit());
@@ -2660,30 +2777,30 @@ static void menu_items_values_and_keys(void)
     CHECK(!m.opt.music && !strcmp(cg_menu_value(&m, CG_MI_MUSIC), "OFF"), "music %d", m.opt.music);
     click_item(&m, CG_MI_EFFECTS, CG_MB_LEFT);
     CHECK(!m.opt.effects, "effects %d", m.opt.effects);
-    /* stage: keys left / right step and stop at A / E, Enter goes round */
+    /* stage: keys left / right step and stop at A / F (CG_STAGE_LAST), Enter goes round */
     cg_menu_select(&m, CG_MI_STAGE);
     cg_menu_key(&m, CG_MK_LEFT);
     CHECK(m.opt.stage == 'A', "stage below A: %c", m.opt.stage);
     for (k = 0; k < 20; k++) cg_menu_key(&m, CG_MK_RIGHT);
-    CHECK(m.opt.stage == 'E' && !strcmp(cg_menu_value(&m, CG_MI_STAGE), "E"), "stage %c", m.opt.stage);
+    CHECK(m.opt.stage == CG_STAGE_LAST && !strcmp(cg_menu_value(&m, CG_MI_STAGE), "F"), "stage %c", m.opt.stage);
     cg_menu_key(&m, CG_MK_ENTER);
-    CHECK(m.opt.stage == 'A', "Enter after E: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'A', "Enter after F: %c", m.opt.stage);
     /* v2 (René 2026-12-21): a click steps at once (left on, right back, going round); held it counts on after 20
-     * frames and stops at A / E */
+     * frames and stops at A / F */
     click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
     CHECK(m.opt.stage == 'B', "a short left click: %c", m.opt.stage);
     click_item(&m, CG_MI_STAGE, CG_MB_RIGHT);
     click_item(&m, CG_MI_STAGE, CG_MB_RIGHT);
-    CHECK(m.opt.stage == 'E', "right click back, round from A: %c", m.opt.stage);
+    CHECK(m.opt.stage == CG_STAGE_LAST, "right click back, round from A: %c", m.opt.stage);
     click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
-    CHECK(m.opt.stage == 'A', "left click round from E: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'A', "left click round from F: %c", m.opt.stage);
     cg_menu_down(&m, CG_MB_LEFT, VALUE_HIT, cg_menu_item_y(CG_MI_STAGE) + 4);
     for (k = 0; k < 19; k++) cg_menu_step(&m);
     CHECK(m.opt.stage == 'B', "held: one step for 19 frames: %c", m.opt.stage);
     cg_menu_step(&m);
     CHECK(m.opt.stage == 'C', "held: on after 20 frames: %c", m.opt.stage);
     for (k = 0; k < 100; k++) cg_menu_step(&m);
-    CHECK(m.opt.stage == 'E', "held: stops at E: %c", m.opt.stage);
+    CHECK(m.opt.stage == CG_STAGE_LAST, "held: stops at F: %c", m.opt.stage);
     cg_menu_up(&m, CG_MB_LEFT); cg_menu_step(&m);
     click_item(&m, CG_MI_STAGE, CG_MB_LEFT);
     CHECK(m.opt.stage == 'A', "the next click goes round: %c", m.opt.stage);
@@ -2718,13 +2835,13 @@ static void menu_stage_and_difficulty_buttons(void)
     CHECK(m.opt.stage == 'B', "next: %c", m.opt.stage);
     click_button(&m, CG_MI_STAGE, -1, CG_MB_LEFT);
     click_button(&m, CG_MI_STAGE, -1, CG_MB_LEFT);
-    CHECK(m.opt.stage == 'E', "previous, round from A: %c", m.opt.stage);
+    CHECK(m.opt.stage == CG_STAGE_LAST, "previous, round from A: %c", m.opt.stage);
     click_button(&m, CG_MI_STAGE, 1, CG_MB_RIGHT);
-    CHECK(m.opt.stage == 'A', "right mouse button on next: on, round from E: %c", m.opt.stage);
+    CHECK(m.opt.stage == 'A', "right mouse button on next: on, round from F: %c", m.opt.stage);
     x = cg_menu_button_x(CG_MI_STAGE, -1) + 2; y = cg_menu_item_y(CG_MI_STAGE);
     cg_menu_down(&m, CG_MB_LEFT, x, y);   /* held on previous with the left mouse button: counts back */
     for (k = 0; k < 20; k++) cg_menu_step(&m);
-    CHECK(m.opt.stage == 'D', "held on previous: E, then D after 20 frames: %c", m.opt.stage);
+    CHECK(m.opt.stage == CG_STAGE_LAST - 1, "held on previous: F, then E after 20 frames: %c", m.opt.stage);
     for (k = 0; k < 100; k++) cg_menu_step(&m);
     CHECK(m.opt.stage == 'A', "held: stops at A: %c", m.opt.stage);
     cg_menu_up(&m, CG_MB_LEFT); cg_menu_step(&m);
@@ -2759,7 +2876,7 @@ static void click_at(CgMenu *m, int x, int y)
 static void menu_values_react_only_on_their_letters(void)
 {
     static CgMenu m;
-    static const char *const stages = "ABCDE";
+    static const char *const stages = "ABCDEF";
     CgMenuOpt o, s;
     CgMenuFont ft;
     const cg_u8 *bin = asset_data[A_MENU];
@@ -3016,10 +3133,10 @@ static void menu_h_hall_of_fame_and_back(void)
     CHECK(n == 1 && mus[0].ev == CG_FM_PLAY && mus[0].song == 1, "the menu's music");
     /* v2 (René 2026-12-23): Space as Enter: a value one step on (going round), START / HISCORE chosen */
     cg_menu_select(&f.menu, CG_MI_STAGE);
-    f.menu.opt.stage = 'E';
+    f.menu.opt.stage = CG_STAGE_LAST;
     key(CG_FK_SPACE, 0);
     steps(1);
-    CHECK(f.menu.opt.stage == 'A', "Space on STAGE: E -> %c", f.menu.opt.stage);
+    CHECK(f.menu.opt.stage == 'A', "Space on STAGE: F -> %c", f.menu.opt.stage);
     cg_menu_select(&f.menu, CG_MI_DIFFICULTY);
     key(CG_FK_SPACE, 0);
     steps(1);   /* (one change per press: the lock lets go at the next frame) */
@@ -3109,6 +3226,38 @@ static void resume_after_pause_is_gentle(void)
     CHECK(g.b.x != bx || g.b.y != by, "it moves");
     for (i = 0; i < 25; i++) cg_step(&g);
     CHECK(g.wake == 0, "full speed after 25 frames (%d)", g.wake);
+}
+/* bug (René 2027-01-01, level 22 of the start stage's recording): in the pause the mouse moved the paddle, the ball
+ * waiting on it stayed and jumped on after the pause. Now the pause box holds the paddle (absolute and relative
+ * pointer); after it the paddle glides to the pointer, the waiting ball on it all the way */
+static void pause_holds_the_paddle(void)
+{
+    CgOptions o = opts();
+    cg_s32 m, off;
+    int i, still = 1, on = 1;
+    game_new(&o);
+    CHECK(to_play(), "level start not reached");
+    cg_pointer(&g, 120 * CG_FIX);
+    for (i = 0; i < 30; i++) cg_step(&g);
+    CHECK(g.kept, "the ball waits on the paddle");
+    m = g.mous_x; off = CG_BALL_X(&g) - g.mous_x;
+    cg_key(&g, CG_KEY_PAUSE);
+    for (i = 0; i < 25; i++) {
+        if (i < 15) cg_pointer(&g, (120 - 4 * i) * CG_FIX);
+        else cg_pointer_rel(&g, 3 * CG_FIX);
+        cg_step(&g);
+        if (g.mous_x != m || CG_BALL_X(&g) - g.mous_x != off) still = 0;
+    }
+    CHECK(still, "in the pause the paddle and the ball stay (paddle %d, was %d)", g.mous_x, (int)m);
+    cg_pointer(&g, 60 * CG_FIX);
+    cg_key(&g, CG_KEY_PAUSE);
+    for (i = 0; i < 60; i++) {
+        cg_step(&g);
+        if (g.kept && (CG_BALL_X(&g) - g.mous_x - off > 1 || CG_BALL_X(&g) - g.mous_x - off < -1)) on = 0;   /* (1 px: rounding) */
+        if (g.kept == 0) break;   /* launched by itself (WAIT_AUTO) */
+    }
+    CHECK(on && g.mous_x < m, "then it glides to the pointer with the ball on it (paddle %d, glide %d, frames %d)",
+          g.mous_x, g.glide, i);
 }
 
 /* v2 (René 2026-12-27): the gentle launch: ball 1 leaving the paddle goes from half its speed to the full one in 20
@@ -3973,6 +4122,8 @@ int main(void)
     T(laser_fires_several_shots);
     T(enemy_on_paddle_does_nothing);
     T(foe_test_set_per_level);
+    T(foe_own_cast_per_difficulty);
+    T(stage_f_the_start_stage);
     T(foe_hawk_swoops_at_the_ball);
     T(foe_hawk_swoop_hits_a_ball_flying_away);
     T(foe_wisp_pulls_towards_the_brick);
@@ -3989,7 +4140,7 @@ int main(void)
     T(foe_pairs_same_type);
     T(shine_runs_as_a_wave);
     T(falling_bonus_shows_its_type);
-    T(auto_bonus_ends_after_30_s);
+    T(auto_bonus_ends_after_45_s);
     T(slow_ball_bonus);
     T(power_tower_empty_at_rest);
     T(bonus_falls_at_half_the_ball_speed);
@@ -4011,6 +4162,7 @@ int main(void)
     T(intro2_space_and_enter_stop_early);
     T(space_is_the_button_p_pauses);
     T(resume_after_pause_is_gentle);
+    T(pause_holds_the_paddle);
     T(launch_is_gentle);
     T(keyboard_play);
     T(esc_in_the_menu_does_nothing);

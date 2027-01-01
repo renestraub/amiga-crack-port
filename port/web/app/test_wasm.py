@@ -16,7 +16,8 @@ A = f'{ROOT}/build/assets'
 FILES = ([f'game/stages/Stage_{c}.raw' for c in 'ABCDE'] + ['game/bin/Bahn.raw', 'game/bin/enemy.bin',
          'game/bin/gfx.bin', 'intro2/bin/intro2.bin', 'menu/bin/menu.bin', 'hiscore/bin/hiscore.bin']
          + [f'game/sound/{n}.wav' for n in ('BallStein', 'BallHolz', 'BallStock', 'StockZerfall',
-         'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp', 'ClockTick')] + ['intro2/sound/music.bin', 'game/stages/Demo.raw'])
+         'Harve', 'Schuss', 'ScoreSound', 'SpritePlopp', 'ClockTick')] + ['intro2/sound/music.bin', 'game/stages/Demo.raw',
+         'game/stages/Start.raw'])
 SCREENS = ['Intro2', 'Menu', 'Game', 'Demo', 'Hiscore', 'Loading']
 KEYS = [0, 1, 2, 4, 5, 6, 7, 3]   # Escape, Enter, Space, Up, Down, Left, Right, Backspace (CG_FK_*)
 CHARS = 'acdhkxp3A '

@@ -1,4 +1,4 @@
-# Handoff (2027-01-01: slow-ball bonus PR open; start stage + enemies per level on `feature/level-bot`, local)
+# Handoff (2027-01-01 evening: the start stage as Stage F on `feature/level-bot`, PR to `v2`)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/`, the done log in `TODO.md` (top folder,
 git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (release flow and earlier findings: `17e4e81`).
@@ -10,20 +10,26 @@ git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (release flow
   `feature/<name>` from `origin/v2`, one PR each, base `v2` (squash merge). **No commit / push / PR without René's
   OK.** Before a push: the full check sequence of CLAUDE.md (**back up `build/work/play/` first: `make clean` deletes
   it**).
-- **`feature/slow-ball`** (PR against `v2`, see `gh pr list`): bonus 18, the slow ball (a turtle): every ball at 70 %
-  for 30 s (EASY 60 s), then back an eighth every 12 frames; another catch ends it the same way (not the extra life,
-  nor the multi-balls), a lost life / the next level at once (`docs/BONUS_STATUS.md`, `docs/BALL_MODEL.md`). 10 bonus
-  symbols: crack tiles from 23 (`CG_CRACK_TILE`), 53 coin pictures, `CG_PP_BAT` 10; `CG_SNAP_VERSION` 3. Test level
-  `CRACK_TEST_LEVEL=slow`. René's play test: "feels good".
-- **`feature/level-bot`** = `452ee56`, two commits on `775ed9d` (#134), **local only, not pushed, no PR** (ask René):
-  level bot + `make level-report`, recordings (`REC=1`, `fit_player.py`, the window scale in the header), and (the
-  second commit) the **start stage** `tools/assets/test_levels/stage_start.json` (16 levels, a test set over Stage A
-  1..16: `CRACK_TEST_LEVEL=stage_start make desktop-run START=game`), the **enemies per level and difficulty** (a test
-  entry with its own cast: `"enemies": {"NORMAL": [...], "HARD": [...]}`, `"first": 20`; `docs/ENEMIES_V2.md` 7.1),
-  `level_report.py` drawing the test set's grids. Design of the stage: `TODO.md` "Levels" (René 2027-01-01: learn the
-  play and stay in the game; level 1 no bonus, then one bonus brick per level, one new kind per level; grey from 5,
-  brown from 8; enemies new only in 4, 11, 15).
-- **René's recordings:** `_backup/play_2026-12-31/` (13 `.rec`, NORMAL, 2026-12-30 / 31 morning) + the fits of
+- **Slow ball** merged (#135, `origin/v2` = `b2985fc`).
+- **`feature/level-bot`** (5 commits on `b2985fc`, PR to `v2`; `0bf7830`: pause holds the paddle, laser
+  temperature, wisp later, auto bonus 45 s steering, start stage levels 4, 5, 6, 10); the last commit: the start stage
+  as **Stage F** (René 2027-01-01: the last stage, so A..E, settings and recordings stay; no HARD speed-up in F: it only
+  acts from level 17):
+  - `art/stages/stage_start.json` (moved from `test_levels/`, `"stage": "F"`) → `game/stages/Start.raw`: the new stage
+    form of `levels.py` (no `"tail"`, 1..32 levels, `"enemies"` per difficulty / `"first"` / `"loop"`; 6144 bytes, `STG2`
+    + level count at offset 6080); the converted F..O stay for the HTML reference.
+  - Core: `CG_STAGES` 6, `cg_stage_levels` (end of game, level clamp, `cg_valid`); `foe_entry` matches stage << 8 |
+    level (test levels Stage A = 0, F's entries always in `enemy.bin`). Asset id 22 `A_STAGE_F` (`STAGE_ASSET`, web
+    `wa_file`), so the other ids stay; Amiga `stage5.pk`; emu tools slot 5; level bot / report up to the stage's levels.
+  - Verified: `make build`, `make test` (new flow test `stage_f_the_start_stage`), `emu_compare.py` A / F (5 runs)
+    identical; F renders frame for frame the same as the old test set (`headless`, 40 frames); level report F
+    `SEEDS=30` all 30/30 (the bot's own randomness takes the stage letter, so its runs differ from the test set's);
+    `make check-assets` (`original.sha256` updated: `enemy.bin`, `Start.raw`, manifest); `make lint` only the known two.
+    No amiga-bench (no drawing change), not run on the Amiga by René yet.
+- **Start stage** = Stage F (16 levels). Plan (René): stages of 16 levels; a new stage later (**wait**). Diode brick
+  idea (**wait**). Level 16 comment: disregarded.
+- **René's recordings:** `_backup/play_2027-01-01/` (3 of 2027-01-01, the long one = all 32 levels, replays exactly
+  only with build `b5e9ffb`: the pause fix changes it); `_backup/play_2026-12-31/` (13 `.rec`, NORMAL, 2026-12-30 / 31 morning) + the fits of
   2027-01-01 (`human_fit_2027-01-01_std.txt` = the 20 games in the standard window, used for the stage; `_all` = all 25).
   **Lost:** the 12 recordings of 2026-12-31 23:16..23:51 (A22, A30, A32 ×2, A23 NORMAL; A32 ×2, A23, A1, A7, A11 ×2
   HARD): `make clean` of the pre-PR check deleted `build/work/play/` (no Time Machine snapshot; René may have a backup
@@ -60,9 +66,7 @@ git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (release flow
 - Code style (René): explicit comparisons (`c == 0`), no comma operator, readable steps over compact tricks.
 
 ## Exact next step
-1. The slow-ball PR: watch CI, René merges. Then rebase `feature/level-bot` onto `origin/v2`, set the start stage's
-   level 4 bonus to the slow ball (B18; level 4 repeats auto now, nothing new there) and run the bot
-   (`CRACK_TEST_LEVEL=stage_start make level-report STAGES=A SEEDS=30 HUMAN="$(cat _backup/play_2026-12-31/human_fit_2027-01-01_std.txt)"`;
-   the generator of the draft was in the scratchpad: edit the JSON directly).
-2. René plays the start stage (NORMAL and HARD); then the menu slot for it and a PR for `feature/level-bot` (ask).
-3. Open: the fit method (above); the recordings outside `build/` (proposal); `TODO.md` "Open".
+1. René plays Stage F (`make desktop-run START=game STAGE=F`, the menu's F, the Amiga `make amiga-run`) and reviews /
+   merges the `feature/level-bot` PR (check it is OPEN before any further push).
+2. After the merge: new work on `feature/<name>` from `origin/v2`.
+3. Waiting on René: the next new stage, the diode brick. Open: the fit method, power tower colours, `TODO.md`.
