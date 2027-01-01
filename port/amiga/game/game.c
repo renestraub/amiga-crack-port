@@ -962,13 +962,13 @@ static int ball_box(int i, int bx, int by, int dent)
     ball_bk[i] = 0;
     l = y - 7;   /* the box's line in the brick area (ball_pat), -1..-7 above it */
     if (l < 16 * 8) {
-        int r = l >> 3, k = 0;   /* r: the upper cell row, -1 above the brick area */
-        const cg_u8 *t = drawn_t + (r << 3) + (r << 1) + r + w0 - 2;   /* its cell under word w0: r * 11 + w0 - 2 */
-        if (r >= 0) {
+        int r1 = (l + 8) >> 3, k = 0;   /* r1: the upper cell row + 1, 0 above the brick area (no negative shift) */
+        const cg_u8 *t = drawn_t + (r1 << 3) + (r1 << 1) + r1 + w0 - 13;   /* its cell under word w0: (r1 - 1) * 11 + w0 - 2 */
+        if (r1 > 0) {
             if (t[0] != 0) k = 8;
             if (t[1] != 0) k += 4;
         }
-        if (r < 15) {
+        if (r1 < 16) {
             if (t[11] != 0) k += 2;
             if (t[12] != 0) k += 1;
         }
