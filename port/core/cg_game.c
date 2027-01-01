@@ -66,7 +66,7 @@ enum {
     SPARE_START = 2,                            /* a game starts with 3 lives, */
     SPARE_EASY = SPARE_MAX,                     /* v2 item 63: on EASY with 5 */
     /* v2 item 60: NORMAL and HARD limit the enlarged paddle; the power tower shows the time left. BIG_EMPTY = the
-     * power level that greys the last box (the bottom two boxes share it), reached in BIG_STEPS steps when the time
+     * power level that darkens the last box (the bottom two boxes share it), reached in BIG_STEPS steps when the time
      * is up. To tune: frames per step (136 = 2.7 s, 22 steps = 60 s) */
     BIG_EMPTY = 23, BIG_STEPS = 22, BIG_BAND_F = 136,
     LEVEL_END_F = 69,                           /* v2 (René 2026-12-31): the level end, as long as the fanfare
@@ -92,7 +92,9 @@ enum {
 static const cg_s32 SHIPTABLE[8] = {2500, 5000, 10000, 25000, 100000, 250000, 0x7fffffff, 0x7fffffff};
 static const cg_s32 ORG[25] = {0x0f0, 0x2f0, 0x3f0, 0x4f0, 0x5f0, 0x6f0, 0x7f0, 0x8f0, 0x9f0, 0xaf0, 0xbf0, 0xce0, 0xdd0,
                                0xed0, 0xfc0, 0xfb0, 0xfa0, 0xf90, 0xf80, 0xf70, 0xf60, 0xf50, 0xf30, 0xf00, 0xf00};
-#define GREY 0xa9b
+/* v2 (René 2027-01-01): an empty band is its own colour at 5/8 brightness (was one grey 0xa9b for all) */
+static const cg_s32 DARK[25] = {0x090, 0x190, 0x190, 0x290, 0x390, 0x390, 0x490, 0x590, 0x590, 0x690, 0x690, 0x780, 0x880,
+                                0x880, 0x970, 0x960, 0x960, 0x950, 0x950, 0x940, 0x930, 0x930, 0x910, 0x900, 0x900};
 #if !CG_ENEMY2   /* the ball sprite's rows, for the original enemy's collision (enemy_hit) */
 static const cg_u16 BALL[7][2] = {{0, 0}, {0x38, 0x04}, {0x7C, 0x02}, {0x78, 0x06}, {0x78, 0x06}, {0x70, 0x0E}, {0x00, 0x3C}};
 #endif
@@ -682,7 +684,7 @@ static void restart(CgGame *g)
     g->pending_next = 0;
     g->lives = start_lives(g);
     g->score = 0; g->frozen = 0; g->power = 0; g->demo_t = 0;
-    for (k = 0; k < 25; k++) g->pw_col[k] = k <= BIG_EMPTY ? GREY : ORG[k];   /* v2: empty (tower_empty) */
+    for (k = 0; k < 25; k++) g->pw_col[k] = k <= BIG_EMPTY ? DARK[k] : ORG[k];   /* v2: empty (tower_empty) */
     g->pw_d0 = BIG_EMPTY;
     no_fall(g);
     g->door = 0; g->door_k = 0; g->door_n = 0;
@@ -738,16 +740,16 @@ static void update_score(CgGame *g)
 /* ---------------------------------------------------------------- power tower */
 /* v2 (René 2026-12-24): the tower shows only the time left of a timed bonus (enlarge, door, laser on NORMAL / HARD, the
  * auto paddle everywhere: the clock in the last 8 s, the gong at the end); nothing else fills it in play (the original:
- * the enemy touch and the laser, past 240 the paddle blew up). v2 (René 2026-12-31): empty (all grey) at rest; a catch
+ * the enemy touch and the laser, past 240 the paddle blew up). v2 (René 2026-12-31): empty (all dark) at rest; a catch
  * fills it to the time it gives, one box per frame with the fill sound; the level end fills it up.
- * Bands 0..d0 grey (used up), the others in their colours; called every frame. v2 item 60: fewer grey bands than
+ * Bands 0..d0 dark (used up), the others in their colours; called every frame. v2 item 60: fewer dark bands than
  * shown come back one band per frame (the enlarge time ends or starts: no jump) */
 static void tower_show(CgGame *g, cg_s32 d0)
 {
     int k;
     if (d0 == g->pw_d0) return;   /* pw_col already shows this level */
     if (d0 < g->pw_d0) { g->pw_col[g->pw_d0] = ORG[g->pw_d0]; g->pw_d0--; return; }
-    for (k = 0; k < 25; k++) g->pw_col[k] = k <= d0 ? GREY : ORG[k];
+    for (k = 0; k < 25; k++) g->pw_col[k] = k <= d0 ? DARK[k] : ORG[k];
     g->pw_d0 = d0;
 }
 static void tower_empty(CgGame *g) { g->pw_d0 = -1; tower_show(g, BIG_EMPTY); }   /* at once */
@@ -870,7 +872,7 @@ static void power_step(CgGame *g)
     cg_s32 d0 = g->pw_d0;
     if (warn_tick(g, WARN_OFF_F) >= 0) {   /* v2: the boxes still lit blink off with each tick */
         int k;
-        for (k = 0; k < 25; k++) g->pw_col[k] = GREY;
+        for (k = 0; k < 25; k++) g->pw_col[k] = DARK[k];
         g->pw_d0 = -1;   /* tower_show redraws it at once */
         return;
     }
@@ -3642,7 +3644,7 @@ void cg_init(CgGame *g, const CgAssets *a, const CgOptions *o)
     g->lives = start_lives(g);
     g->life_move = 0;
     g->hi_score = g->hi[0];
-    for (i = 0; i < 25; i++) g->pw_col[i] = i <= BIG_EMPTY ? GREY : ORG[i];   /* v2: empty (tower_empty) */
+    for (i = 0; i < 25; i++) g->pw_col[i] = i <= BIG_EMPTY ? DARK[i] : ORG[i];   /* v2: empty (tower_empty) */
     g->pw_d0 = BIG_EMPTY;
     g->pos_score = -1;
     g->seed = o->seed;

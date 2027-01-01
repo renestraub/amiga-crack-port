@@ -17,6 +17,10 @@ static const char *cur;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d (%s): %s: ", __FILE__, __LINE__, cur, #c); \
     printf(__VA_ARGS__); printf("\n"); } } while (0)
 
+/* v2 (2027-01-01): a power tower band used up (empty): its own colour at 5/8 brightness, every channel <= 9 (lit ones
+ * have one >= 0xc) */
+static int band_dark(cg_s32 c) { return ((c >> 8) & 15) <= 9 && ((c >> 4) & 15) <= 9 && (c & 15) <= 9; }
+
 /* v2 (2026-12-31): after every step of every test, the count of the bricks that can go (CgGame.nbrk) against the field
  * itself (not while bb_state is 0: then the next brick box counts it anew, as after the tests' own writes to z) */
 static long nbrk_steps;
@@ -855,7 +859,7 @@ static void laser_fires_several_shots(void)
                     if (g.las_heat > top) top = g.las_heat;
                     if (end < 0 && !g.laser) end = f;
                     if (g.power) bad++;
-                    if (g.laser) for (k = 1; k < 24; k++) lit += g.pw_col[k] != 0xa9b;
+                    if (g.laser) for (k = 1; k < 24; k++) lit += band_dark(g.pw_col[k]) == 0;
                 }
                 cg_button(&g, 0);
                 CHECK(g.phase == CG_PLAY && g.lives == lives && !bad, "%d: lives %d -> %d, power not 0 in %d frames", d, lives, g.lives, bad);
@@ -1844,24 +1848,24 @@ static void difficulty_settings(void)
         game_new(&o);
         CHECK(to_play(), "%d: level start not reached", d);
         cg_key(&g, CG_KEY_ENLARGE);
-        int empty = -1, shrunk = -1;   /* the last box turns grey, the paddle shrinks */
+        int empty = -1, shrunk = -1;   /* the last box turns dark, the paddle shrinks */
         int blinks = 0, off = 0;       /* v2: the warning before the end */
         for (f = 0, launched = 0; launched < 3100 && f < 8000; f++) {
             int k, n = 0, m = 0;
-            for (k = 1; k < 25; k++) n += g.pw_col[k] == 0xa9b;   /* grey bands */
+            for (k = 1; k < 25; k++) n += band_dark(g.pw_col[k]);   /* dark (used-up) bands */
             g.fall[0].type = g.fall[1].type = 0; g.en_on = 0; g.loch_dir = 0;   /* no other bonus, no enemy to end it */
             cg_pointer(&g, (CG_BALL_X(&g) + 3) * CG_FIX);
             if (g.kept && g.phase == CG_PLAY) { cg_button(&g, 1); cg_button(&g, 0); }
             cg_step(&g);
             if (g.phase == CG_PLAY && !g.kept) launched++;   /* frames the timer runs */
-            for (k = 1; k < 25; k++) m += g.pw_col[k] == 0xa9b;
+            for (k = 1; k < 25; k++) m += band_dark(g.pw_col[k]);
             /* the lit boxes off (v2: past the tower's fill at the catch, from empty) */
-            if (launched > 100 && g.big_n && g.pw_col[23] == 0xa9b) { if (!off) blinks++; off = 1; }
-            else { if (!off) CHECK(n - m <= 1, "%d: the tower jumped from %d to %d grey bands", d, n, m); off = 0; }
+            if (launched > 100 && g.big_n && band_dark(g.pw_col[23])) { if (!off) blinks++; off = 1; }
+            else { if (!off) CHECK(n - m <= 1, "%d: the tower jumped from %d to %d dark bands", d, n, m); off = 0; }
             if (launched == 1500 && d != CG_DIFF_EASY)
-                CHECK(g.size == 0 && g.pw_col[12] == 0xa9b && g.pw_col[14] != 0xa9b, "%d: half time, size %d", d, g.size);
+                CHECK(g.size == 0 && band_dark(g.pw_col[12]) && band_dark(g.pw_col[14]) == 0, "%d: half time, size %d", d, g.size);
             if (launched == 2970) CHECK(g.size == 0, "%d: ended early", d);
-            if (empty < 0 && !g.big_n && g.pw_col[23] == 0xa9b) empty = f;
+            if (empty < 0 && !g.big_n && band_dark(g.pw_col[23])) empty = f;
             if (shrunk < 0 && launched > 2000 && g.size != 0) shrunk = f;
         }
         if (d != CG_DIFF_EASY)
@@ -2087,7 +2091,7 @@ static void slow_ball_bonus(void)
 static int tower_lit(void)
 {
     int k, n = 0;
-    for (k = 1; k < 24; k++) n += g.pw_col[k] != 0xa9b;
+    for (k = 1; k < 24; k++) n += band_dark(g.pw_col[k]) == 0;
     return n;
 }
 /* steps n frames (no other catch, the ball kept in the air); the strokes of the fill sound; 1 = the lit boxes never
