@@ -5,6 +5,38 @@ stages is played by a program-steered player, as a new game at that level on EAS
 are hard and which cannot be cleared in reasonable time. The report is the base for the decision per level (keep, fix in
 `custom/stages/`, replace).
 
+## Design rules for the stages (René 2026-12-30 .. 2027-01-01)
+Every new or reworked level follows these; the level report checks what it can (times, control, walled-in bricks).
+- **Difficulty rises** from stage to stage (A..E) and from level to level within a stage.
+- **Play time rises** along the levels (the normal player's median, `summary.csv`); the first level under 1 minute.
+- **New elements step by step**: grey stones not before level 5, brown ones from level 8; the enemies likewise, a new
+  one only in a level where nothing else is new.
+- **The player keeps control**: no level where the ball spends long stretches out of the paddle's reach (the report's
+  "out of control"; A22: 60 % of René's game in stretches of over 10 s without a paddle hit).
+- **Easy levels** (the first stage): no level with a single opening, no low-hanging bricks (A7 the bad example); the
+  limit is A2, its lowest bricks in row 10 of 16.
+- **Mazes and tunnels** that only luck gets through: only in the higher stages and levels.
+- **Out of every stage**: A22 and A30 (more or less random, the player has little influence), C10 (a maze: two
+  bricks behind a one-cell entrance, out of control for minutes).
+- **Tuned for MID** (NORMAL); EASY and HARD follow from the difficulty settings.
+
+The start stage (Stage F, `art/stages/stage_start.json`, 16 levels; later the new Stage A) teaches the play and
+keeps the player in the game:
+- **Bonuses**: level 1 none, then one bonus brick per level, one new kind per level in this order: auto 2, enlarge 3,
+  laser 6, magnet 7, row clear 9, one more ball 10, extra life 12, door 13, two more balls 14; the levels between
+  repeat a known one. Combinations of bonuses only in the higher stages. The laser shortens a level a lot (36 bricks:
+  60 s -> 47 s): its levels need more bricks.
+- **Grey stones** new in level 5, **brown** in 8.
+- **Enemies** (the level's own cast per difficulty, `docs/ENEMIES_V2.md` 7.1; the first one after 20 s, `"first"`):
+  NORMAL none 1..3, bat (eight) 4..10, + bat (zigzag) 11..14, + swirl 15..16; HARD bat 1..3, + boulder (guard)
+  4..10, + bat (zigzag) and hawk 11..14, + beetle 15..16; EASY the difficulty's cast.
+
+Level sources (checked 2026-12-29): the three Crack ADFs (FS-UAE `Crack.adf`, `Crack2.adf`, the old repo's) have the
+same stages (they differ only in the hall-of-fame blocks 185-187): A..E real, F..O one template (= A in 31 of 32
+levels). Material for new levels: the 1995 folder's F (8 levels of its own) and G (32 of its own, never shipped), and
+`_backup/disk12/STAGEA..E, G, Z` (early development disk): drafts of the ADF's D (STAGEA, B, Z) and C (STAGEC, D, E,
+G), some levels the same or 1-5 cells apart, many 20-90 of 176, a few with no match (dropped designs).
+
 ## Running it
 `make level-report` (about 7 s) builds `port/core/test/levelbot.c` (`port/scripts/ctool.sh levelbot`) and runs
 `port/tools/levels/level_report.py`, which writes `build/work/levels/` (not in git, made again from the same seeds:
