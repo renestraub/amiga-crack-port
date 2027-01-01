@@ -39,6 +39,8 @@
 #define FRAME_MS 20.0   /* 50 Hz like the Amiga (PAL) */
 #define ASPECT_W 320    /* the window keeps the ratio of the screens, 16 : 10 (v2: every screen is 320 x 200, */
 #define ASPECT_H 200    /* intro 2 too; before 5 : 4, the full PAL screen, with bars from the letterbox layout) */
+#define WINDOW_SCALE 4  /* v2: the window at the start, in points per game pixel (1280 x 800); smaller if it doesn't fit */
+#define TITLE_BAR 40    /* points kept free above the picture for the window's title bar */
 
 
 static CgFlow flow;     /* about 1.5 MB */
@@ -322,6 +324,17 @@ static void fix_aspect(void)
 #endif
 }
 
+/* v2: the start scale of the window: WINDOW_SCALE, or the biggest whole scale below it that fits the usable area of
+ * the main display (without the menu bar, Dock or task bar; the title bar kept free), at least 1 */
+static int window_scale(void)
+{
+    SDL_Rect r;
+    int s = WINDOW_SCALE;
+    if (SDL_GetDisplayUsableBounds(0, &r) != 0) return 3;   /* unknown: the old default */
+    while (s > 1 && (s * ASPECT_W > r.w || s * ASPECT_H + TITLE_BAR > r.h)) s--;
+    return s;
+}
+
 /* ---------------------------------------------------------------- input */
 static int named_key(SDL_Keycode k)
 {
@@ -516,8 +529,8 @@ static FILE *rec_open(const char *dir, const PrInit *in, char *json, size_t json
     int ww, wh, pw, ph;
     double scale, sh;
     /* the window at the start (a later resize: the PR_VIEWPORT events): its size in points, in drawable pixels, and
-     * the scale = window points per game pixel (the default window 3; a bigger one gives the mouse more counts per
-     * game pixel) */
+     * the scale = window points per game pixel (the default window WINDOW_SCALE, less on a small display; a bigger
+     * one gives the mouse more counts per game pixel) */
     SDL_GetWindowSize(window, &ww, &wh);
     SDL_GetRendererOutputSize(ren, &pw, &ph);
     scale = (double)ww / ASPECT_W;
@@ -631,8 +644,9 @@ int main(int argc, char **argv)
 #endif
     {   /* window title: the name and the build version */
         static char title[96];
+        int s = window_scale();
         snprintf(title, sizeof title, "CRACK %s", crack_version);
-        window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 3 * ASPECT_W, 3 * ASPECT_H,
+        window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, s * ASPECT_W, s * ASPECT_H,
                                   SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     }
     /* item 40: present in step with the display (vsync); the game still steps at 50 Hz by the clock */

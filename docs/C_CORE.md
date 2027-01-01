@@ -239,8 +239,8 @@ All apps for today's machines are now a thin front end around the C core; the Ru
 
 ## Desktop app in C with SDL2 (`port/desktop`, 2026-12-05)
 The desktop front end is C now, replacing the Rust `crack-app` (winit, softbuffer, cpal; removed after René's check): `port/desktop/main.c`
-on SDL2 around `cg_flow` and `cg_mixer`, as the web version's `crack.c`. Same behaviour as `crack-app`, except the window: 960 x 600,
-resizable with a fixed 16:10 ratio (320 x 200, every screen's size; v2 2026-12-25, before 5:4 = 320 x 256, the full PAL screen; macOS: NSWindow `contentAspectRatio` through
+on SDL2 around `cg_flow` and `cg_mixer`, as the web version's `crack.c`. Same behaviour as `crack-app`, except the window: 1280 x 800 (4x; v2 2027-01-01, before 960 x 600; smaller whole scales when the
+display's usable area is too small), resizable with a fixed 16:10 ratio (320 x 200, every screen's size; v2 2026-12-25, before 5:4 = 320 x 256, the full PAL screen; macOS: NSWindow `contentAspectRatio` through
 the Objective-C runtime, SDL2 has no call for it; elsewhere corrected after a resize; René 2026-12-05) (Retina: viewport and pointer in drawable pixels), the picture as an SDL texture scaled at the
 flow's layout (nearest), 50 Hz steps from the performance counter (at most 5 behind, then skip), keys as
 `crack-app` (named keys; character keys take their character from the text event, so Shift and the keyboard layout
