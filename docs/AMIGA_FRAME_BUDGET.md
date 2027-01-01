@@ -33,7 +33,74 @@ Moved from `CLAUDE.md` (2026-12-30), which keeps the short form. Bench usage: al
   game; `force_balls` in `game.c` makes three balls whenever ball 1 flies high, as the bench does).
 - Cost model (measured in the border, colour clocks, 227 = one line): a blit call ≈ 300 (setup: call, address math,
   register writes, wait); per extra plane with the common registers written once ≈ 220 (the blitter holds the bus,
-  setup and blit do not overlap). Rules for vbcc code in the drawing: no multiplications (it widens them to 32 × 32,
+  setup and blit do not overlap with nasty on, see below). Rules for vbcc code in the drawing: no multiplications (it widens them to 32 × 32,
   ~200 cycles: `Y40`, shifts, pointers stepping by `PLANE`), no indexed loops (32-bit index math), a loop needing
   many pointers in a function of its own (else they live on the stack, ~120 cycles per pass), `BWAIT` macro (no
   call). From line 44 the 6-plane DMA slows the CPU further: anything past the limit costs more.
+
+## Drawing speed-ups measured (2026-12-31; B built 2027-01-01, the others not)
+Measured on `bench/blit-setup` (local; the experiment as a patch: `_backup/bench_blit_setup_2026-12-31.patch`, git
+ignored: `bench_micro` items, `ball_copy_b` / `ball_blit_b`, the interleaved scratch blits at `$70000`, the free-box
+counter `bench_free` at `$160`, the `vbench.cpp` line; its `emu_compare.py --profile --worst N` is merged, #143).
+Colour clocks per call, ball 1's box (2 words × 9 rows), in the border:
+
+| Job | planar now | setup tuned | interleaved (1 blit) |
+|---|---|---|---|
+| ball copy (save / put back, 6 planes), nasty on | 1064 | 978 | 594 |
+| same, nasty off | 991 | 910 | 549 |
+| ball cookie cut (6 planes), nasty on | 1289 | 1161 | 815 |
+| same, nasty off | 1205 | 1169 | 788 |
+| paddle restore (8 × 4 words, 5 planes), nasty on / off | 1166 / 1144 | | 523 / 574 |
+
+- **Blitter nasty** (`DMACON` `$8640`, set once in `sys_takeover`, never changed): off, the CPU computes the next
+  blit's addresses while a copy (A→D) runs: whole-game drawing −2.5 lines a frame with three balls (both benches);
+  the cookie cut (ABCD, every bus cycle) gains nothing; a long single blit (interleaved) is slower with nasty off
+  (the wait loop takes its cycles). Per blit type if at all.
+- **Setup tuning:** the blitter registers as a struct through one pointer (`volatile BlitRegs *`, pointer fields, no
+  `(cg_u32)` casts) makes vbcc write `move.l a5,(16,a2)`; per-ball values read once; a count-down loop. −8 / −10 %
+  per call, ~1–1.5 lines per ball. A byte pointer with offsets made vbcc worse (`lea` + indirect writes): check the asm.
+- **B: put back from the picture.** A ball box away from the bricks lies on the picture alone (5 planes of `MEM_G_PIC`,
+  plane 6 empty there): put back from the picture + clear plane 6, no save. Measured (`bench_free`): 86–88 % of all
+  drawn boxes are free, 85 % in frames with three balls, 70–78 % of the frames with a ball need no save at all.
+  Saves ~4.7 lines per free box (the 6-plane save), ~12 lines a frame with three balls. Not free: a brick (also
+  fading), the scaffold or an EASY mark in a cell under the box or 2 px up / left (the bricks' shadows), y < 9 (top
+  wall, hole), rows 191..199 (life icons), the pause / continue box, the rubble effect. The box never reaches word 13
+  (the gate). Paddle and explosion are put back and drawn after the balls every frame: no conflict. Rule to keep:
+  nothing lasting may be drawn into a free box between its save and its put back. Redrawing the bricks under the box
+  instead of saving does not pay (≥ 6 blits a cell).
+  **Built 2027-01-01** (`game.c`: `ball_src` set in `ball_box`, `ball_pic_back`, `ball_back`; while a scaffold stands
+  every box in the brick area is saved, which is cheaper than comparing cells). Bench vs the version before, drawing
+  with three balls: plain −6.6 lines average / −7.1 median, laser + enemies −6.9 / −8.5; one ball about −3. Frames
+  over 313 lines without the rubble effect: plain 28 → 16, laser + enemies 103 → 87. Less than the ~12 estimated:
+  the blits do save 11.5 lines, but the free test costs part of it (as a function of its own 5.3 lines for three
+  balls; now inside `ball_box`, only the cells its brick lookup has not read). Frames that save every box
+  (rubble, pause) pay the extra code without the gain: the `RUBBLE=1` bench draws +2..+4 lines at its 95 % / 99 % /
+  max. Checked with a temporary comparison of every free box with the picture (five bench modes, ~56,000 boxes, 0
+  wrong; 220 wrong with the brick test switched off). `ball_box` itself takes ~5 lines a ball (32-bit `int` math, an
+  index computed again per array): the next thing to make cheaper.
+- **Interleaved screen** (a row's 6 planes one after another: plane offset 40, row stride 240, `BPL1MOD` / `BPL2MOD`
+  200; memory: the same 48 KB screen, only the masks ×6): one blit instead of one per plane, −35..−55 % per job,
+  ~6 lines per ball, ~18 lines a frame with three balls; plane-6-only jobs (shadow, `clear6`) gain nothing; CPU writes
+  get `d16(An)` per plane. The ball's plane 6 (`D = ~A & C`) is the cookie cut with an empty image plane: one blit.
+- **Lost frames** (`frames.csv` of the `v2` benches, each frame shortened by the saving): plain 52 → 41 (−12 lines) /
+  34 (−18); laser + enemies 180 → 131 / 114. They are over by a median of 28–30 lines (up to 74): most need the logic
+  cheaper too (see `docs/C_CORE.md`; the brick counter #134 took −8,000 cycles off the 99 % of `cg_step`).
+- **`BWAIT`'s dummy read** (checked 2027-01-01): vbcc dropped the first `(void)REG(DMACONR)` (none of the 42 waits in
+  `game.s` had it). It does not matter: between any `BLTSIZE` write and the next busy test lie at least 8
+  instructions (~40 CPU cycles; the early Agnus sets BBUSY one cycle late). The macro now has the single read only
+  (same `game.s`, same ADF); a wait straight after a `BLTSIZE` write would need a real `tst.w`.
+
+### Pre-checks before building one of them
+- B (done 2027-01-01, patch `_backup/bench_ball_free_precheck_2027-01-01.patch`): 85–86 % of the boxes free, 83–84 %
+  with three balls, 84–85 % in a screen's first 1500 frames; put back from the picture 874 clocks, from the buffer 1063.
+- Interleaved: the experiment's items 1..6 again; `SNAP` pictures of the current build as the reference (every step of
+  the conversion must give identical pictures); `check_memmap.py` with the repeated masks.
+- Both: `make amiga-bench BASE=HEAD` plain and `LASER=1 ENEMY=1`, compared per number of balls (`report.txt`), not by
+  the overall average (another build plays another game).
+
+### Plan (René 2026-12-31: after the level-bot alignment; it does not change the game, only the Amiga's timing)
+1. B in `ball_box` / `update_display`: done 2027-01-01.
+2. Interleaved, in steps with identical `SNAP` pictures after each: screen layout + copper (bitplane pointers,
+   modulos), then balls, paddle / explosion, bricks + shadows, HUD / lives / gate / hole, `rubble.s`, the frame and
+   picture data (`tools/assets/make_*.py` for the Amiga, `lz_unpack`, the background loading of the next picture).
+3. Nasty and the setup tuning per blit type, measured on the interleaved code.
