@@ -1,4 +1,4 @@
-# Handoff (2027-01-01 late night: #140..#143 merged; `origin/v2` = `5496105`; the PR of `feature/amiga-ball-free` open)
+# Handoff (2027-01-01 late night: #140..#144 merged; `origin/v2` = `3f0e22d`; the PR of `feature/amiga-ball-box` open)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/`, the done log in `TODO.md` (top folder,
 git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (release flow and earlier findings: `17e4e81`;
@@ -7,13 +7,12 @@ the level bot / Stage F details: the form before this one).
 ## Current status
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
-- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `5496105` (#143). Checked out:
-  **`feature/amiga-ball-free`** (from `origin/v2`, committed, PR to `v2`): a ball box away from the bricks is put back from
-  the picture instead of saved (`game.c` `ball_src`, `ball_box`, `ball_pic_back`), the `BWAIT` macro without its dropped
-  dummy read (`hw.h`), `docs/AMIGA_FRAME_BUDGET.md`, a note in `docs/C_CORE.md`, this file. Drawing with three balls
-  -7 lines, lost frames 28 -> 16 (plain), 103 -> 87 (laser + enemies); `RUBBLE=1` +2..+4 lines at its worst frames.
-  Free boxes compared with the picture in five bench modes: 0 wrong. René played it: "looks right". Full check from a
-  clean state passed, no warnings, lint clean. New work:
+- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `3f0e22d` (#144: a ball box away from the
+  bricks is put back from the picture, CI 0 warnings). Checked out: **`feature/amiga-ball-box`** (from `origin/v2`,
+  committed, PR to `v2`): `game.c` `ball_box` cheaper (`BallBox` struct per ball, 16-bit math), docs, this file. Drawing with
+  three balls -10 lines, `RUBBLE=1` lost frames during the effect 182 -> 112. Same box values as before (host: 36
+  million positions; emulator: five bench modes, 0 different). René: "looks right". Full check from a clean
+  state passed, no warnings, lint clean. New work:
   `feature/<name>` from `origin/v2`, one PR each, base `v2` (squash merge). **No commit / push / PR without René's
   OK.** Before a push: the full check sequence of CLAUDE.md (**back up `build/work/play/` first: `make clean` deletes
   it**), **no compiler warning** (local log and the PR's CI log: `gh run view <id> --log | grep warning:`) and
@@ -44,7 +43,7 @@ the level bot / Stage F details: the form before this one).
   a late magnet now; `"helper": false` per level only if a new level needs it), A31 (a misunderstanding).
 - **Start stage** = Stage F (16 levels; later the new Stage A). Plan (René): stages of 16 levels; a new stage later (**wait**). Diode brick
   idea (**wait**). Stage F not yet played on the Amiga.
-- **René's recordings:** `_backup/play_2027-01-01/` (3, also in `_backup/play_2027-01-01_preballfree/`, = `build/work/play/` now; the same 3 again in `_backup/play_2027-01-01_prelint/`, the #142 full check), `_backup/play_2026-12-31/` (13 +
+- **René's recordings:** `_backup/play_2027-01-01/` (3, also in `_backup/play_2027-01-01_preballfree/` and `_preballbox/`, = `build/work/play/` now; the same 3 again in `_backup/play_2027-01-01_prelint/`, the #142 full check), `_backup/play_2026-12-31/` (13 +
   the fits). Lost: 12 of 2026-12-31 evening (`make clean`). Never into git (hall of fame).
 
 ## Key technical findings (verified, do not re-investigate)
@@ -82,8 +81,8 @@ the level bot / Stage F details: the form before this one).
 - Code style (René): explicit comparisons (`c == 0`), no comma operator, readable steps over compact tricks.
 
 ## Exact next step
-1. The PR of `feature/amiga-ball-free`: read its CI log for `warning:`; René merges.
-2. After the merge: `git fetch`, new work on `feature/<name>` from `origin/v2`; delete the merged branch.
-3. Open (René decides): `ball_box` cheaper (~5 lines a ball), then the interleaved screen (`docs/AMIGA_FRAME_BUDGET.md`
+1. The PR of `feature/amiga-ball-box`: read its CI log for `warning:`; René merges.
+2. After the merge: `git fetch`, new work on `feature/<name>` from `origin/v2`; delete the merged branches.
+3. Open (René decides): the interleaved screen (`docs/AMIGA_FRAME_BUDGET.md`
    "Plan"); Stage F on the Amiga (pick F); the rework of Stages A..E per `docs/LEVELS.md` rules (`TODO.md` "Levels");
    the new stage of 16 levels and the diode brick (both **wait**); the fit method (`fit_player.py`).
