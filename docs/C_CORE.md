@@ -1122,6 +1122,13 @@ Technical:
     `pic_no & 7`, `home()` with a shift;
   - `enemy_hit`: one mask comparison per ball row instead of a function call per pixel (the enemy always lies
     inside the window horizontally, so only rows are clipped).
+- 2026-12-31 (`emu_compare.py --profile`, HARD script 1 seed 7): 10,289 cycles per frame. The slowest frames: a level
+  start, ~297 lines, almost all `load_level` (263; one lost frame per level: a candidate to prepare during the level
+  end's fade); in play at most ~100 lines (`row_empty` / `brick_box` 27, `move_ball` 9, `brick_hit` 6). The brick
+  counter (`CgGame.nbrk`, #134): `bricks_left` / `foe_few` without a scan, `foe_few` no second box a frame: 99 % of
+  `cg_step` −8,000 cycles (script 0, HARD seed 11). The Amiga's logic peaks (bench: 306..312 lines) are mostly not the
+  core: the display's DMA, the catch-up step's second `cg_step`, copper / sprites / colours / sound (not measured
+  apart yet: stamps in the logic phase would show it).
 - vbcc `-O=2` makes the code twice as large and slower (18,100 cycles), `-O=3` gains nothing (10,300): stay at `-O=1`.
 - The 16-bit state (see Layout) and the changed-cell list came later; both comparisons still identical (2026-12-02).
 

@@ -68,8 +68,11 @@
 #define AUD0LCH 0x0a0                    /* audio channel c: + 16 * c; LEN +4, PER +6, VOL +8 */
 
 #define bptr(reg, a) (*(volatile cg_u32 *)(0xdff000 + (reg)) = (cg_u32)(a))   /* BLTxPTH/L in one long write */
-/* bwait without the call (vbcc ignores `inline`): DMACONR bit 14, read twice for the early Agnus */
-#define BWAIT() do { (void)REG(DMACONR); while (REG(DMACONR) & 0x4000) ; } while (0)
+/* bwait without the call (vbcc ignores `inline`): DMACONR bit 14 (BBUSY). No dummy read first (the HRM's guard for
+ * the early Agnus, which sets BBUSY a cycle after the BLTSIZE write): vbcc drops a discarded volatile read anyway,
+ * and in every wait of game.c at least 8 instructions (~40 CPU cycles) lie between a BLTSIZE write and the next test
+ * (checked 2027-01-01 in the generated game.s). A wait straight after a BLTSIZE write would need a real tst.w. */
+#define BWAIT() do { while (REG(DMACONR) & 0x4000) ; } while (0)
 /* y * 40 (a bitplane row) with shifts: vbcc widens a multiplication to 32 x 32 (three mulu.w); y >= 0 */
 #define Y40(y) (((cg_u32)(y) << 5) + ((cg_u32)(y) << 3))
 

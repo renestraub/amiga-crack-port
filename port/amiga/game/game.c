@@ -899,6 +899,21 @@ static const cg_u32 *ball_pat[16];   /* ball_pat_data[k] */
 static const cg_u32 *ball_bmp[NBALL];   /* the B source of ball i: ball_pat[k] + (l & 7) */
 static cg_u16 ball_bmod[NBALL];   /* B modulo: 0 for a 2-word box, 2 for a 1-word one */
 static cg_u8 ball_bk[NBALL];
+/* v2 (René 2027-01-01): a box away from the bricks lies on the picture alone (planes 1..5, plane 6 empty): it is not
+ * saved but put back from there (ball_pic_back). ball_src[i] = the box's place in the picture, 0 = saved (ball_copy).
+ * So nothing lasting may be drawn into such a box between ball_box and the put back of the next frame (the paddle and
+ * the explosion are drawn anew every frame, after the put back). Away from the bricks (ball_box): not on the top wall
+ * and its hole (y < 9) nor the life icons (rows 191..), no brick (drawn_t, also one fading out) in a cell under the box
+ * or 2 pixels up / left of it, whose shadow (2 down right) reaches the box; the aim marks lie on bricks only; while a
+ * scaffold stands, every box in the brick area is saved. ball_keep: every box is saved in this frame (the rubble
+ * effect, the pause / continue box: update_display). */
+static const cg_u8 *ball_src[NBALL];
+static int ball_keep;
+#if CG_ENEMY2
+#define BALL_SCAFFOLD (sc_cell >= 0)   /* a scaffold on the screen */
+#else
+#define BALL_SCAFFOLD 0
+#endif
 
 static void ball_build(void)   /* once at start: multiplications and indexing do not matter here */
 {
@@ -945,7 +960,7 @@ static void ball_build(void)   /* once at start: multiplications and indexing do
 static int ball_box_at(int i, int bx, int by, int dent);
 static int ball_box(int i, int bx, int by, int dent)
 {
-    int x, y, w0, s, nw, rows, l;
+    int x, y, w0, s, nw, rows, l, clear;   /* clear: only the picture under the box (ball_src) */
     if (CG_DENT_AT_OF(dent)) return ball_box_at(i, bx, by, dent);
     x = bx - 9 + BALL_LSH; y = by - 1; w0 = x >> 4; s = x & 15; nw = w0 + 1 > 12 ? 1 : 2;
     rows = 200 - y < BALL_ROWS ? 200 - y : BALL_ROWS;
@@ -961,6 +976,7 @@ static int ball_box(int i, int bx, int by, int dent)
     ball_ps[i] = ball_sp[CG_DENT_OF(dent)];
     ball_bk[i] = 0;
     l = y - 7;   /* the box's line in the brick area (ball_pat), -1..-7 above it */
+    clear = ball_keep == 0 && l >= 16 * 8 + 2 && y + BALL_ROWS <= 191;   /* below the bricks and the shadow of row 15 */
     if (l < 16 * 8) {
         int r1 = (l + 8) >> 3, k = 0;   /* r1: the upper cell row + 1, 0 above the brick area (no negative shift) */
         const cg_u8 *t = drawn_t + (r1 << 3) + (r1 << 1) + r1 + w0 - 13;   /* its cell under word w0: (r1 - 1) * 11 + w0 - 2 */
@@ -978,7 +994,23 @@ static int ball_box(int i, int bx, int by, int dent)
             ball_bk[i] = 1;
             ball_bmp[i] = ball_pat[k] + (l & 7);
             ball_bmod[i] = (cg_u16)(nw == 2 ? 0 : 2);
+        } else if (ball_keep == 0 && l >= 2 && BALL_SCAFFOLD == 0) {   /* no brick under the box: the cells whose shadows reach it */
+            clear = 1;
+            if (w0 > 2) {   /* left of it */
+                if (t[-1] != 0) clear = 0;
+                if (r1 < 16 && t[10] != 0) clear = 0;
+            }
+            if ((l & 7) < 2) {   /* the row above (l >= 8 here) */
+                if (w0 > 2 && t[-12] != 0) clear = 0;
+                if (w0 > 1 && t[-11] != 0) clear = 0;
+                if (w0 < 12 && t[-10] != 0) clear = 0;
+            }
         }
+    }
+    ball_src[i] = 0;
+    if (clear != 0) {
+        cg_u16 py = (cg_u16)(y - 6);   /* the picture lies at x 16, y 6, 26 bytes a row (as restore) */
+        ball_src[i] = PICBUF + (cg_u16)((py << 4) + (py << 3) + (py << 1)) + w0 + w0 - 2;
     }
     return 1;
 }
@@ -1011,6 +1043,34 @@ static void ball_copy(int i, int back)
             bptr(BLTAPTH, scr); bptr(BLTDPTH, buf);
             REG(BLTSIZE) = sz;
         }
+}
+
+/* put back ball i's box from the picture (ball_src): planes 1..5 D = A, plane 6 (empty there) cleared with D alone */
+static void ball_pic_back(int i)
+{
+    const cg_u8 *s = ball_src[i];
+    cg_u8 *scr = ball_d[i];
+    cg_u16 sz = ball_sz[i], dmod = ball_cdmod[i];
+    int p;
+    BWAIT();
+    REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
+    REG(BLTAMOD) = (cg_u16)(dmod - 14); REG(BLTDMOD) = dmod;   /* a picture row has 26 bytes, 14 less than the screen's */
+    for (p = 0; p < 5; p++, s += 26 * 194, scr += PLANE) {
+        BWAIT();
+        bptr(BLTAPTH, s); bptr(BLTDPTH, scr);
+        REG(BLTSIZE) = sz;
+    }
+    BWAIT();
+    REG(BLTCON0) = 0x0100;
+    bptr(BLTDPTH, scr);
+    REG(BLTSIZE) = sz;
+}
+
+/* ball i's box as it was before the ball was drawn */
+static void ball_back(int i)
+{
+    if (ball_src[i] != 0) ball_pic_back(i);
+    else ball_copy(i, 1);
 }
 
 /* the shadow of ball i: D = A | C on plane 6; with bricks under the box D = A & ~B | C (B = ball_bmp: not on a brick,
@@ -1489,9 +1549,9 @@ static void update_display(cg_s32 lines)
     int nb = 0, i;
     STAMP(0);
     /* v2: first put back what the balls covered (reverse order), before the bricks change */
-    if (ball_on[2]) ball_copy(2, 1);
-    if (ball_on[1]) ball_copy(1, 1);
-    if (ball_on[0]) ball_copy(0, 1);
+    if (ball_on[2]) ball_back(2);
+    if (ball_on[1]) ball_back(1);
+    if (ball_on[0]) ball_back(0);
     ball_on[0] = ball_on[1] = ball_on[2] = 0;
     SECTION(0xf0f, 1);
     if (g.level_no != scr_level || g.pic_no != scr_pic || g.stage != scr_stage) draw_screen();
@@ -1525,10 +1585,14 @@ static void update_display(cg_s32 lines)
     /* v2: the balls' boxes saved (all before any drawing), their shadows behind the paddles; no balls while the paddle
      * leaves through the door (CG_SLIDE), as cg_render.c */
     if (g.phase == CG_PLAY) {
+        ball_keep = g.rub.on || box_kind != CG_BOX_NONE;
         if (ball_box(0, ball0_x(), CG_BALL_Y(&g), g.b.dent)) nb = 1;
         if (g.xballs && ball_box(nb, (int)(g.xb[0].x >> 8), (int)(g.xb[0].y >> 8), g.xb[0].dent)) nb++;
         if (g.xballs > 1 && ball_box(nb, (int)(g.xb[1].x >> 8), (int)(g.xb[1].y >> 8), g.xb[1].dent)) nb++;
-        for (i = 0; i < nb; i++) { ball_copy(i, 0); ball_on[i] = 1; }
+        for (i = 0; i < nb; i++) {
+            if (ball_src[i] == 0) ball_copy(i, 0);   /* else put back from the picture */
+            ball_on[i] = 1;
+        }
 #ifdef BENCH
         if (nb == NBALL) ++*(volatile cg_u32 *)0x1b8;   /* the bench: frames with all three balls drawn */
 #endif
