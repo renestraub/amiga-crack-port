@@ -1108,7 +1108,8 @@ Technical:
 - Code of the core about 10.5 KB, state 2.3 KB.
 - `emu_compare.py --profile` samples the program counter (a copy built without `static`, so every function has a
   symbol) and reports the core's cycles per frame without the test loop. The emulator counts CPU cycles only; a real
-  A500 also loses cycles to the bitplane DMA.
+  A500 also loses cycles to the bitplane DMA. `--profile --worst N`: the N slowest `cg_step` frames, each with its
+  functions in raster lines (454 cycles), then those frames' functions together (where the logic peaks go).
 - 2026-12-02: 50,300 cycles per frame before, **10,400 after** the optimisations (7 % of a PAL frame of 141,800
   cycles; average over 3000 frames, seed 7). Optimisations, all checked with both comparisons (Rust: 14 runs incl.
   the bonus test row; 68000: 6 runs):
