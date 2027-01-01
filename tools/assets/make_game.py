@@ -182,8 +182,12 @@ eb+=fdat
 #   casts: EASY, NORMAL, HARD: n, then n x (type, path) bytes
 #   frames, then (last, so a test can append its own) test: the difficulty (0xFFFF = the menu's; a game started at
 #     Stage A level 1), count, then count entries: Stage A level (1..32), n (0xFFFF = the cast), flags (1 = "loop": the
-#     loop breaker due from the launch), n x (type, path, always, 0) bytes: CRACK_TEST_LEVEL=<name> with the levels'
-#     "enemies" / "loop" / "difficulty" (test levels and test sets only, tools/assets/levels.py)
+#     loop breaker due from the launch; 2 = the level's own cast: picked at random, the difficulty's gap and number at
+#     once, the helper; 16 << difficulty = the entry is for that difficulty only, none = all; bits 8..15: the own cast's
+#     first enemy after so many s, 0 = the gap), n x (type, path, always, 0) bytes: CRACK_TEST_LEVEL=<name> with the
+#     levels' "enemies" (a list: a test list, each at once; v2 2027-01-01, a dict {"NORMAL": [...], "HARD": [...]}: the
+#     own cast per difficulty, with "first") / "loop" / "difficulty" (test levels and test sets only,
+#     tools/assets/levels.py)
 def foe_block(tlevel_obj):
     E=load_jsonc(os.path.join(HERE,'enemies.json'))
     tnames=list(E['types']); pnames=list(E['paths'])
@@ -266,6 +270,21 @@ def foe_block(tlevel_obj):
             assert d in ('EASY','NORMAL','HARD'), f'{where}: difficulty {d!r}'
             diff=('EASY','NORMAL','HARD').index(d)
         if 'enemies' not in lv and not lv.get('loop'): continue
+        if isinstance(lv.get('enemies'),dict):   # v2 (René 2027-01-01): the level's own cast per difficulty (the start stage)
+            first=lv.get('first',0)   # its first enemy after first s (0: the difficulty's gap)
+            assert isinstance(first,int) and 0<=first<=255, f'{where}: first 0..255 s'
+            for dn,lst in lv['enemies'].items():
+                assert dn in ('EASY','NORMAL','HARD'), f'{where}: enemies of {dn!r}'
+                own=[]
+                for e in lst:
+                    assert set(e)<={'type','path'} and e['type'] in tnames and e['path'] in pnames, f'{where}: enemy {e}'
+                    own.append((tnames.index(e['type']),pnames.index(e['path'])))
+                assert len(own)<=16, f'{where}: at most 16 in a cast'
+                flags=(1 if lv.get('loop') else 0)|2|(16<<('EASY','NORMAL','HARD').index(dn))|(first<<8)
+                entries+=struct.pack('>HHH',lv['level'],len(own),flags)+b''.join(bytes([t,p,0,0]) for t,p in own)
+                count+=1
+            continue
+        assert 'first' not in lv, f'{where}: "first" only with the enemies per difficulty'
         forced=None   # None: the cast; [] (an empty "enemies"): no enemies but the loop breaker
         if 'enemies' in lv:
             forced=[]

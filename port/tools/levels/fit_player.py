@@ -303,8 +303,15 @@ def figures(games):
 
 # ---------------------------------------------------------------- the recordings
 def rec_head(path):
+    """The recording's header, None if there is none yet (a recording still being written)."""
     with open(path, 'rb') as fp:
-        return json.loads(fp.readline().decode().split(' ', 2)[2])
+        parts = fp.readline().decode(errors='replace').split(' ', 2)
+    if len(parts) < 3 or parts[0] != 'CRACKREC':
+        return None
+    try:
+        return json.loads(parts[2])
+    except json.JSONDecodeError:
+        return None
 
 
 def git(*args):
@@ -469,8 +476,12 @@ def main():
     replay, levelbot = tool('replay'), tool('levelbot')
     all_games, sessions, notes, builds = [], [], [], {}
     for path in files:
-        head, games, note = read_rec(replay_tool(rec_head(path), replay, builds, notes), path)
         name = os.path.basename(path)
+        rec = rec_head(path)
+        if rec is None:
+            notes.append(f'{name}: no header yet (still being recorded?), skipped')
+            continue
+        head, games, note = read_rec(replay_tool(rec, replay, builds, notes), path)
         if games is None:
             notes.append(f'{name}: not replayed ({note})')
             continue

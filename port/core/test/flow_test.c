@@ -1527,6 +1527,65 @@ static void foe_test_set_per_level(void)
     }
     ga.enemy = enemy;
 }
+/* v2 (René 2027-01-01): a level's own cast per difficulty (the start stage, test_levels/stage_start.json: "enemies"
+ * {"NORMAL": [...], "HARD": [...]}, "first"): an entry for its difficulties only, picked from at random with the gap,
+ * the helper kept; "first": the first one after so many s. A1: NORMAL the bat zigzag / swirl after 20 s, HARD the hawk
+ * after the gap, EASY the cast; A2 NORMAL an empty cast: none */
+static void foe_own_cast_per_difficulty(void)
+{
+    static cg_u8 buf[65536];
+    static const cg_u8 SET[] = {
+        0xff, 0xff, 0, 3,                                                    /* the menu's difficulty, 3 entries */
+        0, 1, 0, 2, 0x14, 0x22, FOE_BAT, PATH_ZIGZAG, 0, 0, FOE_BAT, PATH_SWIRL, 0, 0,   /* NORMAL, own cast, first 20 s */
+        0, 1, 0, 1, 0x00, 0x42, FOE_HAWK, PATH_SWOOP, 0, 0,                  /* HARD, own cast */
+        0, 2, 0, 0, 0x00, 0x22 };                                            /* NORMAL, an empty cast */
+    const cg_u8 *enemy = ga.enemy;
+    unsigned len = asset_len[A_ENEMY], i, blk = 0, tofs;
+    int d, lv, f, first;
+    CHECK(len + sizeof SET <= sizeof buf, "enemy.bin fits (%u)", len);
+    if (len + sizeof SET > sizeof buf) return;
+    memcpy(buf, enemy, len);
+    for (i = 0; i + 4 <= len; i++) if (!memcmp(buf + i, "FOE3", 4)) blk = i;   /* the last one */
+    if (!blk) { CHECK(0, "FOE3 block found"); return; }
+    tofs = (unsigned)(buf[blk + 14] << 8 | buf[blk + 15]);
+    memcpy(buf + blk + tofs, SET, sizeof SET);
+    ga.enemy = buf;
+    for (d = CG_DIFF_EASY; d <= CG_DIFF_HARD; d++) {
+        for (lv = 1; lv <= 2; lv++) {
+            CgOptions o = opts();
+            o.level = (cg_u8)lv; o.difficulty = (cg_u8)d;
+            game_new(&o);
+            to_play();
+            cg_pointer(&g, 120 * CG_FIX); cg_button(&g, 1); cg_button(&g, 0);
+            for (f = 0, first = -1; f < 3500 && first < 0; f++) {   /* the ball held in play, far from the bricks */
+                int j;
+                ball_at(36, 170, 6, 1);
+                cg_step(&g);
+                for (j = 0; j < CG_FOE_N; j++)
+                    if (g.foe[j].on) first = j;
+            }
+            if (d == CG_DIFF_EASY) {
+                CHECK(g.foe_tofs == 0 && first < 0, "EASY A%d: the cast (entry %u), none out (%d)", lv, g.foe_tofs, first);
+            } else if (d == CG_DIFF_NORMAL && lv == 1) {
+                CHECK(g.foe_force < 0 && g.foe_tofs != 0 && g.foe_help == 1, "NORMAL A1: own cast, helper kept (force %d, "
+                      "entry %u, helper %d)", g.foe_force, g.foe_tofs, g.foe_help);
+                CHECK(first >= 0 && g.foe[first].type == FOE_BAT && (g.foe[first].path == PATH_ZIGZAG ||
+                      g.foe[first].path == PATH_SWIRL) && g.foe[first].always == 0 && f >= 990 && f <= 1010,
+                      "NORMAL A1: a bat of its cast after 20 s (type %d path %d, frame %d)",
+                      first >= 0 ? g.foe[first].type : -1, first >= 0 ? g.foe[first].path : -1, f);
+            } else if (d == CG_DIFF_NORMAL) {
+                CHECK(g.foe_tofs != 0 && g.foe_help == 1 && first < 0, "NORMAL A2: an empty cast, none out (%d), helper %d",
+                      first, g.foe_help);
+            } else if (lv == 1) {
+                CHECK(first >= 0 && g.foe[first].type == FOE_HAWK && f >= 1500, "HARD A1: the hawk after the gap "
+                      "(type %d, frame %d)", first >= 0 ? g.foe[first].type : -1, f);
+            } else {
+                CHECK(g.foe_tofs == 0 && first >= 0, "HARD A2: the cast (entry %u, one out: %d)", g.foe_tofs, first);
+            }
+        }
+    }
+    ga.enemy = enemy;
+}
 /* v2 (René 2026-12-23): bonus 16 adds two balls, 17 one, up to three; another catch keeps them */
 static void bonus_adds_balls_up_to_three(void)
 {
@@ -3973,6 +4032,7 @@ int main(void)
     T(laser_fires_several_shots);
     T(enemy_on_paddle_does_nothing);
     T(foe_test_set_per_level);
+    T(foe_own_cast_per_difficulty);
     T(foe_hawk_swoops_at_the_ball);
     T(foe_hawk_swoop_hits_a_ball_flying_away);
     T(foe_wisp_pulls_towards_the_brick);

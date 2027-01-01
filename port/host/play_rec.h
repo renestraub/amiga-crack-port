@@ -7,7 +7,8 @@
  *
  * The file:
  *   line 1        "CRACKREC 1 {json}\n": the header for people and Python (build, local start time, stage, level,
- *                 difficulty, seed, start screen); not needed by the replay
+ *                 difficulty, seed, start screen, the window at the start: "window" / "pixels" [w, h] in points /
+ *                 drawable pixels, "scale" window points per game pixel); not needed by the replay
  *   PrInit        u32 length (sizeof PrInit), then the struct's bytes: what cg_flow_init was given
  *   events        one byte each, then its arguments (little-endian as the machine: the same build):
  *                   0x80 | (n - 1)            n steps (1..128) of cg_flow_step

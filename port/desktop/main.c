@@ -503,7 +503,7 @@ static int step(void)   /* 0: the replay is at its end */
 }
 
 /* --record DIR: the recording's file DIR/<date>_<time>_<stage><level>_<difficulty>.rec (play_rec.h), its header line
- * with the build, the local start time and the game's start; 0 = not opened (said why) */
+ * with the build, the local start time, the game's start and the window's scale; 0 = not opened (said why) */
 static FILE *rec_open(const char *dir, const PrInit *in, char *json, size_t json_n)
 {
     static const char *const DIFF[3] = {"easy", "normal", "hard"};
@@ -513,6 +513,16 @@ static FILE *rec_open(const char *dir, const PrInit *in, char *json, size_t json
     struct tm lt;
     FILE *fp;
     int d = flow.menu_opt.difficulty <= 2 ? flow.menu_opt.difficulty : 1;
+    int ww, wh, pw, ph;
+    double scale, sh;
+    /* the window at the start (a later resize: the PR_VIEWPORT events): its size in points, in drawable pixels, and
+     * the scale = window points per game pixel (the default window 3; a bigger one gives the mouse more counts per
+     * game pixel) */
+    SDL_GetWindowSize(window, &ww, &wh);
+    SDL_GetRendererOutputSize(ren, &pw, &ph);
+    scale = (double)ww / ASPECT_W;
+    sh = (double)wh / ASPECT_H;
+    if (sh < scale) scale = sh;
 #ifdef _WIN32
     localtime_s(&lt, &now);
 #else
@@ -528,9 +538,11 @@ static FILE *rec_open(const char *dir, const PrInit *in, char *json, size_t json
     strftime(stamp, sizeof stamp, "%Y-%m-%dT%H:%M:%S", &lt);
     strftime(zone, sizeof zone, "%z", &lt);
     snprintf(json, json_n, "{\"build\": \"%s\", \"start\": \"%s%s\", \"unix\": %lld, \"stage\": \"%c\", \"level\": %d, "
-             "\"difficulty\": \"%s\", \"seed\": %u, \"screen\": \"%s\", \"cheat\": %d}",
+             "\"difficulty\": \"%s\", \"seed\": %u, \"screen\": \"%s\", \"cheat\": %d, "
+             "\"window\": [%d, %d], \"pixels\": [%d, %d], \"scale\": %.2f}",
              crack_version, stamp, zone, (long long)now, flow.menu_opt.stage, (int)in->opt.level, DIFF[d],
-             (unsigned)in->opt.seed, in->start >= 0 && in->start < 6 ? START[in->start] : "?", in->opt.cheat);
+             (unsigned)in->opt.seed, in->start >= 0 && in->start < 6 ? START[in->start] : "?", in->opt.cheat,
+             ww, wh, pw, ph, scale);
     fprintf(stderr, "recording to %s\n", path);
     return fp;
 }
@@ -609,16 +621,6 @@ int main(int argc, char **argv)
         fprintf(stderr, "the data is not readable\n");
         return 1;
     }
-    if (rec_dir && !replaying) {
-        char json[1024];
-        FILE *fp;
-        memset(&pin, 0, sizeof pin);
-        pin.opt = o; pin.start = start; pin.has_set = has_set; pin.has_stored = has_stored;
-        if (has_set) pin.set = set;
-        if (has_stored) memcpy(pin.stored, stored, sizeof stored);
-        if ((fp = rec_open(rec_dir, &pin, json, sizeof json))) pr_begin(&rec, fp, json, &pin);
-    }
-
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
         fprintf(stderr, "SDL: %s\n", SDL_GetError());
@@ -642,6 +644,16 @@ int main(int argc, char **argv)
     }
     SDL_SetWindowMinimumSize(window, ASPECT_W, ASPECT_H);
     lock_aspect();
+    /* after the window (its scale goes into the header), before viewport(): the first recorded event */
+    if (rec_dir && !replaying) {
+        char json[1024];
+        FILE *fp;
+        memset(&pin, 0, sizeof pin);
+        pin.opt = o; pin.start = start; pin.has_set = has_set; pin.has_stored = has_stored;
+        if (has_set) pin.set = set;
+        if (has_stored) memcpy(pin.stored, stored, sizeof stored);
+        if ((fp = rec_open(rec_dir, &pin, json, sizeof json))) pr_begin(&rec, fp, json, &pin);
+    }
     if (!mute) audio_open();
     viewport();
     feed_mixer();   /* requests made by cg_flow_init (the intro music) */

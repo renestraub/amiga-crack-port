@@ -186,6 +186,11 @@ def main():
     stuck, walled, slow, hard, lost_ctl = [], [], [], [], []
     for s in a.stages:
         levels = json.load(open(f'{ROOT}/converted/stages/Stage_{s}.json'))['levels']
+        tlevel = os.environ.get('CRACK_TEST_LEVEL', '')
+        if s == 'A' and tlevel and not tlevel.isdigit():   # a test level / set: its grids over Stage A's, as the build does
+            for tl in json.load(open(f'{ROOT}/tools/assets/test_levels/{tlevel}.json'))['levels']:
+                if 'grid' in tl:
+                    levels[tl['level'] - 1] = {**levels[tl['level'] - 1], 'grid': tl['grid'], 'colours': tl['colours']}
         summ = {}
         for lv in levels:
             n = lv['level']

@@ -22,7 +22,9 @@ empty), cells separated by spaces:
 Test levels only (v2, docs/ENEMIES_V2.md 7.1; read by make_game.py, not part of the 190 bytes): "difficulty": "EASY" |
 "NORMAL" | "HARD" (played at it whatever the menu says) and "enemies": [{"type": "bat", "path": "eight", "always": true},
 ...] (the level's enemies instead of the cast; types and paths of tools/assets/enemies.json; always: one comes again 1 s
-after it left or broke); "loop": true (the loop breaker is due from the launch: the bat flies to the ball's next
+after it left or broke; v2 2027-01-01, the start stage: {"NORMAL": [...], "HARD": [...]} = the level's own cast per
+difficulty, picked at random with the difficulty's gap, number at once and helper; a difficulty left out: its cast;
+"first": n = its first enemy after n s, 0..255); "loop": true (the loop breaker is due from the launch: the bat flies to the ball's next
 reflection, no real loop needed; again whenever no enemy is out). A test level is level 1; a test set
 (test_levels/enemies.json) has several of Stage A's levels ("level" 1..32, each once; "difficulty" on level 1 only, set
 at the game start), and a level without "grid" (and without "hits" / "colours") keeps Stage A's bricks.
@@ -107,8 +109,8 @@ def stage_bytes(path):
     tail = bytes.fromhex(obj.get('tail', ''))
     if len(tail) != TAIL: raise SystemExit(f'{path}: tail of {TAIL} bytes')
     for n, lv in enumerate(obj['levels']):   # v2: the enemies of a level and its difficulty are for test levels only
-        if 'enemies' in lv or 'difficulty' in lv or 'loop' in lv:
-            raise SystemExit(f'{path}: level {n + 1}: "enemies" / "difficulty" / "loop" only in test levels')
+        if 'enemies' in lv or 'difficulty' in lv or 'loop' in lv or 'first' in lv:
+            raise SystemExit(f'{path}: level {n + 1}: "enemies" / "difficulty" / "loop" / "first" only in test levels')
     return b''.join(level_bytes(lv, f'{path}: level {n + 1}') for n, lv in enumerate(obj['levels'])) + tail
 
 
@@ -144,6 +146,7 @@ def dumps(obj):
         if 'colours' in lv: keys.append(f'      "colours": {json.dumps(lv["colours"])}')
         if 'difficulty' in lv: keys.append(f'      "difficulty": {json.dumps(lv["difficulty"])}')
         if 'enemies' in lv: keys.append(f'      "enemies": {json.dumps(lv["enemies"])}')
+        if 'first' in lv: keys.append(f'      "first": {lv["first"]}')
         if 'loop' in lv: keys.append(f'      "loop": {json.dumps(lv["loop"])}')
         if 'grid' in lv:
             keys.append('\n'.join(['      "grid": [']

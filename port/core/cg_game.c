@@ -3092,13 +3092,25 @@ static int foe_can(const CgGame *g, int type, int *build)
     }
     return foe_pair_t(g, type, t);
 }
+/* a test entry's flags (make_game.py foe_block): the loop breaker due from the launch; the list is the level's own cast
+ * for its difficulties (v2, René 2027-01-01: the start stage; picked at random, the difficulty's gap and number at
+ * once, the helper as with the cast; else a test list: each enemy of it at once, FOE_AGAIN, no helper); the
+ * difficulties it is for (EASY << difficulty; none = all); bits 8..15: its first enemy's wait in seconds (0: the gap) */
+enum { FOE_T_LOOP = 1, FOE_T_CAST = 2, FOE_T_EASY = 16, FOE_T_DIFFS = 0x70 };
+/* the level's own cast (its test entry's count word, then flags and the entries) for this difficulty, else 0 */
+static const cg_u8 *foe_own_cast(const CgGame *g, const cg_u8 *b)
+{
+    if (b == 0 || g->foe_force >= 0 || g->foe_tofs == 0) return 0;
+    if ((rdu16(b + g->foe_tofs - 2) & FOE_T_CAST) == 0) return 0;
+    return b + g->foe_tofs - 4;
+}
 /* the next enemy: a test level's list (the first one not out that can come), or one of the cast (of those that can;
  * which ones: a bit each in can, from the counting pass, for the first 16 of the cast) */
 static void foe_spawn(CgGame *g)
 {
     const cg_u8 *b = foe_blk(g), *c, *s, *e;
     CgFoe *f;
-    int i, j, n, k, build = -1;
+    int i, j, n, k, step, build = -1;
     cg_u16 can = 0, bit;
     if (!b || !(f = foe_free(g))) return;
     if (g->foe_force >= 0) {
@@ -3111,16 +3123,24 @@ static void foe_spawn(CgGame *g)
         }
         return;
     }
-    c = b + rdu16(b + 12);
-    for (i = 0; i < g->opt.difficulty && i < CG_DIFF_HARD; i++) c += 2 + 2 * rdu16(c);
-    s = c + 2;
-    e = s + 2 * rdu16(c);
+    c = foe_own_cast(g, b);
+    if (c != 0) {   /* the level's own cast for this difficulty (a test set): entries of 4 bytes */
+        s = c + 4;
+        e = s + 4 * rdu16(c);
+        step = 4;
+    } else {
+        c = b + rdu16(b + 12);
+        for (i = 0; i < g->opt.difficulty && i < CG_DIFF_HARD; i++) c += 2 + 2 * rdu16(c);
+        s = c + 2;
+        e = s + 2 * rdu16(c);
+        step = 2;
+    }
     n = 0;
-    for (c = s, bit = 1; c < e; c += 2, bit <<= 1)
+    for (c = s, bit = 1; c < e; c += step, bit <<= 1)
         if (foe_can(g, c[0], &build)) { n++; can |= bit; }   /* (bit 0 past the 16th: can stays) */
     if (n <= 0) return;
     k = (int)(foe_rnd(g) % n);
-    for (c = s, bit = 1; c < e; c += 2, bit <<= 1)
+    for (c = s, bit = 1; c < e; c += step, bit <<= 1)
         if ((bit ? (can & bit) != 0 : foe_can(g, c[0], &build)) && k-- == 0) break;
     foe_start(g, f, c[0], c[1], 0);
 }
@@ -3291,24 +3311,29 @@ static void foe_step(CgGame *g)
 }
 static void foe_clear(CgGame *g)
 {
-    int i;
+    const cg_u8 *c = foe_own_cast(g, foe_blk(g));
+    int i, first = c != 0 ? rdu16(c + 2) >> 8 : 0;   /* a level's own cast: its first wait in seconds (0: the gap) */
     for (i = 0; i < CG_FOE_N; i++) g->foe[i].on = CG_FOE_OFF;
     foe_union(g);
-    g->foe_wait = foe_next_wait(g, g->foe_force >= 0);   /* the first one: a whole gap (René 2026-12-31; was 8 s) */
+    if (first != 0) g->foe_wait = (cg_s16)(first * 50);
+    else g->foe_wait = foe_next_wait(g, g->foe_force >= 0);   /* the first one: a whole gap (René 2026-12-31; was 8 s) */
     g->foe_lw = 0; g->foe_lt = 0; g->foe_tnew = 0;
 }
-/* a test level / test set (CRACK_TEST_LEVEL): this Stage A level's entry in the v2 block b (foe_level; cg_valid) */
+/* a test level / test set (CRACK_TEST_LEVEL): this Stage A level's entry in the v2 block b (foe_level; cg_valid), the
+ * first one of the level for this difficulty (flags FOE_T_DIFFS: the difficulties it is for, none = all) */
 static void foe_entry(const CgGame *g, const cg_u8 *b, cg_s8 *force, cg_u8 *tloop, cg_u16 *tofs)
 {
     *force = -1; *tloop = 0; *tofs = 0;
     if (b && g->stage == 0 && !g->demo) {
         cg_u16 o = (cg_u16)(rdu16(b + 14) + 4);
-        int k, ne, cnt = rdu16(b + rdu16(b + 14) + 2);
+        int k, ne, fl, cnt = rdu16(b + rdu16(b + 14) + 2);
         for (k = 0; k < cnt; k++) {
             ne = rdu16(b + o + 2);
-            if (rdu16(b + o) == g->level_no) {
-                if (ne != 0xffff) *force = (cg_s8)(ne > CG_FOE_N ? CG_FOE_N : ne);
-                *tloop = (cg_u8)(rdu16(b + o + 4) & 1);
+            fl = rdu16(b + o + 4);
+            if (rdu16(b + o) == g->level_no
+                && ((fl & FOE_T_DIFFS) == 0 || (fl & (FOE_T_EASY << g->opt.difficulty)) != 0)) {
+                if (ne != 0xffff && (fl & FOE_T_CAST) == 0) *force = (cg_s8)(ne > CG_FOE_N ? CG_FOE_N : ne);
+                *tloop = (cg_u8)(fl & FOE_T_LOOP);
                 *tofs = (cg_u16)(o + 6);
                 break;
             }
