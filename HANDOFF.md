@@ -1,4 +1,4 @@
-# Handoff (2027-01-02: #140..#146 merged; `origin/v2` = `a30e0d8`; the handoff PR open)
+# Handoff (2027-01-02: #140..#147 merged; `origin/v2` = `cb6a1fd`; no PR open)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/`, the done log in `TODO.md` (top folder,
 git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (release flow and earlier findings: `17e4e81`;
@@ -7,11 +7,11 @@ the level bot / Stage F details: the form before this one).
 ## Current status
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
-- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `a30e0d8` (#146). Checked out:
-  `feature/handoff-2027-01-02` (this file only, PR to `v2`); all older branches and stashes are
+- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `cb6a1fd` (#147). Checked out:
+  `feature/claude-md-index` (docs only: `CLAUDE.md` as an index, new `docs/WORKFLOW.md`; committed, not pushed); all older branches and stashes are
   deleted (stash copies: `_backup/*.patch`). New work:
   `feature/<name>` from `origin/v2`, one PR each, base `v2` (squash merge). **No commit / push / PR without René's
-  OK.** Before a push: the full check sequence of CLAUDE.md (**back up `build/work/play/` first: `make clean` deletes
+  OK.** Before a push: the checklist in `docs/WORKFLOW.md` (**back up `build/work/play/` first: `make clean` deletes
   it**), **no compiler warning** (local log and the PR's CI log: `gh run view <id> --log | grep warning:`) and
   **`make lint` clean** (cppcheck 0 findings; read `build/work/lint/cppcheck.txt`).
 - **#146 interleaved screen** (merged 2027-01-02; René played it: "looks right"): one blit per job, blitter nasty off in

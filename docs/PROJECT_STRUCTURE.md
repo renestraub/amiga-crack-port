@@ -244,7 +244,7 @@ The app icons are not a component: `tools/assets/make_icons.py` (run by `web.sh`
 | `port/tools/web/`, `port/tools/amiga/`, `port/tools/compare/` | build and test tools of the ports: web build, Amiga data and disk, pixel comparison |
 | `Makefile`, `port/scripts/` | build commands (`make help`); `version.sh` = the build version from git (tags `vX.Y.Z`); `release.sh` = `make release` (a release from the Mac: build, checks, signed DMG, iOS to TestFlight, draft GitHub release, tag) |
 | `.github/workflows/build.yml`, `pages.yml` | GitHub workflows: build and test (macOS on manual runs / cache pushes, Linux on PRs); a version tag adds the Linux downloads to the draft release of `make release` and publishes it; `pages.yml` publishes the web app and `privacy.html` on GitHub Pages |
-| `docs/`, `CLAUDE.md`, `README.md` | documentation |
+| `docs/`, `CLAUDE.md` (index of the docs + rules), `README.md` | documentation |
 
 ### Which original became which new code?
 | Amiga | HTML (`port/web`) | C core |
@@ -326,7 +326,8 @@ Rule: logic changes go into the core (and, on `main`, the HTML reference first, 
   (`make_memmap.py` → `build/work/amiga/link.ld`; `check_memmap.py` checks, prints the free bytes per screen). Run in vAmiga:
   A500, Kickstart 1.3, 512 KB chip, PAL — `make amiga-run` (`amiga_run.sh`: writes the workspace
   `build/amiga/crack.vamiga`, quits a running vAmiga, opens it; `ADF=`, `KICK=`, `THREEBALL=1`).
-- Desktop: `make desktop-run START=menu|game|demo|hiscore|hiscore-demo` (→ `build/macos/crack`).
+- Desktop: `make desktop-run START=menu|game|demo|hiscore|hiscore-demo` (→ `build/macos/crack`);
+  `STAGE=A LEVEL=n DIFF=normal` the level to start, `REC=1` records the play (`docs/LEVELS.md`).
 - Web: `make web-run` (serve `build/web` on :8000, opens the app `/app/`; `START=menu|game|...` as desktop, `PAGE=flow|game|...`
   opens an HTML reference page instead), `make web-build`.
 - iOS: `make ios-build`, `make ios-run START=demo` (simulator); with `DEVICE=1` or `DEVICE="name"` the signed device

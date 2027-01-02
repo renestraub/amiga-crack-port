@@ -104,7 +104,7 @@ machine68k (68000 emulator, `.buildtools/venv`) for the emulator test below.
   whole frame from the timing colours of the border), keeps the 3 slowest pictures. `port/tools/amiga/bench/report.py`
   prints the statistics, with `BASE=` two runs side by side (a git ref is built in a worktree of
   `build/work/bench-base-src`, sharing `.buildtools/`). Usage: `docs/BUILD.md`; numbers: `HANDOFF.md`; the budget:
-  `CLAUDE.md` "Amiga frame budget". Since #50 (2026-12-24/25) also: the drawing's start line in the high word of $1F0
+  `docs/AMIGA_FRAME_BUDGET.md`. Since #50 (2026-12-24/25) also: the drawing's start line in the high word of $1F0
   (`sections.csv` column `start`; each frame checked against its own limit 313 - start + 44, 245 on older disks), the
   rubble effect per frame ($234 marker, $238 state, $23C frames; `frames.csv` column `rubble`, `report.py` splits the
   whole frame by it), catch-up counters ($1F4 steps run, $1FC overruns without one). An A/B test of a game.c change
