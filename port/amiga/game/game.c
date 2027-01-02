@@ -15,8 +15,16 @@
 #include "hw.h"
 #include "gamedata.h"
 
-#define PLANE 8000
-#define WORK_LINE 245                    /* first line after the display window ($2c + 200) */
+/* The screen is interleaved (René 2027-01-01): a row's 6 planes of 40 bytes one after another, then the next row. So one
+ * blit covers all planes of an object (rows * 6 high). The picture in memory has the same order with 26 bytes per row
+ * and plane, and an empty plane 6: a copy from it clears the shadows too. Files and game block stay planar (interleave). */
+#define PLANE 40                         /* bytes to the next plane of the same row */
+#define ROWB 240                         /* bytes to the next row */
+#define YROW(y) (((cg_u32)(y) << 8) - ((cg_u32)(y) << 4))   /* y * ROWB with shifts (vbcc's multiplication is 32 x 32) */
+#define PICP 26                          /* the same of the picture: plane, row */
+#define PICROW 156
+#define PICY(r) ((cg_u16)((cg_u16)((r) << 7) + (cg_u16)((r) << 4) + (cg_u16)((r) << 3) + (cg_u16)((r) << 2)))   /* row r * PICROW */
+#define WORK_LINE 245                   /* first line after the display window ($2c + 200) */
 /* v2 (René 2026-12-25): the drawing's start line per frame. Usually START_HI, the line below the paddle and its shadow
  * (picture rows up to 190): the beam still shows rows 191..199 while the drawing starts, the drawing then has
  * 313 - 235 + 44 = 122 lines. WORK_LINE when the next drawing touches rows 191..199 early (low_rows_due: the life icons,
@@ -132,7 +140,7 @@ static void build_copper(void)
         p = cmove(p, DIWSTRT, 0x2c81); p = cmove(p, DIWSTOP, 0xf4c1); p = cmove(p, DDFSTRT, 0x38); p = cmove(p, DDFSTOP, 0xd0);
         p = cmove(p, BPLCON0, 0x6200);   /* 6 planes, lores, colour: Extra Half Brite */
         p = cmove(p, BPLCON1, 0); p = cmove(p, BPLCON2, 0x24);   /* sprites in front of the playfield */
-        p = cmove(p, BPL1MOD, 0); p = cmove(p, BPL2MOD, 0);
+        p = cmove(p, BPL1MOD, ROWB - 40); p = cmove(p, BPL2MOD, ROWB - 40);   /* interleaved: over the other 5 planes */
         for (i = 0; i < 6; i++) {
             cg_u32 a = (cg_u32)(SCREEN + i * PLANE);
             p = cmove(p, BPL1PTH + 4 * i, (cg_u16)(a >> 16)); p = cmove(p, BPL1PTH + 4 * i + 2, (cg_u16)a);
@@ -278,6 +286,14 @@ static void update_colours(void)
     cg_s32 *pal_key = pal_keys[cop_d != 0];   /* of the list being written */
 #if CG_ENEMY2
     cg_s32 e3 = foe_col[0], e4 = foe_col[1], e5 = foe_col[2];   /* v2 enemies: colours 21..23 */
+    if ((e3 != pal_key[3] || e4 != pal_key[4] || e5 != pal_key[5]) && fading == 0 && pal_key[6] == 0 &&
+        g.pic_no == pal_key[0] && g.level_no == pal_key[1] && g.stage == pal_key[2]) {
+        /* only an enemy's colours changed (in play): these three, not the whole palette (~65 raster lines a list) */
+        cg_u16 *ct = col_top + 1 + 2 * 21;
+        st[21] = foe_col[0]; st[22] = foe_col[1]; st[23] = foe_col[2];
+        CSLOT(ct) = st[21]; CSLOT(ct + 2) = st[22]; CSLOT(ct + 4) = st[23];
+        pal_key[3] = e3; pal_key[4] = e4; pal_key[5] = e5;
+    }
 #else
     cg_s32 e3 = g.en_col_on, e4 = g.en_c1, e5 = g.en_c2;
 #endif
@@ -323,9 +339,8 @@ static void update_colours(void)
 }
 
 /* ---------------------------------------------------------------- bitplanes */
-/* the current background picture (5 planes x 26 x 194), read from disk at a level start */
-#define PICBUF MEM_G_PIC                /* memmap.h; a packed file is read above it, below LOAD_TOP */
-#define PICSIZE (5 * 26 * 194)
+/* the current background picture (194 rows x 6 planes x 26 bytes, plane 6 empty), read from disk at a level start */
+#define PICBUF MEM_G_PIC                /* memmap.h; unpacked planar into MEM_G_TMP first */
 #define STAGEBUF MEM_G_STAGE            /* the chosen stage file (6144 bytes), below PICBUF */
 static const cg_u8 *pic(void) { return PICBUF; }
 
@@ -338,6 +353,34 @@ static void bg_begin(int n)
     bg_pic = n;
 }
 
+/* 5 planes one after another (rows of nw words) -> interleaved rows with an empty plane 6 (the picture, the frame; at a
+ * level start: 2 colour clocks per word, so at least 133 and 211 raster lines) */
+static void interleave(const cg_u8 *src, cg_u8 *dst, int nw, int rows)
+{
+    int p, rb = 2 * nw;   /* bytes per row and plane */
+    cg_u16 sz = (cg_u16)((rows << 6) | nw);
+#ifdef PROFILE   /* the emulator of the tests has no blitter */
+    int r, x;
+    for (r = 0; r < rows; r++)
+        for (p = 0; p < 6; p++)
+            for (x = 0; x < rb; x++) *dst++ = (cg_u8)(p < 5 ? src[(p * rows + r) * rb + x] : 0);
+    return;
+#endif
+    BWAIT();
+    REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
+    REG(BLTAMOD) = 0; REG(BLTDMOD) = (cg_u16)(5 * rb);
+    for (p = 0; p < 5; p++, src += rows * rb, dst += rb) {
+        BWAIT();
+        bptr(BLTAPTH, src); bptr(BLTDPTH, dst);
+        REG(BLTSIZE) = sz;
+    }
+    BWAIT();
+    REG(BLTCON0) = 0x0100;   /* plane 6: cleared */
+    bptr(BLTDPTH, dst);
+    REG(BLTSIZE) = sz;
+    BWAIT();
+}
+
 /* the picture of g.pic_no into PICBUF: the next level's picture was started in the background while the power tower
  * counts down (game_run); else (game start) it is loaded now. Waits for the end of the load; if the background load
  * failed, the blocking load reads it again (with its retries; the error screen if that fails too) */
@@ -346,39 +389,56 @@ static void load_pic(void)
     static const long pic_disk[] = PIC_DISK;
     if (bg_pic != g.pic_no) bg_begin(g.pic_no);
     bg_pic = 0;
-    if (bg_finish(PICBUF)) {
-        disk_check(load_packed(PICBUF, pic_disk[g.pic_no - 1]));   /* the blocking load, with retries */
+    if (bg_finish(MEM_G_TMP)) {
+        disk_check(load_packed(MEM_G_TMP, pic_disk[g.pic_no - 1]));   /* the blocking load, with retries */
         set_copper(cop[cop_front]);   /* it showed the black copper list */
     }
+    interleave(MEM_G_TMP, PICBUF, PICP / 2, 194);
     disk_idle();   /* the last load of a game start or level change (the motor ran on from the block and the stage) */
 }
 
 /* Blitter cost (CLAUDE.md "Amiga frame budget"): the setup costs the 68000 more than most of these small blits take.
  * The registers keep their values from blit to blit, so per object the common ones (BLTCON, masks, modulos) are
  * written once, after waiting (a write while a blit runs would change that blit), and per plane only the pointers and
- * BLTSIZE. Addresses with shifts (Y40), the wait as a macro (BWAIT): no multiplications, no calls per plane. */
+ * BLTSIZE. v2 2027-01-01: one blit over all planes of the interleaved screen, neighbouring registers as one long through
+ * a struct pointer (hw.h BlitRegs). Addresses from row tables (scr_row, pic_row) or shifts, the wait as a macro (BWAIT): no multiplications, no calls per plane. */
 
-/* restore planes 0..4 from the picture (blitter copy A -> D): rows y0..y1-1, words w0..w1 of a 320 px row
- * (the picture lies at x 16, y 6: screen word w = picture word w-1; picture rows of 26 bytes) */
+/* y * ROWB and (y - 6) * PICROW (the picture's first row is screen row 6): a table read is cheaper than the shifts
+ * (row_build, once at start) */
+static cg_u16 scr_row[200], pic_row[200];
+static cg_u32 pic_mod[14];   /* BLTAMOD, BLTDMOD of a copy picture -> screen, nw words wide */
+static void row_build(void)
+{
+    int i;
+    for (i = 0; i < 200; i++) {
+        scr_row[i] = (cg_u16)(i * ROWB);
+        pic_row[i] = (cg_u16)(i < 6 ? 0 : (i - 6) * PICROW);
+    }
+    for (i = 0; i < 14; i++) pic_mod[i] = TWO(PICP - 2 * i, PLANE - 2 * i);
+}
+
+/* BLTSIZE of a blit over all planes: rows * 6 high, nw words wide (at most 170 rows: the blitter's limit is 1024) */
+#define SZ6(rows, nw) ((cg_u16)((cg_u16)((cg_u16)((rows) << 8) + (cg_u16)((rows) << 7)) | (nw)))
+
+/* restore all 6 planes from the picture (one blitter copy A -> D): rows y0..y1-1, words w0..w1 of a 320 px row; plane 6
+ * is empty in the picture: the shadows there go too (the picture lies at x 16, y 6: screen word w = picture word w-1) */
 static void restore(int y0, int y1, int w0, int w1)
 {
+    volatile BlitRegs *bl = BLIT;
     const cg_u8 *s;
     cg_u8 *d;
-    cg_u32 py = (cg_u32)(y0 - 6);
-    int p, nw = w1 - w0 + 1;
+    int nw = w1 - w0 + 1;
     cg_u16 sz;
     if (nw <= 0 || y1 <= y0) return;   /* nothing (BLTSIZE 0 would mean 64 words / 1024 rows) */
-    s = pic() + (py << 4) + (py << 3) + (py << 1) + (w0 - 1) * 2;
-    d = SCREEN + Y40(y0) + w0 * 2;
-    sz = (cg_u16)(((y1 - y0) << 6) | nw);
+    w0 += w0;
+    s = PICBUF + (cg_u16)(pic_row[y0] + w0 - 2);
+    d = SCREEN + scr_row[y0] + w0;
+    sz = SZ6(y1 - y0, nw);
     BWAIT();
-    REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
-    REG(BLTAMOD) = (cg_u16)(26 - 2 * nw); REG(BLTDMOD) = (cg_u16)(40 - 2 * nw);
-    for (p = 0; p < 5; p++, s += 26 * 194, d += PLANE) {
-        BWAIT();
-        bptr(BLTAPTH, s); bptr(BLTDPTH, d);
-        REG(BLTSIZE) = sz;
-    }
+    bl->con0 = 0x09f0; bl->con1 = 0; bl->mask = 0xffffffffu;
+    bl->admod = pic_mod[nw];
+    bl->a = s; bl->d = d;
+    bl->size = sz;
 }
 
 /* plane 6 (shadow) := 0 in rows y0..y1-1, words w0..w1 (blitter: D only, minterm 0) */
@@ -388,19 +448,20 @@ static void clear6(int y0, int y1, int w0, int w1)
     if (nw <= 0 || y1 <= y0) return;
 #ifdef PROFILE   /* the emulator of the tests has no blitter: clear with the CPU there */
     int y, w;
-    for (y = y0; y < y1; y++) for (w = w0; w <= w1; w++) ((cg_u16 *)(SCREEN + 5 * PLANE + Y40(y)))[w] = 0;
+    for (y = y0; y < y1; y++) for (w = w0; w <= w1; w++) ((cg_u16 *)(SCREEN + 5 * PLANE + YROW(y)))[w] = 0;
     return;
 #endif
     BWAIT();
-    REG(BLTCON0) = 0x0100; REG(BLTCON1) = 0; REG(BLTDMOD) = (cg_u16)(40 - 2 * nw);
-    bptr(BLTDPTH, SCREEN + 5 * PLANE + Y40(y0) + w0 * 2);
+    REG(BLTCON0) = 0x0100; REG(BLTCON1) = 0; REG(BLTDMOD) = (cg_u16)(ROWB - 2 * nw);
+    bptr(BLTDPTH, SCREEN + 5 * PLANE + YROW(y0) + w0 * 2);
     REG(BLTSIZE) = (cg_u16)(((y1 - y0) << 6) | nw);
 }
 
 /* byte offset of a character's glyph in the font (10 bytes each, from ' '), without a multiplication */
 #define GLYPH(ch) ((((cg_u32)((ch) - 32)) << 3) + (((cg_u32)((ch) - 32)) << 1))
 
-/* hud_num: n characters, the last one at byte offset base of a plane, font bits in all 5 planes (colour 31; v2 grey:
+#define HUDPOS(y, b) ((y) * ROWB + (b))   /* row y, byte column b: constants only */
+/* hud_num: n characters, the last one at byte offset base of the screen (HUDPOS), font bits in all 5 planes (colour 31; v2 grey:
  * planes 0..2 only = colour 7, $777 in every level, for the frozen score of a continued game: cg_render.c hud_num).
  * old: what is on the screen (n characters, 0 = unknown): only changed characters are drawn, v2: at most max of them
  * (about 6 raster lines each). Returns 1 when the field shows s, 0 when changed characters are left for a next call. */
@@ -417,8 +478,8 @@ static int font_digits(int base, const char *s, int n, char *old, int max, int g
         max--;
         old[k] = s[k];
         gl = font + GLYPH(s[k]) + 1;   /* v2: rows 1..8 only, as cg_render.c hud_num (the fields' rounded corners) */
-        d = SCREEN + base - (n - 1 - k) + 40;
-        for (r = 1; r < 9; r++, d += 40) {
+        d = SCREEN + base - (n - 1 - k) + ROWB;
+        for (r = 1; r < 9; r++, d += ROWB) {
             cg_u8 v = *gl++, w = grey ? 0 : v;
             d[0] = v; d[PLANE] = v; d[2 * PLANE] = v; d[3 * PLANE] = w; d[4 * PLANE] = w;
         }
@@ -450,8 +511,8 @@ static void draw_level_number(void)   /* HUD level number: 2 digits at bytes 30/
     BWAIT();
     for (n = 0; n < 2; n++) {
         const cg_u8 *gl = font + GLYPH(s[n]);
-        cg_u8 *row = SCREEN + 92 * 40 + 30 + n;
-        for (r = 0; r < 10; r++, row += 40) {
+        cg_u8 *row = SCREEN + HUDPOS(92, 30) + n;
+        for (r = 0; r < 10; r++, row += ROWB) {
             cg_u8 v = gl[r], *d = row;
             for (p = 0; p < 5; p++, d += PLANE) *d = v;
         }
@@ -462,60 +523,114 @@ static void draw_level_number(void)   /* HUD level number: 2 digits at bytes 30/
 static cg_u8 drawn_t[176];
 static cg_u16 drawn_k[176];   /* (a fade's fk holds its tile * 8: up to 50 * 8 + 7) */
 
+/* what one blit over all planes needs: images and masks with 6 plane rows per row, as the screen. Built once per game
+ * from the game block (bob_build), which stays planar: so neither the disk nor the CPU's tile copy changes. Plane 6 of an
+ * image is empty: a cookie cut clears the shadows under its mask. */
+#define NTILE (CG_CRACK_TILE + CG_CRACK_PATS * CG_CRACK_STAGES)
+#define EXPL_BYTES (64 * 36)            /* the explosion's used rows of all frames (63) x 6 planes x 6 bytes */
+typedef struct {
+    cg_u16 pad[12][8 * 6 * 3];          /* the paddles: 6 sizes, 6 magnet ones */
+    cg_u16 pad_mask[6][8 * 6 * 3];
+    cg_u8 expl[EXPL_BYTES], expl_mask[EXPL_BYTES];   /* a frame at its data offset (GD_EXPL); the mask's plane 6 is empty: no change there */
+    cg_u16 tile[NTILE][8 * 6];
+    cg_u16 glint[CG_GLINT_N + 1][8 * 6], hit[CG_HIT_N + 1][8 * 6];
+    cg_u16 fade[5][(8 + 7) * 6];        /* level f - 1, the 8 rows from row shift 0..7 on */
+    cg_u16 white[8 * 6];                /* colour 1 */
+} BobData;
+#define BOB ((BobData *)MEM_G_BOB)
+typedef char bob_size_check[sizeof(BobData) <= 20480 ? 1 : -1];
+
+/* rows x nw words, planar (np planes, one after another) -> 6 plane rows per row, the planes above np empty */
+static void bob_planes(const cg_u16 *s, cg_u16 *d, int rows, int nw, int np)
+{
+    int r, p, w;
+    for (r = 0; r < rows; r++)
+        for (p = 0; p < 6; p++)
+            for (w = 0; w < nw; w++) *d++ = (cg_u16)(p < np ? s[(p * rows + r) * nw + w] : 0);
+}
+/* one plane of rows x nw words (a mask) n times per row, then 6 - n empty ones */
+static void bob_mask(const cg_u16 *s, cg_u16 *d, int rows, int nw, int n)
+{
+    int r, p, w;
+    for (r = 0; r < rows; r++, s += nw)
+        for (p = 0; p < 6; p++)
+            for (w = 0; w < nw; w++) *d++ = (cg_u16)(p < n ? s[w] : 0);
+}
+static void bob_build(void)   /* at the game's start: multiplications and indexing do not matter here */
+{
+    const cg_u16 *t = GDW(GD_EXPL);
+    int i, y;
+    for (i = 0; i < 6; i++) {
+        const cg_u16 *pd = GDW(GD_PADDLE) + i * 168;   /* 5 colour planes, mask, shadow: 24 words each */
+        bob_planes(pd, BOB->pad[i], 8, 3, 5);
+        bob_planes(GDW(GD_PADMAG) + i * 120, BOB->pad[6 + i], 8, 3, 5);
+        bob_mask(pd + 120, BOB->pad_mask[i], 8, 3, 6);
+    }
+    for (i = 0; i < 18; i++, t += 3) {
+        const cg_u16 *e = GDW(GD_EXPL) + 54 + (t[2] >> 1);   /* after the table: 5 colour planes + mask of t[1] rows x 3 words */
+        bob_planes(e, (cg_u16 *)(BOB->expl + t[2]), t[1], 3, 5);
+        bob_mask(e + 15 * t[1], (cg_u16 *)(BOB->expl_mask + t[2]), t[1], 3, 5);
+    }
+    for (i = 0; i < NTILE; i++) bob_planes(GDW(GD_TILES) + i * 40, BOB->tile[i], 8, 1, 5);
+    for (i = 0; i <= CG_GLINT_N; i++) bob_mask(cg_glint_mask[i], BOB->glint[i], 8, 1, 6);
+    for (i = 0; i <= CG_HIT_N; i++) bob_mask(cg_hit_mask[i], BOB->hit[i], 8, 1, 6);
+    for (i = 0; i < 5; i++)
+        for (y = 0; y < 8 + 7; y++) bob_mask(&cg_fade_mask[i][y & 7], BOB->fade[i] + 6 * y, 1, 1, 6);
+    for (i = 0; i < 8 * 6; i++) BOB->white[i] = (cg_u16)(i % 6 == 0 ? 0xffff : 0);
+}
+
 /* tt 65..69 (v2): a destroyed brick fading out (cg_game.h CG_FADE_F), dither level f = tt - 64, fk = the row shift + 8 * its tile: the tile
- * merged into the picture with the mask of level f (as cg_render.c build_layer), one blit per plane: A = mask, B = tile,
+ * merged into the picture with the mask of level f (as cg_render.c build_layer): A = mask, B = tile,
  * C = picture, D = screen = (picture & ~mask) | (tile & mask) (minterm $CA). With the CPU a cell took 23 lines, two at
  * once broke the 112-line limit.
  * tt 13..22 (v2): a bonus symbol, fk = the step of the glint over it (cg_glint_mask, white = colour 1): A = mask, B = tile,
- * plane 1 = A | B, the others = ~A & B. The same for a grey brick (tt 7, 23..50) while its hit flashes (fk = the step of
- * cg_hit_mask); without the flash it is a plain tile. */
+ * C = white, D = (white & mask) | (tile & ~mask) (minterm $AC). The same for a grey brick (tt 7, 23..50) while its hit
+ * flashes (fk = the step of cg_hit_mask); without the flash it is a plain tile.
+ * All with one blit over the 6 planes; plane 6 is empty on a brick anyway (shade_cell). */
 static void draw_cell(int r, int c, int tt, int fk)
 {
-    int p, y;
+    volatile BlitRegs *bl = BLIT;
     cg_u16 *d;
-    if (tt == 0) { restore(7 + r * 8, 15 + r * 8, 2 + c, 2 + c); return; }
-    d = (cg_u16 *)(SCREEN + Y40(7 + r * 8)) + 2 + c;
-    if ((tt > 12 && tt < CG_CRACK_TILE) || (fk && tt < 64 && (tt == 7 || tt >= CG_CRACK_TILE))) {
-        const cg_u8 *t = gd(GD_TILES) + (tt << 6) + (tt << 4);
-        const cg_u16 *m = tt > 12 && tt < CG_CRACK_TILE ? cg_glint_mask[fk] : cg_hit_mask[fk];
-        cg_u16 con = 0x0dfc;
+    int y = 7 + (r << 3);
+    d = (cg_u16 *)(SCREEN + scr_row[y]) + 2 + c;
+    if (tt == 0) {   /* the picture (as restore) */
+        const cg_u8 *s = PICBUF + pic_row[y] + 2 + c + c;
         BWAIT();
-        REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
-        REG(BLTAMOD) = 0; REG(BLTBMOD) = 0; REG(BLTDMOD) = 38;
-        for (p = 0; p < 5; p++, t += 16, d += PLANE / 2) {
-            BWAIT();
-            REG(BLTCON0) = con; con = 0x0d0c;
-            bptr(BLTAPTH, m); bptr(BLTBPTH, t); bptr(BLTDPTH, d);
-            REG(BLTSIZE) = (8 << 6) | 1;
-        }
+        bl->con0 = 0x09f0; bl->con1 = 0; bl->mask = 0xffffffffu;
+        bl->admod = TWO(PICP - 2, PLANE - 2);
+        bl->a = s; bl->d = d;
+        bl->size = SZ6(8, 1);
+        return;
+    }
+    if ((tt > 12 && tt < CG_CRACK_TILE) || (fk && tt < 64 && (tt == 7 || tt >= CG_CRACK_TILE))) {
+        const cg_u8 *t = (const cg_u8 *)BOB->tile + (cg_u16)((tt << 6) + (tt << 5));   /* 96 bytes a tile, a mask */
+        const cg_u8 *m = (const cg_u8 *)(tt > 12 && tt < CG_CRACK_TILE ? BOB->glint : BOB->hit) + (cg_u16)((fk << 6) + (fk << 5));
+        BWAIT();
+        bl->con0 = 0x0fac; bl->con1 = 0; bl->mask = 0xffffffffu;
+        bl->cbmod = 0; bl->admod = TWO(0, PLANE - 2);
+        bl->a = m; bl->b = t; bl->c = BOB->white; bl->d = d;
+        bl->size = SZ6(8, 1);
         return;
     }
     if (tt > 64) {
-        static cg_u16 mask[8];   /* the mask's rows in this cell's order (chip RAM, as all of the BSS) */
-        const cg_u16 *m = cg_fade_mask[tt - 65];
-        const cg_u8 *t = gd(GD_TILES), *s;
-        cg_u16 r16 = (cg_u16)(r << 4), t8 = (cg_u16)(fk & 0x1f8);
-        t += (cg_u16)((t8 << 3) + (t8 << 1));   /* tile * 80 */
-        s = pic() + (cg_u16)((r16 << 3) + (r16 << 2) + r16 + 28 + c + c);   /* row 1 + 8 r (26 bytes each), word 1 + c */
-        BWAIT();   /* the last fade may still read the mask */
-        for (y = 0; y < 8; y++) mask[y] = m[(y + fk) & 7];   /* (the tile's bits fall out) */
-        REG(BLTCON0) = 0x0fca; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
-        REG(BLTAMOD) = 0; REG(BLTBMOD) = 0; REG(BLTCMOD) = 24; REG(BLTDMOD) = 38;
-        for (p = 0; p < 5; p++, s += 26 * 194, t += 16, d += PLANE / 2) {
-            BWAIT();
-            bptr(BLTAPTH, mask); bptr(BLTBPTH, t); bptr(BLTCPTH, s); bptr(BLTDPTH, d);
-            REG(BLTSIZE) = (8 << 6) | 1;
-        }
+        cg_u16 t8 = (cg_u16)(fk & 0x1f8), sh = (cg_u16)(fk & 7);
+        const cg_u8 *t = (const cg_u8 *)BOB->tile + (cg_u16)((t8 << 3) + (t8 << 2));   /* tile * 96 */
+        const cg_u8 *m = (const cg_u8 *)BOB->fade[tt - 65] + (cg_u16)((sh << 3) + (sh << 2));   /* from row sh on */
+        const cg_u8 *s = PICBUF + pic_row[y] + 2 + c + c;   /* word 1 + c */
+        BWAIT();
+        bl->con0 = 0x0fca; bl->con1 = 0; bl->mask = 0xffffffffu;
+        bl->cbmod = TWO(PICP - 2, 0); bl->admod = TWO(0, PLANE - 2);
+        bl->a = m; bl->b = t; bl->c = s; bl->d = d;
+        bl->size = SZ6(8, 1);
         return;
     }
     {
         /* the tile with the CPU (cheaper than 5 blits): 80 bytes, 8 rows x 5 planes. Tile * 80 with shifts and the
-         * copy unrolled with constant offsets (a loop cost ~70 cycles a word in vbcc, the multiplication ~200);
-         * the last plane's row 7 lies 4 * PLANE + 7 * 40 = 32280 bytes on: a 16-bit offset */
+         * copy unrolled with constant offsets (a loop cost ~70 cycles a word in vbcc, the multiplication ~200) */
         cg_u16 n = (cg_u16)(fk ? (fk >= 150 ? 7 + fk - 150 : fk - 2) : tt);
         const cg_u16 *t = (const cg_u16 *)((fk ? gd(GD_FLASH) : gd(GD_TILES)) + (cg_u16)((n << 6) + (n << 4)));
-#define CELL_ROWS(o, s) do { d[(o)] = t[(s)]; d[(o) + 20] = t[(s) + 1]; d[(o) + 40] = t[(s) + 2]; d[(o) + 60] = t[(s) + 3]; \
-        d[(o) + 80] = t[(s) + 4]; d[(o) + 100] = t[(s) + 5]; d[(o) + 120] = t[(s) + 6]; d[(o) + 140] = t[(s) + 7]; } while (0)
+#define CELL_ROWS(o, s) do { d[(o)] = t[(s)]; d[(o) + 120] = t[(s) + 1]; d[(o) + 240] = t[(s) + 2]; d[(o) + 360] = t[(s) + 3]; \
+        d[(o) + 480] = t[(s) + 4]; d[(o) + 600] = t[(s) + 5]; d[(o) + 720] = t[(s) + 6]; d[(o) + 840] = t[(s) + 7]; } while (0)
         BWAIT();
         CELL_ROWS(0, 0);
         CELL_ROWS(PLANE / 2, 8);
@@ -545,19 +660,19 @@ static void shade_cell(int i)
         if (r > 0 && CASTS(i - 11)) top |= 0x3fff;
         if (c > 0 && CASTS(i - 1)) side = 0xc000;
     }
-    d = (cg_u16 *)(SCREEN + 5 * PLANE + 280 + ((cg_u32)r << 8) + ((cg_u32)r << 6)) + 2 + c;   /* y 7 + 8 r */
-    d[0] = top; d[20] = top;
-    for (y = 2, d += 40; y < 8; y++, d += 20) *d = side;
+    d = (cg_u16 *)(SCREEN + 5 * PLANE + scr_row[7 + (r << 3)]) + 2 + c;
+    d[0] = top; d[120] = top;
+    for (y = 2, d += 240; y < 8; y++, d += 120) *d = side;
 }
 
 /* the shadow of row 15 below the brick area in column c: y 135..136, 2 bits from the brick upper left, 14 from the one
  * above (as rows 0..1 of shade_cell) */
 static void shade_low(int c)
 {
-    cg_u16 top = 0, *d = (cg_u16 *)(SCREEN + 5 * PLANE + 135 * 40) + 2 + c;
+    cg_u16 top = 0, *d = (cg_u16 *)(SCREEN + 5 * PLANE + 135 * (cg_u32)ROWB) + 2 + c;
     if (c > 0 && CASTS(164 + c)) top = 0xc000;
     if (CASTS(165 + c)) top |= 0x3fff;
-    d[0] = top; d[20] = top;
+    d[0] = top; d[120] = top;
 }
 
 /* cell i changed between empty and brick: its own words and those of the cells its shadow falls on */
@@ -575,20 +690,20 @@ static void shade_around(int i)
 static void shade_all(void)
 {
     const cg_u8 *p = g.z + 14;
-    cg_u16 *row = (cg_u16 *)(SCREEN + 5 * PLANE + 280) + 2, *d;
+    cg_u16 *row = (cg_u16 *)(SCREEN + 5 * PLANE + 7 * ROWB) + 2, *d;
     int r, c;
     cg_u16 top, side;
     clear6(7, 137, 2, 12);   /* v2: with the 2 lines below row 15 (shade_low) */
     BWAIT();
-    for (r = 0; r < 16; r++, row += 160) {
+    for (r = 0; r < 16; r++, row += 960) {
         for (c = 0, d = row; c < 11; c++, p++, d++) {
             if (*p) continue;
             top = 0; side = 0;
             if (r) { if (c && p[-12]) top = 0xc000; if (p[-11]) top |= 0x3fff; }
             if (c && p[-1]) side = 0xc000;
             if (!(top | side)) continue;
-            d[0] = top; d[20] = top;
-            d[40] = side; d[60] = side; d[80] = side; d[100] = side; d[120] = side; d[140] = side;
+            d[0] = top; d[120] = top;
+            d[240] = side; d[360] = side; d[480] = side; d[600] = side; d[720] = side; d[840] = side;
         }
     }
     /* row now at y 135, p past the last cell: the strip below row 15 (p - 11 = column 0 of row 15) */
@@ -597,7 +712,7 @@ static void shade_all(void)
         if (c && p[-1]) top = 0xc000;
         if (*p) top |= 0x3fff;
         if (!top) continue;
-        d[0] = top; d[20] = top;
+        d[0] = top; d[120] = top;
     }
 }
 
@@ -666,6 +781,7 @@ static void draw_bricks(int all)
         }
         while (sw_left && !late) {   /* the compare alone: about 30 lines for all 176 cells, so the beam is read */
             r = brick_cell(sw_i, 0);  /* after a drawn cell and every 8 cells */
+            if (r != 0 && drawn_t[sw_i] == 0) { BWAIT(); shade_cell(sw_i); }   /* emptied: the copy cleared its shadow bits too */
             sw_moved |= r >> 1;
             if (++sw_i == 176) sw_i = 0;
             if (!--sw_left) {
@@ -691,10 +807,10 @@ static void draw_bricks(int all)
  * drawn: when brick_cell draws the cell anew (a glint, a hit flash, another ball), the mark is drawn on it again. */
 static void mark_paint(int i)
 {
-    cg_u16 *d = (cg_u16 *)(SCREEN + Y40(7 + (cell_r[i] << 3))) + 2 + cell_c[i], *s = d + 5 * PLANE / 2, e, ne;
+    cg_u16 *d = (cg_u16 *)(SCREEN + YROW(7 + (cell_r[i] << 3))) + 2 + cell_c[i], *s = d + 5 * PLANE / 2, e, ne;
     int y;
     BWAIT();
-    for (y = 0; y < 8; y++, d += 20, s += 20) {
+    for (y = 0; y < 8; y++, d += ROWB / 2, s += ROWB / 2) {
         e = (y == 0 || y == 7) ? 0xffff : 0x8001;
         ne = (cg_u16)~e;
         d[0] |= e;
@@ -741,7 +857,7 @@ static void mark_update(void)
 static void scaffold_paint(int c, int stage)
 {
     static const cg_s8 NB[4] = {-1, 1, -11, 11};
-    cg_u16 *d = (cg_u16 *)(SCREEN + Y40(7 + (cell_r[c] << 3))) + 2 + cell_c[c];
+    cg_u16 *d = (cg_u16 *)(SCREEN + YROW(7 + (cell_r[c] << 3))) + 2 + cell_c[c];
     int y, k, p, col = 1, fc, y0 = 7 - stage - stage;
     for (k = 0; k < 4; k++) {
         int j = c + NB[k], t;
@@ -754,7 +870,7 @@ static void scaffold_paint(int c, int stage)
     ++*(volatile cg_u32 *)0x1b4;
 #endif
     BWAIT();
-    for (y = 0; y < 8; y++, d += 20) {
+    for (y = 0; y < 8; y++, d += ROWB / 2) {
         cg_u16 m2 = (cg_u16)(y == 0 ? 0xaaaa : (y & 1) ? 0 : 0x8000), m7 = (cg_u16)(y == 7 ? 0x5555 : (y & 1) ? 1 : 0);
         cg_u16 mf = (cg_u16)(y && y < 7 && y >= y0 ? 0x7ffe : 0), all = (cg_u16)~(m2 | m7 | mf), *q = d;
         for (p = 0; p < 6; p++, q += PLANE / 2) {
@@ -800,57 +916,53 @@ static void paddle_restore(int x0)
     int w0 = x0 >> 4, w1 = (x0 + 47) >> 4;
     if (w0 < 2) w0 = 2;
     if (w1 > 12) w1 = 12;
-    restore(PAD_Y, PAD_Y + 8, w0, w1);
-    clear6(PAD_Y + 2, PAD_Y + 10, w0, w1);
+    restore(PAD_Y, PAD_Y + 10, w0, w1);   /* with the shadow's last 2 rows */
 }
 
-/* a 48 px wide object with the blitter (DrawSchlaeger, Explosion): per colour plane a cookie cut D = A&B | ~A&C
+/* a 48 px wide object with the blitter (DrawSchlaeger, Explosion): a cookie cut D = A&B | ~A&C over all planes
  * (A mask, B colour, C/D screen), both shifted by x0 & 15; optionally a shadow D = A|C on plane 6, sh_dy lines lower.
- * Source: `rows` rows of 3 words per plane (colour planes after each other, then the mask). A blit of 4 words reads
+ * Source: `rows` rows of 6 planes x 3 words (BobData), the shadow's one plane. v2: the paddle's empty plane 6 clears the
+ * shadows under it, so a ball shadow lies behind the paddle. A blit of 4 words reads
  * one word too many (modulo -2) and masks it with BLTALWM = 0. Clipped at x 208 by a narrower blit whose last word
  * is masked to the visible bits (else the shifter carries the clipped bits into the next row). x0 >= 32. */
 static void bob_blit(const cg_u8 *src, const cg_u8 *mask, const cg_u8 *shadow, int rows, int x0, int y, int sh_dy)
 {
-    int w0 = x0 >> 4, nw = 13 - w0, p;
-    cg_u32 pb = (cg_u32)rows;
-    cg_u16 sh = (cg_u16)((x0 & 15) << 12), amod, cdmod, lwm, sz;
+    static const cg_u32 CB[5] = {0, TWO(PLANE - 2, 4), TWO(PLANE - 4, 2), TWO(PLANE - 6, 0), TWO(PLANE - 8, -2)};   /* per width: C, B modulo */
+    static const cg_u32 AD[5] = {0, TWO(4, PLANE - 2), TWO(2, PLANE - 4), TWO(0, PLANE - 6), TWO(-2, PLANE - 8)};   /* A, D modulo */
+    volatile BlitRegs *bl = BLIT;
+    int w0 = x0 >> 4, nw = 13 - w0;
+    cg_u16 sh = (cg_u16)((cg_u16)x0 << 12), sz;   /* the other bits of x0 fall out */
+    cg_u32 wm = 0xffff0000u, cb, ad;
     cg_u8 *d;
     if (nw <= 0) return;   /* wholly right of x 208 (end of the slide-out): BLTSIZE width 0 would mean 64 words */
-    if (nw > 4) nw = 4;
-    pb = (pb << 2) + (pb << 1);   /* rows * 6 bytes per plane */
-    amod = (cg_u16)(nw == 4 ? -2 : 6 - 2 * nw);
-    lwm = (cg_u16)(nw == 4 ? 0 : (0xffff << (x0 & 15)) & 0xffff);
-    cdmod = (cg_u16)(40 - 2 * nw);
-    sz = (cg_u16)((rows << 6) | nw);
-    d = SCREEN + Y40(y) + w0 * 2;
+    if (nw >= 4) nw = 4;
+    else wm |= (cg_u16)(0xffffu << (x0 & 15));
+    cb = CB[nw]; ad = AD[nw];
+    sz = SZ6(rows, nw);
+    d = SCREEN + scr_row[y] + w0 + w0;
     BWAIT();
-    REG(BLTCON0) = (cg_u16)(sh | 0x0fca); REG(BLTCON1) = sh;
-    REG(BLTAFWM) = 0xffff; REG(BLTALWM) = lwm;
-    REG(BLTAMOD) = amod; REG(BLTBMOD) = amod; REG(BLTCMOD) = cdmod; REG(BLTDMOD) = cdmod;
-    for (p = 0; p < 5; p++, d += PLANE, src += pb) {
+    bl->con0 = (cg_u16)(sh | 0x0fca); bl->con1 = sh; bl->mask = wm;
+    bl->cbmod = cb; bl->admod = ad;
+    bl->a = mask; bl->b = src; bl->c = d; bl->d = d;
+    bl->size = sz;
+    if (shadow) {   /* on plane 6 alone; the masks and the A modulo stay (B is not used) */
+        d += 5 * PLANE + scr_row[sh_dy];
+        cb += TWO(ROWB - PLANE, 0); ad += ROWB - PLANE;
+        sz = (cg_u16)((cg_u16)((cg_u16)rows << 6) | nw);
         BWAIT();
-        bptr(BLTAPTH, mask); bptr(BLTBPTH, src); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
-        REG(BLTSIZE) = sz;
-    }
-    if (shadow) {   /* d is plane 6 now; masks and the A, C, D modulos stay (B is not used: BLTCON1 stays too) */
-        /* v2: plane 6 := 0 under the paddle's mask (D = ~A & C), so a ball shadow lies behind the paddle */
-        BWAIT();
-        REG(BLTCON0) = (cg_u16)(sh | 0x0b0a);
-        bptr(BLTAPTH, mask); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
-        REG(BLTSIZE) = sz;
-        d += Y40(sh_dy);
-        BWAIT();
-        REG(BLTCON0) = (cg_u16)(sh | 0x0bfa);
-        bptr(BLTAPTH, shadow); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
-        REG(BLTSIZE) = sz;
+        bl->con0 = (cg_u16)(sh | 0x0bfa); bl->cbmod = cb; bl->admod = ad;
+        bl->a = shadow; bl->c = d; bl->d = d;
+        bl->size = sz;
     }
 }
 
 /* the paddle (DrawSchlaeger): size ps, at x0, y PAD_Y, shadow 2 lines lower (v2; its data 2 right, make_gamedata.py) */
 static void paddle_blit(int x0, int ps, int shadow, int magnet)
 {
-    const cg_u8 *pd = gd(GD_PADDLE) + ps * 336;   /* 5 colour planes, mask, shadow: 48 bytes each */
-    bob_blit(magnet ? gd(GD_PADMAG) + ps * 240 : pd, pd + 240, shadow ? pd + 288 : 0, 8, x0, PAD_Y, 2);   /* v2 magnet */
+    cg_u16 o = (cg_u16)((cg_u16)(ps << 8) + (cg_u16)(ps << 5));   /* ps * 288: the size's image and mask (BobData) */
+    const cg_u8 *sh = 0;
+    if (shadow) sh = gd(GD_PADDLE) + 288 + (cg_u16)(o + (cg_u16)((ps << 5) + (ps << 4)));   /* ps * 336 + 288: after 5 colour planes and the mask of 48 bytes */
+    bob_blit((const cg_u8 *)(magnet ? BOB->pad[6] : BOB->pad[0]) + o, (const cg_u8 *)BOB->pad_mask + o, sh, 8, x0, PAD_Y, 2);   /* v2 magnet */
 }
 
 /* restore the picture under a 48 px object at x0 (rows y .. y+rows-1), clipped to x 32..207 */
@@ -874,26 +986,41 @@ static void bob_restore(int x0, int y, int rows)
 #define BALL_ROWS (7 + BALL_SH_DY)
 #define BALL_LSH 2   /* the image BALL_LSH columns left of the sprite's (cols 7..12 instead of 9..14): room for the
                         shadow's right edge in the same word; the box is BALL_LSH pixels further right */
-/* one word per row (the sprite's word), per shape (v2 ball dent, cg_ball_col: round, four with a flat side) */
-typedef struct { cg_u16 img[5][7], mask[7], shadow[BALL_ROWS]; } BallShape;
+/* one word per row (the sprite's word), per shape (v2 ball dent, cg_ball_col: round, four with a flat side); image and
+ * mask with 6 plane rows per row, as the screen (the image's plane 6 empty: the shadows under the ball go) */
+typedef struct { cg_u16 img[7 * 6], mask[7 * 6], shadow[BALL_ROWS]; } BallShape;
 static BallShape ball_shape[CG_DENTS];
 #define NBALL (1 + CG_XBALLS)   /* v2: up to three balls */
 /* one ball's box, set by ball_box. One struct per ball, used through a pointer: vbcc reads a field as d16(An), an array
  * per value cost it the index again each time (17.6 lines for three ball_box calls, René 2027-01-01) */
+/* the blitter values of a box: the usual one (2 words wide, all rows) is a constant (ball_mod2); at the frame (1 word) and
+ * cut at the picture's end they are made in BallBox.cut */
+typedef struct {
+    cg_u32 mask;            /* first / last word mask of a 1-word source */
+    cg_u32 pic_ad;          /* A, D modulo picture -> screen */
+    cg_u32 buf_ad, save_ad; /* A, D modulo save -> screen, screen -> save */
+    cg_u32 cb, ad;          /* image over all planes: C, B and A, D modulo */
+    cg_u32 sh_cb, sh_ad;    /* shadow on one plane, B = BallBox.bmp */
+    cg_u16 sz, isz;         /* BLTSIZE over all planes: of the box, of the image (7 rows at most) */
+    cg_u16 ssz;             /* BLTSIZE of the box on one plane (the shadow) */
+} BallMod;
+/* w words wide, source modulo am, B modulo of the shadow bm */
+#define BALL_MOD(w, am, bm) { 0xffff0000u, TWO(PICP - 2 * (w), PLANE - 2 * (w)), TWO(0, PLANE - 2 * (w)), TWO(PLANE - 2 * (w), 0), \
+    TWO(PLANE - 2 * (w), am), TWO(am, PLANE - 2 * (w)), TWO(ROWB - 2 * (w), bm), TWO(am, ROWB - 2 * (w)), \
+    SZ6(BALL_ROWS, w), SZ6(7, w), (BALL_ROWS << 6) | (w) }
+static const BallMod ball_mod2 = BALL_MOD(2, -2, 0), ball_mod1 = BALL_MOD(1, 0, 2);
 typedef struct {
     cg_u8 *d;               /* top left of the box on plane 1 */
     const cg_u8 *src;       /* the box's place in the picture, 0 = saved (see ball_keep) */
     const BallShape *ps;    /* the ball's shape */
+    const BallMod *m;       /* its blitter values */
     const cg_u32 *bmp;      /* the bricks under it, channel B of the shadow (ball_pat); only set with bk */
     cg_u16 sh;              /* shift << 12 */
-    cg_u16 cdmod;           /* box modulo of the screen (40 - 2 * words) */
-    cg_u16 amod, lwm;       /* source modulo / last word mask of a 1-word source */
-    cg_u16 bmod;            /* B modulo: 0 for a 2-word box, 2 for a 1-word one */
-    cg_u16 sz, isz;         /* BLTSIZE of the box, of the image (7 rows at most) */
     cg_u8 on;               /* drawn: to be put back in the next frame */
     cg_u8 low;              /* the drawn box reaches picture rows 191..199 */
     cg_u8 bk;               /* a brick under the box */
-    cg_u16 save[6 * BALL_ROWS * 2];   /* what is under it (ball_copy; chip RAM, as all of the BSS) */
+    BallMod cut;            /* of a box that is not the usual one */
+    cg_u16 save[6 * BALL_ROWS * 2];   /* what is under it (ball_save; chip RAM, as all of the BSS) */
 } BallBox;
 static BallBox ball_st[NBALL];
 static const BallShape *ball_sp[CG_DENTS];   /* &ball_shape[s] (indexed by a shift, no mulu per frame) */
@@ -907,7 +1034,7 @@ static const BallShape *ball_sp[CG_DENTS];   /* &ball_shape[s] (indexed by a shi
 static cg_u32 ball_pat_data[16][8 + BALL_ROWS];
 static const cg_u32 *ball_pat[16];   /* ball_pat_data[k] */
 /* v2 (René 2027-01-01): a box away from the bricks lies on the picture alone (planes 1..5, plane 6 empty): it is not
- * saved but put back from there (ball_pic_back). BallBox.src = the box's place in the picture, 0 = saved (ball_copy).
+ * saved but put back from there (ball_back). BallBox.src = the box's place in the picture, 0 = saved (ball_save).
  * So nothing lasting may be drawn into such a box between ball_box and the put back of the next frame (the paddle and
  * the explosion are drawn anew every frame, after the put back). Away from the bricks (ball_box): not on the top wall
  * and its hole (y < 9) nor the life icons (rows 191..), no brick (drawn_t, also one fading out) in a cell under the box
@@ -926,11 +1053,11 @@ static void ball_build(void)   /* once at start: multiplications and indexing do
     int s, k, c, p;
     for (s = 0; s < CG_DENTS; s++) {
         BallShape *bs = &ball_shape[s];
-        cg_u16 *mask = bs->mask;
+        cg_u16 mask[7];
         ball_sp[s] = bs;
         for (k = 0; k < 7; k++) {   /* row 0 of the sprite's image is empty: the ball in rows 1..6, columns 9..14 */
             mask[k] = 0;
-            for (p = 0; p < 5; p++) bs->img[p][k] = 0;
+            for (p = 0; p < 6; p++) bs->img[6 * k + p] = 0;
             if (k > 0)
                 for (c = 0; c < 6; c++) {
                     int col = cg_ball_col[s][k - 1][c];
@@ -938,8 +1065,9 @@ static void ball_build(void)   /* once at start: multiplications and indexing do
                     if (col == 0xff) continue;
                     mask[k] |= bit;
                     for (p = 0; p < 5; p++)
-                        if ((col >> p) & 1) bs->img[p][k] |= bit;
+                        if ((col >> p) & 1) bs->img[6 * k + p] |= bit;
                 }
+            for (p = 0; p < 6; p++) bs->mask[6 * k + p] = mask[k];
         }
         for (k = 0; k < BALL_ROWS; k++) {
             cg_u16 sh = k >= BALL_SH_DY ? (cg_u16)(mask[k - BALL_SH_DY] >> BALL_SH_DX) : 0;
@@ -978,22 +1106,23 @@ static int ball_box(BallBox *b, int bx, int by, int dent)
     b->low = 0;
     b->ps = ball_sp[CG_DENT_OF(dent)];
     b->sh = (cg_u16)(x << 12);   /* the other bits of x fall out */
-    b->d = SCREEN + (cg_u16)((cg_u16)(y << 5) + (cg_u16)(y << 3) + w0 + w0);
-    b->sz = (BALL_ROWS << 6) | 2;
-    b->isz = (7 << 6) | 2;
-    if (w0 < 12) {
-        b->cdmod = 36; b->amod = (cg_u16)-2; b->lwm = 0; b->bmod = 0;
-    } else {   /* 1 word */
-        b->sz = (BALL_ROWS << 6) | 1;
-        b->isz = (7 << 6) | 1;
-        b->cdmod = 38; b->amod = 0; b->lwm = (cg_u16)(0xffffu << (b->sh >> 12)); b->bmod = 2;
+    b->d = SCREEN + (cg_u16)(scr_row[y] + w0 + w0);   /* at most 199 * ROWB + 24: 16 bits */
+    b->m = &ball_mod2;
+    if (w0 == 12) {   /* 1 word */
+        b->cut = ball_mod1;
+        b->cut.mask = 0xffff0000u | (cg_u16)(0xffffu << (b->sh >> 12));
+        b->m = &b->cut;
     }
     /* the box's line in the brick area (ball_pat): l = y - 7, -1..-7 above it; (y + 1) & 7 = l & 7 */
     if (y > 191 - BALL_ROWS) {   /* it reaches rows 191..199 (start_line) */
         b->low = 1;
         if (y > 200 - BALL_ROWS) {   /* cut at the picture's end */
-            b->sz = (cg_u16)((cg_u16)((200 - y) << 6) | (b->sz & 63));
-            if (b->sz < b->isz) b->isz = b->sz;
+            cg_u16 n = (cg_u16)(200 - y), w = (cg_u16)(b->m->ssz & 63);
+            if (w == 2) b->cut = ball_mod2;
+            b->cut.sz = SZ6(n, w);
+            b->cut.ssz = (cg_u16)((cg_u16)(n << 6) | w);
+            if (b->cut.sz < b->cut.isz) b->cut.isz = b->cut.sz;
+            b->m = &b->cut;
         }
     } else if (y >= 7 + 16 * 8 + 2) {   /* below the bricks and the shadow of row 15 */
         if (ball_keep == 0) clear = 1;
@@ -1027,8 +1156,8 @@ static int ball_box(BallBox *b, int bx, int by, int dent)
             }
         }
     }
-    if (clear != 0)   /* the picture lies at x 16, y 6, 26 bytes a row (as restore) */
-        b->src = PICBUF + (cg_u16)((cg_u16)(y << 4) + (cg_u16)(y << 3) + (cg_u16)(y << 1) + w0 + w0 - 6 * 26 - 2);
+    if (clear != 0)   /* the picture lies at x 16, y 6 (as restore) */
+        b->src = PICBUF + (cg_u16)(pic_row[y] + w0 + w0 - 2);
     return 1;
 }
 static int ball_box_at(BallBox *b, int bx, int by, int dent)
@@ -1038,93 +1167,63 @@ static int ball_box_at(BallBox *b, int bx, int by, int dent)
     return ball_box(b, dx, dy, shape);
 }
 
-/* save (to = 0) or put back (to = 1) the 6 planes under the ball's box (the buffer: plane after plane, no gaps) */
-static void ball_copy(BallBox *b, int back)
+/* save the 6 planes under the ball's box (the buffer: the box's words without gaps) */
+static void ball_save(BallBox *b)
 {
-    cg_u8 *scr = b->d, *buf = (cg_u8 *)b->save;
-    cg_u16 sz = b->sz;
-    cg_u32 n = (cg_u32)(sz >> 6) << ((sz & 63) == 2 ? 2 : 1);   /* bytes per plane: rows * 2 * words */
-    int p;
+    volatile BlitRegs *bl = BLIT;
+    const BallMod *m = b->m;
     BWAIT();
-    REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
-    REG(BLTAMOD) = (cg_u16)(back ? 0 : b->cdmod); REG(BLTDMOD) = (cg_u16)(back ? b->cdmod : 0);
-    if (back)
-        for (p = 0; p < 6; p++, scr += PLANE, buf += n) {
-            BWAIT();
-            bptr(BLTAPTH, buf); bptr(BLTDPTH, scr);
-            REG(BLTSIZE) = sz;
-        }
-    else
-        for (p = 0; p < 6; p++, scr += PLANE, buf += n) {
-            BWAIT();
-            bptr(BLTAPTH, scr); bptr(BLTDPTH, buf);
-            REG(BLTSIZE) = sz;
-        }
+    bl->con0 = 0x09f0; bl->con1 = 0; bl->mask = 0xffffffffu;
+    bl->admod = m->save_ad;
+    bl->a = b->d; bl->d = b->save;
+    bl->size = m->sz;
 }
 
-/* put back the ball's box from the picture (src): planes 1..5 D = A, plane 6 (empty there) cleared with D alone */
-static void ball_pic_back(const BallBox *b)
-{
-    const cg_u8 *s = b->src;
-    cg_u8 *scr = b->d;
-    cg_u16 sz = b->sz, dmod = b->cdmod;
-    int p;
-    BWAIT();
-    REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
-    REG(BLTAMOD) = (cg_u16)(dmod - 14); REG(BLTDMOD) = dmod;   /* a picture row has 26 bytes, 14 less than the screen's */
-    for (p = 0; p < 5; p++, s += 26 * 194, scr += PLANE) {
-        BWAIT();
-        bptr(BLTAPTH, s); bptr(BLTDPTH, scr);
-        REG(BLTSIZE) = sz;
-    }
-    BWAIT();
-    REG(BLTCON0) = 0x0100;
-    bptr(BLTDPTH, scr);
-    REG(BLTSIZE) = sz;
-}
-
-/* the ball's box as it was before the ball was drawn */
+/* the ball's box as it was before the ball was drawn: from the picture (src; its plane 6 is empty) or as saved */
 static void ball_back(BallBox *b)
 {
-    if (b->src != 0) ball_pic_back(b);
-    else ball_copy(b, 1);
+    volatile BlitRegs *bl = BLIT;
+    const BallMod *m = b->m;
+    const cg_u8 *s = b->src;
+    cg_u32 ad = m->pic_ad;
+    if (s == 0) { s = (const cg_u8 *)b->save; ad = m->buf_ad; }
+    BWAIT();
+    bl->con0 = 0x09f0; bl->con1 = 0; bl->mask = 0xffffffffu;
+    bl->admod = ad;
+    bl->a = s; bl->d = b->d;
+    bl->size = m->sz;
 }
 
 /* the ball's shadow: D = A | C on plane 6; with bricks under the box D = A & ~B | C (B = bmp: not on a brick,
  * René 2026-12-31; B not shifted) */
 static void ball_shadow_blit(const BallBox *b)
 {
+    volatile BlitRegs *bl = BLIT;
+    const BallMod *m = b->m;
     cg_u8 *d = b->d + 5 * PLANE;
     BWAIT();
-    REG(BLTCON0) = (cg_u16)(b->sh | (b->bk != 0 ? 0x0fba : 0x0bfa)); REG(BLTCON1) = 0;
-    REG(BLTAFWM) = 0xffff; REG(BLTALWM) = b->lwm;
-    REG(BLTAMOD) = b->amod; REG(BLTBMOD) = b->bmod; REG(BLTCMOD) = b->cdmod; REG(BLTDMOD) = b->cdmod;
-    bptr(BLTAPTH, b->ps->shadow); bptr(BLTBPTH, b->bmp); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
-    REG(BLTSIZE) = b->sz;
+    bl->con0 = (cg_u16)(b->sh | (b->bk != 0 ? 0x0fba : 0x0bfa)); bl->con1 = 0;
+    bl->mask = m->mask;
+    bl->cbmod = m->sh_cb; bl->admod = m->sh_ad;
+    bl->a = b->ps->shadow; bl->b = b->bmp; bl->c = d; bl->d = d;
+    bl->size = m->ssz;
 }
 
-/* the ball on planes 1..5: cookie cut D = A&B | ~A&C (A mask, B colour plane); plane 6 := 0 under the mask (D = ~A & C,
- * René 2026-12-31: the ball never darkened). After all ball shadows and the paddle, so no shadow lies on a ball. */
+/* the ball: cookie cut D = A&B | ~A&C (A mask, B image) over all planes; the image's plane 6 is empty, so plane 6 := 0
+ * under the mask (René 2026-12-31: the ball never darkened). After all ball shadows and the paddle, so no shadow lies on a ball. */
 static void ball_blit(const BallBox *b)
 {
+    volatile BlitRegs *bl = BLIT;
+    const BallMod *m = b->m;
+    const BallShape *ps = b->ps;
     cg_u8 *d = b->d;
-    const cg_u16 *img = b->ps->img[0], *mask = b->ps->mask;
-    cg_u16 sz = b->isz;
-    int p;
+    cg_u16 sh = b->sh;
     BWAIT();
-    REG(BLTCON0) = (cg_u16)(b->sh | 0x0fca); REG(BLTCON1) = b->sh;
-    REG(BLTAFWM) = 0xffff; REG(BLTALWM) = b->lwm;
-    REG(BLTAMOD) = b->amod; REG(BLTBMOD) = b->amod; REG(BLTCMOD) = b->cdmod; REG(BLTDMOD) = b->cdmod;
-    for (p = 0; p < 5; p++, d += PLANE, img += 7) {
-        BWAIT();
-        bptr(BLTAPTH, mask); bptr(BLTBPTH, img); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
-        REG(BLTSIZE) = sz;
-    }
-    /* d is plane 6 now; masks, shift and the A, C, D modulos stay (B is not used) */
-    BWAIT();
-    REG(BLTCON0) = (cg_u16)(b->sh | 0x0b0a);
-    bptr(BLTAPTH, mask); bptr(BLTCPTH, d); bptr(BLTDPTH, d);
-    REG(BLTSIZE) = sz;
+    bl->con0 = (cg_u16)(sh | 0x0fca); bl->con1 = sh;
+    bl->mask = m->mask;
+    bl->cbmod = m->cb; bl->admod = m->ad;
+    bl->a = ps->mask; bl->b = ps->img; bl->c = d; bl->d = d;
+    bl->size = m->isz;
 }
 
 /* v2 item 46: the gate in the right bamboo (cg_game.h CG_DOOR_*; draw_gate of cg_render.c). Only word 13
@@ -1136,29 +1235,29 @@ static cg_u16 gate_cap[15];      /* per plane: the node's 3 rows of word 13 */
 
 static void gate_reset(void)     /* after draw_screen: the picture's pole (the gate is shut at a new level) */
 {
-    const cg_u16 *s = (const cg_u16 *)(pic() + (CG_DOOR_NODE - 6) * 26 + 24);   /* the picture lies at x 16, y 6 */
+    const cg_u16 *s = (const cg_u16 *)(pic() + (CG_DOOR_NODE - 6) * PICROW + 24);   /* the picture lies at x 16, y 6 */
     cg_u16 *c = gate_cap;
     int p;
-    for (p = 5; p; p--, s += 13 * 194) {
-        *c++ = (cg_u16)(s[0] & 0xfe00); *c++ = (cg_u16)(s[13] & 0xfe00); *c++ = (cg_u16)(s[26] & 0xfe00);
+    for (p = 5; p; p--, s += PICP / 2) {
+        *c++ = (cg_u16)(s[0] & 0xfe00); *c++ = (cg_u16)(s[PICROW / 2] & 0xfe00); *c++ = (cg_u16)(s[PICROW] & 0xfe00);
     }
     gate_n = 0; gate_arrow = 0;
 }
 
 static void draw_gate(void)
 {
-    enum { CAP = 0xfe00, ARROW = 0x3800, ROW = 20 };   /* ROW: screen row in words */
+    enum { CAP = 0xfe00, ARROW = 0x3800, ROW = ROWB / 2, PROW = PICROW / 2 };   /* ROW, PROW: a row of the screen, of the picture in words */
     int n = g.door_k >> 1, arrow = g.door_k == CG_DOOR_OPEN, step = n - gate_n, p;
     int un_arrow = gate_arrow && !arrow;
-    cg_u16 *a = (cg_u16 *)(SCREEN + 26 + Y40(CG_DOOR_Y - n - 3));   /* the top cap, word 13 */
-    cg_u16 *b = (cg_u16 *)(SCREEN + 26 + Y40(CG_DOOR_Y + n));       /* the bottom cap */
-    cg_u16 *m = (cg_u16 *)(SCREEN + 26 + Y40(CG_DOOR_Y - 3));       /* the '>' */
+    cg_u16 *a = (cg_u16 *)(SCREEN + 26 + YROW(CG_DOOR_Y - n - 3));   /* the top cap, word 13 */
+    cg_u16 *b = (cg_u16 *)(SCREEN + 26 + YROW(CG_DOOR_Y + n));       /* the bottom cap */
+    cg_u16 *m = (cg_u16 *)(SCREEN + 26 + YROW(CG_DOOR_Y - 3));       /* the '>' */
     const cg_u16 *q = 0, *c = gate_cap;
     int below = 0;
     if (step == -1) {   /* the old caps' outer rows come back from the picture (picture word 12) */
         int y = CG_DOOR_Y - 6 - 4 - n, k = (n << 1) + 7;
-        q = (const cg_u16 *)(pic() + 24 + (y << 4) + (y << 3) + (y << 1));
-        below = (k << 3) + (k << 2) + k;                            /* k picture rows of 13 words */
+        q = (const cg_u16 *)(pic() + 24 + PICY(y));
+        below = (k << 6) + (k << 3) + (k << 2) + (k << 1);          /* k picture rows of PROW = 78 words */
     }
     gate_n = n; gate_arrow = arrow;
     BWAIT();
@@ -1173,11 +1272,11 @@ static void draw_gate(void)
         } else {                  /* closing */
             a[-ROW] = q[0];
             b[3 * ROW] = q[below];
-            q += 13 * 194;
+            q += PICP / 2;
             if (!n) {             /* shut: the rest of the caps and the gap too (rows 182..187, the picture's) */
-                const cg_u16 *s = q - 13 * 194 + 13;
-                a[0] = s[0]; a[ROW] = s[13]; a[2 * ROW] = s[26];
-                a[3 * ROW] = s[39]; a[4 * ROW] = s[52]; a[5 * ROW] = s[65];
+                const cg_u16 *s = q - PICP / 2 + PROW;
+                a[0] = s[0]; a[ROW] = s[PROW]; a[2 * ROW] = s[2 * PROW];
+                a[3 * ROW] = s[3 * PROW]; a[4 * ROW] = s[4 * PROW]; a[5 * ROW] = s[5 * PROW];
                 continue;
             }
         }
@@ -1197,9 +1296,8 @@ static void expl_blit(int k, int x0)
 {
     const cg_u16 *t = GDW(GD_EXPL) + k * 3;   /* first row, rows, data offset; the frames are stored as their used rows only */
     int nr = t[1];
-    const cg_u8 *e = gd(GD_EXPL) + 108 + t[2];   /* after the table (18 x 6 bytes): 5 colour planes + mask of nr rows x 6 bytes */
     if (!nr) return;   /* the last frames are empty */
-    bob_blit(e, e + (nr << 5) - (nr << 1), 0, nr, x0, EXPL_Y + t[0], 0);   /* the mask after 5 planes: 30 nr bytes */
+    bob_blit(BOB->expl + t[2], BOB->expl_mask + t[2], 0, nr, x0, EXPL_Y + t[0], 0);
 }
 
 /* the enemy hole in the top border (DrawLoch): frame k, 48 x 7 at x 96, y 0, planes 1-5 (stays on the screen) */
@@ -1211,9 +1309,9 @@ static void draw_hole(void)
     cg_u8 *pl = SCREEN + 12;                                 /* word 6 of row 0 */
     int p, r;
     BWAIT();
-    for (p = 0; p < 5; p++, pl += PLANE) {   /* pointers: vbcc would multiply p * PLANE and r * 40 per row */
+    for (p = 0; p < 5; p++, pl += PLANE) {   /* pointers: vbcc would multiply p * PLANE and r * ROWB per row */
         cg_u16 *d = (cg_u16 *)pl;
-        for (r = 0; r < 7; r++, d += 20) { d[0] = *h++; d[1] = *h++; d[2] = *h++; }
+        for (r = 0; r < 7; r++, d += ROWB / 2) { d[0] = *h++; d[1] = *h++; d[2] = *h++; }
     }
     hole_drawn = g.hole_frame;
 }
@@ -1224,14 +1322,14 @@ static void draw_hole(void)
 static void draw_text(const char *T, int y, int b)
 {
     const cg_u8 *font = gd(GD_FONT);
-    cg_u8 *at = SCREEN + Y40(y) + b;
+    cg_u8 *at = SCREEN + YROW(y) + b;
     int len = 0, n, r, p;
     while (T[len]) len++;
     BWAIT();
     for (n = 0; n <= len; n++) {   /* shadow: byte n of row r+1 = glyph n >> 1 | glyph n-1 << 7 of row r, not on text */
         const cg_u8 *gl = n < len ? font + GLYPH(T[n]) : 0, *gp = n > 0 ? font + GLYPH(T[n - 1]) : 0;
         cg_u8 *d = at + 5 * PLANE + n;
-        for (r = 0; r < 11; r++, d += 40) {
+        for (r = 0; r < 11; r++, d += ROWB) {
             cg_u8 t = gl && r < 10 ? gl[r] : 0;
             cg_u8 s = (cg_u8)((gl && r > 0 ? gl[r - 1] >> 1 : 0) | (gp && r > 0 ? gp[r - 1] << 7 : 0));
             *d = (cg_u8)((*d | s) & ~t);
@@ -1240,7 +1338,7 @@ static void draw_text(const char *T, int y, int b)
     for (n = 0; n < len; n++) {
         const cg_u8 *gl = font + GLYPH(T[n]);
         cg_u8 *row = at + n;
-        for (r = 0; r < 10; r++, row += 40) {
+        for (r = 0; r < 10; r++, row += ROWB) {
             cg_u8 bits = gl[r], *d = row;
             *d |= bits;
             for (p = 1, d += PLANE; p < 5; p++, d += PLANE) *d &= (cg_u8)~bits;
@@ -1260,7 +1358,7 @@ static int box_kind, box_step, box_digit;
 /* x0..x1 (inclusive) of row y: white (colour 1, plane 6 clear) or the half brightness (plane 6 set) */
 static void box_span(int y, int x0, int x1, int white)
 {
-    cg_u8 *d = SCREEN + Y40(y) + (x0 >> 3);
+    cg_u8 *d = SCREEN + YROW(y) + (x0 >> 3);
     int b, b1 = x1 >> 3, p;
     for (b = x0 >> 3; b <= b1; b++, d++) {
         cg_u8 m = 0xff, *q;
@@ -1310,7 +1408,6 @@ static void box_remove(void)
 {
     int i;
     restore(CG_BOX_Y0, CG_BOX_Y1 + 1, CG_BOX_X0 >> 4, CG_BOX_X1 >> 4);
-    clear6(CG_BOX_Y0, CG_BOX_Y1 + 1, CG_BOX_X0 >> 4, CG_BOX_X1 >> 4);
     BWAIT();
     for (i = 13 * 11; i < 176; i++) { drawn_t[i] = 0xff; brick_cell(i, 0); }
     BWAIT();
@@ -1363,12 +1460,11 @@ static void draw_lives(void)
     if (changed && !(rise && g.lives == lives_drawn + 1 && !lives_dy && !lives_sink)) {   /* (one more: the others are there) */
         int still = rise ? l - 1 : l;   /* the icons in place */
         restore(191, 200, 7, 12);
-        clear6(191, 200, 7, 12);
         BWAIT();
         for (n = 0; n < still; n++, x -= 17) {
             int s = x & 15;
-            cg_u8 *row = SCREEN + 191 * 40 + ((x >> 4) << 1);
-            for (r = 0; r < 9; r++, row += 40) {   /* plane p row r = ic[9 p + r] (longs); mask = plane 5, shadow 6 */
+            cg_u8 *row = SCREEN + 191 * (cg_u32)ROWB + ((x >> 4) << 1);
+            for (r = 0; r < 9; r++, row += ROWB) {   /* plane p row r = ic[9 p + r] (longs); mask = plane 5, shadow 6 */
                 const cg_u32 *src = (const cg_u32 *)ic + r;
                 cg_u32 m = src[45] >> s, *w = (cg_u32 *)row;
                 for (p = 0; p < 5; p++, w += PLANE / 4, src += 9) *w = (*w & ~m) | ((*src >> s) & m);
@@ -1383,12 +1479,12 @@ static void draw_lives(void)
     if (!rise && !sink) return;
     r = n;
     for (x = 191, n = 0; n < at; n++) x -= 17;
-    d = SCREEN + 191 * 40 + ((x >> 4) << 1);
+    d = SCREEN + 191 * (cg_u32)ROWB + ((x >> 4) << 1);
     if (changed) {   /* copy what is under it: D = A */
         cg_u8 *scr = d;
         BWAIT();
         REG(BLTCON0) = 0x09f0; REG(BLTCON1) = 0; REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
-        REG(BLTAMOD) = 36; REG(BLTDMOD) = 0;
+        REG(BLTAMOD) = ROWB - 4; REG(BLTDMOD) = 0;
         for (buf = life_save, p = 0; p < 6; p++, scr += PLANE, buf += 36) {
             BWAIT();
             bptr(BLTAPTH, scr); bptr(BLTDPTH, buf);
@@ -1397,19 +1493,19 @@ static void draw_lives(void)
     } else if (sink) {   /* put back the rows it left (CPU: one or two rows) */
         BWAIT();
         for (; r < dy; r++) {
-            cg_u32 *w = (cg_u32 *)(d + Y40(r));
+            cg_u32 *w = (cg_u32 *)(d + YROW(r));
             const cg_u32 *src = (const cg_u32 *)life_save + r;
             for (p = 0; p < 6; p++, w += PLANE / 4, src += 9) *w = *src;
         }
     }
     if (dy < 9) {   /* 9 - dy rows of the icon over the copy: D = A&B | ~A&C on planes 1..5, D = A | C on 6 */
         cg_u16 sh = (cg_u16)((x & 15) << 12), sz = (cg_u16)(((9 - dy) << 6) | 2);
-        d += Y40(dy);
+        d += YROW(dy);
         buf = life_save + (dy << 2);
         BWAIT();
         REG(BLTCON0) = (cg_u16)(sh | 0x0fca); REG(BLTCON1) = sh;
         REG(BLTAFWM) = 0xffff; REG(BLTALWM) = 0xffff;
-        REG(BLTAMOD) = 0; REG(BLTBMOD) = 0; REG(BLTCMOD) = 0; REG(BLTDMOD) = 36;
+        REG(BLTAMOD) = 0; REG(BLTBMOD) = 0; REG(BLTCMOD) = 0; REG(BLTDMOD) = ROWB - 4;
         for (p = 0; p < 5; p++, d += PLANE, buf += 36) {
             BWAIT();
             bptr(BLTAPTH, ic + 180); bptr(BLTBPTH, ic + 36 * p); bptr(BLTCPTH, buf); bptr(BLTDPTH, d);
@@ -1430,13 +1526,13 @@ static cg_u8 hud_grey;     /* v2: score, place and points are drawn grey (g.froz
 
 static void draw_screen(void)
 {
-    cg_u32 *d = (cg_u32 *)(SCREEN + 5 * PLANE);
     int i;
     if (g.pic_no != scr_pic) load_pic();
     BWAIT();
-    lz_unpack(gd(GD_FRAME), SCREEN, SCREEN + 5 * PLANE);   /* the frame into planes 1..5 */
-    for (i = 0; i < PLANE / 4; i++) d[i] = 0;              /* plane 6 (shadows) */
-    restore(6, 200, 1, 13);   /* CopyPic: the picture at x 16..223, y 6..199 */
+    lz_unpack(gd(GD_FRAME), MEM_G_TMP, MEM_G_TMP + 5 * 8000);   /* the frame: planes 1..5, planar */
+    interleave(MEM_G_TMP, SCREEN, 20, 200);                     /* to the screen, plane 6 (shadows) cleared */
+    restore(6, 103, 1, 13);   /* CopyPic: the picture at x 16..223, y 6..199 (two blits: at most 1024 plane rows each) */
+    restore(103, 200, 1, 13);
     draw_level_number();
     draw_bricks(1);
     pad_on = expl_on = 0;
@@ -1461,7 +1557,7 @@ static int show_time;
 static void draw_hud(cg_s32 lines)
 {
     /* points, score, hi score, place; v2 (René 2026-12-24): score on top (line 46), points below the place (138) */
-    static const int BASE[4] = {5556, 1876, 7396, 3717};
+    static const int BASE[4] = {HUDPOS(138, 36), HUDPOS(46, 36), HUDPOS(184, 36), HUDPOS(92, 37)};
     static int next;
     cg_s32 v[4];
     int i, n, done;
@@ -1609,7 +1705,7 @@ static void update_display(cg_s32 lines)
         if (g.xballs && ball_box(b, (int)(g.xb[0].x >> 8), (int)(g.xb[0].y >> 8), g.xb[0].dent)) { nb++; b++; }
         if (g.xballs > 1 && ball_box(b, (int)(g.xb[1].x >> 8), (int)(g.xb[1].y >> 8), g.xb[1].dent)) nb++;
         for (i = 0, b = ball_st; i < nb; i++, b++) {
-            if (b->src == 0) ball_copy(b, 0);   /* else put back from the picture */
+            if (b->src == 0) ball_save(b);   /* else put back from the picture */
             b->on = 1;
         }
 #ifdef BENCH
@@ -2041,6 +2137,11 @@ static void game_init(const CgOptions *o, const cg_s32 *hiscores)
     snd_off();
     reset_display();
     build_copper();
+    /* blitter nasty off in the game (René's measuring task, 2027-01-01): the CPU prepares the next blit while one runs.
+     * Bench, drawing with three balls: -2 lines a frame (only off for the copies: -0.7). On again at the end (game_run) */
+    REG(DMACON) = 0x0400;
+    row_build();
+    bob_build();
     rub_init();
     draw_screen();
     update_display(0);
@@ -2107,7 +2208,8 @@ static int game_data_ok(void)
     for (i = 0; i < n; i++) if (e[2 + 4 * i] >= 32) return 0;
     if (block_len(GDATA, GD_CYCLE) < 8 + 2 * ((cg_u32)c[0] + c[2]) || c[1] >= c[0] || c[3] >= c[2]) return 0;
     for (i = 0; i < 18; i++, x += 3)   /* first row, rows, data offset; 6 x rows x 6 bytes */
-        if (x[0] + x[1] > 16 || 108 + (cg_u32)x[2] + 36 * (cg_u32)x[1] > block_len(GDATA, GD_EXPL)) return 0;
+        if (x[0] + x[1] > 16 || 108 + (cg_u32)x[2] + 36 * (cg_u32)x[1] > block_len(GDATA, GD_EXPL) ||
+            (cg_u32)x[2] + 36 * (cg_u32)x[1] > EXPL_BYTES) return 0;   /* (and into BobData) */
     for (i = 0; i < CG_SND_COUNT; i++) if (SMP[i][0] + 2 * SMP[i][1] > block_len(GDATA, GD_SOUND)) return 0;
     return cg_enemy_ok(gd(GD_ENEMY), block_len(GDATA, GD_ENEMY));
 }
@@ -2210,8 +2312,8 @@ static void bench_laser(void)
 #ifdef BENCH
 /* micro benchmark (frames 100..107, one item per frame from line 245 before the drawing, so that every item runs in
  * the border without bitplane DMA): colour clocks (227 per line) of 5 calls each of: nothing (the loop and the
- * measurement), BWAIT alone, one blit of 1 word (clear6), a 5-plane restore of 8 rows x 4 words, a paddle blit
- * (7 blits), update_colours (no palette change), cycle_values, the score field of the HUD with +10 points.
+ * measurement), BWAIT alone, one blit of 1 word (clear6), a restore of 8 rows x 4 words (all planes), a paddle blit
+ * (with its shadow), update_colours (no palette change), cycle_values, the score field of the HUD with +10 points.
  * Results as longs at $180 (user vectors, unused), read by vbench: [0] = 0xBE4C0001 (marker), [1..8] the clocks. */
 static cg_u32 bench_now(void)
 {
@@ -2237,7 +2339,7 @@ static void bench_micro(int k)
     case 5: for (i = 0; i < 5; i++) update_colours(); break;
     case 6: for (i = 0; i < 5; i++) cycle_values(); break;
     case 7:   /* as draw_hud for the score field; drawn again right after (hud_v / hud_s unknown) */
-        for (i = 0; i < 5; i++) { num(s, g.score + 1 + i, 6); s[6] = '0'; font_digits(5556, s, 7, hud_s[1], 7, 0); }
+        for (i = 0; i < 5; i++) { num(s, g.score + 1 + i, 6); s[6] = '0'; font_digits(HUDPOS(138, 36), s, 7, hud_s[1], 7, 0); }
         for (i = 0; i < 7; i++) hud_s[1][i] = 0;
         hud_v[1] = -1;
         break;
@@ -2248,6 +2350,29 @@ static void bench_micro(int k)
     if (k == 4) paddle_restore(100);
     if (k == 7) res[0] = 0xBE4C0001u;
 }
+#endif
+
+/* the bench: the parts of the logic phase (game_run): the beam position (VPOSR:VHPOSR) at the start and after the input,
+ * the catch-up step, cg_step, rub_lists + the bench's test load, sound + background load, copper (colours, sprites), as
+ * 7 longs at $118, $134 the phase, $136 g.rub.on; $110 marker 0xBE4C0009, $114 counter (vbench: logic.csv, "parts of the
+ * logic"). Only raw stamps here: their own time counts as logic. Collected in lstamp and copied when complete: the next
+ * logic phase can start before the frame ends, where vbench reads them */
+#ifdef BENCH
+static cg_u32 lstamp[7];
+#define LSTAMP(k) (lstamp[k] = *(volatile cg_u32 *)(0xdff000 + VPOSR))
+static void bench_parts(void)
+{
+    const cg_u32 *s = lstamp;
+    volatile cg_u32 *d = (volatile cg_u32 *)0x118;
+    cg_u16 i;
+    for (i = 0; i < 7; i++) *d++ = *s++;
+    *(volatile cg_u16 *)0x134 = (cg_u16)g.phase;
+    *(volatile cg_u16 *)0x136 = (cg_u16)g.rub.on;
+    if (*(volatile cg_u32 *)0x110 != 0xBE4C0009u) { *(volatile cg_u32 *)0x114 = 0; *(volatile cg_u32 *)0x110 = 0xBE4C0009u; }
+    ++*(volatile cg_u32 *)0x114;
+}
+#else
+#define LSTAMP(k)
 #endif
 
 int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *hi_level)
@@ -2328,6 +2453,7 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
             if (dl < 0) dl += 313;
         }
         if (show_time == 1) REG(COLOR00) = 0x0f0;   /* TIME: green during the logic */
+        LSTAMP(0);
         while ((k = read_key()) >= 0) { key_button_track(k); if (!(k & 0x80)) game_key(k); }
 #ifdef BENCH
 #ifdef BENCH_DEMO
@@ -2348,8 +2474,11 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
             fgo = 0; catchup = 0;
         }
 #endif
+        LSTAMP(1);
+        LSTAMP(2);
 #ifdef RUBBLE
         rub_logic();
+        LSTAMP(3);
 #else
         if (catchup) {   /* the extra step (the rubble may start in it: rub_lists sets it up for the next one) */
             cg_step(&g);
@@ -2360,8 +2489,10 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
 #ifdef BENCH
             bench_catchup(1);
 #endif
+            LSTAMP(2);
         }
         cg_step(&g);
+        LSTAMP(3);
         rub_lists();   /* v2 item 39 */
 #endif
 #if defined(BENCH) || defined(THREEBALL)
@@ -2373,12 +2504,18 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
 #ifdef BENCH_ENEMY
         bench_enemy();
 #endif
+        LSTAMP(4);
         snd_frame();
         if (g.phase == CG_PDOWN && !bg_pic) bg_begin(CG_NEXT_PIC(g.pic_no));  /* the next level's picture (cg_game.c apply_level_change) */
         if (bg_pic) bg_poll();
         res = cg_result(&g, score, &finished, hi_level);
         if (res != CG_END_NONE) break;
+        LSTAMP(5);
         update_copper();   /* v2: colours + sprites of this step into the back list, shown from the next frame on */
+        LSTAMP(6);
+#ifdef BENCH
+        bench_parts();
+#endif
         pending = 1;       /* the bitplanes: drawn at the start of the next frame */
         start_line = low_rows_due() ? WORK_LINE : START_HI;   /* v2: where the next drawing starts */
 #ifdef BENCH
@@ -2405,5 +2542,6 @@ int game_run(const CgOptions *o, const cg_s32 *hiscores, cg_s32 *score, cg_s32 *
         }
     }
     snd_off();
+    REG(DMACON) = 0x8400;   /* blitter nasty on again, as the other screens have it */
     return res;
 }

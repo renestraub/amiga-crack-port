@@ -75,7 +75,7 @@ def main():
     at = {n: a for a, n in syms}   # the regions of memmap.h
     mem.w_block(at['_mem_g_data'], open(f'{ROOT}/build/work/amiga/game.bin', 'rb').read())   # GDATA
     mem.w_block(at['_mem_g_stage'], open(o.stage, 'rb').read())   # STAGEBUF (game.c)
-    mem.w_block(at['_mem_g_pic'], open(f'{ROOT}/build/work/amiga/pic0.bin', 'rb').read())   # PICBUF: picture 1 (no disk)
+    mem.w_block(at['_mem_g_tmp'], open(f'{ROOT}/build/work/amiga/pic0.bin', 'rb').read())   # MEM_G_TMP: picture 1 (no disk)
     mem.w8(0xBFE001, 0x40)   # CIA-A PRA: left mouse button not pressed
     mem.w16(RET, 0x60FE)
     mem.w32(STACK, RET)

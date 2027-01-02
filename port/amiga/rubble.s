@@ -1,8 +1,10 @@
 ; Item 39 (port/amiga/game/rubble.h): the copies of the falling brick pieces with the CPU.
 ; A piece is 16 x 4 pixels at a word column (CG_RUB_WIDE): one word per row and plane, no shifting, no mask.
 
-PLANE   equ     8000                    ; the screen: 40 bytes per row
-PICPL   equ     26*194                  ; the background picture: 26 bytes per row
+PLANE   equ     40                      ; the screen, interleaved (game.c): a row's planes one after another,
+ROWB    equ     240                     ; then the next row
+PICPL   equ     26                      ; the background picture in the same order (6 planes, the last one empty)
+PICROW  equ     156
 TILEPL  equ     16                      ; a brick tile: 2 bytes per row, 8 rows per plane
 
 ; void rub_list(const cg_u16 *list): entries of 5 words: code (rub_code[]), source, destination; a code 0 ends the list
@@ -21,17 +23,17 @@ done:   move.l  (sp)+,a2
         rts
 
 PUT     macro                           ; row \1 of 5 planes: \2 = bytes per source row, \3 = bytes per source plane
-        move.w  \1*\2(a0),\1*40(a1)
-        move.w  \1*\2+\3(a0),\1*40+PLANE(a1)
-        move.w  \1*\2+2*\3(a0),\1*40+2*PLANE(a1)
-        move.w  \1*\2+3*\3(a0),\1*40+3*PLANE(a1)
-        move.w  \1*\2+4*\3(a0),\1*40+4*PLANE(a1)
+        move.w  \1*\2(a0),\1*ROWB(a1)
+        move.w  \1*\2+\3(a0),\1*ROWB+PLANE(a1)
+        move.w  \1*\2+2*\3(a0),\1*ROWB+2*PLANE(a1)
+        move.w  \1*\2+3*\3(a0),\1*ROWB+3*PLANE(a1)
+        move.w  \1*\2+4*\3(a0),\1*ROWB+4*PLANE(a1)
         endm
 
-pic4:   PUT     3,26,PICPL
-pic3:   PUT     2,26,PICPL
-pic2:   PUT     1,26,PICPL
-pic1:   PUT     0,26,PICPL
+pic4:   PUT     3,PICROW,PICPL
+pic3:   PUT     2,PICROW,PICPL
+pic2:   PUT     1,PICROW,PICPL
+pic1:   PUT     0,PICROW,PICPL
         bra     next
 til4:   PUT     3,2,TILEPL
 til3:   PUT     2,2,TILEPL
@@ -55,7 +57,7 @@ PL      set     0
 ROW     set     0
         rept    8
         move.w  (a0)+,PL+ROW(a1)
-ROW     set     ROW+40
+ROW     set     ROW+ROWB
         endr
 PL      set     PL+PLANE
         endr
@@ -72,13 +74,13 @@ REST    macro                           ; d0 = rows, d1 = first row: put back fr
         add.w   d0,d0
         move.w  -2(a5,d0.w),(a2)+
         move.w  d1,d0
-        mulu    #26,d0
+        mulu    #PICROW,d0
         add.w   d6,d0
         lea     0(a4,d0.w),a6
         move.l  a6,(a2)+
-        mulu    #40,d1
-        add.w   d6,d1
-        lea     0(a3,d1.w),a6
+        mulu    #ROWB,d1
+        add.l   d6,d1                   ; 32 bits: more than 32767 from row 137 on
+        lea     0(a3,d1.l),a6
         move.l  a6,(a2)+
         endm
 
@@ -87,14 +89,14 @@ _rub_pieces:
         movem.l d2-d7/a2-a6,-(sp)
         movem.l 48(sp),a0-a2            ; 11 saved registers + the return address
         lea     _mem_g_screen,a3
-        lea     _mem_g_pic-6*26-2,a4        ; the picture lies at x 16, y 6
+        lea     _mem_g_pic-6*PICROW-2,a4    ; the picture lies at x 16, y 6
         lea     _rub_code(pc),a5
         moveq   #NPIECE-1,d7
 .loop:  moveq   #0,d2
         move.b  6(a0),d2                ; new: first row (top), rows (n)
         moveq   #0,d3
         move.b  7(a0),d3
-        movem.w (a1),d4-d6              ; old: first row, rows; the screen byte
+        movem.w (a1),d4-d6              ; old: first row, rows; the screen byte (movem.w extends them to 32 bits)
         cmp.w   d4,d2
         bne.s   .chg
         cmp.w   d5,d3
@@ -135,9 +137,9 @@ _rub_pieces:
         add.w   d0,a6
         move.l  a6,(a2)+
         move.w  d2,d0
-        mulu    #40,d0
-        add.w   d6,d0
-        lea     0(a3,d0.w),a6
+        mulu    #ROWB,d0
+        add.l   d6,d0
+        lea     0(a3,d0.l),a6
         move.l  a6,(a2)+
 .keep:  movem.w d2-d3,(a1)
 .next:  lea     10(a0),a0
