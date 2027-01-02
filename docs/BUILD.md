@@ -435,8 +435,7 @@ port/scripts/ctool.sh headless --run --seed 7 --frames 100,300 --out /tmp/crack 
 - Comparing the C core and HTML pixel by pixel: see `port/tools/compare/README.md`.
 
 ### Amiga frame bench
-The Amiga version must draw each frame in the 112 raster lines below the picture (`CLAUDE.md`, "Amiga frame
-budget"). `make amiga-bench` measures it without playing: it builds the bench disk (the paddle steered by the program,
+The Amiga version must draw each frame in the 112 raster lines below the picture (`docs/AMIGA_FRAME_BUDGET.md`). `make amiga-bench` measures it without playing: it builds the bench disk (the paddle steered by the program,
 three balls most of the time), runs it in the vAmiga emulator core for 20,000 frames (about 20 s) and prints the
 drawing time per frame in raster lines: over all frames and per number of balls, the sections of the drawing, the
 whole frame. It needs a Kickstart 1.3 ROM at `Kickstarts/kick13.rom` (copyrighted, git-ignored: bring your own).

@@ -38,7 +38,7 @@ Moved from `CLAUDE.md` (2026-12-30), which keeps the short form. Bench usage: al
   setup and blit do not overlap with nasty on, see below). Rules for vbcc code in the drawing: no multiplications (it widens them to 32 × 32,
   ~200 cycles: row tables `scr_row` / `pic_row`, shifts, pointers stepping by `PLANE`), no `<< 16` to join two words (~60 cycles: write two words), no indexed loops (32-bit index math), a loop needing
   many pointers in a function of its own (else they live on the stack, ~120 cycles per pass), `BWAIT` macro (no
-  call). From line 44 the 6-plane DMA slows the CPU further: anything past the limit costs more.
+  call), no call per cell. From line 44 the 6-plane DMA slows the CPU further: anything past the limit costs more.
 
 ## Drawing speed-ups measured (2026-12-31; all built by 2027-01-02)
 Measured on `bench/blit-setup` (local; the experiment as a patch: `_backup/bench_blit_setup_2026-12-31.patch`, git
