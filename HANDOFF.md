@@ -8,7 +8,7 @@ the level bot / Stage F details: the form before this one).
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
 - **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `cb6a1fd` (#147). Checked out:
-  `feature/claude-md-index` (docs only: `CLAUDE.md` as an index, new `docs/WORKFLOW.md`; committed, not pushed); all older branches and stashes are
+  `feature/claude-docs-and-skills` (`CLAUDE.md` as an index, new `docs/WORKFLOW.md`, `/handoff` + `/resume`; not pushed); all older branches and stashes are
   deleted (stash copies: `_backup/*.patch`). New work:
   `feature/<name>` from `origin/v2`, one PR each, base `v2` (squash merge). **No commit / push / PR without René's
   OK.** Before a push: the checklist in `docs/WORKFLOW.md` (**back up `build/work/play/` first: `make clean` deletes
