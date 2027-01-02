@@ -1,4 +1,4 @@
-# Handoff (2027-01-01 late night: #140..#144 merged; `origin/v2` = `3f0e22d`; the PR of `feature/amiga-ball-box` open)
+# Handoff (2027-01-02: #140..#145 merged; `origin/v2` = `7bac84a`; the PR of `feature/amiga-interleaved` open)
 
 Per-PR detail: the PR descriptions (`renestraub/amiga-crack-port`), `docs/`, the done log in `TODO.md` (top folder,
 git-ignored). Older forms of this file: `git log -p -- HANDOFF.md` (release flow and earlier findings: `17e4e81`;
@@ -7,12 +7,14 @@ the level bot / Stage F details: the form before this one).
 ## Current status
 - **Repo:** `~/prj/amiga-crack-port`, `origin` = public `renestraub/amiga-crack-port`; rulesets protect `main` / `v2`
   and `v*` tags. `~/prj/amiga-crack-port-old` = old private repo: never push from there.
-- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `3f0e22d` (#144: a ball box away from the
-  bricks is put back from the picture, CI 0 warnings). Checked out: **`feature/amiga-ball-box`** (from `origin/v2`,
-  committed, PR to `v2`): `game.c` `ball_box` cheaper (`BallBox` struct per ball, 16-bit math), docs, this file. Drawing with
-  three balls -10 lines, `RUBBLE=1` lost frames during the effect 182 -> 112. Same box values as before (host: 36
-  million positions; emulator: five bench modes, 0 different). René: "looks right". Full check from a clean
-  state passed, no warnings, lint clean. New work:
+- **Branches:** `main` = faithful `v1.0.0`; `v2` = improved, `origin/v2` = `7bac84a` (#145). Checked out:
+  **`feature/amiga-interleaved`** (from `origin/v2`), committed, PR to `v2`: interleaved screen, blitter nasty off in
+  the game, `BlitRegs`, `load_level` faster, logic parts in the bench, `vbench.cpp` stamp fix, docs. Result: drawing with
+  three balls 74.9 -> 54.1 lines, lost frames 36 -> 9 / 141 -> 28 / 234 -> 72 (`docs/AMIGA_FRAME_BUDGET.md` "Interleaved
+  screen: built"). Passed: `make test`, `make lint`, `make check-assets`, `make amiga-loadtest`, `make amiga-faulttest`,
+  0 warnings, picture comparison (25 of ~105,000 screens differ: glint / fading
+  bricks). Full check from a clean
+  state passed. **Not yet:** René has not played it. New work:
   `feature/<name>` from `origin/v2`, one PR each, base `v2` (squash merge). **No commit / push / PR without René's
   OK.** Before a push: the full check sequence of CLAUDE.md (**back up `build/work/play/` first: `make clean` deletes
   it**), **no compiler warning** (local log and the PR's CI log: `gh run view <id> --log | grep warning:`) and
@@ -43,7 +45,7 @@ the level bot / Stage F details: the form before this one).
   a late magnet now; `"helper": false` per level only if a new level needs it), A31 (a misunderstanding).
 - **Start stage** = Stage F (16 levels; later the new Stage A). Plan (René): stages of 16 levels; a new stage later (**wait**). Diode brick
   idea (**wait**). Stage F not yet played on the Amiga.
-- **René's recordings:** `_backup/play_2027-01-01/` (3, also in `_backup/play_2027-01-01_preballfree/` and `_preballbox/`, = `build/work/play/` now; the same 3 again in `_backup/play_2027-01-01_prelint/`, the #142 full check), `_backup/play_2026-12-31/` (13 +
+- **René's recordings:** `_backup/play_2027-01-02_preinterleaved/` (the same 3), `_backup/play_2027-01-01/` (3, also in `_backup/play_2027-01-01_preballfree/` and `_preballbox/`, = `build/work/play/` now; the same 3 again in `_backup/play_2027-01-01_prelint/`, the #142 full check), `_backup/play_2026-12-31/` (13 +
   the fits). Lost: 12 of 2026-12-31 evening (`make clean`). Never into git (hall of fame).
 
 ## Key technical findings (verified, do not re-investigate)
@@ -74,15 +76,16 @@ the level bot / Stage F details: the form before this one).
 - **Recordings replay exactly only with their own build** (header `"build"`); relative paths to `ctool.sh replay` fail.
 - **Snapshot check (`cg_valid`):** add a `cg_valid` line for every new `CgGame` field (bridge test `snapshot_edited`).
 - **68000:** `emu_compare.py --steps/--profile` for logic; `make amiga-bench` cannot compare logic. vbcc: `*2^n` =
-  shift, signed `/2^n` = `__divs`, `*11` = mulu. Amiga stack high-water: game 668 of 2,560 bytes.
+  shift, signed `/2^n` = `__divs`, `*11` = mulu. Amiga stack high-water: 1,012 of 2,560 bytes.
 - **`make lint`** fails on any cppcheck finding (error, warning, portability), but the summary only says `lint: N
   reports`; the findings are in `build/work/lint/cppcheck.txt`. Clean on `v2` since #142.
 - Do not run two `make amiga-*` at once. zsh: no word-split of `$VAR` (use `${=VAR}`). Browser checks are René's.
 - Code style (René): explicit comparisons (`c == 0`), no comma operator, readable steps over compact tricks.
 
 ## Exact next step
-1. The PR of `feature/amiga-ball-box`: read its CI log for `warning:`; René merges.
-2. After the merge: `git fetch`, new work on `feature/<name>` from `origin/v2`; delete the merged branches.
-3. Open (René decides): the interleaved screen (`docs/AMIGA_FRAME_BUDGET.md`
-   "Plan"); Stage F on the Amiga (pick F); the rework of Stages A..E per `docs/LEVELS.md` rules (`TODO.md` "Levels");
-   the new stage of 16 levels and the diode brick (both **wait**); the fit method (`fit_player.py`).
+1. René plays `build/amiga/crack.adf` (`make amiga-run`). To look at: level start / change, the door, losing a life,
+   rubble, the pause box, glints / hit flashes / fading bricks, the explosion, the magnet paddle.
+2. The PR of `feature/amiga-interleaved`: read its CI log for `warning:`; René merges after playing. Then new work on
+   `feature/<name>` from `origin/v2`; delete the merged branch.
+3. Open (René decides): Stage F on the Amiga (pick F); the rework of Stages A..E per `docs/LEVELS.md` rules (`TODO.md`
+   "Levels"); the new stage of 16 levels and the diode brick (both **wait**); the fit method (`fit_player.py`).

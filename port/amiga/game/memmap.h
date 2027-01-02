@@ -105,20 +105,24 @@ extern cg_u16 mem_h_cop[];
 
 /* ---------------------------------------------------------------- game */
 extern cg_u8 mem_g_screen[];
-#define SCREEN mem_g_screen             /* map game 6*8000: game screen (6 planes x 8000 bytes; covers the music; rubble.s uses it too) */
+#define SCREEN mem_g_screen             /* map game 6*8000: game screen (interleaved: 200 rows x 6 planes x 40 bytes; covers the music; rubble.s uses it too) */
 extern cg_u8 mem_g_data[];
 #define GDATA mem_g_data                /* map game game.bin: the game block (with the samples) */
 extern cg_u8 mem_g_stage[];
 #define MEM_G_STAGE mem_g_stage         /* map game 6144: the chosen stage file (STAGEBUF) */
 extern cg_u8 mem_g_pic[];
-#define MEM_G_PIC mem_g_pic             /* map game 5*26*194: the current background picture (PICBUF; rubble.s uses it too) */
+#define MEM_G_PIC mem_g_pic             /* map game 6*26*194: the current background picture (PICBUF; interleaved as the screen, plane 6 empty; rubble.s uses it too) */
+extern cg_u8 mem_g_tmp[];
+#define MEM_G_TMP mem_g_tmp             /* map game 5*8000: a picture / the frame unpacked, planar as on disk (game.c interleave) */
 extern cg_u8 mem_g_next[];
 #define MEM_G_NEXT mem_g_next           /* map game 24576: the next level's packed picture, loaded in the background (bg_start; hw.c BG_MAX) */
 extern cg_u8 mem_g_rub[];
 #define MEM_G_RUB mem_g_rub             /* map game 1536: v2 item 39, the work arrays of the falling rubble (rubble.h RubWork) */
+extern cg_u8 mem_g_bob[];
+#define MEM_G_BOB mem_g_bob             /* map game 20480: paddles, explosion, tiles and masks with 6 plane rows per row (game.c BobData) */
 /* load game game.pk -> GDATA keep */
 /* load game stage*.pk -> MEM_G_STAGE keep GDATA */
-/* load game pic*.pk -> MEM_G_PIC keep GDATA MEM_G_STAGE SCREEN MEM_G_RUB */
+/* load game pic*.pk -> MEM_G_TMP keep GDATA MEM_G_STAGE SCREEN MEM_G_RUB MEM_G_PIC */
 /* (the picture's blocking load also runs during a game, when the background load failed: the screen stays) */
 /* (v2: no coconut game; it overwrote the game's memory and had its bonus screen band at $76000) */
 

@@ -85,7 +85,7 @@ static void rub_lists(void)
 }
 static void rub_draw(void)
 {
-    cg_u8 *d = SCREEN + (7 * 40 + 4) + ((cg_u32)g.rub.row << 8) + ((cg_u32)g.rub.row << 6);
+    cg_u8 *d = SCREEN + (7 * ROWB + 4) + ((cg_u32)g.rub.row << 11) - ((cg_u32)g.rub.row << 7);   /* 8 rows of ROWB a cell */
     int i;
     BWAIT();
     for (i = 0; i < rub_ncell; i++) rub_cell(RUB->buf[i], d + (rub_cellc[i] << 1));

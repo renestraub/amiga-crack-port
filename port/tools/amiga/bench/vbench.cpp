@@ -64,6 +64,10 @@ static void save_ppm(const std::string &name, const std::vector<u32> &t)
     std::fclose(o);
 }
 
+constexpr int NLOG = 6;   // the parts of the logic phase (game.c bench_parts)
+static const char *const LOG_NAME[NLOG] = {"input", "catch-up step", "cg_step", "rubble lists (+ test load)", "sound, background load", "copper: colours, sprites"};
+struct Logic { long frame; int part[NLOG]; int phase, rub; int sum() const { int t = 0; for (int p : part) t += p; return t; } };
+
 int main(int argc, char **argv)
 {
     if (argc != 5 && argc != 6) {
@@ -97,21 +101,31 @@ int main(int argc, char **argv)
 
     std::vector<Sample> s;
     std::vector<Stamps> st;
+    std::vector<Logic> lg;
     std::vector<int> rub((size_t)frames, -1);   // per frame: the rubble effect ($238 of game.c, marker $234): 1 running, 0 not, -1 unknown
     std::vector<Worst> worst;
     std::vector<u32> tex((size_t)(Tex::width * Tex::height));
     long line = 0, red = -1, green = -1, last_cnt_f = -100, bad_stamps = 0, lost_stamps = 0;
     int draw = 0;
-    u32 cnt = 0, rub_h = 0;
+    u32 cnt = 0, rub_h = 0, lcnt = 0;
     char prev = '.';
     auto rd32 = [&](u32 a) { return (u32)v.mem.debugger.spypeek16(Accessor::CPU, a) << 16 | v.mem.debugger.spypeek16(Accessor::CPU, a + 2); };
     // VPOSR:VHPOSR -> colour clocks since line 0. Two races at a line change, seen in the stamps: at h = 0 / 1 the line
     // count still shows the line before (line 272 h $89, then line 272 h 0), so h <= 1 belongs to the next line; and
     // the long read takes VPOSR (V8) before VHPOSR, so at line 255 -> 256 (or 312 -> 0) V8 can be the old one (line 0
-    // h 3 instead of line 256 h 3): resolved where the stamps are read (the reading that keeps time going forward).
+    // h 3 instead of line 256 h 3): resolved by after().
     auto clk = [](u32 p) {
         int v = (int)(((p >> 16) & 1) << 8 | ((p >> 8) & 0xff)), h = (int)(p & 0xff);
         return (h <= 1 ? v + 1 : v) * CLK + h;
+    };
+    // The stamp p read after prevc: with V8 the other way if that gives the smaller interval, but only where the race can
+    // happen (just after the change to line 256 or 0). Anywhere else the other reading is 57 lines too short (313 - 256)
+    // for every interval over 57 lines.
+    auto after = [&clk](u32 p, int prevc) {
+        const int t = clk(p);
+        if ((p & 0xff00) != 0 || (p & 0xff) >= 16) return t;
+        const int t2 = clk(p ^ 0x10000);
+        return (t2 - prevc + FRAME_CLK) % FRAME_CLK < (t - prevc + FRAME_CLK) % FRAME_CLK ? t2 : t;
     };
     auto t0 = std::chrono::steady_clock::now();
     for (long f = 0; f < frames; f++) {
@@ -139,9 +153,7 @@ int main(int argc, char **argv)
                         int prevc = clk(rd32(a)), ok = 1, tot = 0;
                         for (int k = 0; k < NSEC; k++) {
                             u32 p = rd32(a + 4 + 4 * (u32)k);
-                            int t = clk(p), t2 = clk(p ^ 0x10000);   // as read, and with V8 the other way (read race)
-                            int d1 = (t - prevc + FRAME_CLK) % FRAME_CLK, d2 = (t2 - prevc + FRAME_CLK) % FRAME_CLK;
-                            if (d2 < d1) t = t2;   // time goes forward: the smaller interval is the right reading
+                            const int t = after(p, prevc);
                             x.sec[k] = (t - prevc + FRAME_CLK) % FRAME_CLK;
                             if (x.sec[k] > FRAME_CLK / 2) ok = 0;   // a stamp read while the line count changed (V8 / VHPOSR)
                             tot += x.sec[k];
@@ -155,6 +167,20 @@ int main(int argc, char **argv)
                 cnt = c;
                 last_cnt_f = f;
             }
+        }
+        if (rd32(0x110) == 0xBE4C0009u && rd32(0x114) != lcnt) {   // the parts of the logic (game.c bench_parts)
+            Logic x{f, {0}, 0, 0};
+            int prevc = clk(rd32(0x118));
+            lcnt = rd32(0x114);
+            for (int k = 0; k < NLOG; k++) {
+                const u32 p = rd32(0x11c + 4 * (u32)k);
+                const int t = after(p, prevc);
+                x.part[k] = (t - prevc + FRAME_CLK) % FRAME_CLK;
+                prevc = t;
+            }
+            x.phase = v.mem.debugger.spypeek16(Accessor::CPU, 0x134);
+            x.rub = v.mem.debugger.spypeek16(Accessor::CPU, 0x136);
+            lg.push_back(x);
         }
         if (rd32(0x234) == 0xBE4C0006u) rub[(size_t)f] = (rd32(0x238) >> 16) & 1;
         v.videoPort.lockTexture();
@@ -191,7 +217,7 @@ int main(int argc, char **argv)
     {   // the micro benchmark of game.c (bench_micro): longs at $180, colour clocks for 5 calls each (227 per line)
         if (rd32(0x180) == 0xBE4C0001u) {
             static const char *const N[8] = {"nothing (loop + measurement)", "BWAIT alone", "1 blit of 1 word (clear6)",
-                                             "restore: 5 blits 8 x 4 words", "paddle_blit: 7 blits 8 x 4 words",
+                                             "restore 8 x 4 words, all planes", "paddle_blit 8 x 4 words + shadow",
                                              "update_colours (no palette change)", "cycle_values",
                                              "HUD score field +10 points"};
             std::printf("micro benchmark (per call, colour clocks / raster lines; each item in the border):\n");
@@ -220,6 +246,31 @@ int main(int argc, char **argv)
         std::printf("logic (whole frame less the drawing, from game.c's line(); %u frames): average %.1f, max %u; "
                     "logic >= 150 lines: %u frames; whole frame max %u, >= 250 lines: %u frames, >= 313 (a frame lost): %u frames\n",
                     n, rd32(0x3e8) / (double)n, rd32(0x3ec), rd32(0x3f8), rd32(0x3f0), rd32(0x3fc), rd32(0x3f4));
+    }
+    if (!lg.empty()) {   // the parts of the logic, and the slowest frames (phase: cg_game.h CG_PLAY ..)
+        std::printf("parts of the logic (%zu frames; raster lines average / max):\n", lg.size());
+        for (int k = 0; k < NLOG; k++) {
+            double sum = 0; int mx = 0;
+            for (auto &x : lg) { sum += x.part[k]; mx = std::max(mx, x.part[k]); }
+            std::printf("  %-28s %6.1f / %.0f\n", LOG_NAME[k], sum / (double)lg.size() / CLK, (double)mx / CLK);
+        }
+        std::vector<Logic> w = lg;
+        std::sort(w.begin(), w.end(), [](const Logic &a, const Logic &b) { return a.sum() > b.sum(); });
+        std::printf("slowest logic frames (frame: total = the parts in that order; phase, rubble):\n");
+        for (size_t i = 0; i < w.size() && i < 12; i++) {
+            std::printf("  %6ld: %5.1f =", w[i].frame, (double)w[i].sum() / CLK);
+            for (int p : w[i].part) std::printf(" %5.1f", (double)p / CLK);
+            std::printf("   phase %d%s\n", w[i].phase, w[i].rub ? ", rubble" : "");
+        }
+        if (FILE *o = std::fopen((out + "/logic.csv").c_str(), "w")) {   // colour clocks
+            std::fprintf(o, "frame,input,catchup,step,rubble,sound,copper,phase,rub\n");
+            for (auto &x : lg) {
+                std::fprintf(o, "%ld", x.frame);
+                for (int p : x.part) std::fprintf(o, ",%d", p);
+                std::fprintf(o, ",%d,%d\n", x.phase, x.rub);
+            }
+            std::fclose(o);
+        }
     }
     if (lost_stamps) std::printf("WARNING: %ld long drawings lost (an old bench disk with one stamp slot): its 95 %% / 99 %% / over values are too low\n", lost_stamps);
     // counters of game.c (BENCH): $1B8 frames with all three balls drawn, $1BC palette rebuilds

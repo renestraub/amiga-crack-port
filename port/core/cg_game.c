@@ -314,8 +314,17 @@ static void load_level(CgGame *g)
 {
     /* v2 (René 2026-12-23): the demo always plays the demo level (art/demo_level.json), also after clearing it */
     const cg_u8 *lv = g->demo && g->a->demo ? g->a->demo : g->a->stages[g->stage] + (g->level_no - 1) * 190;
+    cg_u8 *d = g->z, *k = g->fkeep, *f;
     int i;
-    for (i = 0; i < 800; i++) g->z[i] = i < 190 ? lv[i] : 0;
+    /* pointers and 10 bytes a pass (v2 2027-01-01, the Amiga's frame time: the plain index loops of this function ran
+     * 263 raster lines, a lost frame at every level start) */
+    for (i = 19; i; i--, d += 10, lv += 10) {
+        d[0] = lv[0]; d[1] = lv[1]; d[2] = lv[2]; d[3] = lv[3]; d[4] = lv[4];
+        d[5] = lv[5]; d[6] = lv[6]; d[7] = lv[7]; d[8] = lv[8]; d[9] = lv[9];
+    }
+    for (i = 61; i; i--, d += 10) {   /* z[190..799] */
+        d[0] = 0; d[1] = 0; d[2] = 0; d[3] = 0; d[4] = 0; d[5] = 0; d[6] = 0; d[7] = 0; d[8] = 0; d[9] = 0;
+    }
     if (g->opt.difficulty == CG_DIFF_EASY) {
         /* v2 (René 2026-12-20): EASY halves the hits of a grey brick (type 7), rounded up, at least 2 (the cell's
          * bits 5..7 count the hits, 0 = 8; each hit subtracts 32, see brick_hit) */
@@ -331,19 +340,25 @@ static void load_level(CgGame *g)
             }
         }
     }
-    for (i = 14; i < 190; i++) if ((g->z[i] & 31) == 7) g->z[i + 352] = 7;   /* v2: the grey bricks' tiles: intact */
+    g->glint_n = 0;
+    for (i = 0, d = g->z + 14, f = g->fl; i < 176; i++, d++) {   /* one pass over the cells */
+        *f++ = 0; *k++ = 0;
+        if (*d != 0) {
+            int t = *d & 31;
+            if (t == 7) d[352] = 7;   /* v2: the grey bricks' tiles: intact */
+            else if (CG_IS_BONUS(t)) { g->glint_last[g->glint_n] = 0; g->glint_c[g->glint_n++] = (cg_u8)i; }
+        }
+    }
     g->en_col_on = 0;   /* the picture palette again (also colours 21/22) */
 #if CG_ENEMY2
     foe_level(g);
 #endif
-    for (i = 0; i < 176; i++) { g->fl[i] = 0; g->fkeep[i] = 0; }
     g->fl_any = 0;
     g->bfade_n = 0;
     g->hit_n = 0;
     g->rub.on = 0;
-    g->glint_k = g->glint_t = 0; g->glint_n = g->glint_i = 0;
+    g->glint_k = g->glint_t = 0; g->glint_i = 0;
     g->glint_now = g->glint_prev = 0; g->glint_at = CG_GLINT_MIN;   /* the first glint a second after the start */
-    for (i = 0; i < 176; i++) if (CG_IS_BONUS(g->z[14 + i] & 31)) { g->glint_last[g->glint_n] = 0; g->glint_c[g->glint_n++] = (cg_u8)i; }
     g->bricks_dirty = 1;
     g->dirty_all = 1;
     g->bb_state = 0;

@@ -168,7 +168,7 @@ static void i2_copy_row(cg_u8 *pg, int r) { i2_copy5(d2[I2_BG] + r * BG_W, BG_PL
 
 /* v2: the logo's tile t (column t >> 2, row t & 3: 16 x 9 px = one word wide, 9 rows, 5 planes) by the CPU: a blit per
  * plane costs more (setup + wait) than the 45 words. The tile's box starts at row 123 + 9 * (t & 3), byte 10 + 2 * (t >> 2)
- * (Y40: PW = BG_W = 40); the pages and the picture have the same row (20 words) and plane (PPL / 2 words) strides. */
+ * (PW = BG_W = 40); the pages and the picture have the same row (20 words) and plane (PPL / 2 words) strides. */
 static int i2_tile_off(int t) { int r = 123 + 9 * (t & 3); return (r << 5) + (r << 3) + 10 + 2 * (t >> 2); }
 
 /* the tile by the blitter: per plane one blit of 9 rows (the CPU needs about 8 lines for the 45 words, three times per tile) */

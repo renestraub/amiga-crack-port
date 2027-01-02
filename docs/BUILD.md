@@ -450,7 +450,7 @@ make amiga-bench AIM=1              # the waiting ball on EASY (item 71: the aim
 make amiga-bench FRAMES=5000 SNAP=1000,2000   # shorter; snapshots build/work/bench/snap<f>.ppm
 ```
 Output in `build/work/bench/` (`-demo` with `DEMO=1`, `-rubble` with `RUBBLE=1`, `-aim` with `AIM=`, the base in `...-base/`): `report.txt`,
-`summary.txt` (vbench's own: micro benchmark, slowest frames, the logic line), `sections.csv` / `frames.csv` (per
+`summary.txt` (vbench's own: micro benchmark, slowest frames, the logic line, the parts of the logic), `sections.csv` / `frames.csv` / `logic.csv` (per
 frame), `worst1..3.ppm`. The logic line counts what the colours cannot see (the logic often ends in the vertical blank):
 the logic per frame (whole frame less the drawing, from `line()` in `game.c`), the longest whole frame and the frames
 over 313 lines (a frame lost).

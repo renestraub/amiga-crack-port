@@ -2,7 +2,8 @@
 
 Moved from `CLAUDE.md` (2026-12-30), which keeps the short form. Bench usage: also `docs/BUILD.md` "Amiga frame bench".
 
-- Display 320×200 lores, 6 bitplanes Extra Half Brite, **one display buffer**. Frame loop (`game.c game_run`, v2
+- Display 320×200 lores, 6 bitplanes Extra Half Brite, **one display buffer**, **interleaved** since 2027-01-02 (a row's 6
+  planes one after another: plane offset 40, row stride 240; see "Interleaved screen: built"). Frame loop (`game.c game_run`, v2
   order): at the start line first draw the bitplanes of the last step, then input + `cg_step`,
   then `update_copper` (colours + sprites into the back one of **two copper lists**, each with its own sprite
   buffers; COP1LC → the copper starts it at the next vertical blank, with the bobs). The bitplane drawing must end
@@ -23,7 +24,8 @@ Moved from `CLAUDE.md` (2026-12-30), which keeps the short form. Bench usage: al
   balls; `summary.txt`: shots fired, frames with 2 / 3 in flight), `ENEMY=1` the v2 enemies (test levels `enemy_bench`;
   `summary.txt`: frames with two out / a wide one, scaffold drawings), `AIM=1` the waiting ball on EASY (item 71: the aim
   trace's logic; `AIM=2` the same on NORMAL, as `BASE=<adf>`), `STACK=1` only the stack's high-water mark of the normal disk (intro, menu, demo, hall of fame), `FRAMES=`, `SNAP=f1,f2` → `snap<f>.ppm`. Output `build/work/bench[-demo|-rubble|-laser|-aim]/`
-  (`report.txt`, `summary.txt` with the micro benchmark, the logic line: logic per frame and frames over 313 from `line()`, `$3E0..`, and the stack's high-water mark (`stack:`, also in `report.txt`), `sections.csv`, `frames.csv`, `worst*.ppm`).
+  (`report.txt`, `summary.txt` with the micro benchmark, the logic line: logic per frame and frames over 313 from `line()`, `$3E0..`, and the stack's high-water mark (`stack:`, also in `report.txt`), `sections.csv`, `frames.csv`, `worst*.ppm`; since 2027-01-02 the
+  parts of the logic: `logic.csv`, and in `summary.txt` "parts of the logic" + "slowest logic frames").
   Measures with **beam stamps**: `STAMP(k)` stores VPOSR:VHPOSR at the end of each drawing section, published after
   the drawing (counter `$1C0`, stamps `$1C4..`, balls drawn `$1F0`; counter odd: `$40` further); counters `$1B8` frames with all balls, `$1BC`
   palette rebuilds, `$238` rubble effect (`frames.csv` column `rubble`), `$1F4` / `$1FC` catch-up steps run / overruns
@@ -34,11 +36,11 @@ Moved from `CLAUDE.md` (2026-12-30), which keeps the short form. Bench usage: al
 - Cost model (measured in the border, colour clocks, 227 = one line): a blit call ≈ 300 (setup: call, address math,
   register writes, wait); per extra plane with the common registers written once ≈ 220 (the blitter holds the bus,
   setup and blit do not overlap with nasty on, see below). Rules for vbcc code in the drawing: no multiplications (it widens them to 32 × 32,
-  ~200 cycles: `Y40`, shifts, pointers stepping by `PLANE`), no indexed loops (32-bit index math), a loop needing
+  ~200 cycles: row tables `scr_row` / `pic_row`, shifts, pointers stepping by `PLANE`), no `<< 16` to join two words (~60 cycles: write two words), no indexed loops (32-bit index math), a loop needing
   many pointers in a function of its own (else they live on the stack, ~120 cycles per pass), `BWAIT` macro (no
   call). From line 44 the 6-plane DMA slows the CPU further: anything past the limit costs more.
 
-## Drawing speed-ups measured (2026-12-31; B built 2027-01-01, the others not)
+## Drawing speed-ups measured (2026-12-31; all built by 2027-01-02)
 Measured on `bench/blit-setup` (local; the experiment as a patch: `_backup/bench_blit_setup_2026-12-31.patch`, git
 ignored: `bench_micro` items, `ball_copy_b` / `ball_blit_b`, the interleaved scratch blits at `$70000`, the free-box
 counter `bench_free` at `$160`, the `vbench.cpp` line; its `emu_compare.py --profile --worst N` is merged, #143).
@@ -103,9 +105,33 @@ Colour clocks per call, ball 1's box (2 words × 9 rows), in the border:
 - Both: `make amiga-bench BASE=HEAD` plain and `LASER=1 ENEMY=1`, compared per number of balls (`report.txt`), not by
   the overall average (another build plays another game).
 
-### Plan (René 2026-12-31: after the level-bot alignment; it does not change the game, only the Amiga's timing)
-1. B in `ball_box` / `update_display`: done 2027-01-01.
-2. Interleaved, in steps with identical `SNAP` pictures after each: screen layout + copper (bitplane pointers,
-   modulos), then balls, paddle / explosion, bricks + shadows, HUD / lives / gate / hole, `rubble.s`, the frame and
-   picture data (`tools/assets/make_*.py` for the Amiga, `lz_unpack`, the background loading of the next picture).
-3. Nasty and the setup tuning per blit type, measured on the interleaved code.
+### Interleaved screen: built (2027-01-02, with nasty, register setup, logic parts)
+- **Layout:** `PLANE` 40, `ROWB` 240, `BPL1MOD` / `BPL2MOD` 200. The disk's pictures stay planar: unpacked to
+  `MEM_G_TMP`, then `interleave()` builds `MEM_G_PIC` at the level start. Objects, masks and the repeated masks for 6
+  planes are built once per game into `MEM_G_BOB` (`bob_build()`); game phase 16,432 bytes of chip RAM free.
+- **One blit per job** instead of one per plane: put backs, saves, balls, paddles, explosion, bricks (also glint, hit,
+  fade), shadows. Bobs are cookie cut with an empty plane 6 image, which also clears the shadow plane under them.
+- **Nasty:** off for the whole game phase (`game_init`), on again at the end of `game_run`. Off everywhere was better than
+  off for the copies only (54.1 against 55.4 lines), unlike the prediction above.
+- **Register setup:** `BlitRegs` / `BLIT` in `hw.h`; `BLTCON0` and `BLTCON1` as two words.
+- **Each step,** drawing with three balls, plain bench, average lines: before 74.9, layout only 75.4, one blit per job 58.1,
+  register setup 56.0, nasty off 54.1.
+
+| Bench against #145 (lines) | plain | laser + enemies | rubble |
+|---|---|---|---|
+| drawing, 1 ball, average | 43.1 → 32.8 | 46.2 → 34.5 | 42.3 → 32.3 |
+| drawing, 3 balls, average | 74.9 → 54.1 | 79.0 → 57.2 | 77.6 → 56.0 |
+| drawing, 3 balls, 95 % | 92.4 → 69.0 | 95.4 → 73.7 | 101.5 → 78.0 |
+| drawing, 3 balls, max | 118.3 → 101.7 | 114.4 → 100.3 | 268.8 → 242.4 |
+| frames lost of ~18,800 (`line()` ≥ 313) | 36 → 9 | 141 → 28 | 234 → 72 |
+
+  The lost frames move by ±10 from run to run (each build plays another game).
+- **Logic parts** (plain, average / max lines): input 4 / 7, `cg_step` 49 / 199, sound + background load 9 / 109, copper
+  24 / 113. What is left over 313 lines is mostly the level change (phase 7: `load_level` ~185 + picture load + palette),
+  where a lost frame does not show; in play `cg_step` peaks at ~170 (laser + enemies 262). `load_level` itself: 327 → 156
+  lines (emulator; one pass over the cells, same state over 518,400 steps and 576 level / difficulty pairs).
+- **Checked:** every drawn screen compared with the old code (five bench modes, 105,000 screens): 25 differ, in the glint /
+  fade of a brick. The two looked at: the old code left a shadow standing on a fading brick, the new one does not.
+- **Bench fault found:** `vbench.cpp` resolved the VPOSR race by "the smaller interval", which made every interval over 57
+  lines 57 too short. Averages and percentiles did not move (≤ 0.1), but the rubble maxima in older tables are too low
+  (220.9 was 268.8). Now only right after the change to line 256 or 0 (`after()`).

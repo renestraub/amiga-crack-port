@@ -73,8 +73,19 @@
  * and in every wait of game.c at least 8 instructions (~40 CPU cycles) lie between a BLTSIZE write and the next test
  * (checked 2027-01-01 in the generated game.s). A wait straight after a BLTSIZE write would need a real tst.w. */
 #define BWAIT() do { while (REG(DMACONR) & 0x4000) ; } while (0)
-/* y * 40 (a bitplane row) with shifts: vbcc widens a multiplication to 32 x 32 (three mulu.w); y >= 0 */
-#define Y40(y) (((cg_u32)(y) << 5) + ((cg_u32)(y) << 3))
+/* the blitter's registers through one pointer, neighbours as one long (two words in one write): vbcc then writes d16(An)
+ * instead of a long address per word. volatile BlitRegs *bl = BLIT; BWAIT() first, size last (starts the blit) */
+typedef struct {
+    cg_u16 con0, con1;                   /* BLTCON0, BLTCON1: words, a computed pair as a long would cost a shift by 16 */
+    cg_u32 mask;                         /* BLTAFWM, BLTALWM */
+    const void *c, *b, *a;               /* BLTCPT, BLTBPT, BLTAPT */
+    void *d;                             /* BLTDPT */
+    cg_u16 size, res[3];
+    cg_u32 cbmod;                        /* BLTCMOD, BLTBMOD */
+    cg_u32 admod;                        /* BLTAMOD, BLTDMOD */
+} BlitRegs;
+#define BLIT ((volatile BlitRegs *)(0xdff000 + BLTCON0))
+#define TWO(h, l) (((cg_u32)(cg_u16)(h) << 16) | (cg_u16)(l))   /* two words as one long: constants only (the shift) */
 
 #include "disk.h"                        /* GAME_DISK, MENU_DISK, ..., HL_DISK1 / HL_DISK2 (hilist.h) */
 #include "memmap.h"                      /* every fixed address: SCREEN, GDATA, MUSIC, LOAD_TOP, TIMING, MEM_* */
